@@ -27,6 +27,12 @@ concurrency:
 permissions:
   contents: read
 
+# OpenH264 is left out of released builds until the owner rules on its patent coverage (docs/owner-checklist.md);
+# H.264 export then uses Media Foundation on Windows and VideoToolbox on macOS. tools/ffmpeg/build.sh reads this, and
+# it is part of the FFmpeg build stamp, so a cached build with OpenH264 is not reused.
+env:
+  OVE_FFMPEG_OPENH264: "0"
+
 jobs:
   package-macos:
     if: vars.OVE_RELEASE_MACOS != 'false'
@@ -161,7 +167,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: tools/ffmpeg/out/windows-x64-gnu
-          key: ffmpeg-windows-x64-gnu-${{ hashFiles('tools/ffmpeg/*.sh') }}
+          key: ffmpeg-windows-x64-gnu-noopenh264-${{ hashFiles('tools/ffmpeg/*.sh') }}
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about

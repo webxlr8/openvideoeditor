@@ -21,7 +21,7 @@ Then run `tools/ffmpeg/check-license.sh` and `tools/package.sh`.
 | fix-render-and-edit-correctness | 3.1, 3.2, 3.3 |
 | extend-export-formats-and-queue | 1.1, 1.2, then the encoder cases of 2.3 and 2.4 |
 
-Decision needed first: OpenH264 patent coverage (see "Decisions" below).
+OpenH264 patent coverage is decided: left out for now (see "Decisions" below).
 
 ## 2. CI on macOS and Linux (approval, then CI does the work)
 
@@ -70,6 +70,9 @@ hands-on work is needed after that.
 - OpenH264 patent coverage. Cisco's patent licence covers only the binaries Cisco itself distributes, not an
   OpenH264 we compile into our FFmpeg build. Options: ship as built; download Cisco's binary at run time; or leave
   OpenH264 out.
+  **Decided 2026-11-28: left out for now** (the owner took the CTO and CEO recommendation; it can be added back).
+  Releases build FFmpeg with `OVE_FFMPEG_OPENH264=0` (`release.yml`); H.264 export uses Media Foundation, VideoToolbox
+  or a GPU vendor's encoder.
 - Licences for DirectML and SVT-AV1. Both stay off until decided.
 - A host and signing key for the remote model catalog. It stays off until decided.
 - A self-hosted mirror for the ONNX Runtime library. The official PyPI wheels are used meanwhile.

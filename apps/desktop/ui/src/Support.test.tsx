@@ -74,7 +74,7 @@ describe("What's new", () => {
     const limits = screen.getByTestId("whats-new-limitations").textContent;
     expect(limits).toContain("macOS");
     expect(limits).toContain("Chat through installed agents");
-    expect(limits).toContain("PNG and JPEG");
+    expect(limits).toContain("250 MB");
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByTestId("whats-new")).toBeNull();
     fireEvent.click(screen.getByTestId("nav-changelog"));

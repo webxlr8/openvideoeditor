@@ -76,11 +76,15 @@ case "$HOST/$TARGET" in
   *) echo "cannot build target $TARGET on $HOST (cross builds: linux-x64 → windows-x64-gnu)" >&2; exit 2 ;;
 esac
 OUT="${OUT:-$HERE/out/$TARGET}"
+# OpenH264 (H.264 export in software). OVE_FFMPEG_OPENH264=0 leaves it out, as releases do until the owner rules on its
+# patent coverage (docs/owner-checklist.md): H.264 export then uses the platform's encoder (Media Foundation,
+# VideoToolbox) or a GPU vendor's, and MPEG-4 Part 2 as the last fallback.
+OPENH264="${OVE_FFMPEG_OPENH264:-1}"
 WORK="$HERE/.work"
 mkdir -p "$WORK" "$OUT"
 
 FLAGS_SHA="$(printf '%s\n' "$(sed -n '/^DEMUXERS=/,/^esac/p' "$0")" "$TARGET" "$DAV1D_SHA256" "$ZLIB_SHA256" \
-  "$OPENH264_SHA256" "$NVHEADERS_SHA256" "$AMF_SHA256" "$VPL_SHA256" | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-16)"
+  "$OPENH264_SHA256" "openh264=$OPENH264" "$NVHEADERS_SHA256" "$AMF_SHA256" "$VPL_SHA256" | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-16)"
 if [ -f "$OUT/buildconf.txt" ] && grep -q "version ${FFMPEG_VERSION}" "$OUT/buildconf.txt" && grep -q "flags ${FLAGS_SHA}" "$OUT/buildconf.txt"; then
   echo "FFmpeg ${FFMPEG_VERSION} already built in $OUT"
   "$HERE/check-license.sh" "$OUT/buildconf.txt"
@@ -195,6 +199,7 @@ if [ "$TARGET" = windows-x64-gnu ]; then export PKG_CONFIG_LIBDIR="$ENC/lib/pkgc
 MESON_CROSS=()
 if [ "$TARGET" = windows-x64-gnu ]; then MESON_CROSS=(--cross-file "$WORK/meson-$TARGET.ini"); fi
 
+if [ "$OPENH264" = 1 ]; then
 rm -rf "$WORK/openh264-${OPENH264_VERSION}" "$WORK/openh264-build"
 fetch "$OPENH264_URL" "$OPENH264_SHA256" "openh264-${OPENH264_VERSION}.tar.gz"
 # The encoder library only, no tests. MSVC builds use meson's Visual Studio detection (cl on PATH).
@@ -203,6 +208,7 @@ meson setup "$WORK/openh264-build" "$WORK/openh264-${OPENH264_VERSION}" ${MESON_
   || { tail -40 "$OUT/openh264.log"; exit 1; }
 ninja -C "$WORK/openh264-build" -j "$JOBS" install >> "$OUT/openh264.log" 2>&1 || { tail -40 "$OUT/openh264.log"; exit 1; }
 rm -rf "$WORK/openh264-build"
+fi
 
 case "$TARGET" in
   windows-x64|windows-x64-gnu)
@@ -236,7 +242,7 @@ case "$TARGET" in
 esac
 # Licence texts of the encoder sources, shipped with the app's notices (tools/notices.sh copies out/<target>/licenses).
 mkdir -p "$OUT/licenses"
-cp "$WORK/openh264-${OPENH264_VERSION}/LICENSE" "$OUT/licenses/openh264-BSD-2-Clause.txt"
+if [ "$OPENH264" = 1 ]; then cp "$WORK/openh264-${OPENH264_VERSION}/LICENSE" "$OUT/licenses/openh264-BSD-2-Clause.txt"; fi
 case "$TARGET" in
   windows-x64|windows-x64-gnu)
     cp "$WORK/libvpl-${VPL_VERSION}/LICENSE" "$OUT/licenses/libvpl-MIT.txt"
@@ -267,7 +273,9 @@ PARSERS="h264,hevc,av1,vp9,vp8,aac,opus,flac,mpegaudio,dnxhd,prores,mjpeg,png,vo
 # H.264 from OpenH264 and the platform and GPU vendors' encoders, HEVC and AV1 only from the latter (below). MPEG-4
 # Part 2 is the last H.264 fallback. No x264, x265, SVT-AV1 or libaom: GPL, or not yet cleared by the licence review.
 EXPORT_MUXERS="mp4,mov,ipod,matroska,webm,wav,flac"
-EXPORT_ENCODERS="aac,prores_ks,dnxhd,libvpx_vp9,libopus,flac,pcm_s24le,mpeg4,png,mjpeg,libopenh264"
+EXPORT_ENCODERS="aac,prores_ks,dnxhd,libvpx_vp9,libopus,flac,pcm_s24le,mpeg4,png,mjpeg"
+OPENH264_FLAGS=()
+if [ "$OPENH264" = 1 ]; then EXPORT_ENCODERS+=",libopenh264"; OPENH264_FLAGS=(--enable-libopenh264); fi
 # VP9 and Opus encoders for WebM export (BSD-3; found through pkg-config like dav1d). Required for the shipped
 # targets; the Linux development and cross builds go without them when the libraries are missing (VP9, Opus and
 # WebM export then report that this build cannot write them).
@@ -293,7 +301,7 @@ FLAGS=(
   --enable-parser="$PARSERS"
   --enable-zlib
   --enable-libdav1d
-  --enable-libopenh264
+  ${OPENH264_FLAGS[@]+"${OPENH264_FLAGS[@]}"}
   ${EXPORT_LIBS[@]+"${EXPORT_LIBS[@]}"}
   # Reference CLI for the decode tests (framemd5 / PCM output from the same libraries the app links). Packaging copies
   # only libavcodec, libavformat, libavutil, libswscale and libswresample; the CLI and libavfilter are test-only.
@@ -352,7 +360,7 @@ if [ "$TARGET" = windows-x64 ]; then
 fi
 
 # OpenH264's shared library goes next to FFmpeg's and is packaged with them.
-case "$TARGET" in
+[ "$OPENH264" = 1 ] && case "$TARGET" in
   windows-x64) cp "$ENC"/bin/*openh264*.dll "$OUT/bin/" ;;
   windows-x64-gnu) cp "$ENC"/bin/*openh264*.dll "$OUT/bin/" && "$XP-strip" --strip-unneeded "$OUT"/bin/*openh264*.dll ;;
   macos-arm64) cp -P "$ENC"/lib/libopenh264*.dylib "$OUT/lib/" ;;
@@ -360,7 +368,8 @@ case "$TARGET" in
 esac
 
 # The export encoders this target must have (fix-render-and-edit-correctness task 3.1), as the built CLI lists them.
-WANT_ENCODERS="libopenh264 aac prores_ks mpeg4"
+WANT_ENCODERS="aac prores_ks mpeg4"
+if [ "$OPENH264" = 1 ]; then WANT_ENCODERS+=" libopenh264"; fi
 case "$TARGET" in
   macos-arm64) WANT_ENCODERS+=" h264_videotoolbox hevc_videotoolbox" ;;
   windows-x64|windows-x64-gnu) WANT_ENCODERS+=" h264_mf hevc_mf h264_nvenc hevc_nvenc h264_amf hevc_amf h264_qsv hevc_qsv" ;;

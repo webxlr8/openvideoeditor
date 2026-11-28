@@ -85,6 +85,12 @@ Gates before tagging:
   - no network traffic except to providers the person has given a key for;
   - the three budgets in section 2.
 
+**Which build is tested where.** The published Windows installer comes from `release.yml`: cross-built on Linux with
+MinGW-w64, with FFmpeg built from `tools/ffmpeg/build.sh` with `OVE_FFMPEG_OPENH264=0` (OpenH264 left out, as decided;
+H.264 export uses Media Foundation). Its `smoke-windows` job installs and tests it on a Windows machine before
+`publish`. The checks in section 2 and the budgets below ran on this machine on a native MSVC build of the same code,
+packaged with the older local FFmpeg (no PNG or JPEG readers; the release FFmpeg has them).
+
 **Budgets measured on 2026-11-28** (release build, Windows 11 x64, NVIDIA GPU):
 - installer 32.0 MB (NSIS), 44.9 MB (MSI): pass;
 - cold start to `ui ready` 485–761 ms over 5 runs: pass;

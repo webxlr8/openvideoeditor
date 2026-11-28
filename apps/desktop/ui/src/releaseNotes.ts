@@ -70,10 +70,6 @@ export const RELEASE_NOTES: ReleaseNotes = {
       text: "macOS. Chat through installed agents (Claude Code, Codex): not yet; coming next. Semantic media search, DirectML, SVT-AV1 and the remote model catalog.",
     },
     {
-      title: "Images",
-      text: "This build's FFmpeg cannot read PNG and JPEG files, so importing a picture and generated images fail. The next build fixes this.",
-    },
-    {
       title: "Export",
       text: "H.264 uses Windows' Media Foundation encoder (hardware when available). OpenH264 is not included.",
     },
