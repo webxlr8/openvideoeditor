@@ -2744,7 +2744,7 @@ function createMock(): {
       if (!genKeys.has(provider))
         return fail(
           "unsupported",
-          `Add your ${provider === "fal" ? "fal.ai" : "ElevenLabs"} API key in Settings → Generation first.`,
+          `Add your ${provider === "fal" ? "fal.ai" : "ElevenLabs"} API key in Settings → API keys first.`,
         );
       const id = `g_${++seq}`;
       const itemId = `i_gen_${seq}`;
@@ -2796,6 +2796,13 @@ function createMock(): {
       if (j && j.status === "running") j.status = "cancelled";
       return ok(null);
     },
+    cloneVoice: (name: string, mediaId: string, start: number | null, end: number | null, consent: boolean) => {
+      track(`cloneVoice:${name}:${mediaId}:${start ?? 0}:${end ?? 0}`);
+      if (!consent) return fail("invalid_argument", "Confirm that you are the speaker or have their permission to clone this voice.");
+      if (!genKeys.has("elevenlabs")) return fail("invalid_argument", "Add your ElevenLabs API key in Settings → API keys.");
+      if ((end ?? 0) - (start ?? 0) < 10) return fail("invalid_argument", "A voice clone needs at least 10 seconds of clear speech.");
+      return ok(JSON.stringify({ id: `v_clone_${name.toLowerCase().replace(/\W+/g, "_")}`, name, category: "cloned" }));
+    },
     listVoices: () =>
       genKeys.has("elevenlabs")
         ? ok(
@@ -2806,7 +2813,7 @@ function createMock(): {
           )
         : fail(
             "invalid_argument",
-            "Add your ElevenLabs API key in Settings → Generation.",
+            "Add your ElevenLabs API key in Settings → API keys.",
           ),
     reportUiState: (ui: { selection: string[]; viewer: string }) => (
       track(`reportUiState:${ui.viewer}:${ui.selection.length}`),

@@ -272,7 +272,7 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
         return Err(Fail::new(
             "key.missing",
             format!(
-                "no {} API key: the person adds it in Settings → Generation (or `ove generate key set {}`); nothing was spent",
+                "no {} API key: the person adds it in Settings → API keys (or `ove generate key set {}`); nothing was spent",
                 plan.model.provider.label(),
                 plan.model.provider.id()
             ),

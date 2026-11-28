@@ -125,6 +125,8 @@ describe("settings", () => {
     expect(list).toContain("never sends your media files themselves");
     expect(list).toContain("prompt and any reference image you attach to the provider you pick");
     expect(list).toContain("no telemetry");
+    expect(list).toContain("only the words you type to Pexels");
+    expect(list).toContain("only after you confirm you may");
   });
 
   it("turns GPU compositing off and on and shows the active backend", async () => {

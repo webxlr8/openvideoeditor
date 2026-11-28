@@ -127,6 +127,12 @@ export const commands = {
 	stockSearch: (kind: string, query: string, orientation: string | null, page: number | null) => typedError<string, AppError>(__TAURI_INVOKE("stock_search", { kind, query, orientation, page })),
 	/**  Downloads stock results (JSON array of the items `stock_search` returned) into the project and imports them. */
 	stockImport: (itemsJson: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("stock_import", { itemsJson })),
+	/**
+	 *  Makes an ElevenLabs voice named `name` from media `media_id`'s sound between `start` and `end` (seconds; at
+	 *  most [`MAX_SECONDS`]). `consent` is the person's confirmation that they may clone this voice. Returns the voice
+	 *  as JSON `{id, name, …}`.
+	 */
+	cloneVoice: (name: string, mediaId: string, start: number | null, end: number | null, consent: boolean) => typedError<string, AppError>(__TAURI_INVOKE("clone_voice", { name, mediaId, start, end, consent })),
 	/**  The person's answer to a price card. */
 	answerSpend: (quoteId: string, approved: boolean) => typedError<null, AppError>(__TAURI_INVOKE("answer_spend", { quoteId, approved })),
 	/**  The most an agent session may spend on generation (USD). */

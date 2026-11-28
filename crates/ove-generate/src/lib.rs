@@ -63,7 +63,7 @@ pub fn execute(
             GenError::new(
                 "key.missing",
                 format!(
-                    "no {} API key: add it in Settings → Generation, run `ove generate key set {}`, or set {}",
+                    "no {} API key: add it in Settings → API keys, run `ove generate key set {}`, or set {}",
                     model.provider.label(),
                     model.provider.id(),
                     keys::env_var(model.provider)

@@ -152,7 +152,7 @@ pub fn start_generation(
         if g.keys.get(plan.model.provider).is_none() {
             return Err(AppError::new(
                 ErrorCode::Unsupported,
-                format!("Add your {} API key in Settings → Generation first.", plan.model.provider.label()),
+                format!("Add your {} API key in Settings → API keys first.", plan.model.provider.label()),
             ));
         }
         let job = ove_generate::new_job(&plan, &req, &ove_generate::job::new_id(now), now);
@@ -358,9 +358,8 @@ pub fn cancel_generation(state: State<'_, AppState>, id: String) -> AppResult<()
 pub async fn list_voices(app: AppHandle) -> AppResult<String> {
     let keys = app.state::<Generation>().keys.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let (key, _) = keys
-            .get(Provider::ElevenLabs)
-            .ok_or_else(|| bad("Add your ElevenLabs API key in Settings → Generation."))?;
+        let (key, _) =
+            keys.get(Provider::ElevenLabs).ok_or_else(|| bad("Add your ElevenLabs API key in Settings → API keys."))?;
         let v = ove_generate::providers::elevenlabs::voices(&key, None)
             .map_err(|e| AppError::new(ErrorCode::Unsupported, e.message))?;
         Ok(serde_json::to_string(&v).unwrap_or_else(|_| "[]".into()))

@@ -728,6 +728,15 @@ export function Settings({
                 attach to the provider you pick.
               </li>
               <li>
+                Stock search sends only the words you type to Pexels; picked
+                files are then downloaded from Pexels.
+              </li>
+              <li>
+                Cloning a voice sends the stretch of sound you choose (at most
+                90 seconds) to ElevenLabs, and only after you confirm you may
+                clone that voice.
+              </li>
+              <li>
                 Nothing else leaves this computer: projects and media stay
                 here, and there is no telemetry or analytics. (Check for
                 updates asks for the latest version number only when you
