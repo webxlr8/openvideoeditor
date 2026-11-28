@@ -287,6 +287,12 @@ enum TimelineCmd {
         /// Frame rate of the exchange file (29.97 and 23.976 allowed).
         #[arg(long, default_value_t = 30.0)]
         fps: f64,
+        /// FCPXML only: the editor the file is for, resolve (default) or fcp.
+        #[arg(long)]
+        target: Option<String>,
+        /// FCPXML only: format version, 1.10 (default) to 1.14.
+        #[arg(long)]
+        version: Option<String>,
     },
     /// Add the tracks and clips of FILE to the project as one revision (new media awaits probing; clips whose media
     /// cannot be found become pending placeholders).
@@ -297,6 +303,12 @@ enum TimelineCmd {
         format: Option<String>,
         #[arg(long, default_value_t = 30.0)]
         fps: f64,
+        /// FCPXML only: read the file as written for resolve or fcp (default: as the file says).
+        #[arg(long)]
+        target: Option<String>,
+        /// FCPXML only: refuse the file unless it is this version.
+        #[arg(long)]
+        version: Option<String>,
     },
 }
 
@@ -442,12 +454,14 @@ fn run(cli: &Cli, source: Source) -> Out {
             ctx.tool("wait_tasks", json!({"project": project, "kind": kind, "timeoutSeconds": timeout}))
         }
         Cmd::Tasks { cmd: TasksCmd::Cancel { id } } => ctx.tool("cancel_task", json!({"id": id})),
-        Cmd::Timeline { cmd: TimelineCmd::Export { project, file, format, fps } } => {
-            ctx.tool("export_timeline_file", json!({"project": project, "file": file, "format": format, "fps": fps}))
-        }
-        Cmd::Timeline { cmd: TimelineCmd::Import { project, file, format, fps } } => {
-            ctx.tool("import_timeline_file", json!({"project": project, "file": file, "format": format, "fps": fps}))
-        }
+        Cmd::Timeline { cmd: TimelineCmd::Export { project, file, format, fps, target, version } } => ctx.tool(
+            "export_timeline_file",
+            json!({"project": project, "file": file, "format": format, "fps": fps, "target": target, "version": version}),
+        ),
+        Cmd::Timeline { cmd: TimelineCmd::Import { project, file, format, fps, target, version } } => ctx.tool(
+            "import_timeline_file",
+            json!({"project": project, "file": file, "format": format, "fps": fps, "target": target, "version": version}),
+        ),
         // Answered before the library is opened.
         Cmd::Docs { .. }
         | Cmd::Doctor

@@ -10,12 +10,18 @@ Exchange a project's timeline with other editors.
 | OpenTimelineIO | `.otio` | OpenTimelineIO tools and adapters |
 
 ```sh
-ove timeline export <project> <file> [--format fcpxml|xml|edl|otio] [--fps <n>] [--json]
-ove timeline import <project> <file> [--format fcpxml|xml|edl|otio] [--fps <n>] [--json]
+ove timeline export <project> <file> [--format fcpxml|xml|edl|otio] [--fps <n>] [--target resolve|fcp] [--version 1.10..1.14] [--json]
+ove timeline import <project> <file> [--format fcpxml|xml|edl|otio] [--fps <n>] [--target resolve|fcp] [--version 1.10..1.14] [--json]
 ```
 
 The format comes from `--format`, else from the file's extension. `--fps` (default 30; 29.97 and 23.976 are allowed)
 sets the frame rate of an exported file and of an imported EDL (the other formats carry their own rate).
+
+For FCPXML, `--target` picks the editor the file is written for (`resolve`, the default, or `fcp`) and `--version` the
+format version (`1.10`, the default, to `1.14`). The values are encoded the way that editor reads them (see the
+conversion tables below). A version the editor does not open is refused with the versions it does open
+(`format.unsupported`). On import, `--target` reads a file as written for that editor (by default, as the file
+says), and `--version` refuses a file of another version (`import.version`). Other formats refuse both options.
 
 **Export** writes the video, image, audio and text items. Overlapping items on one track are spread over extra
 lanes. Trims and constant speed changes are kept; titles become FCPXML Basic Title / FCP7 Text generators (EDLs carry
@@ -27,7 +33,8 @@ out (with how many and why) and which properties of the written clips the file d
 them under the `wrote …` line.
 
 **Import** adds the file's tracks and clips to the project as one revision: video tracks above the existing tracks,
-audio tracks at the bottom, all named "Imported …". Media already in the project is reused by path; other files are
+audio tracks at the bottom, named "Imported …" (OpenTimelineIO files from OpenVideoEditor keep their track names and
+order). Media already in the project is reused by path; other files are
 added and probed when the project is next opened in the app. EDL events without a path are matched by clip name
 against the project's media. Clips whose media is not found become pending placeholders (reported under `missing`).
 The extended properties above are read back. Undo removes the whole import.
@@ -37,16 +44,21 @@ Examples (exit codes as documented):
 ```sh
 ove timeline export Demo cut.otio # exit 0
 ove timeline export Demo cut.fcpxml --fps 29.97 --json # exit 0
+ove timeline export Demo cut-fcp.fcpxml --target fcp --version 1.13 # exit 0
+ove timeline export Demo cut-resolve.fcpxml --target resolve --version 1.14 # exit 1
 ove timeline export Demo cut.xml # exit 0
 ove timeline export Demo cut.edl # exit 0
 ove timeline export Demo cut.mov # exit 1
 ove timeline import Demo cut.otio --json # exit 0
+ove timeline import Demo cut.otio --version 1.13 # exit 1
 ove timeline import Demo missing.edl # exit 1
 ```
 
-JSON output: export `{"path", "format", "bytes", "report": {"omitted": [{"kind", "count", "reason"}], "notCarried"}}`;
+JSON output: export `{"path", "format", "target", "version", "bytes", "report": {"omitted": [{"kind", "count", "reason"}],
+"notCarried", "lost": [{"property", "count", "items"}]}}` (`target` and `version` for FCPXML only);
 import `{"rev", "tracks", "clips", "mediaAdded", "missing", "notRestored"}`.
-Errors: `format.unknown`, `file.unreadable`, `file.unwritable`, `import.invalid` (the file does not parse),
+Errors: `format.unknown`, `format.unsupported` (a target or version the format or editor does not take),
+`import.version`, `file.unreadable`, `file.unwritable`, `import.invalid` (the file does not parse),
 `import.empty` (no clips), `project.locked`.
 
 ## Lossless OpenTimelineIO

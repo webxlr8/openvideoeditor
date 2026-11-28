@@ -847,7 +847,7 @@
     },
     {
       "name": "export_timeline_file",
-      "description": "Write the timeline for another editor: FCPXML (Final Cut, Resolve), XML (Premiere), EDL or OTIO — chosen by the file extension.",
+      "description": "Write the timeline for another editor: FCPXML (Final Cut, Resolve), XML (Premiere), EDL or OTIO — chosen by the file extension. Returns what the file will not carry.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -862,6 +862,14 @@
           "fps": {
             "type": "number",
             "description": "Frame rate (default 30; 29.97 and 23.976 allowed)"
+          },
+          "target": {
+            "type": "string",
+            "description": "FCPXML only: the editor it is for, resolve (default) or fcp"
+          },
+          "version": {
+            "type": "string",
+            "description": "FCPXML only: format version 1.10 (default) to 1.14; resolve opens 1.10 to 1.12"
           }
         },
         "required": [
@@ -892,6 +900,14 @@
           "fps": {
             "type": "number",
             "description": "Frame rate of an EDL (default 30)"
+          },
+          "target": {
+            "type": "string",
+            "description": "FCPXML only: read it as written for resolve or fcp (default: as the file says)"
+          },
+          "version": {
+            "type": "string",
+            "description": "FCPXML only: refuse the file unless it is this version (1.10 to 1.14)"
           }
         },
         "required": [

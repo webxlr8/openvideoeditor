@@ -667,7 +667,20 @@ fn parse_db(s: &str) -> Option<f64> {
     s.trim().trim_end_matches("dB").trim().parse().ok()
 }
 
+/// Reads FCPXML with the target its leading comment names (Final Cut Pro's published encodings without one).
 pub fn read(text: &str) -> Result<Timeline> {
+    read_as(text, None)
+}
+
+/// The `fcpxml` element's `version` (`1.11`), when the text is FCPXML.
+pub fn version_of(text: &str) -> Option<String> {
+    let doc = roxmltree::Document::parse_with_options(text, crate::model::xml_options()).ok()?;
+    let root = doc.root_element();
+    (root.tag_name().name() == "fcpxml").then(|| root.attribute("version").map(str::to_string)).flatten()
+}
+
+/// Reads FCPXML; `target` overrides the target the file names.
+pub fn read_as(text: &str, target: Option<Target>) -> Result<Timeline> {
     let doc = roxmltree::Document::parse_with_options(text, crate::model::xml_options())
         .map_err(|e| Error::Parse(format!("not valid XML: {e}")))?;
     let root = doc.root_element();
@@ -675,12 +688,16 @@ pub fn read(text: &str) -> Result<Timeline> {
         return Err(Error::Parse("the file is not FCPXML".into()));
     }
     // Our files name their target; others are read with the published encodings (Final Cut Pro's).
-    let target = doc
-        .root()
-        .children()
-        .filter(|n| n.is_comment())
-        .find_map(|n| n.text()?.trim().strip_prefix("ove-target:")?.split(';').next().map(str::trim).map(Target::parse))
-        .and_then(|t| t.ok())
+    let target = target
+        .or_else(|| {
+            doc.root()
+                .children()
+                .filter(|n| n.is_comment())
+                .find_map(|n| {
+                    n.text()?.trim().strip_prefix("ove-target:")?.split(';').next().map(str::trim).map(Target::parse)
+                })
+                .and_then(|t| t.ok())
+        })
         .unwrap_or(Target::FinalCutPro);
     let enc = target.encoding();
     let find = |name: &str| root.descendants().find(|n| n.has_tag_name(name));

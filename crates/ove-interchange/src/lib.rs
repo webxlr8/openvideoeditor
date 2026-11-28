@@ -169,8 +169,13 @@ fn prepare(doc: &Document, bundle: Option<&Path>, opts: &ExportOptions) -> (Time
 
 /// Reads a timeline file.
 pub fn read(text: &str, format: Format, rate: Rate) -> Result<Timeline> {
+    read_with(text, format, rate, None)
+}
+
+/// Reads a timeline file; for FCPXML, `target` overrides the target the file names.
+pub fn read_with(text: &str, format: Format, rate: Rate, target: Option<Target>) -> Result<Timeline> {
     match format {
-        Format::Fcpxml => fcpxml::read(text),
+        Format::Fcpxml => fcpxml::read_as(text, target),
         Format::Xml => xmeml::read(text),
         Format::Edl => edl::read(text, rate),
         Format::Otio => otio::read(text, None),

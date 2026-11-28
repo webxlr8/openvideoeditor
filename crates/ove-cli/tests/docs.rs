@@ -177,7 +177,18 @@ fn skills_examples() {
 #[test]
 fn interchange_examples_and_round_trip() {
     let (d, lib) = setup();
-    assert_eq!(run_examples("interchange.md", &lib, d.path()), 7);
+    assert_eq!(run_examples("interchange.md", &lib, d.path()), 10);
+    let fcp = std::fs::read_to_string(d.path().join("cut-fcp.fcpxml")).unwrap();
+    assert!(fcp.contains("<fcpxml version=\"1.13\">") && fcp.contains("ove-target: fcp;"), "{fcp}");
+    assert!(!d.path().join("cut-resolve.fcpxml").exists(), "a refused export writes nothing");
+    let out = ove(
+        &lib,
+        d.path(),
+        &["timeline", "export", "Demo", "r.fcpxml", "--target", "resolve", "--version", "1.14", "--json"],
+    );
+    let e: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(e["error"]["code"], "format.unsupported");
+    assert_eq!(e["error"]["message"], "DaVinci Resolve does not open FCPXML 1.14; use 1.10, 1.11, 1.12");
     // The OTIO import above added the exported track again, whole (lossless OTIO keeps its name): the title and the
     // pending clip now exist twice.
     let v: Value = serde_json::from_slice(&ove(&lib, d.path(), &["source", "print", "Demo", "--json"]).stdout).unwrap();

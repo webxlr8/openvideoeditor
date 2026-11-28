@@ -164,8 +164,8 @@ ove source print Nope                              # exit 1
 | `look` |  | in-app, mcp, pinned | read | `project`? `at`? `every`? `count`? `width`? `stats`? `grid`? `storyboard`? `overlay`? `backend`? `view`? `scope`? |
 | `screenshot` |  | mcp, pinned | read, app | `width`? |
 | `export_video` |  | mcp, pinned | write | `project`? `out` `preset`? `format`? `quality`? `resolution`? `height`? `frameRate`? `fps`? `range`? `videoCodec`? `profile`? `bitDepth`? `alpha`? `videoBitrate`? `audioCodec`? `audioBitDepth`? `settings`? `audioOnly`? `loudness`? `wait`? `backend`? |
-| `export_timeline_file` |  | mcp, pinned | read | `project`? `file` `fps`? |
-| `import_timeline_file` |  | mcp, pinned | write | `project`? `file` `fps`? |
+| `export_timeline_file` |  | mcp, pinned | read | `project`? `file` `fps`? `target`? `version`? |
+| `import_timeline_file` |  | mcp, pinned | write | `project`? `file` `fps`? `target`? `version`? |
 | `app_context` |  | mcp, pinned | read, app |  |
 | `open_in_app` |  | mcp, pinned | write, app | `project`? |
 | `seek` | `seek_viewer` | in-app, mcp, pinned | write, app | `seconds` |
