@@ -1759,5 +1759,41 @@
       "additionalProperties": false
     },
     "eager_input_streaming": true
+  },
+  {
+    "name": "denoise_audio",
+    "description": "Set the speech clean-up amount (0–100) of video and audio items as one revision, or clear it with `off`. NOT APPLIED YET: the amount is stored and printed in timeline.tsx, but playback and export still use the original sound until the clean-up render lands; the receipt says `applied: false`.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "items": {
+          "type": [
+            "array",
+            "string"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Item ids or track ids/names (list, or comma-separated)"
+        },
+        "amount": {
+          "type": "number",
+          "description": "0–100"
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Clear the amount"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
   }
 ]

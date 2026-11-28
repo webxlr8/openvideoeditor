@@ -19,6 +19,7 @@ ove media extract-audio <project> <media> [--format wav|flac]
 ove audio duck <project> --music <items|tracks> --under <items|tracks> [--depth <dB>] [--attack <s>] [--release <s>] [--hold <s>] [--source transcript|level|auto] [--merge|--replace] [--dry-run]
 ove audio sync <project> --ref <item> --targets <items|tracks> [--mode auto|timecode|audio] [--window <s>] [--min-confidence <0-1>] [--drift auto|off] [--dry-run]
 ove audio beats <project> <item|media> [--from <s>] [--to <s>]
+ove audio denoise <project> <items|tracks> --amount <0-100> | --off
 ```
 
 `<media>` is a media id, a file name or a path already in the project; the analysis commands also take any file.
@@ -78,6 +79,11 @@ ove audio beats <project> <item|media> [--from <s>] [--to <s>]
   not placed. When no target is placed the command exits 1 with `sync.unmatched` and the same details. MCP:
   `sync_items`. In the app: select the clips, right-click the reference clip, then Synchronise selection; a summary
   shows what moved.
+- **denoise** sets the speech clean-up amount (`denoise`, 0–100) of video and audio items as one revision, or
+  clears it with `--off`. **Not applied yet:** the amount is stored and printed in `timeline.tsx` (`denoise={70}`),
+  but playback and export still use the original sound until the clean-up render and the mixer blend land. The
+  receipt says `"applied": false` with a note, and every edit that sets an amount above 0 reports the warning
+  `denoise.notApplied`. MCP: `denoise_audio` (`items`, `amount`, `off`).
 - **beats** detects beats, downbeats, bars, the meter (`meter`: beats per bar) and tempo (`bpm`, the median, and
   `tempo`, one value per 8 s) with the local beat model (Beat This small, MIT; no network). For a media file the
   times are source seconds. For an item they are also given as `timelineBeats` and `timelineDownbeats` in

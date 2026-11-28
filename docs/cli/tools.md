@@ -213,4 +213,5 @@ ove source print Nope                              # exit 1
 | `sync_items` |  | in-app, mcp, pinned | write | `project`? `reference` `targets` `mode`? `window`? `minConfidence`? `drift`? `dryRun`? |
 | `detect_beats` |  | in-app, mcp, pinned | read | `project`? `target` `from`? `to`? |
 | `layer_geometry` |  | in-app, mcp, pinned | read | `project`? `at` `height`? |
+| `denoise_audio` |  | in-app, mcp, pinned | write | `project`? `items` `amount`? `off`? |
 <!-- tools:end -->

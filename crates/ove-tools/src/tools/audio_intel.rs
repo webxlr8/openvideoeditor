@@ -196,6 +196,54 @@ mod beats_imp {
     }
 }
 
+/// What every denoise receipt says until the clean-up render and the mixer blend land.
+pub const DENOISE_NOT_APPLIED: &str =
+    "denoise is stored but not applied yet: playback and export still use the original sound";
+
+/// `denoise_audio`: sets the denoise amount (0–100) of video and audio items, or clears it with `off`, as one
+/// revision.
+pub fn denoise_audio(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
+    use serde_json::{Value, json};
+    let off = a.bool("off");
+    let amount = match (a.f64("amount"), off) {
+        (_, true) => 0.0,
+        (Some(v), false) if (0.0..=100.0).contains(&v) => v,
+        (Some(v), false) => return Err(Fail::new("argument.invalid", format!("`amount` must be 0–100, got {v}"))),
+        (None, false) => return Err(Fail::new("argument.missing", "denoise_audio needs `amount` (0–100) or `off`")),
+    };
+    let bundle = ctx.bundle(a.project())?;
+    crate::ctx::edit(ctx, &bundle, |w| {
+        let doc = w.doc().clone();
+        let ids = item_names(&doc, a, "items")?;
+        let mut ops = Vec::new();
+        for id in &ids {
+            let item = doc.item(id).ok_or_else(|| Fail::new("item.unknown", format!("no item {id}")))?;
+            if !matches!(item.kind.as_str(), "video" | "audio") {
+                return Err(Fail::new(
+                    "item.noSound",
+                    format!("item {id} is a {} item, not video or audio", item.kind),
+                ));
+            }
+            if amount == 0.0 {
+                ops.push(ove_core::Op::UnsetItemFields { id: id.clone(), fields: vec!["denoise".into()] });
+            } else {
+                let mut set = serde_json::Map::new();
+                set.insert("denoise".into(), Value::from(amount));
+                ops.push(ove_core::Op::UpdateItem { id: id.clone(), set });
+            }
+        }
+        let what = if amount == 0.0 { "off".to_string() } else { format!("{amount}") };
+        let rev = w.apply(ops, format!("denoise {what} on {}", crate::fail::plural(ids.len(), "item")))?;
+        let v = json!({"rev": rev, "items": ids, "amount": amount, "applied": false, "note": DENOISE_NOT_APPLIED});
+        let text = format!(
+            "rev {rev}: denoise {what} on {}{}; {DENOISE_NOT_APPLIED}",
+            crate::fail::plural(ids.len(), "item"),
+            crate::ctx::via(w)
+        );
+        Ok(Receipt::new(v, text))
+    })
+}
+
 /// Item ids named directly or through a track (id or name, any case), from a JSON list or a comma-separated string.
 pub fn item_names(doc: &ove_core::model::Document, a: &Args, k: &str) -> Result<Vec<String>, Fail> {
     let list = crate::tools::audio::names(a, k)?;

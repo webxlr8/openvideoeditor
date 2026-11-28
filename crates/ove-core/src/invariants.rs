@@ -41,6 +41,18 @@ pub fn track_path(id: &str) -> String {
 /// Checks one item (fields and references). Pushes errors and warnings.
 pub fn check_item(doc: &Document, item: &Item, out: &mut Vec<Issue>) {
     let p = item_path(&item.id);
+    // add-audio-intelligence: the amount is stored, but playback and export do not use it until the clean-up render
+    // and the mixer blend land. Said on every change that sets it, so nobody takes it for working.
+    if item.fields.get("denoise").and_then(serde_json::Value::as_f64).is_some_and(|d| d > 0.0) {
+        out.push(Issue {
+            severity: Severity::Warning,
+            code: "denoise.notApplied",
+            path: format!("{p}.denoise"),
+            message: format!(
+                "{p}.denoise is stored but not applied yet: playback and export still use the original sound"
+            ),
+        });
+    }
     if !schema::ITEM_TYPES.contains(&item.kind.as_str()) {
         out.push(err(
             "enum.known",
@@ -292,4 +304,26 @@ pub fn check_touched(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod denoise_tests {
+    use serde_json::json;
+
+    use crate::model::Document;
+    use crate::ops::{Op, apply_batch};
+
+    #[test]
+    fn a_denoise_amount_warns_that_it_is_not_applied_yet() {
+        let ops: Vec<Op> = serde_json::from_value(json!([
+            {"op": "addTrack", "track": {"id": "a", "name": "A", "order": 0, "type": "audio"}},
+            {"op": "addItem", "item": {"id": "x", "trackId": "a", "type": "audio", "startTime": 0, "endTime": 2, "denoise": 70}},
+            {"op": "addItem", "item": {"id": "y", "trackId": "a", "type": "audio", "startTime": 2, "endTime": 4, "denoise": 0}}
+        ]))
+        .unwrap();
+        let r = apply_batch(&Document::new("p", "t", 1), &ops).unwrap();
+        let w: Vec<_> = r.warnings.iter().filter(|w| w.code == "denoise.notApplied").collect();
+        assert_eq!(w.len(), 1, "{:?}", r.warnings);
+        assert!(w[0].message.contains("not applied yet"));
+    }
 }
