@@ -11,8 +11,8 @@ mod common;
 
 use std::path::PathBuf;
 
-use common::rich;
-use ove_interchange::{Clip, ClipKind, ExportOptions, Format, KeyProp, Rate, Timeline, export_with, read};
+use common::{assert_within, rich};
+use ove_interchange::{Clip, ClipKind, ExportOptions, Format, Rate, Timeline, export_with, read};
 
 fn golden(name: &str, text: &str) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(name);
@@ -78,52 +78,6 @@ fn the_sound_of_a_video_file_alone_plays_without_its_picture() {
         let c = clip(&t, "Room tone");
         assert_eq!((c.kind, c.has_video, c.source_in), (ClipKind::Audio, false, 420));
         assert!(t.audio.iter().any(|a| a.clips.iter().any(|c| c.name == "Room tone")));
-    }
-}
-
-/// Tolerances of the spec: position ±0.5 px, scale ±0.1 %, rotation ±0.01°, volume ±0.1 dB, keyframes ±1 frame.
-pub fn assert_within(orig: &Clip, back: &Clip, what: &str) {
-    let (a, b) = (&orig.props, &back.props);
-    let near =
-        |x: f64, y: f64, tol: f64, p: &str| assert!((x - y).abs() <= tol, "{what} {}: {p} {x} vs {y}", orig.name);
-    near(a.transform.x, b.transform.x, 0.5, "x");
-    near(a.transform.y, b.transform.y, 0.5, "y");
-    near(a.transform.scale, b.transform.scale, a.transform.scale * 0.001, "scale");
-    near(a.transform.rotation, b.transform.rotation, 0.01, "rotation");
-    assert_eq!(a.transform.flip_x, b.transform.flip_x, "{what} flip");
-    for (x, y, p) in [
-        (a.crop.left, b.crop.left, "crop left"),
-        (a.crop.top, b.crop.top, "crop top"),
-        (a.crop.right, b.crop.right, "crop right"),
-        (a.crop.bottom, b.crop.bottom, "crop bottom"),
-    ] {
-        near(x, y, 0.01, p);
-    }
-    near(a.opacity, b.opacity, 0.001, "opacity");
-    near(a.volume_db, b.volume_db, 0.1, "volume");
-    near(a.fade_in as f64, b.fade_in as f64, 1.0, "fade in");
-    near(a.fade_out as f64, b.fade_out as f64, 1.0, "fade out");
-    assert_eq!(orig.enabled, back.enabled, "{what} enabled");
-    for k in &a.keyframes {
-        let got = b.keys(k.property).unwrap_or_else(|| panic!("{what} {}: {:?} keyframes lost", orig.name, k.property));
-        assert_eq!(got.keys.len(), k.keys.len(), "{what} {:?}", k.property);
-        for (x, y) in k.keys.iter().zip(&got.keys) {
-            near(x.frame as f64, y.frame as f64, 1.0, "keyframe time");
-            let tol = match k.property {
-                KeyProp::X | KeyProp::Y => 0.5,
-                KeyProp::Scale => x.value * 0.001,
-                KeyProp::Rotation => 0.01,
-                KeyProp::Opacity => 0.001,
-                KeyProp::Volume => {
-                    (ove_interchange::props::db_to_pct(ove_interchange::props::pct_to_db(x.value) + 0.1) - x.value)
-                        .abs()
-                }
-            };
-            near(x.value, y.value, tol, "keyframe value");
-        }
-        if k.easing != "linear" {
-            assert_eq!(k.easing, got.easing, "{what} easing");
-        }
     }
 }
 

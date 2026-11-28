@@ -178,10 +178,12 @@ fn skills_examples() {
 fn interchange_examples_and_round_trip() {
     let (d, lib) = setup();
     assert_eq!(run_examples("interchange.md", &lib, d.path()), 7);
-    // The import above added the exported tracks again: the title now exists twice, the pending clip too.
+    // The OTIO import above added the exported track again, whole (lossless OTIO keeps its name): the title and the
+    // pending clip now exist twice.
     let v: Value = serde_json::from_slice(&ove(&lib, d.path(), &["source", "print", "Demo", "--json"]).stdout).unwrap();
     let text = v["text"].as_str().unwrap();
-    assert_eq!(text.matches("Imported").count(), 1, "{text}");
+    assert_eq!(text.matches("Imported").count(), 0, "{text}");
+    assert_eq!(text.matches("wide shot").count(), 2, "{text}");
     assert_eq!(text.matches("textContent=\"Hi\"").count(), 2, "{text}");
     let fcpxml = std::fs::read_to_string(d.path().join("cut.fcpxml")).unwrap();
     assert!(fcpxml.contains("1001/30000s"), "{fcpxml}");

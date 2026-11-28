@@ -328,6 +328,10 @@ pub fn to_ops(doc: &Document, t: &Timeline, now_ms: i64) -> (Vec<Op>, ImportSumm
         if let Some(tc) = c.source_tc {
             data.entry("sourceTimecode").or_insert_with(|| tc.to_json());
         }
+        if let Some((w, h)) = c.props.media_size {
+            data.entry("width").or_insert_with(|| w.into());
+            data.entry("height").or_insert_with(|| h.into());
+        }
         ops.push(Op::AddMedia {
             media: json!({"id": id, "createdAt": now_ms, "addedAt": now_ms, "data": Value::Object(data)}),
             entry: Some(

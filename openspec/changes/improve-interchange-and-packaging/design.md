@@ -134,3 +134,27 @@ output version.
   an adjustment layer, a placeholder, a hidden clip, an unknown field) come back equal field by field, apart from
   ids. It also checks a stripped file (cuts, media and the hidden state come back, and one note lists what was not
   restored) and a file from a newer `metadata.ove` version (native fallback with a note).
+
+### Group 2: FCPXML and FCP7 XML (Windows 11 x64)
+
+- Accepted FCPXML versions (provisional until task 2.3): Resolve 1.10–1.12, Final Cut Pro 1.10–1.14. Default:
+  Resolve 1.10. Asking Resolve for 1.14 is refused with "DaVinci Resolve does not open FCPXML 1.14; use 1.10, 1.11,
+  1.12".
+- Deviation from D2: one-sided use for Resolve is a `clip` that holds only the used `audio` or `video` component, not
+  a compound clip. A compound would still hold an asset clip whose enable flag Resolve ignores. This is noted in
+  `docs/cli/interchange.md`.
+- Footage whose size differs from the sequence gets its own `format` resource with its width and height. Editors and
+  our reader then know its conform fit. Example: 4K footage in a 608×1080 (9:16) sequence at our scale 1.2 is written
+  as scale 3.7895.
+- Our files name their target in a leading XML comment, so the reader uses the same table. Files from other tools are
+  read with the Final Cut Pro encodings. The reader also tells a clip-length time map (start = in-point) from a
+  whole-media one.
+- FCP7 XML: Basic Motion, Crop, Opacity and Audio Levels. Audio fades are `start-black` / `end-black` transitions,
+  so level keyframes stay as they were. The linked A1 sound folds its level and fades back into the V1 clip on
+  import. A muted video clip is written without its linked sound and comes back as picture-only use.
+- Round trips within the spec tolerances (position ±0.5 px, scale ±0.1 %, rotation ±0.01°, volume ±0.1 dB,
+  keyframes ±1 frame) pass for FCPXML (both targets), FCP7 XML and OTIO, for 6 clips including a retimed clip, a
+  hidden clip and audio-only use of a video file (`tests/fcpxml_targets.rs`, `tests/xmeml_filters.rs`). FCP7 XML has
+  no flip and no keyframe easing.
+- Task 2.3 is open. It needs DaVinci Resolve 19/20 and Final Cut Pro 11 round trips with SSIM, on the owner's
+  machines. The table and the manual checklist are in `docs/cli/interchange.md`.

@@ -13,11 +13,11 @@
 - [x] 2.1 Add target and version to the FCPXML writer with per-target conversion tables (position, scale, rotation,
       crop, compound references for one-sided use, retime maps, keyframe offsets, volume dB); verify golden XML tests per
       target and version and the unsupported-version refusal.
-- [ ] 2.2 Add Basic Motion, Crop, Opacity and Audio Levels to the FCP7 XML writer; verify golden XML tests.
+- [x] 2.2 Add Basic Motion, Crop, Opacity and Audio Levels to the FCP7 XML writer; verify golden XML tests.
 - [ ] 2.3 Measure the conversion factors by round trips in DaVinci Resolve 19/20 and Final Cut Pro 11 and record them in
       `docs/cli/interchange.md` with a manual checklist per editor release; verify the Resolve framing scenario with
       SSIM ≥ 0.95.
-- [ ] 2.4 Read the extended properties back in the FCPXML, FCP7 XML and OTIO importers; verify round-trip tests within
+- [x] 2.4 Read the extended properties back in the FCPXML, FCP7 XML and OTIO importers; verify round-trip tests within
       the stated tolerances for each format.
 
 ## 3. Fidelity report
