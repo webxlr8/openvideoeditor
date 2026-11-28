@@ -557,7 +557,7 @@ export function Timeline(props: TimelineProps) {
                           onPointerDown={(e) => startMove(e, i)}
                           onContextMenu={(e) => clipMenu(e, i)}
                         >
-                          {i.audio && i.mediaId && !i.pending && <ClipAudioLayer item={i} width={g.width} height={ROW_H - 8} onEdit={onEdit} />}
+                          {i.audio && i.mediaId && !i.pending && <ClipAudioLayer item={i} width={g.width} height={ROW_H - 8} onEdit={onEdit} onClickAt={(cx) => onSelect(i, Math.max(0, timeAt(cx) - (i.start ?? 0)))} />}
                           {beatsOf.get(i.id)?.beats.map((t) => {
                             const down = beatsOf.get(i.id)!.downbeats.includes(t);
                             return (

@@ -80,13 +80,18 @@ export interface ClipAudioLayerProps {
   width: number;
   height: number;
   onEdit: (p: EditResult) => void;
+  /** A press on the gain line that did not move: a click on the clip (select it, playhead to that point). */
+  onClickAt?: (clientX: number) => void;
 }
+
+/** Pixels a press must move before it counts as a drag of the gain line rather than a click on the clip. */
+const CLICK_SLOP_PX = 3;
 
 type GainDrag =
   | { kind: "line"; startY: number; startVolume: number; volume: number }
   | { kind: "point"; index: number; startX: number; startY: number; key: VolumeKey; moved: boolean };
 
-export function ClipAudioLayer({ item, width, height, onEdit }: ClipAudioLayerProps) {
+export function ClipAudioLayer({ item, width, height, onEdit, onClickAt }: ClipAudioLayerProps) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const version = useAnalysisVersion();
@@ -228,8 +233,13 @@ export function ClipAudioLayer({ item, width, height, onEdit }: ClipAudioLayerPr
         return { ...d, moved: true, key: { time, value: keyPercentForY(y) } };
       });
     };
-    const up = () => {
+    const up = (ev: PointerEvent) => {
       setDrag((d) => {
+        if (d?.kind === "line" && Math.abs(ev.clientY - d.startY) < CLICK_SLOP_PX) {
+          // Not a drag: the line only lies under the click.
+          queueMicrotask(() => onClickAt?.(ev.clientX));
+          return null;
+        }
         if (d?.kind === "line" && d.volume !== d.startVolume) onEdit(updateItem(item.id, { volume: d.volume }, [], "volume"));
         if (d?.kind === "point" && d.moved) {
           const keys = base.volumeKeys.map((k, i) => (i === d.index ? d.key : k));

@@ -153,6 +153,22 @@ describe("clip waveform and gain line", () => {
     await waitFor(() => expect(screen.getByTestId("gain-line").getAttribute("data-volume")).toBe("100"));
   });
 
+  it("a click on the gain line that does not move selects the clip instead of changing the volume", async () => {
+    await editorWithClip();
+    const edits = vi.spyOn(commands, "updateItem");
+    const select = vi.spyOn(commands, "transport");
+    const hit = screen.getByTestId("gain-hit");
+    fireEvent.pointerDown(hit, { button: 0, clientY: 100, clientX: 400 });
+    await act(async () => {
+      window.dispatchEvent(new MouseEvent("pointerup", { clientY: 101, clientX: 400 }));
+    });
+    // The clip is selected and the playhead goes to the clicked point (a transport seek); no volume edit.
+    await waitFor(() => expect(screen.getAllByTestId("clip")[0].classList.contains("selected")).toBe(true));
+    expect(select.mock.calls.some(([c]) => c.kind === "seekFrame")).toBe(true);
+    expect(edits.mock.calls.length).toBe(0);
+    expect(screen.getByTestId("gain-line").getAttribute("data-volume")).toBe("100");
+  });
+
   it("dragging above the limit stops at 200 %", async () => {
     await editorWithClip();
     const hit = screen.getByTestId("gain-hit");
