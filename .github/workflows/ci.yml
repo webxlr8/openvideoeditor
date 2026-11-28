@@ -188,7 +188,8 @@ jobs:
             --skip two_sessions_are_told_apart_and_each_undoes_only_its_own_change \
             --skip stop_cancels_mid_stream_and_keeps_history_valid \
             --skip wait_times_out_with_the_remaining_count \
-            --skip scrub_latency_and_edits
+            --skip scrub_latency_and_edits \
+            --skip two_hour_reference_against_ten_targets_timing
       # Serial lane: the timing-sensitive tests (docs/flaky-tests.md), one at a time, after the parallel run, so other
       # tests do not load the machine while they measure. They still gate the build. Keep this list and the skips
       # above in step with that note.
@@ -208,6 +209,7 @@ jobs:
           serial ove-agent "--test agent" stop_cancels_mid_stream_and_keeps_history_valid
           serial ove-tasks "--test scheduler" wait_times_out_with_the_remaining_count
           serial ove-desktop "--lib" scrub::tests::scrub_latency_and_edits
+          serial ove-analyze "--test sync" two_hour_reference_against_ten_targets_timing
           exit "$status"
       # add-gpu-compositor-and-scopes 2.3: CPU/GPU parity on the software adapter (WARP on Windows, lavapipe on
       # Linux; macOS runners have a Metal device). Fails, naming the case, when a shader leaves the tolerance.

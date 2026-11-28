@@ -228,3 +228,30 @@ downbeat in reach (unit test). The timeline's "Snap to beats" toggle fetches the
 seconds (`timeline_beats`: cached, else the local model, never a download), draws beat and downbeat marks and snaps
 moves and trims with the same rule. UI tests: an edge dragged to 56.35 s lands on the downbeat at 56 s although the
 beat at 56.5 s is closer; with the option off there are no marks and the edge does not land on either.
+
+### Denoise bake (task 4.2, Windows 11 x64, test profile)
+
+- Model: DeepFilterNet3 (MIT OR Apache-2.0, code and weights), the three ONNX graphs from the project's release
+  archive at commit 84d57ec, pinned by size and SHA-256 and recorded in tools/notices/deepfilternet3.md. ove-models
+  now extracts members of .tar.gz archives with the same checks as zip members.
+- The signal processing around the graphs is ours (`crates/ove-analyze/src/denoise.rs`): 960/480 sine-window STFT,
+  32 ERB band features and 96 complex low-bin features with 1 s running normalisation, the encoder fed two frames
+  ahead, band gains on every bin, a 5-tap deep filter on the low bins over frames t − 2 … t + 2, overlap-add moved
+  earlier by 480 samples. An identity model gives the input back within 1e-4 (unit test). Long files run in 10 s
+  chunks that also see 2 s before them.
+- The app's LGPL FFmpeg build decodes FLAC but has no FLAC encoder, so the cleaned copy is written by our own small
+  FLAC writer (`crates/ove-analyze/src/flac.rs`: 24-bit, fixed predictors, Rice coding); FFmpeg reads it back.
+- The bake is a background scheduler task (kind `denoise`, analysis priority, inference class), queued by the app's
+  media check for online media used by an item with `denoise` above 0 and no cached copy; it writes
+  `cache/audio/<contentId>_dfn3.flac` through a part file.
+
+| Check (`crates/ove-tools/tests/denoise_bake.rs`, recorded speech in pink noise at 5 dB SNR, 17.4 s) | Target | Measured |
+| --- | --- | --- |
+| Noise-only parts | ≥ 20 dB quieter | 29.9 dB and 29.0 dB quieter |
+| Speech level | within 1 dB | −0.57 dB and −0.86 dB |
+| Alignment of clean and original (cross-correlation peak) | lag 0 ± 1 sample | lag 0 |
+| Real-time factor (model and signal processing, Windows 11 x64) | under 0.2 | 0.032 (0.56 s for 17.4 s) |
+| Real-time factor on the macOS reference machine | under 0.2 | not measured: needs the macOS machine |
+
+No parity run against the upstream Python implementation: its package needs numpy < 2 and a native extension
+built from source, which the shared dev venv cannot take. The objective checks above stand in for it.

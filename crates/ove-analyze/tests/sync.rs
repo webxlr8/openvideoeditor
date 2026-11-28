@@ -10,7 +10,7 @@
 
 use std::time::Instant;
 
-use ove_analyze::sync::{SyncParams, align, coarse, envelope};
+use ove_analyze::sync::{Source, SyncParams, align, coarse, envelope};
 use ove_analyze::synth::{Recording, Scene};
 
 /// Camera: 60 s of the scene. Recorder: 40 s from scene time 12.345, low-passed at 4 kHz, 10 dB SNR.
@@ -109,6 +109,18 @@ fn drift_of_2000_ppm_is_reported_and_not_applied() {
     assert_eq!(m.speed_ppm, 0.0);
 }
 
+/// A source that adds the time its reads take to a counter.
+struct Timed<'a, S: Source>(&'a mut S, &'a std::cell::Cell<f64>);
+
+impl<S: Source> Source for Timed<'_, S> {
+    fn read(&mut self, start: i64, out: &mut [f32]) -> ove_analyze::Result<()> {
+        let t = Instant::now();
+        let r = self.0.read(start, out);
+        self.1.set(self.1.get() + t.elapsed().as_secs_f64());
+        r
+    }
+}
+
 /// Task 2.5: a two-hour reference against ten 10-minute targets with cached envelopes (the envelopes are made first,
 /// as the import analysis cache holds them; raw audio for the fine step is synthesised on read).
 #[test]
@@ -124,12 +136,18 @@ fn two_hour_reference_against_ten_targets_timing() {
             (at, r, e)
         })
         .collect();
+    // The synthetic recordings render their sound on every read, which costs far more than reading decoded audio;
+    // that time is measured separately and left out of the sync time.
+    let rendering = std::cell::Cell::new(0.0f64);
     let t = Instant::now();
     for (at, r, e) in targets.iter_mut() {
-        let m = align(&ec, &mut cam, e, r, &SyncParams::default()).unwrap().unwrap();
+        let mut cam_t = Timed(&mut cam, &rendering);
+        let mut r_t = Timed(r, &rendering);
+        let m = align(&ec, &mut cam_t, e, &mut r_t, &SyncParams::default()).unwrap().unwrap();
         assert!((m.offset_s - *at).abs() <= 0.001, "{at}: {m:?}");
     }
-    let secs = t.elapsed().as_secs_f64();
-    eprintln!("2 h reference, 10 targets of 10 min: {secs:.2} s");
+    let total = t.elapsed().as_secs_f64();
+    let secs = total - rendering.get();
+    eprintln!("2 h reference, 10 targets of 10 min: {secs:.2} s of sync ({total:.2} s with synthetic rendering)");
     assert!(secs < 10.0, "{secs} s");
 }
