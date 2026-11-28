@@ -460,10 +460,48 @@ pub fn siglip2_manifest() -> Manifest {
 
 /// Every model this build knows: the speech models, voice activity, visual search, and the inference runtime for this
 /// platform.
+/// The speech clean-up model's id (add-audio-intelligence, denoise).
+pub const DFN3_ID: &str = "deepfilternet3";
+/// Its three graphs, in the order the pipeline runs them.
+pub const DFN3_FILES: [&str; 3] = ["enc.onnx", "erb_dec.onnx", "df_dec.onnx"];
+
+/// DeepFilterNet3, the speech enhancement model behind the denoise amount: the three ONNX graphs from the project's
+/// own release archive at a fixed commit. Code and weights are MIT or Apache-2.0 (the project's README: "All code and
+/// model weights in this repository are dual-licensed"); see tools/notices/deepfilternet3.md.
+pub fn dfn3_manifest() -> Manifest {
+    const URL: &str = "https://raw.githubusercontent.com/Rikorose/DeepFilterNet/84d57ec2c08fe08e68a13fb32a58cd7092060a0f/models/DeepFilterNet3_onnx.tar.gz";
+    const ARCHIVE: (&str, u64) = ("c94d91f70911001c946e0fabb4aa9adc37045f45a03b56008cb0c8244cb63616", 7_983_136);
+    let member = |name: &str, sha256: &str, bytes: u64| ModelFile {
+        name: name.into(),
+        url: URL.into(),
+        sha256: sha256.into(),
+        bytes,
+        archive_member: Some(ArchiveMember {
+            path: format!("tmp/export/{name}"),
+            archive_sha256: ARCHIVE.0.into(),
+            archive_bytes: ARCHIVE.1,
+        }),
+    };
+    Manifest {
+        id: DFN3_ID.into(),
+        version: "3-84d57ec".into(),
+        purpose: "Speech clean-up (denoise), rendered once per media file in the background".into(),
+        licence: "MIT OR Apache-2.0".into(),
+        files: vec![
+            member("enc.onnx", "7c5399d3da8a50ebef1c1a0ae421b33376aa5e45d0e92df16da7e83c9c131916", 1_954_042),
+            member("erb_dec.onnx", "ab669a1d10afe20911728b33053a452071042317a90581092b325da7b2f9d895", 3_292_397),
+            member("df_dec.onnx", "23114ce3b0f6464b763ee62f7bb8aab6b2a129a21eabd5bcfe59413db05f278a", 3_340_803),
+        ],
+        runtime: RuntimeKind::Onnx,
+        in_process: true,
+    }
+}
+
 pub fn catalog() -> Vec<Manifest> {
     let mut all: Vec<Manifest> = WHISPER.iter().map(WhisperPin::manifest).collect();
     all.push(vad_manifest());
     all.push(siglip2_manifest());
+    all.push(dfn3_manifest());
     all.extend(RuntimePlatform::current().map(runtime_manifest));
     all
 }

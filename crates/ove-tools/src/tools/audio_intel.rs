@@ -17,6 +17,187 @@ pub fn sync_items(_: &mut dyn ToolCtx, _: &Args) -> Result<Receipt, Fail> {
 #[cfg(feature = "media")]
 pub use imp::sync_items;
 
+#[cfg(feature = "media")]
+pub use bake_imp::{BakeStats, bake_denoise, wet_path};
+
+/// Speech clean-up bake (design D8): the media's sound through DeepFilterNet3, delay-compensated, written once to
+/// `cache/audio/<contentId>_dfn3.flac`.
+#[cfg(feature = "media")]
+mod bake_imp {
+    use std::path::{Path, PathBuf};
+
+    use ove_analyze::denoise::{self, DF_BINS, DF_ORDER, EMB, ERB_BANDS, Model};
+    use ove_models::infer::{Backend, Session, Tensor};
+
+    use super::*;
+
+    /// Where a media file's cleaned sound is cached.
+    pub fn wet_path(bundle: &Path, content_id: &str) -> PathBuf {
+        bundle.join("cache").join("audio").join(format!("{content_id}_dfn3.flac"))
+    }
+
+    /// What one bake measured.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct BakeStats {
+        /// Seconds of sound cleaned.
+        pub seconds: f64,
+        /// Wall-clock seconds the model and signal processing took (decode and file writing not included).
+        pub compute_seconds: f64,
+    }
+
+    struct Dfn3 {
+        enc: Box<dyn Session>,
+        erb: Box<dyn Session>,
+        df: Box<dyn Session>,
+    }
+
+    fn named(out: Vec<Tensor>, names: &[&str]) -> Result<Vec<Vec<f32>>, ove_analyze::Error> {
+        names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                out.iter()
+                    .find(|t| t.name == *n)
+                    .or_else(|| out.get(i))
+                    .and_then(|t| t.as_f32())
+                    .map(<[f32]>::to_vec)
+                    .ok_or_else(|| ove_analyze::Error::Invalid(format!("the denoise model gave no {n}")))
+            })
+            .collect()
+    }
+
+    fn infer_err(e: ove_models::ModelError) -> ove_analyze::Error {
+        ove_analyze::Error::Invalid(e.to_string())
+    }
+
+    impl Model for Dfn3 {
+        fn encode(&mut self, t: usize, feat_erb: &[f32], feat_spec: &[f32]) -> ove_analyze::Result<Vec<Vec<f32>>> {
+            let out = self
+                .enc
+                .run(&[
+                    Tensor::f32("feat_erb", &[1, 1, t, ERB_BANDS], feat_erb.to_vec()),
+                    Tensor::f32("feat_spec", &[1, 2, t, DF_BINS], feat_spec.to_vec()),
+                ])
+                .map_err(infer_err)?;
+            named(out, &["e0", "e1", "e2", "e3", "emb", "c0"])
+        }
+
+        fn erb_gains(&mut self, t: usize, enc: &[Vec<f32>]) -> ove_analyze::Result<Vec<f32>> {
+            let input = |name: &str, i: usize, shape: &[usize]| Tensor::f32(name, shape, enc[i].clone());
+            let out = self
+                .erb
+                .run(&[
+                    input("emb", 4, &[1, t, EMB]),
+                    input("e3", 3, &[1, 64, t, 8]),
+                    input("e2", 2, &[1, 64, t, 8]),
+                    input("e1", 1, &[1, 64, t, 16]),
+                    input("e0", 0, &[1, 64, t, 32]),
+                ])
+                .map_err(infer_err)?;
+            Ok(named(out, &["m"])?.remove(0))
+        }
+
+        fn df_coefs(&mut self, t: usize, enc: &[Vec<f32>]) -> ove_analyze::Result<Vec<f32>> {
+            let out = self
+                .df
+                .run(&[
+                    Tensor::f32("emb", &[1, t, EMB], enc[4].clone()),
+                    Tensor::f32("c0", &[1, 64, t, DF_BINS], enc[5].clone()),
+                ])
+                .map_err(infer_err)?;
+            let c = named(out, &["coefs"])?.remove(0);
+            if c.len() != t * DF_BINS * DF_ORDER * 2 {
+                return Err(ove_analyze::Error::Invalid(format!("unexpected deep-filter output size {}", c.len())));
+            }
+            Ok(c)
+        }
+    }
+
+    /// The installed model graphs (downloaded on first use from their pinned location; 8.6 MB, below the consent
+    /// limit).
+    fn load_model(progress: &mut dyn FnMut(f64) -> bool) -> Result<Dfn3, Fail> {
+        let store = crate::tools::models::open_store()?;
+        let lib = ove_models::runtime::library_path(&store)?;
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let paths = match store.ensure_installed(
+            ove_models::manifest::DFN3_ID,
+            ove_models::Origin::Feature,
+            &mut |p| {
+                if p.total > 0 && !progress(0.05 * p.done as f64 / p.total as f64) {
+                    cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            },
+            &cancel,
+        )? {
+            ove_models::Ensure::Ready(p) => p,
+            ove_models::Ensure::NeedsConsent(n) => return Err(Fail::new("model.consent", n.message)),
+        };
+        let file = |name: &str| {
+            paths
+                .iter()
+                .find(|p| p.file_name().is_some_and(|f| f == name))
+                .cloned()
+                .ok_or_else(|| Fail::new("model.unknown", format!("the denoise model has no {name}")))
+        };
+        let backend = ove_models::onnx::OnnxBackend::load(&lib)?;
+        Ok(Dfn3 {
+            enc: backend.load(&file("enc.onnx")?)?,
+            erb: backend.load(&file("erb_dec.onnx")?)?,
+            df: backend.load(&file("df_dec.onnx")?)?,
+        })
+    }
+
+    /// Mono 48 kHz samples of a file (all channels summed by the resampler).
+    pub(crate) fn decode_mono(path: &Path) -> Result<Vec<f32>, Fail> {
+        use ove_media::{AudioDecoder, AudioOutputSpec, SampleFormat, Samples};
+        ove_media::init();
+        let unreadable = |e: ove_media::MediaError| Fail::new("media.unreadable", format!("{}: {e}", path.display()));
+        let spec = AudioOutputSpec { sample_rate: denoise::RATE, channels: 1, format: SampleFormat::F32 };
+        let mut dec = AudioDecoder::open(path, spec).map_err(unreadable)?;
+        let mut x = Vec::new();
+        while let Some(c) = dec.next_chunk().map_err(unreadable)? {
+            if let Samples::F32(s) = c.samples {
+                x.extend_from_slice(&s);
+            }
+        }
+        Ok(x)
+    }
+
+    /// Cleans the sound of `source` and writes it to `out` (FLAC, 24-bit, mono 48 kHz), through a part file.
+    /// `progress` gets the fraction done and returns false to cancel (then `Ok(None)` and nothing is written).
+    pub fn bake_denoise(
+        source: &Path,
+        out: &Path,
+        progress: &mut dyn FnMut(f64) -> bool,
+    ) -> Result<Option<BakeStats>, Fail> {
+        let x = decode_mono(source)?;
+        let mut model = load_model(progress)?;
+        let t0 = std::time::Instant::now();
+        let clean = denoise::enhance(&x, &mut model, &mut |f| progress(0.05 + 0.85 * f))
+            .map_err(|e| Fail::new("denoise.failed", format!("{}: {e}", source.display())))?;
+        let Some(clean) = clean else { return Ok(None) };
+        let compute_seconds = t0.elapsed().as_secs_f64();
+        let dir = out.parent().ok_or_else(|| Fail::new("internal", "no cache folder"))?;
+        std::fs::create_dir_all(dir).map_err(|e| Fail::new("io", e.to_string()))?;
+        let seconds = clean.len() as f64 / denoise::RATE as f64;
+        // Our own FLAC writer: the app's LGPL FFmpeg build decodes FLAC but cannot encode it.
+        let part = out.with_extension("flac.part");
+        let written = (|| -> std::io::Result<()> {
+            let mut f = std::io::BufWriter::new(std::fs::File::create(&part)?);
+            ove_analyze::flac::write(&mut f, &clean, 1, denoise::RATE)?;
+            std::io::Write::flush(&mut f)?;
+            drop(f);
+            std::fs::rename(&part, out)
+        })();
+        if let Err(e) = written {
+            let _ = std::fs::remove_file(&part);
+            return Err(Fail::new("denoise.failed", format!("could not write {}: {e}", out.display())));
+        }
+        progress(1.0);
+        Ok(Some(BakeStats { seconds, compute_seconds }))
+    }
+}
+
 #[cfg(not(feature = "media"))]
 pub fn detect_beats(_: &mut dyn ToolCtx, _: &Args) -> Result<Receipt, Fail> {
     Err(Fail::new("media.unavailable", NO_MEDIA))
