@@ -22,7 +22,7 @@
 
 ## 3. Fidelity report
 
-- [ ] 3.1 Make the report aware of format, target and version, with counts and example names; verify the
+- [x] 3.1 Make the report aware of format, target and version, with counts and example names; verify the
       report-lists-effects and nothing-lost scenarios.
 - [ ] 3.2 Add `--target` and `--version` to `ove timeline export`, `target` and `version` to MCP `export_timeline` /
       `import_timeline`, and the pickers plus report to the export dialog; verify CLI, MCP contract and UI tests; update

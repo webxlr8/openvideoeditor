@@ -318,6 +318,7 @@ impl Writer<'_> {
         let animated = |k: KeyProp| p.keys(k).filter(|_| picture);
         if picture
             && (!xf.is_identity()
+                || (fit - 1.0).abs() > 1e-6
                 || [KeyProp::X, KeyProp::Y, KeyProp::Scale, KeyProp::Rotation]
                     .into_iter()
                     .any(|k| animated(k).is_some()))

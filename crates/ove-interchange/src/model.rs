@@ -327,9 +327,6 @@ pub fn build_with(doc: &Document, bundle: Option<&Path>, rate: Rate, lossless: b
                 rep.omit(report::TOO_SHORT.0, 1, report::TOO_SHORT.1);
                 continue;
             }
-            if !lossless {
-                report::note_properties(&mut rep, doc, it);
-            }
             match lanes.iter_mut().find(|l| l.clips.last().is_none_or(|c| c.end <= clip.start)) {
                 Some(l) => l.clips.push(clip),
                 None => lanes.push(Track { name: t.name.clone(), clips: vec![clip], ove: track_ove.clone() }),

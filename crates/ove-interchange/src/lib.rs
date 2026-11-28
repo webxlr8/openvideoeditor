@@ -24,6 +24,7 @@ use ove_core::time::micros_to_json;
 pub use fcpxml::{Target, Version};
 pub use model::{Clip, ClipKind, Rate, Timeline, Track};
 pub use props::{Crop, Key, KeyProp, KeyTrack, Props, SourceTc, Transform};
+pub use report::Lost;
 pub use report::{ExportReport, Omitted};
 
 #[derive(Debug, thiserror::Error)]
@@ -162,7 +163,7 @@ pub fn export_report_with(doc: &Document, bundle: Option<&Path>, opts: &ExportOp
 
 fn prepare(doc: &Document, bundle: Option<&Path>, opts: &ExportOptions) -> (Timeline, ExportReport) {
     let (t, mut report) = model::build_with(doc, bundle, opts.rate, opts.format == Format::Otio);
-    report::note_format(&mut report, &t, opts.format);
+    report::note_format(&mut report, doc, &t, opts);
     (t, report)
 }
 

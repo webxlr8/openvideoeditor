@@ -250,9 +250,12 @@ fn report_lists_items_left_out_and_properties_not_carried() {
         // Hidden items are written as disabled clips (an EDL counts this one, on V2, with the clips above V1).
         assert_eq!(omitted(&r, "hidden items"), 0, "{f:?}: {r:?}");
         assert!(r.omitted.iter().all(|o| !o.reason.is_empty()), "{f:?}");
-        for p in ["effects", "position, scale and rotation", "volume", "transitions"] {
+        for p in ["effects", "transitions"] {
             assert!(r.not_carried.iter().any(|x| x == p), "{f:?} {p}: {r:?}");
         }
+        // FCPXML and FCP7 XML carry levels; an EDL does not. The moved logo is on V2, which an EDL leaves out whole.
+        assert_eq!(r.not_carried.iter().any(|x| x == "volume"), f == Format::Edl, "{f:?}: {r:?}");
+        assert!(!r.not_carried.iter().any(|x| x == "position, scale and rotation"), "{f:?}: {r:?}");
         assert!(!r.not_carried.iter().any(|x| x == "crop"), "{f:?}: only used properties are listed");
         // The report written with the file is the preview's.
         let e = export_with_report(&d, None, f, Rate::FPS30);

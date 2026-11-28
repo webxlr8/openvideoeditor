@@ -93,7 +93,8 @@ fn picture_filters(c: &Clip, g: Geometry) -> String {
     let inp = c.source_in;
     let mut s = String::new();
     let moved = [KeyProp::X, KeyProp::Y, KeyProp::Scale, KeyProp::Rotation].into_iter().any(|k| p.keys(k).is_some());
-    if !xf.is_identity() || moved {
+    // Footage of another height than the frame needs its scale even when we did not move it.
+    if !xf.is_identity() || moved || (g.pct_of(1.0, p.media_size) - 100.0).abs() > 1e-6 {
         let scale = param(
             "scale",
             "Scale",
