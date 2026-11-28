@@ -117,12 +117,14 @@ fn import_adds_tracks_media_and_clips_as_one_valid_batch() {
     assert_eq!(summary.media_added, 3, "broll.mp4 is reused");
     assert!(summary.missing.is_empty());
     assert_eq!(after.project.tracks.len(), 1 + summary.tracks);
-    // Imported video tracks sit above the existing ones, audio at the bottom.
-    assert!(after.project.tracks[0].name.starts_with("Imported"));
+    // Imported video tracks sit above the existing ones, audio at the bottom; lossless OTIO keeps the track names.
+    assert_eq!(after.project.tracks[0].name, "Text");
+    assert_eq!(after.project.tracks[3].name, "Main");
+    assert_eq!(after.project.tracks[3].id, "t_main", "the existing track is below the imported video tracks");
     assert_eq!(after.project.tracks.last().unwrap().kind, "audio");
     let fast = after.project.items.values().find(|i| i.name() == "Fast").unwrap();
     assert_eq!(fast.media_id(), Some("mx"));
-    assert_eq!(fast.fields["playbackSpeed"], json!(2.0));
+    assert_eq!(fast.fields["playbackSpeed"].as_f64(), Some(2.0));
     let intro = after.project.items.values().find(|i| i.name() == "Intro").unwrap();
     assert_eq!((intro.start, intro.end, intro.time_field("trimStart")), (0, 4_000_000, 1_500_000));
 }
@@ -236,13 +238,17 @@ fn report_is_empty_when_nothing_is_lost() {
 #[test]
 fn report_lists_items_left_out_and_properties_not_carried() {
     let d = rich_doc();
-    for f in [Format::Fcpxml, Format::Xml, Format::Edl, Format::Otio] {
+    // OTIO keeps every item whole; titles are noted because other tools see them as empty clips.
+    let otio = export_report(&d, None, Format::Otio, Rate::FPS30);
+    assert_eq!(otio.omitted.iter().map(|o| o.kind.as_str()).collect::<Vec<_>>(), vec!["titles"], "{otio:?}");
+    assert!(otio.not_carried.is_empty(), "{otio:?}");
+    for f in [Format::Fcpxml, Format::Xml, Format::Edl] {
         let r = export_report(&d, None, f, Rate::FPS30);
-        for kind in
-            ["captions", "motion graphics", "shader layers", "adjustment layers", "placeholders", "hidden items"]
-        {
+        for kind in ["captions", "motion graphics", "shader layers", "adjustment layers", "placeholders"] {
             assert_eq!(omitted(&r, kind), 1, "{f:?} {kind}: {r:?}");
         }
+        // Hidden items are written as disabled clips (an EDL counts this one, on V2, with the clips above V1).
+        assert_eq!(omitted(&r, "hidden items"), 0, "{f:?}: {r:?}");
         assert!(r.omitted.iter().all(|o| !o.reason.is_empty()), "{f:?}");
         for p in ["effects", "position, scale and rotation", "volume", "transitions"] {
             assert!(r.not_carried.iter().any(|x| x == p), "{f:?} {p}: {r:?}");

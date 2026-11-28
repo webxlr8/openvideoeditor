@@ -111,7 +111,7 @@ pub fn write(tl: &Timeline) -> String {
     }
 
     // Spine: V1 with gaps; every element knows its [offset, end) on the timeline.
-    let empty = Track { name: String::new(), clips: vec![] };
+    let empty = Track { name: String::new(), clips: vec![], ove: None };
     let v1 = tl.video.first().unwrap_or(&empty);
     let total = tl.duration().max(1);
     let mut spine: Vec<(i64, i64, Option<&Clip>)> = Vec::new();
@@ -251,6 +251,7 @@ pub fn read(text: &str) -> Result<Timeline> {
                     has_audio: ha,
                     has_video: hv && !is_audio,
                     text: None,
+                    ..Default::default()
                 })
             }
             "title" => {
@@ -273,6 +274,7 @@ pub fn read(text: &str) -> Result<Timeline> {
                     has_audio: false,
                     has_video: true,
                     text: Some(text),
+                    ..Default::default()
                 })
             }
             _ => None,
@@ -282,7 +284,7 @@ pub fn read(text: &str) -> Result<Timeline> {
         let off = fr(el.attribute("offset"));
         let el_start = fr(el.attribute("start"));
         if let Some(c) = make(el, off) {
-            lanes.entry(0).or_insert_with(|| Track { name: "V1".into(), clips: vec![] }).clips.push(c);
+            lanes.entry(0).or_insert_with(|| Track { name: "V1".into(), clips: vec![], ove: None }).clips.push(c);
         }
         for k in el.children().filter(|n| n.is_element() && n.attribute("lane").is_some()) {
             let lane: i32 = k.attribute("lane").and_then(|l| l.parse().ok()).unwrap_or(1);
@@ -293,6 +295,7 @@ pub fn read(text: &str) -> Result<Timeline> {
                     .or_insert_with(|| Track {
                         name: if lane > 0 { format!("V{}", lane + 1) } else { format!("A{}", -lane) },
                         clips: vec![],
+                        ove: None,
                     })
                     .clips
                     .push(c);
@@ -305,5 +308,5 @@ pub fn read(text: &str) -> Result<Timeline> {
         tr.clips.sort_by_key(|c| c.start);
         if lane >= 0 { video.push(tr) } else { audio.insert(0, tr) }
     }
-    Ok(Timeline { name, rate, width, height, video, audio })
+    Ok(Timeline { name, rate, width, height, video, audio, notes: vec![] })
 }

@@ -53,9 +53,9 @@ pub fn import_timeline_file(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, 
         }
         let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let rev = w.apply(ops, format!("import {name} ({} clips)", summary.clips))?;
-        let v = json!({"rev": rev, "tracks": summary.tracks, "clips": summary.clips, "mediaAdded": summary.media_added, "missing": summary.missing});
+        let v = json!({"rev": rev, "tracks": summary.tracks, "clips": summary.clips, "mediaAdded": summary.media_added, "missing": summary.missing, "notRestored": summary.not_restored});
         let text = format!(
-            "rev {rev}: imported {} clips on {} tracks ({} new media{}){}",
+            "rev {rev}: imported {} clips on {} tracks ({} new media{}){}{}",
             summary.clips,
             summary.tracks,
             summary.media_added,
@@ -64,6 +64,7 @@ pub fn import_timeline_file(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, 
             } else {
                 format!("; missing: {}", summary.missing.join(", "))
             },
+            summary.not_restored.iter().map(|n| format!("\n  not restored: {n}")).collect::<String>(),
             via(w)
         );
         Ok(Receipt::new(v, text))

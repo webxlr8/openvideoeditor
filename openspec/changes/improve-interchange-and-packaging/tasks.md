@@ -2,10 +2,10 @@
 
 ## 1. Interchange model and OTIO
 
-- [ ] 1.1 Extend the interchange model with transform, crop, opacity, volume in dB, fades, keyframes, enabled and source
+- [x] 1.1 Extend the interchange model with transform, crop, opacity, volume in dB, fades, keyframes, enabled and source
       timecode; add source timecode to the media probe if `add-audio-intelligence` has not; verify unit tests for the
       document-to-model conversion of each property.
-- [ ] 1.2 Write the full item under `metadata.ove` in OTIO and prefer it on import, with native fallback and report;
+- [x] 1.2 Write the full item under `metadata.ove` in OTIO and prefer it on import, with native fallback and report;
       verify the round-trip and extra-data-stripped scenarios.
 
 ## 2. FCPXML and FCP7 XML

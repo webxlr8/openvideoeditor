@@ -113,3 +113,24 @@ output version.
 - Default FCPXML target: Resolve (proposed, the most common cross-platform finishing tool) or Final Cut Pro.
 - Trim-to-used intermediate on Windows: DNxHR HQ or ProRes through the FFmpeg encoder; follows the decision in
   `extend-export-formats-and-queue`.
+
+## Results
+
+### Group 1: interchange model and OTIO (Windows 11 x64)
+
+- The model's extended properties live in `crates/ove-interchange/src/props.rs` in document units. Volume is a
+  linear-amplitude percent in the document, so `volume_db = 20·log10(volume / 100)`; silence is written as −96 dB.
+- Source timecode reuses the media record's `sourceTimecode` written by the probe from `add-audio-intelligence`. The
+  interchange crate reads the JSON and does not depend on the media crate.
+- Hidden items are now written as disabled clips instead of being left out. Only the EDL leaves them out and reports
+  it.
+- OTIO export keeps every item, including captions, motion graphics, adjustment layers and placeholders. Each clip
+  carries `metadata.ove = {version, item, media}`, and each track carries `metadata.ove = {version, track}`. Import
+  rebuilds each document track once, however many lanes it was spread over. Non-audio tracks go above the existing
+  tracks and audio tracks go below them, both in the original order.
+- Media fields that point into the source bundle (`thumbnailIds`, `waveformId`, `albumArtId`) are left out on import.
+  The new project makes its own.
+- `tests/fidelity.rs` checks the lossless round trip: 9 items (effects, colour grades, keyframes, a caption, a title,
+  an adjustment layer, a placeholder, a hidden clip, an unknown field) come back equal field by field, apart from
+  ids. It also checks a stripped file (cuts, media and the hidden state come back, and one note lists what was not
+  restored) and a file from a newer `metadata.ove` version (native fallback with a note).

@@ -198,6 +198,7 @@ pub fn read(text: &str) -> Result<Timeline> {
                                 has_audio: false,
                                 has_video: true,
                                 text: Some(text),
+                                ..Default::default()
                             });
                         }
                         let fid = ci.children().find(|c| c.has_tag_name("file")).and_then(|f| f.attribute("id"))?;
@@ -219,10 +220,11 @@ pub fn read(text: &str) -> Result<Timeline> {
                             has_audio: ha,
                             has_video: hv && !is_audio,
                             text: None,
+                            ..Default::default()
                         })
                     })
                     .collect();
-                Track { name: format!("{}{}", if kind == "audio" { "A" } else { "V" }, i + 1), clips }
+                Track { name: format!("{}{}", if kind == "audio" { "A" } else { "V" }, i + 1), clips, ove: None }
             })
             .filter(|t: &Track| !t.clips.is_empty())
             .collect()
@@ -243,5 +245,6 @@ pub fn read(text: &str) -> Result<Timeline> {
         height: 1080,
         video,
         audio,
+        notes: vec![],
     })
 }

@@ -79,7 +79,8 @@ pub(crate) fn unsupported_kind(kind: &str) -> (&'static str, &'static str) {
 }
 
 pub(crate) const PENDING: (&str, &str) = ("placeholders", "they have no media yet");
-pub(crate) const HIDDEN: (&str, &str) = ("hidden items", "hidden items are not written");
+pub(crate) const HIDDEN: (&str, &str) =
+    ("hidden items", "an EDL has no disabled clips, so hidden items are not written");
 pub(crate) const TOO_SHORT: (&str, &str) = ("clips shorter than one frame", "they vanish at this frame rate");
 
 /// Properties of written items that no format here carries: (document field, plain name, is it set?).
@@ -193,6 +194,10 @@ pub(crate) fn note_format(report: &mut ExportReport, t: &Timeline, format: Forma
             let v1_unlinked = t.video.first().map_or(0, |tr| unlinked(std::slice::from_ref(tr)));
             let a1_unlinked = t.audio.first().map_or(0, |tr| unlinked(std::slice::from_ref(tr)));
             report.omit("clips", v1_unlinked + a1_unlinked, unlinked_reason);
+            let disabled = |tr: Option<&crate::model::Track>| {
+                tr.map_or(0, |tr| tr.clips.iter().filter(|c| !c.enabled && c.kind != ClipKind::Title).count())
+            };
+            report.omit(HIDDEN.0, disabled(t.video.first()) + disabled(t.audio.first()), HIDDEN.1);
             if t.rate.ntsc() {
                 report.not_carried("drop-frame timecode (the EDL is written non-drop frame)");
             }
