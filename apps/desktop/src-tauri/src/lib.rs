@@ -187,6 +187,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             spend::spend_cap,
             spend::set_spend_cap,
             interchange::timeline_formats,
+            interchange::fcpxml_targets,
             interchange::export_timeline,
             interchange::import_timeline,
             // Timeline preview and export (render engine).

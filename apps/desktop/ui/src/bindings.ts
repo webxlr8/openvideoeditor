@@ -116,11 +116,13 @@ export const commands = {
 	 */
 	setSpendCap: (usd: number | null) => typedError<number | null, AppError>(__TAURI_INVOKE("set_spend_cap", { usd })),
 	timelineFormats: () => __TAURI_INVOKE<TimelineFormat[]>("timeline_formats"),
+	/**  The FCPXML targets, the default first. */
+	fcpxmlTargets: () => __TAURI_INVOKE<FcpxmlTarget[]>("fcpxml_targets"),
 	/**
 	 *  Writes the open project's timeline. `path: None` asks with a save dialog. `preview: true` writes nothing and only
 	 *  returns the report, so the person sees what won't carry over before choosing to continue.
 	 */
-	exportTimeline: (format: string, fps: number | null, path: string | null, preview: boolean) => typedError<TimelineExport_Serialize, AppError>(__TAURI_INVOKE("export_timeline", { format, fps, path, preview })),
+	exportTimeline: (format: string, fps: number | null, target: string | null, version: string | null, path: string | null, preview: boolean) => typedError<TimelineExport_Serialize, AppError>(__TAURI_INVOKE("export_timeline", { format, fps, target, version, path, preview })),
 	/**
 	 *  Adds a timeline file's tracks and clips to the open project as one revision. `path: None` asks with an open
 	 *  dialog (`None` when cancelled).
@@ -1307,6 +1309,13 @@ export type ExportRequest = {
 	fps: number,
 };
 
+/**  An editor an FCPXML file can be written for, and the format versions it opens (first: the default). */
+export type FcpxmlTarget = {
+	id: string,
+	label: string,
+	versions: string[],
+};
+
 /**  One drafted report. */
 export type FeedbackDraft = FeedbackDraft_Serialize | FeedbackDraft_Deserialize;
 
@@ -1642,6 +1651,13 @@ export type LocalModels_Serialize = {
 	/**  Free space on the store's disk in bytes, when known. */
 	freeBytes: number | null,
 	models: LocalModel_Serialize[],
+};
+
+/**  A property the file does not carry, the number of written items that use it, and the first few of their names. */
+export type LostProperty = {
+	property: string,
+	count: number,
+	items: string[],
 };
 
 /**  What the media panel's index pill shows. */
@@ -2452,6 +2468,8 @@ export type TimelineExport = TimelineExport_Serialize | TimelineExport_Deseriali
 export type TimelineExportReport = {
 	omitted: OmittedItems[],
 	notCarried: string[],
+	/**  The properties in `not_carried` that items use, with how many and up to three of their names. */
+	lost: LostProperty[],
 };
 
 /**  The written file (`None` when the dialog was cancelled or for a preview) and what it doesn't carry over. */

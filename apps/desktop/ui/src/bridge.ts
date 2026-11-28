@@ -2618,13 +2618,21 @@ function createMock(): {
         ].map(([id, label]) => ({ id, label, extension: id })),
       ),
     // A rough version of the core's report: item types timeline files can't hold, and what an EDL drops.
+    fcpxmlTargets: () =>
+      Promise.resolve([
+        { id: "resolve", label: "DaVinci Resolve", versions: ["1.10", "1.11", "1.12"] },
+        { id: "fcp", label: "Final Cut Pro", versions: ["1.10", "1.11", "1.12", "1.13", "1.14"] },
+      ]),
     exportTimeline: (
       format: string,
       fps: number | null,
+      target: string | null,
+      version: string | null,
       path: string | null,
       preview: boolean,
     ) => {
       track(`exportTimeline${preview ? "Report" : ""}:${format}@${fps}`);
+      if (target) track(`timelineTarget:${target}@${version}`);
       if (!project) return fail("invalid_argument", "Open a project first.");
       const omitted: { kind: string; count: number; reason: string }[] = [];
       const omit = (kind: string, count: number, reason: string) => {
@@ -2666,10 +2674,18 @@ function createMock(): {
           items.filter((i) => i.kind === "text").length,
           "an EDL has no titles",
         );
-      const notCarried = items.some((i) => i.transitionIn || i.transitionOut)
-        ? ["transitions"]
+      const moving = items.filter((i) => i.transitionIn || i.transitionOut);
+      const notCarried = moving.length ? ["transitions"] : [];
+      const lost = moving.length
+        ? [
+            {
+              property: "transitions",
+              count: moving.length,
+              items: moving.slice(0, 3).map((i) => i.name),
+            },
+          ]
         : [];
-      const report = { omitted, notCarried };
+      const report = { omitted, notCarried, lost };
       if (preview) return ok({ path: null, report });
       return ok({
         path: path ?? `/mock/exports/${project.name}.${format}`,

@@ -7,6 +7,7 @@ import type {
   ExportOptions,
   ExportPresetView,
   SavedRange,
+  FcpxmlTarget,
   TimelineExportReport,
 } from "./bindings";
 import { commands } from "./bridge";
@@ -103,12 +104,25 @@ export function CarryOverList({ report }: { report: TimelineExportReport }) {
             <span className="muted">— {o.reason}</span>
           </li>
         ))}
-        {report.notCarried.length > 0 && (
-          <li data-testid="timeline-not-carried">
-            <strong>Not kept on the clips that are written:</strong>{" "}
-            {report.notCarried.join(", ")}
-          </li>
-        )}
+        {report.notCarried.map((p) => {
+          const lost = report.lost.find((l) => l.property === p);
+          const more = lost && lost.count > lost.items.length ? ", …" : "";
+          return (
+            <li key={p} data-testid="timeline-not-carried">
+              <strong>{p.charAt(0).toUpperCase() + p.slice(1)}</strong>
+              {lost ? (
+                <span className="muted">
+                  {" "}
+                  — {lost.count} {lost.count === 1 ? "item" : "items"} (
+                  {lost.items.join(", ")}
+                  {more})
+                </span>
+              ) : (
+                <span className="muted"> — not kept</span>
+              )}
+            </li>
+          );
+        })}
       </ul>
       <p className="muted small">
         Your project keeps all of it; only the exported file goes without.
@@ -130,14 +144,43 @@ function TimelineExport({
 }) {
   const [format, setFormat] = useState("fcpxml");
   const [fps, setFps] = useState(30);
+  /** FCPXML: the editor the file is for and the format version (the core's list; the first is the default). */
+  const [targets, setTargets] = useState<FcpxmlTarget[]>([]);
+  const [target, setTarget] = useState<string | null>(null);
+  const [version, setVersion] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** The report for the chosen format, shown before writing when something won't carry over. */
   const [check, setCheck] = useState<TimelineExportReport | null>(null);
+  useEffect(() => {
+    let live = true;
+    commands
+      .fcpxmlTargets()
+      .then((t) => {
+        if (!live || t.length === 0) return;
+        setTargets(t);
+        setTarget(t[0].id);
+        setVersion(t[0].versions[0]);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  const fcpxml = format === "fcpxml";
+  const versions = targets.find((t) => t.id === target)?.versions ?? [];
+  const pickTarget = (id: string) => {
+    setTarget(id);
+    const v = targets.find((t) => t.id === id)?.versions ?? [];
+    // Keep the version when the new target opens it, else its default.
+    if (!version || !v.includes(version)) setVersion(v[0] ?? null);
+  };
+  const tgt = fcpxml ? target : null;
+  const ver = fcpxml ? version : null;
   const write = async () => {
     setBusy(true);
     try {
-      const r = await commands.exportTimeline(format, fps, null, false);
+      const r = await commands.exportTimeline(format, fps, tgt, ver, null, false);
       if (r.status === "error") onError(r.error);
       else if (r.data.path) setSaved(r.data.path);
     } finally {
@@ -148,7 +191,7 @@ function TimelineExport({
     setBusy(true);
     let report: TimelineExportReport;
     try {
-      const r = await commands.exportTimeline(format, fps, null, true);
+      const r = await commands.exportTimeline(format, fps, tgt, ver, null, true);
       if (r.status === "error") return onError(r.error);
       report = r.data.report;
     } finally {
@@ -220,6 +263,47 @@ function TimelineExport({
         </div>
         <span className="muted small">{note}</span>
       </div>
+      {fcpxml && targets.length > 0 && (
+        <>
+          <div className="xp-field">
+            <span>For</span>
+            <div className="xp-seg" data-testid="timeline-targets">
+              {targets.map((t) => (
+                <button
+                  key={t.id}
+                  className={target === t.id ? "on" : ""}
+                  onClick={() => pickTarget(t.id)}
+                  aria-pressed={target === t.id}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <span className="muted small">
+              Framing, crop, speed and keyframes are written the way this
+              editor reads them.
+            </span>
+          </div>
+          <div className="xp-field">
+            <span>Version</span>
+            <div className="xp-seg" data-testid="timeline-versions">
+              {versions.map((v) => (
+                <button
+                  key={v}
+                  className={version === v ? "on" : ""}
+                  onClick={() => setVersion(v)}
+                  aria-pressed={version === v}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+            <span className="muted small">
+              Only the versions this editor opens are listed.
+            </span>
+          </div>
+        </>
+      )}
       <div className="xp-field">
         <span>Frame rate</span>
         <div className="xp-seg">

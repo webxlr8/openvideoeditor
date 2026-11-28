@@ -55,6 +55,40 @@ pub struct OmittedItems {
 pub struct TimelineExportReport {
     pub omitted: Vec<OmittedItems>,
     pub not_carried: Vec<String>,
+    /// The properties in `not_carried` that items use, with how many and up to three of their names.
+    pub lost: Vec<LostProperty>,
+}
+
+/// A property the file does not carry, the number of written items that use it, and the first few of their names.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LostProperty {
+    pub property: String,
+    pub count: u32,
+    pub items: Vec<String>,
+}
+
+/// An editor an FCPXML file can be written for, and the format versions it opens (first: the default).
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FcpxmlTarget {
+    pub id: String,
+    pub label: String,
+    pub versions: Vec<String>,
+}
+
+/// The FCPXML targets, the default first.
+#[tauri::command]
+#[specta::specta]
+pub fn fcpxml_targets() -> Vec<FcpxmlTarget> {
+    ove_interchange::Target::ALL
+        .iter()
+        .map(|t| FcpxmlTarget {
+            id: t.id().into(),
+            label: t.label().into(),
+            versions: t.versions().iter().map(|v| v.label()).collect(),
+        })
+        .collect()
 }
 
 impl From<ove_interchange::ExportReport> for TimelineExportReport {
@@ -66,6 +100,11 @@ impl From<ove_interchange::ExportReport> for TimelineExportReport {
                 .map(|o| OmittedItems { kind: o.kind, count: o.count as u32, reason: o.reason })
                 .collect(),
             not_carried: r.not_carried,
+            lost: r
+                .lost
+                .into_iter()
+                .map(|l| LostProperty { property: l.property, count: l.count as u32, items: l.items })
+                .collect(),
         }
     }
 }
@@ -86,31 +125,39 @@ pub async fn export_timeline(
     app: AppHandle,
     format: String,
     fps: f64,
+    target: Option<String>,
+    version: Option<String>,
     path: Option<String>,
     preview: bool,
 ) -> AppResult<TimelineExport> {
-    crate::worker::guarded("export_timeline", async move { export_timeline_now(&app, &format, fps, path, preview) })
-        .await
+    crate::worker::guarded("export_timeline", async move {
+        export_timeline_now(&app, &format, fps, (target.as_deref(), version.as_deref()), path, preview)
+    })
+    .await
 }
 
 fn export_timeline_now(
     app: &AppHandle,
     format: &str,
     fps: f64,
+    (target, version): (Option<&str>, Option<&str>),
     path: Option<String>,
     preview: bool,
 ) -> AppResult<TimelineExport> {
     let f = format_of(format)?;
+    let rate = Rate::from_fps(if fps > 0.0 { fps } else { 30.0 });
+    let opts = ove_interchange::ExportOptions::new(f, rate)
+        .with_target(target, version)
+        .map_err(|e| AppError::new(ErrorCode::InvalidArgument, e.to_string()))?;
     let (out, name) = {
         let state = app.state::<AppState>();
         let g = lock(&state.projects.open)?;
         let p = g.as_ref().ok_or_else(|| AppError::new(ErrorCode::InvalidArgument, "Open a project first."))?;
-        let rate = Rate::from_fps(if fps > 0.0 { fps } else { 30.0 });
         if preview {
-            let report = ove_interchange::export_report(p.doc(), Some(p.bundle()), f, rate);
+            let report = ove_interchange::export_report_with(p.doc(), Some(p.bundle()), &opts);
             return Ok(TimelineExport { path: None, report: report.into() });
         }
-        (ove_interchange::export_with_report(p.doc(), Some(p.bundle()), f, rate), p.doc().project.name.clone())
+        (ove_interchange::export_with(p.doc(), Some(p.bundle()), &opts), p.doc().project.name.clone())
     };
     let report: TimelineExportReport = out.report.into();
     let path = match path {
