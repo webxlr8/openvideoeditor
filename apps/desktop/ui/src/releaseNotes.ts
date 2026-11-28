@@ -48,7 +48,7 @@ export const RELEASE_NOTES: ReleaseNotes = {
     },
     {
       title: "Windows",
-      text: "Faster timeline text, much less memory on Home, a software fallback when the GPU declines a video, and AV1 on the hardware path.",
+      text: "Faster timeline text, the GPU opened only when video is shown, a software fallback when the GPU declines a video, and AV1 on the hardware path.",
     },
     {
       title: "Settings",
@@ -61,6 +61,10 @@ export const RELEASE_NOTES: ReleaseNotes = {
     "Generation sends your prompt and any reference image to the provider you pick, after you approve the price. Keys are kept in the system keychain.",
   ],
   limitations: [
+    {
+      title: "Memory",
+      text: "Over our 250 MB target: with a project and one clip open the app uses about 500 MB (about 700 MB for 4K60), plus about 350 MB for WebView2. Machines with 8 GB of RAM may slow down. We fix this before the public alpha.",
+    },
     {
       title: "Not in this build",
       text: "macOS. Chat through installed agents (Claude Code, Codex): not yet; coming next. Semantic media search, DirectML, SVT-AV1 and the remote model catalog.",

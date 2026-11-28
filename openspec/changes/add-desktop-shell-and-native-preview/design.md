@@ -319,3 +319,16 @@ Observations:
   holds about 100 MB working set and 250 MB private on this driver), and the decoder thread counts above. With a file
   open the 250 MB note is still exceeded: the GPU device, the decoder and the 8-frame queue (about 12 MB per 4K frame).
   The first frame waits for the device to open (about 300 ms on this machine).
+- Again on `dev` (waves 0–3 and the phase2 port), 2026-11-28. These measurements use the release build from
+  `tools/package.sh` and a throwaway library holding one project with one clip:
+  - Installers: NSIS **32.0 MB**, MSI **44.9 MB**.
+  - Cold start: **485–761 ms** over 5 runs.
+  - Idle memory 15 s after the project opened through `ove app open`, with the background-task queue empty
+    (`ove tasks wait` returned at once): **69–84 MB (81 MB)** on Home.
+  - With a 320×180 H.264 clip: **496–507 MB (849 MB)**.
+  - With a 3840×2160 60 fps H.264 clip: **699–703 MB (1061–1064 MB)**.
+  - Even the 320×180 clip costs about 500 MB, so most of it is spent per open project (GPU device, compositor,
+    engine), not per pixel. The 250 MB budget is still missed; the alpha.2 release notes say so, and it is a gate for
+    alpha.3 (`docs/releases/plan-0.1.0-alpha.2.md`).
+  - Candidates: the playback frame queue (8 frames, filled even while paused) and the compositor's spare textures
+    (up to 4 per size).

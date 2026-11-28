@@ -85,6 +85,25 @@ Gates before tagging:
   - no network traffic except to providers the person has given a key for;
   - the three budgets in section 2.
 
+**Budgets measured on 2026-11-28** (release build, Windows 11 x64, NVIDIA GPU):
+- installer 32.0 MB (NSIS), 44.9 MB (MSI): pass;
+- cold start to `ui ready` 485–761 ms over 5 runs: pass;
+- idle memory of the app process 15 s after a project opens, with the task queue empty: 496–507 MB with a
+  320×180 H.264 clip, 699–703 MB with a 3840×2160 60 fps clip; about 80 MB on Home. WebView2 adds about 350 MB.
+  **Fail** (budget 250 MB).
+
+**Memory waiver, for alpha.2 only.** The CTO and CEO reviewers approved handing alpha.2 to private testers with the
+miss stated in the release notes, **subject to the owner's explicit approval**. The memory budget is a hard gate for
+alpha.3 and the public alpha: the 4K figure must be at or under 250 MB, not counting WebView2. The fix belongs to
+`add-desktop-shell-and-native-preview` task 6.2; `add-background-tasks-and-media-derivatives` task 7.3 verifies it.
+First candidates the CTO reviewer named:
+- decoded frames queued for playback: 8 by default (`crates/ove-media/src/worker.rs`), and the queue fills while
+  paused; 3 would save about 60 MB at 4K;
+- the compositor keeps up to 4 spare textures per size (`crates/ove-gpu/src/compositor/mod.rs`); 2, cleared when
+  idle, would save up to about 66 MB per size at 4K.
+Because a 320×180 clip already costs about 500 MB, most of the memory is spent per open project (GPU device, compositor,
+engine), not per pixel.
+
 The version stays 0.1.0 in `Cargo.toml` and `tauri.conf.json`. The tag is `v0.1.0-alpha.2`. The release notes go
 in `docs/releases/0.1.0-alpha.2.md`, which `release.yml` requires. They must say:
 - macOS has not been tested in the built app;
