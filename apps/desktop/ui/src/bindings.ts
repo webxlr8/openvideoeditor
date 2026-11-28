@@ -120,6 +120,13 @@ export const commands = {
 	cancelGeneration: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("cancel_generation", { id })),
 	/**  Voices in the ElevenLabs account (JSON array). */
 	listVoices: () => typedError<string, AppError>(__TAURI_INVOKE("list_voices")),
+	/**
+	 *  Searches Pexels: `kind` is `photo` or `video`; `orientation` is `landscape`, `portrait` or `square`. JSON
+	 *  `{items, total, page, more}`.
+	 */
+	stockSearch: (kind: string, query: string, orientation: string | null, page: number | null) => typedError<string, AppError>(__TAURI_INVOKE("stock_search", { kind, query, orientation, page })),
+	/**  Downloads stock results (JSON array of the items `stock_search` returned) into the project and imports them. */
+	stockImport: (itemsJson: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("stock_import", { itemsJson })),
 	/**  The person's answer to a price card. */
 	answerSpend: (quoteId: string, approved: boolean) => typedError<null, AppError>(__TAURI_INVOKE("answer_spend", { quoteId, approved })),
 	/**  The most an agent session may spend on generation (USD). */

@@ -1,4 +1,4 @@
-// Settings (change 13): library, generation provider keys, assistant key, agents and the command line, shortcuts,
+// Settings (change 13): library, API keys (every provider in one place), agents and the command line, shortcuts,
 // privacy. Keys go to the system credential store through the core; nothing here is stored in plain files.
 
 import { useEffect, useState } from "react";
@@ -38,6 +38,7 @@ import {
 
 const SECTIONS = [
   { id: "library", label: "Library" },
+  { id: "keys", label: "API keys" },
   { id: "generation", label: "Generation" },
   { id: "assistant", label: "Assistant" },
   { id: "agents", label: "Agents & command line" },
@@ -497,40 +498,20 @@ export function Settings({
             </p>
           </section>
         )}
-        {section === "generation" && (
+        {section === "keys" && (
           <section>
-            <h3>Generation</h3>
+            <h3>API keys</h3>
             <p className="muted">
-              Images, video, voice, music and sound effects are made with your
-              own accounts. Each request shows its estimated cost and asks
-              before spending; the provider bills you directly.
+              Use your own accounts: paste a key for each service you want. Keys
+              are kept in the system credential store, never in project files
+              or logs, and each is sent only to its own service, which bills
+              you directly. A key in the environment variable shown is used
+              when none is saved here.
             </p>
-            <p className="muted small" data-testid="generation-data">
-              Generation sends the prompt and any reference image you attach
-              to the provider you pick, and nothing else.
-            </p>
-            {catalog.keys.map((k) => (
-              <KeyEntry
-                key={k.provider}
-                status={k}
-                onSaved={setCatalog}
-                onError={onError}
-              />
-            ))}
-            <SpendCapField onError={onError} />
-          </section>
-        )}
-        {section === "assistant" && (
-          <section>
-            <h3>Assistant</h3>
-            <p className="muted">
-              The assistant uses your Anthropic API key, kept in the system
-              credential store.
-            </p>
-            <AssistantDataList />
-            <div className="gen-key">
+            <div className="gen-key" data-testid="key-anthropic">
               <div className="gen-key-head">
                 <strong>Anthropic</strong>
+                <span className="muted small">The built-in assistant</span>
                 <span className={`badge${agent?.hasKey ? " ok" : ""}`}>
                   {agent?.hasKey ? "key saved" : "no key"}
                 </span>
@@ -590,6 +571,49 @@ export function Settings({
                 </p>
               )}
             </div>
+            {catalog.keys.map((k) => (
+              <KeyEntry
+                key={k.provider}
+                status={k}
+                onSaved={setCatalog}
+                onError={onError}
+              />
+            ))}
+          </section>
+        )}
+        {section === "generation" && (
+          <section>
+            <h3>Generation</h3>
+            <p className="muted">
+              Images, video, voice, music and sound effects are made with your
+              own accounts. Each request shows its estimated cost and asks
+              before spending; the provider bills you directly.
+            </p>
+            <p className="muted small" data-testid="generation-data">
+              Generation sends the prompt and any reference image you attach
+              to the provider you pick, and nothing else.
+            </p>
+            <KeysPointer
+              what="Generation keys"
+              has={catalog.keys.some((k) => k.hasKey && k.provider !== "pexels")}
+              onOpen={() => setSection("keys")}
+            />
+            <SpendCapField onError={onError} />
+          </section>
+        )}
+        {section === "assistant" && (
+          <section>
+            <h3>Assistant</h3>
+            <p className="muted">
+              The assistant uses your Anthropic API key, kept in the system
+              credential store.
+            </p>
+            <AssistantDataList />
+            <KeysPointer
+              what="Anthropic key"
+              has={!!agent?.hasKey}
+              onOpen={() => setSection("keys")}
+            />
             <h4>Spending and limits</h4>
             <p className="muted small">
               Costs are estimates from the token counts the API reports;
@@ -841,6 +865,20 @@ export function Settings({
           </section>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Where a section's keys live now: one line with their state and a button to the API keys page. */
+function KeysPointer({ what, has, onOpen }: { what: string; has: boolean; onOpen: () => void }) {
+  return (
+    <div className="set-row" data-testid="keys-pointer">
+      <span className="small">
+        {what}: {has ? "saved" : "not set yet"}. Keys for every service are in API keys.
+      </span>
+      <button className="btn" onClick={onOpen} data-testid="open-keys">
+        API keys…
+      </button>
     </div>
   );
 }

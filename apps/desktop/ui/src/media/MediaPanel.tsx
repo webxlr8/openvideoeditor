@@ -17,6 +17,7 @@ import { SkimThumb, tileStyle } from "../SkimThumb";
 import { sizeText } from "../storage/ModelsSection";
 import "./media.css";
 import { AskAssistant } from "../chat/AskAssistant";
+import { StockSearch } from "./StockSearch";
 
 /** Typing pauses this long before a search runs. */
 export const DEBOUNCE_MS = 250;
@@ -154,6 +155,7 @@ export function MediaPanel({
   onPick: (m: MediaView_Serialize) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [stock, setStock] = useState(false);
   const [debounced, setDebounced] = useState("");
   const [scope, setScope] = useState<Scope>("all");
   const [result, setResult] = useState<SearchResult | null>(null);
@@ -241,6 +243,12 @@ export function MediaPanel({
   const want = (s: Scope) => scope === "all" || scope === s;
   const searchingNow = !!debounced;
 
+  if (stock)
+    return (
+      <div className="media-panel" data-testid="media-panel">
+        <StockSearch onClose={() => setStock(false)} />
+      </div>
+    );
   return (
     <div className="media-panel" data-testid="media-panel">
       <div className="panel-search">
@@ -257,6 +265,11 @@ export function MediaPanel({
         <button className="btn" onClick={onImport} data-testid="import">
           <Icon name="plus" size={15} /> Import
         </button>
+        {project && (
+          <button className="btn" onClick={() => setStock(true)} title="Free stock photos and video from Pexels" data-testid="stock-open">
+            Stock
+          </button>
+        )}
         {onImportTimeline && (
           <button
             className="icon-btn"

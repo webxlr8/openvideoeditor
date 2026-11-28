@@ -124,7 +124,7 @@ pub enum KeyCmd {
 
 fn provider(s: &str) -> Result<Provider, Fail> {
     Provider::parse(s)
-        .ok_or_else(|| Fail::new("provider.unknown", format!("unknown provider {s} (fal, openai, elevenlabs)")))
+        .ok_or_else(|| Fail::new("provider.unknown", format!("unknown provider {s} (fal, openai, elevenlabs, pexels)")))
 }
 
 fn request(a: &GenArgs) -> Request {

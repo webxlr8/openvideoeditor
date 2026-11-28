@@ -1378,10 +1378,17 @@ fn add_probed(
     app: &AppHandle,
     state: &AppState,
     bundle: &Path,
-    probed: Vec<Probed>,
+    mut probed: Vec<Probed>,
     now: i64,
     source: Source,
+    extra: &HashMap<PathBuf, Map<String, Value>>,
 ) -> AppResult<ProjectView> {
+    // Fields the caller sets on new media (a stock file's folder, name and credits), in the same revision.
+    for f in &mut probed {
+        if let (Some(more), Some(media)) = (extra.get(&f.path), f.media.as_object_mut()) {
+            media.extend(more.clone());
+        }
+    }
     let mut g = lock(&state.projects.open)?;
     let p = g.as_ref().ok_or_else(|| AppError::new(ErrorCode::InvalidArgument, "Open or create a project first."))?;
     if p.bundle() != bundle {
@@ -1406,6 +1413,16 @@ pub async fn import_media(app: AppHandle, paths: Vec<String>) -> AppResult<Proje
 
 /// Imports files as one revision attributed to `source` (the editor, or the assistant's `import_media` tool).
 pub(crate) async fn import_paths(app: AppHandle, paths: Vec<String>, source: Source) -> AppResult<ProjectView> {
+    import_paths_with(app, paths, source, HashMap::new()).await
+}
+
+/// [`import_paths`], also setting media fields (`folder`, `name`, `tags`) on the files in `extra`, keyed by path.
+pub(crate) async fn import_paths_with(
+    app: AppHandle,
+    paths: Vec<String>,
+    source: Source,
+    extra: HashMap<PathBuf, Map<String, Value>>,
+) -> AppResult<ProjectView> {
     let now = ove_core::Clock::now_ms(&ove_core::SystemClock);
     let a = app.clone();
     let (bundle, probed, errors) =
@@ -1419,7 +1436,8 @@ pub(crate) async fn import_paths(app: AppHandle, paths: Vec<String>, source: Sou
         })
         .collect();
     let b = bundle.clone();
-    let v = serial(&app, "import_media", move |app, state| add_probed(app, state, &b, probed, now, source)).await?;
+    let v =
+        serial(&app, "import_media", move |app, state| add_probed(app, state, &b, probed, now, source, &extra)).await?;
     // The files are listed now; thumbnails follow as their tasks finish.
     queue_thumbnails(&app, &bundle, thumbs);
     if !errors.is_empty() {

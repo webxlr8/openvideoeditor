@@ -64,7 +64,7 @@ describe("settings", () => {
     render(<App />);
     fireEvent.click(screen.getByTestId("nav-settings"));
     await screen.findByTestId("settings");
-    fireEvent.click(screen.getByTestId("set-generation"));
+    fireEvent.click(screen.getByTestId("set-keys"));
     const el = await screen.findByTestId("key-elevenlabs");
     fireEvent.change(el.querySelector("input")!, {
       target: { value: "el-key-0123456789abcdef" },

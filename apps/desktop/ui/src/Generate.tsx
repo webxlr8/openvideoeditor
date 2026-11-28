@@ -29,6 +29,8 @@ export interface KeyStatus {
   label: string;
   keyUrl: string;
   envVar: string;
+  /** What the app uses the provider for. */
+  usedFor?: string;
   hasKey: boolean;
   source: string | null;
 }
@@ -146,6 +148,7 @@ export function KeyEntry({
     <div className="gen-key" data-testid={`key-${status.provider}`}>
       <div className="gen-key-head">
         <strong>{status.label}</strong>
+        {status.usedFor && <span className="muted small">{status.usedFor}</span>}
         {status.hasKey ? (
           <span className="badge ok">
             {status.source === "environment"

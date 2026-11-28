@@ -5,6 +5,7 @@
 pub mod elevenlabs;
 pub mod fal;
 pub mod openai;
+pub mod pexels;
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -117,7 +118,7 @@ pub fn agent() -> ureq::Agent {
 }
 
 /// The HTTP agent for downloading outputs (no key is ever set on it; CDNs redirect).
-fn download_agent() -> ureq::Agent {
+pub(crate) fn download_agent() -> ureq::Agent {
     ove_guard::http::agent_builder()
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(300))
@@ -273,10 +274,12 @@ pub fn run(model: &Model, req: &Request, aspect: &str, r: &mut Run) -> Result<Ou
         Provider::Fal => fal::run(model, req, aspect, r),
         Provider::OpenAi => openai::run(model, req, aspect, r),
         Provider::ElevenLabs => elevenlabs::run(model, req, r),
+        Provider::Pexels => Err(GenError::new("model.kind", "Pexels has stock media to search, not models to run")),
     }
 }
 
-/// Tries a key with a free request that only lists something (OpenAI's models, the ElevenLabs account's voices).
+/// Tries a key with a free request that only lists something (OpenAI's models, the ElevenLabs account's voices,
+/// one curated Pexels photo).
 /// `Ok(false)`: the provider has no such request (fal.ai), so the key is checked on first use.
 pub fn check_key(provider: Provider, key: &str) -> Result<bool> {
     ove_guard::register_secret(key);
@@ -298,6 +301,16 @@ pub fn check_key(provider: Provider, key: &str) -> Result<bool> {
                 .query("page_size", "1")
                 .call()
                 .map_err(|e| http_error("ElevenLabs", e))?;
+            Ok(true)
+        }
+        Provider::Pexels => {
+            let root = base("OVE_PEXELS_URL", "https://api.pexels.com");
+            agent()
+                .get(&format!("{root}/v1/curated"))
+                .set("Authorization", key)
+                .query("per_page", "1")
+                .call()
+                .map_err(|e| http_error("Pexels", e))?;
             Ok(true)
         }
         Provider::Fal => Ok(false),
