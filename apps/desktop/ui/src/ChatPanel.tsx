@@ -902,9 +902,10 @@ export function AssistantDataList() {
     <ul className="data-list small" data-testid="assistant-data">
       <li>
         Sent to Anthropic: the timeline as text (item names and times, text and caption words, media file names), this
-        chat, and the results of the assistant's tools.
+        chat, what you mention in it, and the results of the assistant's tools. When the assistant looks at the
+        picture, that includes still frames of the timeline; a picture you mention is attached, downscaled.
       </li>
-      <li>Never sent: your media files or video frames.</li>
+      <li>Never sent: your media files themselves.</li>
       <li>Nothing else leaves this computer, and there is no telemetry.</li>
     </ul>
   );

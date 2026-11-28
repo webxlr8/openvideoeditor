@@ -1,5 +1,5 @@
 // What's new in this release, shown by Home → Changelog. Mirrors the highlights and known limitations in
-// docs/releases/0.1.0-alpha.1.md: change both together.
+// docs/releases/0.1.0-alpha.2.md: change both together.
 
 export interface ReleaseHighlight {
   title: string;
@@ -17,77 +17,69 @@ export interface ReleaseNotes {
 }
 
 export const RELEASE_NOTES: ReleaseNotes = {
-  name: "OpenVideoEditor 0.1.0 alpha 1",
-  tag: "v0.1.0-alpha.1",
+  name: "OpenVideoEditor 0.1.0 alpha 2",
+  tag: "v0.1.0-alpha.2",
   intro:
-    "The first alpha for invited testers. Expect rough edges. Your project is saved as a new revision after every edit, but keep copies of anything you can't lose.",
+    "A Windows-only alpha for invited testers. Expect rough edges. Your project is saved as a new revision after every edit, but keep copies of anything you can't lose.",
   highlights: [
     {
-      title: "Edit",
-      text: "Import footage, then cut, trim, split, move and stack clips on a multi-track timeline, with undo, redo and a full History you can restore from.",
-    },
-    {
-      title: "Style",
-      text: "Titles with 16 animations, 41 effects, 24 transitions, 15 layouts, and colour wheels, curves and LUTs.",
-    },
-    {
-      title: "Captions",
-      text: "Made on your computer in 21 styles, with a transcript editor. Speech models download the first time you use them.",
-    },
-    {
-      title: "Motion graphics",
-      text: "Sandboxed code items, with 8 templates to start from.",
-    },
-    {
       title: "Assistant",
-      text: "Uses your own Anthropic API key and edits the same timeline you see. Each turn shows what it changed, with Show and Undo this turn. Costs are shown per turn, chat and project, and you can set spend caps in Settings → Assistant.",
+      text: "Mention media, clips or the marked range with @, and it edits them without reading the whole timeline first. Panels hand it prepared requests you edit before sending, / picks a skill or template, and its reasoning shows in a collapsible block.",
     },
     {
-      title: "Generate",
-      text: "Images, video, voice, music and sound effects with your own fal.ai, OpenAI or ElevenLabs keys. You see the cost first, and nothing is spent until you confirm.",
+      title: "Agents at work",
+      text: "While the assistant or an external agent works, the timeline shows what it reads and changes, with the agent's name. History groups changes by agent and can undo one agent's changes.",
+    },
+    {
+      title: "Editing",
+      text: "Linked audio and video; ripple, roll, slip and slide; markers, keyframe lanes and named versions; transcript editing that removes words and dead air; sync and beats.",
+    },
+    {
+      title: "Audio",
+      text: "Volume keyframes, waveforms, meters, scrubbing, ducking under dialogue and loudness presets.",
     },
     {
       title: "Export",
-      text: "MP4 (H.264 + AAC) at 720p, 1080p or 4K. Your previous file is only replaced once the new export has finished.",
+      text: "HEVC, ProRes, DNxHR, VP9 and WAV besides H.264; a queue that survives a restart; save a range as media.",
     },
     {
-      title: "Exchange timelines",
-      text: "Final Cut Pro, DaVinci Resolve and Premiere Pro (FCPXML, XML, EDL, OpenTimelineIO). Before it writes, the dialog lists anything that won't carry over.",
+      title: "Viewer and GPU",
+      text: "Compositing on the GPU with chroma key and scopes; select, move, scale, rotate and crop in the viewer, with guides and full screen.",
     },
     {
-      title: "Agents and scripts",
-      text: "The ove command line and an MCP server for Claude Code, Codex and other agents (ove skills install).",
+      title: "Windows",
+      text: "Faster timeline text, much less memory on Home, a software fallback when the GPU declines a video, and AV1 on the hardware path.",
+    },
+    {
+      title: "Settings",
+      text: "Choose another library folder, and add the ove command line to PATH.",
     },
   ],
   privacy: [
     "No account, no sign-in, no telemetry. Media never leaves your computer.",
-    "The assistant sends the timeline as text, your chat and tool results to Anthropic, never media files or frames. Generation sends your prompt and any reference image to the provider you pick.",
-    "Keys are kept in the system keychain. Crash reports stay on your computer unless you copy one into a bug report.",
+    "The assistant sends the timeline as text, your chat, what you mention and tool results to Anthropic. When it looks at the picture that includes still frames of the timeline, and a picture you mention is attached, downscaled. It never sends your media files themselves.",
+    "Generation sends your prompt and any reference image to the provider you pick, after you approve the price. Keys are kept in the system keychain.",
   ],
   limitations: [
     {
-      title: "Speed",
-      text: "The timeline preview is rendered on the CPU at 540p and 30 fps, so heavy effects or several 4K streams may stutter. There are no proxies yet.",
+      title: "Not in this build",
+      text: "macOS. Chat through installed agents (Claude Code, Codex): not yet; coming next. Semantic media search, DirectML, SVT-AV1 and the remote model catalog.",
     },
     {
-      title: "Hardware",
-      text: "The timeline preview does not use hardware decoding yet (the single-clip viewer does).",
+      title: "Images",
+      text: "This build's FFmpeg cannot read PNG and JPEG files, so importing a picture and generated images fail. The next build fixes this.",
     },
     {
-      title: "HDR",
-      text: "HLG and PQ footage (such as from an iPhone) is shown and exported tone-mapped to SDR. HDR export is not available.",
+      title: "Export",
+      text: "H.264 uses Windows' Media Foundation encoder (hardware when available). OpenH264 is not included.",
     },
     {
-      title: "Export formats",
-      text: "MP4 with H.264 only, at whole-number frame rates (24–60), so no 23.976 or 29.97. Without a hardware H.264 encoder, export falls back to a lower-quality codec and tells you.",
+      title: "Not measured yet",
+      text: "Playback speed on the reference machines, transcript accuracy, and AI generation with live provider keys.",
     },
     {
-      title: "Not in this alpha",
-      text: "Subject masks (subject and background regions apply to the whole frame), auto-reframe that follows a person, silence and filler-word removal, loudness normalisation, noise reduction, speaker labels in captions, stock media, voice cloning and in-place updates.",
-    },
-    {
-      title: "Interchange",
-      text: "Captions, motion graphics, effects, keyframes and transitions don't carry over to other editors. The export dialog lists them.",
+      title: "Unsigned",
+      text: "The installer is not signed, so SmartScreen warns, and there is no in-place update.",
     },
   ],
 };

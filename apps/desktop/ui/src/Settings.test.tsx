@@ -110,7 +110,8 @@ describe("settings", () => {
   it("privacy lists what leaves the computer and nothing vaguer", async () => {
     await openSettings("privacy");
     const list = (await screen.findByTestId("privacy-list")).textContent ?? "";
-    expect(list).toContain("never sends media files or video frames");
+    expect(list).toContain("still frames of the timeline");
+    expect(list).toContain("never sends your media files themselves");
     expect(list).toContain("prompt and any reference image you attach to the provider you pick");
     expect(list).toContain("no telemetry");
   });

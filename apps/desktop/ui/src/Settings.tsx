@@ -693,9 +693,11 @@ export function Settings({
             <ul className="set-list" data-testid="privacy-list">
               <li>
                 The assistant sends the timeline as text (item names and
-                times, text and caption words, media file names), the chat and
-                the results of its tools to Anthropic. It never sends media
-                files or video frames.
+                times, text and caption words, media file names), the chat,
+                what you mention and the results of its tools to Anthropic.
+                When it looks at the picture, that includes still frames of the
+                timeline, and a picture you mention is attached, downscaled. It
+                never sends your media files themselves.
               </li>
               <li>
                 Generation sends the prompt and any reference image you

@@ -69,12 +69,12 @@ describe("What's new", () => {
       screen.getByTestId("whats-new-highlights"),
     ).getAllByRole("listitem");
     expect(highlights.length).toBe(RELEASE_NOTES.highlights.length);
-    expect(dialog.textContent).toContain("History");
-    expect(dialog.textContent).toContain("21 styles");
+    expect(dialog.textContent).toContain("History groups changes by agent");
+    expect(dialog.textContent).toContain("still frames of the timeline");
     const limits = screen.getByTestId("whats-new-limitations").textContent;
-    expect(limits).toContain("540p");
-    expect(limits).toContain("H.264 only");
-    expect(limits).toContain("loudness normalisation");
+    expect(limits).toContain("macOS");
+    expect(limits).toContain("Chat through installed agents");
+    expect(limits).toContain("PNG and JPEG");
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByTestId("whats-new")).toBeNull();
     fireEvent.click(screen.getByTestId("nav-changelog"));
