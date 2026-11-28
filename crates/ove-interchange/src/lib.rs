@@ -21,6 +21,7 @@ use ove_core::model::Document;
 use ove_core::ops::Op;
 use ove_core::time::micros_to_json;
 
+pub use fcpxml::{Target, Version};
 pub use model::{Clip, ClipKind, Rate, Timeline, Track};
 pub use props::{Crop, Key, KeyProp, KeyTrack, Props, SourceTc, Transform};
 pub use report::{ExportReport, Omitted};
@@ -31,13 +32,16 @@ pub enum Error {
     Parse(String),
     #[error("unknown format: {0} (use fcpxml, xml, edl or otio)")]
     Format(String),
+    /// An export option the format or target does not take.
+    #[error("{0}")]
+    Option(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
-    /// FCPXML 1.11 — Final Cut Pro, DaVinci Resolve.
+    /// FCPXML 1.10–1.14 — Final Cut Pro, DaVinci Resolve.
     Fcpxml,
     /// Final Cut Pro 7 XML — Premiere Pro, Resolve.
     Xml,
@@ -89,6 +93,40 @@ pub struct Exported {
     pub report: ExportReport,
 }
 
+/// What to write: format, frame rate, and for FCPXML the target editor and version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExportOptions {
+    pub format: Format,
+    pub rate: Rate,
+    pub fcpxml: fcpxml::Options,
+}
+
+impl ExportOptions {
+    /// The format at a rate, for the default FCPXML target and version.
+    pub fn new(format: Format, rate: Rate) -> ExportOptions {
+        ExportOptions { format, rate, fcpxml: fcpxml::Options::default() }
+    }
+
+    /// Sets the FCPXML target and version from their names (`resolve` / `fcp`, `1.10` … `1.14`) and checks that the
+    /// target opens that version. Other formats refuse a target or version.
+    pub fn with_target(mut self, target: Option<&str>, version: Option<&str>) -> Result<ExportOptions> {
+        if self.format != Format::Fcpxml && (target.is_some() || version.is_some()) {
+            return Err(Error::Option(format!(
+                "a target and version apply to FCPXML only, not to {}",
+                self.format.label()
+            )));
+        }
+        if let Some(t) = target {
+            self.fcpxml.target = Target::parse(t)?;
+        }
+        if let Some(v) = version {
+            self.fcpxml.version = Version::parse(v)?;
+        }
+        self.fcpxml.check()?;
+        Ok(self)
+    }
+}
+
 /// Writes a project's timeline in a format. `bundle` resolves media owned by the bundle.
 pub fn export(doc: &Document, bundle: Option<&Path>, format: Format, rate: Rate) -> String {
     export_with_report(doc, bundle, format, rate).text
@@ -96,9 +134,15 @@ pub fn export(doc: &Document, bundle: Option<&Path>, format: Format, rate: Rate)
 
 /// Writes a project's timeline in a format, with the report of what the file leaves out.
 pub fn export_with_report(doc: &Document, bundle: Option<&Path>, format: Format, rate: Rate) -> Exported {
-    let (t, report) = prepare(doc, bundle, format, rate);
-    let text = match format {
-        Format::Fcpxml => fcpxml::write(&t),
+    export_with(doc, bundle, &ExportOptions::new(format, rate))
+}
+
+/// Writes a project's timeline with options, with the report of what the file leaves out. The options are checked
+/// by [`ExportOptions::with_target`].
+pub fn export_with(doc: &Document, bundle: Option<&Path>, opts: &ExportOptions) -> Exported {
+    let (t, report) = prepare(doc, bundle, opts);
+    let text = match opts.format {
+        Format::Fcpxml => fcpxml::write_with(&t, opts.fcpxml),
         Format::Xml => xmeml::write(&t),
         Format::Edl => edl::write(&t),
         Format::Otio => otio::write(&t),
@@ -108,12 +152,17 @@ pub fn export_with_report(doc: &Document, bundle: Option<&Path>, format: Format,
 
 /// What an export in `format` would leave out, without writing anything.
 pub fn export_report(doc: &Document, bundle: Option<&Path>, format: Format, rate: Rate) -> ExportReport {
-    prepare(doc, bundle, format, rate).1
+    export_report_with(doc, bundle, &ExportOptions::new(format, rate))
 }
 
-fn prepare(doc: &Document, bundle: Option<&Path>, format: Format, rate: Rate) -> (Timeline, ExportReport) {
-    let (t, mut report) = model::build_with(doc, bundle, rate, format == Format::Otio);
-    report::note_format(&mut report, &t, format);
+/// What an export with options would leave out, without writing anything.
+pub fn export_report_with(doc: &Document, bundle: Option<&Path>, opts: &ExportOptions) -> ExportReport {
+    prepare(doc, bundle, opts).1
+}
+
+fn prepare(doc: &Document, bundle: Option<&Path>, opts: &ExportOptions) -> (Timeline, ExportReport) {
+    let (t, mut report) = model::build_with(doc, bundle, opts.rate, opts.format == Format::Otio);
+    report::note_format(&mut report, &t, opts.format);
     (t, report)
 }
 

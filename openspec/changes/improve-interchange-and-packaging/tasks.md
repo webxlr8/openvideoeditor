@@ -10,7 +10,7 @@
 
 ## 2. FCPXML and FCP7 XML
 
-- [ ] 2.1 Add target and version to the FCPXML writer with per-target conversion tables (position, scale, rotation,
+- [x] 2.1 Add target and version to the FCPXML writer with per-target conversion tables (position, scale, rotation,
       crop, compound references for one-sided use, retime maps, keyframe offsets, volume dB); verify golden XML tests per
       target and version and the unsupported-version refusal.
 - [ ] 2.2 Add Basic Motion, Crop, Opacity and Audio Levels to the FCP7 XML writer; verify golden XML tests.
