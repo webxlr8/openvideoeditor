@@ -288,7 +288,14 @@ fn codec_matrix_probes_as_expected_and_matches_the_h264_export() {
         assert!(r.video_encoder.is_some() && r.encoder_label.is_some());
         // ProRes Proxy and DNxHR LB are the offline-editing profiles, at about a fifth of the top profiles' data rate:
         // their floor is lower.
-        let floor = if case.name.contains("Proxy") || case.name.contains(" LB") { 0.98 } else { 0.99 };
+        // VP9 is a lossy delivery codec at a web bitrate, not an intermediate: its floor is lower still.
+        let floor = if case.name == "VP9" {
+            0.96
+        } else if case.name.contains("Proxy") || case.name.contains(" LB") {
+            0.98
+        } else {
+            0.99
+        };
         assert!(s >= floor, "{}: SSIM {s} against the H.264 export", case.name);
     }
     eprintln!("skipped (no encoder in this build or on this computer): {skipped:?}");
@@ -324,18 +331,19 @@ fn text_only() -> Document {
     apply_batch(&Document::new("p", "Alpha", 1), &ops).unwrap().doc
 }
 
-fn check_alpha(out: &Path, expect: &Rgba) {
+/// `tolerance`: how far a lossy codec's alpha may stray from 0 and 255 (ProRes 4444 is exact; VP9 is lossy).
+fn check_alpha(out: &Path, expect: &Rgba, tolerance: u8) {
     let got = first_frame_rgba(out, expect.w, expect.h);
     let (mut outside, mut inside) = (0usize, 0usize);
     for (i, px) in expect.data.chunks_exact(4).enumerate() {
         let a = got[i * 4 + 3];
         match px[3] {
             0 => {
-                assert_eq!(a, 0, "pixel {i} outside the text must be transparent");
+                assert!(a <= tolerance, "pixel {i} outside the text must be transparent (alpha {a})");
                 outside += 1;
             }
             255 => {
-                assert_eq!(a, 255, "pixel {i} inside the text must be opaque");
+                assert!(a >= 255 - tolerance, "pixel {i} inside the text must be opaque (alpha {a})");
                 inside += 1;
             }
             _ => {}
@@ -365,14 +373,14 @@ fn prores_4444_and_vp9_carry_the_alpha_of_a_text_only_timeline() {
         "alpha pixel format"
     );
     assert_eq!(stream(&info, "video")["profile"], "4444");
-    check_alpha(&out, &expect);
+    check_alpha(&out, &expect, 0);
     eprintln!("RESULT ProRes 4444 alpha via {:?}", res.video_encoder);
 
     let mut s = preset("Web VP9 with alpha").unwrap().settings.clone();
     s.size = Size::Height(360);
     let out = d.path().join("alpha.webm");
     match export(&doc, None, &out, &s, &AtomicBool::new(false), |_| {}) {
-        Ok(_) => check_alpha(&out, &expect),
+        Ok(_) => check_alpha(&out, &expect, 4),
         Err(e) => {
             let inv = Inventory::current();
             assert!(!inv.has_encoder("libvpx-vp9") || !inv.has_muxer("webm"), "{e}");
