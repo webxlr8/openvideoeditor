@@ -341,6 +341,9 @@ case "$TARGET" in
     FLAGS+=(--enable-ffnvcodec --enable-nvenc --enable-encoder=h264_nvenc,hevc_nvenc,av1_nvenc)
     FLAGS+=(--enable-amf --enable-encoder=h264_amf,hevc_amf,av1_amf)
     FLAGS+=(--enable-libvpl --enable-encoder=h264_qsv,hevc_qsv,av1_qsv)
+    # The static oneVPL dispatcher reads the registry (advapi32) and formats GUIDs (ole32); its pkg-config file lists
+    # these only as private libraries, which configure does not pass.
+    FLAGS+=(--extra-libs=-ladvapi32 --extra-libs=-lole32)
     ;;
   linux-x64) ;;
 esac
