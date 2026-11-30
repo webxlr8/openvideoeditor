@@ -359,6 +359,10 @@ jobs:
         run: |
           source tools/ffmpeg/env.sh
           cargo build -p ove-agent --example mock_server
+      - name: the ove command line (the MCP server and export worker the flows start)
+        run: |
+          source tools/ffmpeg/env.sh
+          cargo build -p ove-cli
       - name: debug app build
         working-directory: apps/desktop
         run: |

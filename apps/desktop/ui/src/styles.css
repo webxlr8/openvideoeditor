@@ -663,6 +663,10 @@ kbd {
   padding: 0 8px;
   background: var(--bg-1);
   border-top: 1px solid var(--line);
+  /* The editor area narrows when the inspector and chat are open (a 1366 or 1440 px wide laptop screen): the
+     secondary controls give way below, so the row never wraps taller than 40 px under the timeline. */
+  container-type: inline-size;
+  white-space: nowrap;
 }
 .transport-left,
 .transport-center,
@@ -670,6 +674,14 @@ kbd {
   display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
+}
+@container (max-width: 1180px) {
+  .transport .transport-left > .muted.small,
+  .transport .zoom-slider,
+  .transport .volume {
+    display: none;
+  }
 }
 .transport-right {
   justify-content: flex-end;
