@@ -362,7 +362,7 @@ jobs:
       - name: the ove command line (the MCP server and export worker the flows start)
         run: |
           source tools/ffmpeg/env.sh
-          cargo build -p ove-cli
+          cargo build -p ove-cli --features media
       - name: debug app build
         working-directory: apps/desktop
         run: |

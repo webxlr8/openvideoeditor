@@ -90,12 +90,13 @@ fn ssim(a: &Path, b: &Path) -> (f64, f64) {
 
 /// The first frame of a video file as straight RGBA.
 fn first_frame_rgba(p: &Path, w: u32, h: u32) -> Vec<u8> {
-    let o = Command::new(ffmpeg())
-        .args(["-v", "error", "-i"])
-        .arg(p)
-        .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
-        .output()
-        .unwrap();
+    let mut cmd = Command::new(ffmpeg());
+    cmd.args(["-v", "error"]);
+    // VP9 keeps alpha in a side channel that only libvpx's decoder reads; FFmpeg's own VP9 decoder returns it opaque.
+    if p.extension().is_some_and(|e| e == "webm") {
+        cmd.args(["-c:v", "libvpx-vp9"]);
+    }
+    let o = cmd.arg("-i").arg(p).args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"]).output().unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(o.stdout.len(), (w * h * 4) as usize, "decoded frame size");
     o.stdout
@@ -285,8 +286,9 @@ fn codec_matrix_probes_as_expected_and_matches_the_h264_export() {
             case.name, r.video_encoder, r.encoder_label, r.encoder_fallbacks
         );
         assert!(r.video_encoder.is_some() && r.encoder_label.is_some());
-        // Proxy is the offline-editing profile, at about a fifth of HQ's data rate: its floor is lower.
-        let floor = if case.name.contains("Proxy") { 0.98 } else { 0.99 };
+        // ProRes Proxy and DNxHR LB are the offline-editing profiles, at about a fifth of the top profiles' data rate:
+        // their floor is lower.
+        let floor = if case.name.contains("Proxy") || case.name.contains(" LB") { 0.98 } else { 0.99 };
         assert!(s >= floor, "{}: SSIM {s} against the H.264 export", case.name);
     }
     eprintln!("skipped (no encoder in this build or on this computer): {skipped:?}");

@@ -344,8 +344,12 @@ fn task_threads_run_at_background_priority_except_export() {
         s.wait_task(id, Duration::from_secs(5)).unwrap();
     }
     let seen = seen.lock().unwrap().clone();
+    // Where the whole process already runs below normal priority (GitHub's Windows runners), the export thread cannot
+    // be told apart; the others must still be in the background.
+    let host_low = std::thread::spawn(ove_tasks::os::is_background).join().unwrap();
     if cfg!(any(windows, target_os = "macos")) {
-        assert_eq!(seen, vec![(Priority::Export, false), (Priority::Derivative, true), (Priority::Analysis, true)]);
+        let export_bg = host_low;
+        assert_eq!(seen, vec![(Priority::Export, export_bg), (Priority::Derivative, true), (Priority::Analysis, true)]);
     }
 }
 

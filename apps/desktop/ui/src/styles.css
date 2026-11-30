@@ -548,12 +548,22 @@ kbd {
   position: absolute;
   top: calc(12px + var(--titlebar-inset));
   left: 14px;
+  /* Never under the viewer's own tools at the top right (Guides, full screen, zoom): on a narrow viewer the project
+     bar wraps onto a second line instead, so Export stays clickable. */
+  right: 230px;
   z-index: 5;
+  pointer-events: none;
+}
+.viewer-tools-left > * {
+  pointer-events: auto;
 }
 .project-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
+  width: fit-content;
+  max-width: 100%;
 }
 .project-name {
   padding: 4px 8px;
