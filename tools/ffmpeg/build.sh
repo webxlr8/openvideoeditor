@@ -343,7 +343,11 @@ case "$TARGET" in
     FLAGS+=(--enable-libvpl --enable-encoder=h264_qsv,hevc_qsv,av1_qsv)
     # The static oneVPL dispatcher reads the registry (advapi32) and formats GUIDs (ole32); its pkg-config file lists
     # these only as private libraries, which configure does not pass.
-    FLAGS+=(--extra-libs=-ladvapi32 --extra-libs=-lole32)
+    if [ "$TARGET" = windows-x64 ]; then
+      FLAGS+=(--extra-libs=advapi32.lib --extra-libs=ole32.lib)
+    else
+      FLAGS+=(--extra-libs=-ladvapi32 --extra-libs=-lole32)
+    fi
     ;;
   linux-x64) ;;
 esac
