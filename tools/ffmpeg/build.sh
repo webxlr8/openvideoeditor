@@ -185,7 +185,9 @@ if [ "$TARGET" = windows-x64 ]; then
   # configure checks zlib with -lz, which its MSVC toolchain links as zlib.lib.
   cp "$WORK/zlib-${ZLIB_VERSION}/zlib.lib" "$DEPS/lib/zlib.lib"
   # MSVC link takes -LIBPATH: (configure translates only the flags it gets from pkg-config).
-  WIN_DEP_FLAGS=(--extra-cflags=-I"$(cygpath -m "$DEPS/include")"
+  # One C runtime for everything: the DLL runtime (-MD), as zlib, the oneVPL dispatcher, vcpkg's libraries and Rust
+  # use. Without it configure links its checks against the static runtime and libvpl's check fails.
+  WIN_DEP_FLAGS=(--extra-cflags=-MD --extra-cflags=-I"$(cygpath -m "$DEPS/include")"
     --extra-ldflags=-LIBPATH:"$(cygpath -m "$DEPS/lib")" --extra-ldflags=-LIBPATH:"$(cygpath -m "$VCPKG_DEPS/lib")")
 fi
 
