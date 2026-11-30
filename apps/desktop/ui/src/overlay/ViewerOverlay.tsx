@@ -188,7 +188,8 @@ export function ViewerOverlay({
           setGeometry(r.data);
           setHeld(null);
         }
-        else logError(r.error);
+        // Going Home closes the project while a request can still be on its way: nothing to draw, nothing wrong.
+        else if (!/no project is open/i.test(r.error.message)) logError(r.error);
       }),
     );
     return () => {

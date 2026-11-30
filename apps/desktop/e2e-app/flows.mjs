@@ -292,9 +292,14 @@ async function exportRows(app) {
 async function rangeMenu(app, entry) {
   const range = await app.find("range");
   await app.scrollIntoView(range);
-  // At the range's position rather than on the element: WebKitGTK's driver calls the range overlay "not
-  // interactable" (Edge's does not); the ruler under it takes the right-click either way.
-  await app.driver.actions({ async: true }).move({ origin: range }).contextClick().perform();
+  // At the range's position in the page rather than on the element: WebKitGTK's driver calls the range overlay "not
+  // interactable", also as a move origin (Edge's does not); the ruler under it takes the right-click either way.
+  const r = await app.rect(range);
+  await app.driver
+    .actions({ async: true })
+    .move({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) })
+    .contextClick()
+    .perform();
   await app.click(`menu-${entry}`);
 }
 
