@@ -254,7 +254,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        # OVE_E2E_OSES narrows it, as OVE_CI_OSES does for the other jobs (a Windows-only release, for example).
+        os: ${{ fromJSON(vars.OVE_E2E_OSES || '["ubuntu-24.04","windows-2025"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     defaults:
