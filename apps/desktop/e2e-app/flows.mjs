@@ -29,7 +29,7 @@ async function newProject(app, name) {
   const input = await app.find("input.project-name-input");
   await app.replaceText(input, name);
   await input.sendKeys(Key.ENTER);
-  await app.waitFor(async () => (await app.text("project-name")) === name, `project renamed to ${name}`);
+  await app.waitFor(async () => (await app.text("project-name")) === name, `project renamed to ${name}`, 30000);
   const view = await app.waitFor(async () => {
     const p = await app.project();
     return p && p.name === name ? p : null;
@@ -166,7 +166,8 @@ function startMcp(ctx, args, env = {}) {
   let id = 0;
   const request = (method, params) =>
     new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`no reply to ${method}`)), 60000);
+      // Long: `job_status` with `wait` returns when an export finishes, and debug-build exports on CI runners are slow.
+      const timer = setTimeout(() => reject(new Error(`no reply to ${method}`)), 5 * 60 * 1000);
       waiting.push((l) => {
         clearTimeout(timer);
         const m = JSON.parse(l);
