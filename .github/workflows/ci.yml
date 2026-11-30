@@ -355,6 +355,14 @@ jobs:
           "OVE_E2E_NATIVE_DRIVER=$wrapper" >> $env:GITHUB_ENV
       # The mock first: a later plain `cargo build` of the desktop crate would replace the app binary with one that
       # loads the Vite dev server instead of the built UI.
+      # The flows measure loudness and decode errors with a full ffmpeg CLI (ebur128); env.sh later puts the LGPL
+      # build's minimal CLI first on PATH on Windows, so the full one is named explicitly, as in the workspace job.
+      - name: fixture ffmpeg
+        run: |
+          fixture="$(command -v ffmpeg)"
+          if command -v cygpath >/dev/null; then fixture="$(cygpath -w "$fixture")"; fi
+          echo "fixture ffmpeg: $fixture ($(ffmpeg -hide_banner -version | sed -n 1p))"
+          echo "OVE_FIXTURE_FFMPEG=$fixture" >> "$GITHUB_ENV"
       - name: mock Messages API (the assistant's scripted stand-in)
         run: |
           source tools/ffmpeg/env.sh
