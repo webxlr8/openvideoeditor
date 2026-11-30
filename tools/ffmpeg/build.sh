@@ -327,6 +327,9 @@ case "$TARGET" in
       FLAGS+=(--enable-cross-compile --arch=x86_64 --target-os=mingw32 --cross-prefix=x86_64-w64-mingw32-)
       FLAGS+=(--pkg-config=pkg-config --extra-cflags=-I"$DEPS/include" --extra-ldflags=-L"$DEPS/lib")
       FLAGS+=(--extra-ldflags=-static-libgcc)
+      # The oneVPL dispatcher (QSV) is a static C++ library: its C++ runtime is linked statically too, so the DLLs
+      # still import only Windows system DLLs.
+      FLAGS+=(--extra-libs=-l:libstdc++.a)
     fi
     FLAGS+=(--enable-d3d11va --enable-hwaccel=h264_d3d11va,h264_d3d11va2,hevc_d3d11va,hevc_d3d11va2,vp9_d3d11va,vp9_d3d11va2,av1_d3d11va,av1_d3d11va2)
     # Media Foundation encoders use the GPU vendor's hardware encoder MFT when present, else Microsoft's software one.
