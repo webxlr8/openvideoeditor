@@ -93,7 +93,8 @@ pub fn installed(store: &Store) -> std::result::Result<ModelFiles, Box<NotInstal
         Err(_) => ove_models::manifest::siglip2_manifest(),
     };
     let missing = || Box::new(NotInstalled::for_manifest(&manifest));
-    if !store.is_installed(SIGLIP2_ID) {
+    // Not offered in this build (licence review): even an earlier install is not used.
+    if !ove_models::manifest::visual_search_cleared() || !store.is_installed(SIGLIP2_ID) {
         return Err(missing());
     }
     let file = |name: &str| store.file_path(SIGLIP2_ID, name).ok_or_else(missing);

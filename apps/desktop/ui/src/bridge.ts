@@ -840,6 +840,7 @@ function createMock(): {
     mediaSearch: {
       result: { moments: [], spoken: [], timelines: [], files: [], index: { visual: "ready", indexed: 0, total: 0 } },
       status: {
+        available: true,
         modelInstalled: true,
         downloadBytes: 0,
         modelName: "SigLIP 2 base (patch 16, 256 px)",

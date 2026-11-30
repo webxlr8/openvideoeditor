@@ -120,6 +120,21 @@ in `docs/releases/0.1.0-alpha.2.md`, which `release.yml` requires. They must say
 - playback speed on the reference machines and transcript accuracy have not been measured;
 - waves 3 and 4 are not finished; the open OpenSpec tasks are listed.
 
+## Owner decisions, 2026-11-30
+
+The owner approved three steps:
+1. the memory waiver for alpha.2 only (section 3); the budget stays a hard gate for alpha.3;
+2. the release check (section 3), run on GitHub's clean Windows runner in `smoke-windows`, because Windows Sandbox
+   is not available on the development machine: the command line suite, the app starting, the viewer picture, no
+   connection to another machine without a key, visual search not offered, and a restart after a forced kill with the
+   library intact. Describing an edit to the assistant needs a provider key; the app e2e suite covers it with the
+   stand-in on the development machine;
+3. setting `OVE_RELEASE_MACOS=false` and pushing the `v0.1.0-alpha.2` tag, which builds, smoke-tests and drafts the
+   pre-release. Publishing the draft stays with the owner.
+
+Semantic media search is off in release builds (`ove_models::manifest::visual_search_cleared`) until the SigLIP 2
+licence review is done; it stays on in debug builds and with `OVE_VISUAL_SEARCH=1`.
+
 ## 4. Steps that need the owner's explicit approval
 
 None of these happens without the owner's approval:

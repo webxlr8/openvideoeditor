@@ -246,6 +246,45 @@ jobs:
           Stop-Process -Id $app.Id
           $logs = Get-ChildItem -Path $env:LOCALAPPDATA, $env:APPDATA -Recurse -Filter 'ove*.log' -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($logs) { Get-Content $logs.FullName -Tail 40 }
+      - name: release check (visual search off, no connections without keys, recovery after a crash)
+        shell: pwsh
+        run: |
+          $ove = "$env:OVE_DIR\ove.exe"
+          $lib = Join-Path $env:RUNNER_TEMP "release-check-library"
+          New-Item -ItemType Directory -Force $lib | Out-Null
+          # Visual search is not offered in this build (its model's licence is under review).
+          $models = & $ove models list 2>&1 | Out-String
+          $models
+          if ($models -match 'siglip') { throw "the visual search model is offered" }
+          # A project with a clip, made with the command line, in a library of its own.
+          & $ove --library $lib project create "Release check"
+          if ($LASTEXITCODE) { throw "project create failed" }
+          & $ove --library $lib media add "Release check" "$PWD/tests/media/files/h264_longgop.mp4"
+          if ($LASTEXITCODE) { throw "media add failed" }
+          $env:OVE_LIBRARY = $lib
+          $app = Start-Process -FilePath "$env:OVE_DIR\ove-desktop.exe" -PassThru
+          Start-Sleep -Seconds 20
+          if ($app.HasExited) { throw "the app exited early with code $($app.ExitCode)" }
+          # No provider key is set, so the app itself connects to no other machine.
+          $local = @('127.0.0.1', '::1', '0.0.0.0', '::')
+          $remote = Get-NetTCPConnection -OwningProcess $app.Id -ErrorAction SilentlyContinue |
+            Where-Object { $_.RemoteAddress -notin $local -and $_.State -ne 'Listen' }
+          $remote | Format-Table LocalPort, RemoteAddress, RemotePort, State
+          if ($remote) { throw "the app connected to another machine without a key or a click" }
+          # WebView2's own processes (Microsoft's component), for information only.
+          Get-Process msedgewebview2 -ErrorAction SilentlyContinue |
+            ForEach-Object { Get-NetTCPConnection -OwningProcess $_.Id -ErrorAction SilentlyContinue } |
+            Where-Object { $_.RemoteAddress -notin $local -and $_.State -ne 'Listen' } |
+            Format-Table OwningProcess, RemoteAddress, RemotePort, State
+          # A crash: the app is killed, started again, and must come up with the library intact.
+          Stop-Process -Id $app.Id -Force
+          Start-Sleep -Seconds 3
+          $again = Start-Process -FilePath "$env:OVE_DIR\ove-desktop.exe" -PassThru
+          Start-Sleep -Seconds 20
+          if ($again.HasExited) { throw "after a crash the app does not start (code $($again.ExitCode))" }
+          Stop-Process -Id $again.Id
+          & $ove --library $lib verify "Release check"
+          if ($LASTEXITCODE) { throw "the project is not intact after the crash" }
       - name: the viewer shows the picture (the default viewer, on the real screen)
         shell: bash
         run: |

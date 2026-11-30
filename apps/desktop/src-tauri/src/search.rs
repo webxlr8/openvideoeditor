@@ -99,6 +99,9 @@ pub fn queue_indexing(app: &AppHandle, bundle: &Path, items: Vec<(String, PathBu
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaIndexStatus {
+    /// Visual search may be offered in this build (see `ove_models::manifest::visual_search_cleared`). When false
+    /// the panel shows no Moments and no install offer.
+    pub available: bool,
     /// The visual search model is installed.
     pub model_installed: bool,
     /// Its download size when it is not.
@@ -191,6 +194,7 @@ pub async fn media_index_status(app: AppHandle) -> AppResult<MediaIndexStatus> {
             kind: Some(ove_vision::task::KIND.into()),
         };
         Ok(MediaIndexStatus {
+            available: ove_models::manifest::visual_search_cleared(),
             model_installed: installed,
             download_bytes: download,
             model_name: ove_vision::model::MODEL_NAME.into(),
