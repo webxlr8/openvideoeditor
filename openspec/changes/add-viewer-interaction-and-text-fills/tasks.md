@@ -42,7 +42,7 @@
       frame back, draws and uploads; its frames equal the CPU frames.)
 - [x] 4.4 Per-word spans combined with word animations, with out-of-range drop and `check` warning; verify golden
       frames and the shortened-text scenario.
-- [ ] 4.5 Document the new attributes in `docs/spec/projection-format.md`, `docs/spec/timeline.d.ts` and `ove docs`;
+- [x] 4.5 Document the new attributes in `docs/spec/projection-format.md`, `docs/spec/timeline.d.ts` and `ove docs`;
       verify the typings drift check passes.
 
 ## 5. Lottie
