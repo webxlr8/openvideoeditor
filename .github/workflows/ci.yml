@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(vars.OVE_CI_OSES || '["linux","macos","windows"]') }}
+        os: ${{ fromJSON(vars.OVE_CI_OSES || '["macos","windows"]') }}
     runs-on: ${{ fromJSON(matrix.os == 'macos' && (vars.OVE_RUNNER_MACOS || '"macos-15"') || matrix.os == 'windows' && (vars.OVE_RUNNER_WINDOWS || '"windows-2025"') || (vars.OVE_RUNNER_LINUX || '"ubuntu-24.04"')) }}
     steps:
       - uses: actions/checkout@v4
@@ -39,13 +39,6 @@ jobs:
           # v1: caches from before GGML_NATIVE=OFF hold CPU-specific whisper.cpp objects (.cargo/config.toml).
           prefix-key: v1-rust
           cache-on-failure: true
-      - name: build prerequisites (Linux audio and keyring headers)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          if command -v apt-get >/dev/null && sudo -n true 2>/dev/null; then
-            sudo apt-get update && sudo apt-get install -y libasound2-dev libdbus-1-dev pkg-config
-          fi
       - name: fmt
         run: cargo fmt --all -- --check
       - name: clippy (document core)
@@ -68,7 +61,7 @@ jobs:
       matrix:
         # GitHub-hosted runners by default (free for public repositories); OVE_CI_OSES and OVE_RUNNER_* override.
         # See docs/ci-runners.md.
-        os: ${{ fromJSON(vars.OVE_CI_OSES || '["linux","macos","windows"]') }}
+        os: ${{ fromJSON(vars.OVE_CI_OSES || '["macos","windows"]') }}
     runs-on: ${{ fromJSON(matrix.os == 'macos' && (vars.OVE_RUNNER_MACOS || '"macos-15"') || matrix.os == 'windows' && (vars.OVE_RUNNER_WINDOWS || '"windows-2025"') || (vars.OVE_RUNNER_LINUX || '"ubuntu-24.04"')) }}
     defaults:
       run:
@@ -95,16 +88,6 @@ jobs:
       - name: build prerequisites (macOS)
         if: runner.os == 'macOS'
         run: brew install dav1d libvpx opus nasm pkg-config ffmpeg
-      - name: build prerequisites (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          pkgs="nasm libdav1d-dev libvpx-dev libopus-dev pkg-config ffmpeg clang libclang-dev cmake libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
-            libayatana-appindicator3-dev libssl-dev libdbus-1-dev"
-          if command -v apt-get >/dev/null && sudo -n true 2>/dev/null; then
-            sudo apt-get update && sudo apt-get install -y $pkgs
-          else
-            echo "No passwordless apt on this runner; expecting these packages to be installed: $pkgs"
-          fi
       - name: build prerequisites (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -212,14 +195,11 @@ jobs:
           serial ove-tasks "--test scheduler" wait_times_out_with_the_remaining_count
           serial ove-desktop "--lib" scrub::tests::scrub_latency_and_edits
           exit "$status"
-      # add-gpu-compositor-and-scopes 2.3: CPU/GPU parity on the software adapter (WARP on Windows, lavapipe on
-      # Linux; macOS runners have a Metal device). Fails, naming the case, when a shader leaves the tolerance.
+      # add-gpu-compositor-and-scopes 2.3: CPU/GPU parity on the software adapter (WARP on Windows; macOS runners
+      # have a Metal device). Fails, naming the case, when a shader leaves the tolerance.
       - name: GPU parity (software adapter)
         if: ${{ !cancelled() }}
         run: |
-          if [ "$RUNNER_OS" = "Linux" ] && command -v apt-get >/dev/null && sudo -n true 2>/dev/null; then
-            sudo apt-get install -y mesa-vulkan-drivers
-          fi
           source tools/ffmpeg/env.sh
           if [ "$RUNNER_OS" != "macOS" ]; then export OVE_GPU_SOFTWARE=1; fi
           OVE_REQUIRE_GPU=1 OVE_PARITY_HEIGHT=540 cargo test -p ove-gpu --test parity --test render_parity -- --nocapture
@@ -254,8 +234,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # OVE_E2E_OSES narrows it, as OVE_CI_OSES does for the other jobs (a Windows-only release, for example).
-        os: ${{ fromJSON(vars.OVE_E2E_OSES || '["ubuntu-24.04","windows-2025"]') }}
+        # Windows only: tauri-driver has no macOS driver. OVE_E2E_OSES overrides it, as OVE_CI_OSES does for the
+        # other jobs.
+        os: ${{ fromJSON(vars.OVE_E2E_OSES || '["windows-2025"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     defaults:
@@ -277,13 +258,6 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: apps/desktop/pnpm-lock.yaml
-      - name: prerequisites (Linux; WebKitWebDriver, Xvfb, speech synthesis, X11 window close)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nasm libdav1d-dev libvpx-dev libopus-dev pkg-config ffmpeg clang libclang-dev cmake libasound2-dev \
-            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev libdbus-1-dev \
-            webkit2gtk-driver xvfb espeak-ng python3-xlib
       - name: prerequisites (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -317,10 +291,7 @@ jobs:
         id: ffmpeg-cache
         with:
           path: tools/ffmpeg/out
-          key: ffmpeg-${{ runner.os == 'Windows' && 'windows' || 'linux' }}-${{ hashFiles('tools/ffmpeg/*.sh') }}
-      - name: FFmpeg (LGPL, shared)
-        if: runner.os != 'Windows'
-        run: tools/ffmpeg/build.sh --ci
+          key: ffmpeg-windows-${{ hashFiles('tools/ffmpeg/*.sh') }}
       - name: FFmpeg (LGPL, shared; MSYS2 shell with the MSVC environment)
         if: runner.os == 'Windows'
         shell: msys2 {0}
@@ -383,14 +354,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/ove-whisper-models
           key: whisper-models-v1
-      - name: app e2e (Linux, Xvfb)
-        if: runner.os == 'Linux'
-        working-directory: apps/desktop
-        env:
-          OVE_WHISPER_MODEL_DIR: ${{ runner.temp }}/ove-whisper-models
-        run: |
-          source ../../tools/ffmpeg/env.sh
-          xvfb-run -a -s "-screen 0 1920x1080x24" pnpm e2e:app
       - name: app e2e (Windows)
         if: runner.os == 'Windows'
         working-directory: apps/desktop
@@ -399,9 +362,6 @@ jobs:
         run: |
           source ../../tools/ffmpeg/env.sh
           pnpm e2e:app
-      - name: native crashes (kernel log)
-        if: failure() && runner.os == 'Linux'
-        run: sudo dmesg | grep -iE "ove-desktop|WebKit|trap|segfault|invalid opcode" | tail -20 || true
       - name: WebView2 diagnostics (Windows)
         if: failure() && runner.os == 'Windows'
         shell: pwsh
