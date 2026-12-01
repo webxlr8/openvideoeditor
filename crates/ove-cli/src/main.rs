@@ -13,12 +13,14 @@ mod docs;
 mod edit;
 mod export;
 mod generate;
+mod markers;
 mod mcp;
 mod media;
 mod model_worker;
 mod models;
 mod project;
 mod skills;
+mod versions;
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -137,9 +139,19 @@ enum Cmd {
     },
     /// Edit verbs: split, trim, ripple-trim, ripple-delete, delete, insert, overwrite, lift, extract, close-gap, slip,
     /// slide, roll, move. One revision each; --dry-run prints the plan only.
-    Edit(edit::EditArgs),
+    Edit(Box<edit::EditArgs>),
     /// Report problems: overlaps, gaps, clips past their source, missing media, pending items.
     Verify { project: String },
+    /// Timeline markers: list (by status and assignee), add, update, remove.
+    Markers {
+        #[command(subcommand)]
+        cmd: markers::MarkersCmd,
+    },
+    /// Named versions: save, list, print, diff, restore.
+    Version {
+        #[command(subcommand)]
+        cmd: versions::VersionCmd,
+    },
     /// List revisions, oldest first.
     History { project: String },
     /// The words said on the timeline (with word ids and timeline times), transcript search, fillers and
@@ -427,6 +439,8 @@ fn run(cli: &Cli, source: Source) -> Out {
             ctx.tool("apply_timeline", json!({"project": project, "source": text, "prefer": side(*prefer)}))
         }
         Cmd::Edit(a) => edit::run(&ctx, a),
+        Cmd::Markers { cmd } => markers::run(&ctx, cmd),
+        Cmd::Version { cmd } => versions::run(&ctx, cmd),
         Cmd::Verify { project } => ctx.tool("verify_timeline", json!({"project": project})),
         Cmd::History { project } => ctx.tool("timeline_history", json!({"project": project})),
         Cmd::Transcript(t) => t.run(&ctx),

@@ -431,7 +431,10 @@ fn item_element_around(text: &str, offset: usize) -> Option<(usize, usize)> {
     let before = &text[..offset];
     let open = before.rfind('<')?;
     let tag: String = text[open + 1..].chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
-    if !matches!(tag.as_str(), "clip" | "image" | "audio" | "text" | "caption" | "code" | "adjustment" | "shader") {
+    if !matches!(
+        tag.as_str(),
+        "clip" | "image" | "audio" | "text" | "caption" | "code" | "adjustment" | "shader" | "lottie"
+    ) {
         return None;
     }
     let close = text[offset..].find("/>").map(|i| offset + i + 2)?;

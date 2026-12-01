@@ -22,7 +22,9 @@ pub mod fx;
 pub mod generation;
 pub mod history;
 pub mod interchange;
+pub mod keyframes;
 pub mod logging;
+pub mod markers;
 pub mod media;
 pub mod meters;
 pub mod models;
@@ -44,6 +46,7 @@ pub mod tasks;
 pub mod timeline;
 pub mod transcript;
 pub mod transport;
+pub mod versions;
 pub mod viewer;
 pub mod waveforms;
 pub mod window_state;
@@ -228,6 +231,14 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             edits::paste_items,
             edits::trim_item,
             edits::edit_plan,
+            markers::marker_add,
+            markers::marker_update,
+            markers::marker_remove,
+            keyframes::keyframes_set,
+            versions::version_list,
+            versions::version_save,
+            versions::version_diff,
+            versions::version_restore,
             edits::edit_preview,
             edits::add_track,
             edits::rename_track,

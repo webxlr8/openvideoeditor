@@ -54,6 +54,13 @@ pub fn touched(ops: &[Op]) -> BTreeSet<(String, String)> {
             Op::UpdateProject { set, unset } => {
                 t.extend(set.keys().chain(unset).map(|k| ("project".into(), k.clone())))
             }
+            Op::AddMarker { marker } => {
+                t.insert((format!("marker:{}", id_of(marker)), "*".into()));
+            }
+            Op::RemoveMarkers { ids } => t.extend(ids.iter().map(|id| (format!("marker:{id}"), "*".into()))),
+            Op::UpdateMarker { id, set, unset } => {
+                t.extend(set.keys().chain(unset).map(|k| (format!("marker:{id}"), k.clone())))
+            }
         }
     }
     t
@@ -114,12 +121,99 @@ pub fn conflicts(chosen: &[RevisionRecord], later: &[RevisionRecord]) -> Vec<Und
     found.into_values().collect()
 }
 
+/// Whose revisions a scoped undo reverts (add-markers-keyframe-lanes-and-versions D9). A project has one timeline
+/// today, so a timeline scope is the whole project; when timelines arrive, a scope narrows to one of them here.
+#[derive(Debug, Clone, PartialEq)]
+pub enum UndoScope {
+    /// The person in the editor: revisions by the user actor, or (older bundles without actors) from the GUI.
+    User,
+    /// One agent session (the actor's kind and session).
+    Session(Actor),
+    /// One turn of an agent session.
+    Turn(Actor, String),
+}
+
+/// True when revision `r` belongs to `scope`. Undo revisions never do, and revisions without an actor (older
+/// bundles) never match an agent scope.
+pub fn in_scope(r: &RevisionRecord, scope: &UndoScope) -> bool {
+    if r.source == Source::Undo {
+        return false;
+    }
+    match scope {
+        UndoScope::User => match &r.actor {
+            Some(a) => a.kind == ove_core::revision::ActorKind::User,
+            None => r.source == Source::Gui,
+        },
+        UndoScope::Session(a) => r.actor.as_ref().is_some_and(|x| a.session.is_some() && x.same_session(a)),
+        UndoScope::Turn(a, t) => {
+            r.actor.as_ref().is_some_and(|x| a.session.is_some() && x.same_session(a) && x.turn.as_deref() == Some(t))
+        }
+    }
+}
+
+impl Project {
+    /// The retained revisions of `scope` that still change something (reverting them would change the document),
+    /// oldest first.
+    pub fn revisions_in_scope(&self, scope: &UndoScope) -> Result<Vec<RevisionRecord>, StoreError> {
+        Ok(self.split_effective(self.records()?.into_iter().filter(|r| in_scope(r, scope)).collect()).0)
+    }
+
+    /// Splits `records` (oldest first) into those that reverting them together still changes the document and those
+    /// that change nothing now (set a value already there, or undone before), both oldest first. They are tried
+    /// newest first against the document as the newer ones leave it, so a revision whose own revert looks like a
+    /// no-op only because a later one of the same set put its old value back is still reverted.
+    pub fn split_effective(&self, records: Vec<RevisionRecord>) -> (Vec<RevisionRecord>, Vec<RevisionRecord>) {
+        let mut doc = self.doc().clone();
+        let (mut effective, mut noop) = (Vec::new(), Vec::new());
+        for r in records.into_iter().rev() {
+            match ove_core::apply_batch(&doc, &r.inverse) {
+                Ok(a) if !a.doc.content_eq(&doc) => {
+                    doc = a.doc;
+                    effective.push(r);
+                }
+                _ => noop.push(r),
+            }
+        }
+        effective.reverse();
+        noop.reverse();
+        (effective, noop)
+    }
+
+    /// Reverts every revision of `scope` as one new revision, keeping every other actor's changes. Refused with the
+    /// conflicting objects when a later revision outside the scope changed the same fields.
+    pub fn undo_scope(
+        &mut self,
+        scope: &UndoScope,
+        summary: String,
+        actor: Option<Actor>,
+    ) -> Result<Committed, UndoError> {
+        let revs: Vec<i64> = self.revisions_in_scope(scope)?.iter().map(|r| r.rev).collect();
+        // The scope's own revisions that change nothing now (set a value already there, or undone before) are not
+        // reverted, and are not someone else's later change either.
+        let ours: BTreeSet<i64> = self.records()?.iter().filter(|r| in_scope(r, scope)).map(|r| r.rev).collect();
+        self.undo_selected_among(&revs, &ours, Source::Undo, summary, actor)
+    }
+}
+
 impl Project {
     /// Reverts the revisions `revs` as one new revision (recorded with `source`, `summary` and `actor`), keeping
     /// every other change. Refused, changing nothing, when a later revision outside `revs` changed the same fields.
     pub fn undo_selected(
         &mut self,
         revs: &[i64],
+        source: Source,
+        summary: String,
+        actor: Option<Actor>,
+    ) -> Result<Committed, UndoError> {
+        self.undo_selected_among(revs, &BTreeSet::new(), source, summary, actor)
+    }
+
+    /// [`Project::undo_selected`], where revisions in `ours` (the same actor's, not reverted) never count as a later
+    /// change by someone else.
+    pub fn undo_selected_among(
+        &mut self,
+        revs: &[i64],
+        ours: &BTreeSet<i64>,
         source: Source,
         summary: String,
         actor: Option<Actor>,
@@ -139,7 +233,8 @@ impl Project {
                 })
             })
             .collect::<Result<_, _>>()?;
-        let later: Vec<RevisionRecord> = self.records()?.into_iter().filter(|r| r.rev > first).collect();
+        let later: Vec<RevisionRecord> =
+            self.records()?.into_iter().filter(|r| r.rev > first && !ours.contains(&r.rev)).collect();
         let found = conflicts(&chosen, &later);
         if !found.is_empty() {
             return Err(UndoError::Conflict(found));
@@ -246,5 +341,26 @@ mod tests {
         let agent = media(&mut p, Source::Mcp);
         identity(&mut p, Source::Gui, "name");
         assert!(matches!(p.undo_selected(&[agent], Source::Undo, "undo".into(), None), Err(UndoError::Conflict(_))));
+    }
+
+    #[test]
+    fn a_scope_whose_revisions_set_a_value_back_is_reverted_as_a_whole() {
+        // The person sets "p"; the agent sets "x", then "p" again. Alone, reverting the agent's first revision (back
+        // to "p") changes nothing now, but it must still be reverted after the second, or the undo leaves "x".
+        let agent =
+            Actor { kind: ove_core::revision::ActorKind::Mcp, session: Some("A".into()), turn: None, client: None };
+        let (_d, mut p) = project();
+        set(&mut p, "a", json!({"name": "p"}), Source::Gui);
+        let by_agent = |p: &mut Project, name: &str| {
+            let mut set = serde_json::Map::new();
+            set.insert("name".into(), json!(name));
+            p.apply_as(vec![Op::UpdateItem { id: "a".into(), set }], Source::Mcp, None, Some(agent.clone())).unwrap();
+        };
+        by_agent(&mut p, "x");
+        by_agent(&mut p, "p");
+        let scope = UndoScope::Session(agent.clone());
+        assert_eq!(p.revisions_in_scope(&scope).unwrap().len(), 2);
+        p.undo_scope(&scope, "undo".into(), None).unwrap();
+        assert_eq!(p.doc().item("a").unwrap().get("name"), Some(json!("p")));
     }
 }

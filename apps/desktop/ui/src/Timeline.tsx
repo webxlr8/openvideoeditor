@@ -1,14 +1,16 @@
 // The timeline: real tracks and items of the open project. Click to select (shift/⌘ to add), drag to move (also to
 // another compatible track), drag an edge to trim (the start edge moves the in-point), right-click for actions.
-// Snapping to the playhead and clip edges is on by default. Every gesture commits one revision on release.
+// Snapping to the playhead, clip edges and markers is on by default. Every gesture commits one revision on release.
 
 import { CLIP_DRAG_TYPE } from "./media/MediaPanel";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Ghost, ItemView_Serialize, ProjectView_Serialize } from "./bindings";
 import { commands } from "./bridge";
 import { type EditResult, TIMELINE_FPS, addItems, firstTrack, linkDrift, trackAccepts, updateItem, updateItems, snapToFrame } from "./edit";
 import { Icon, type IconName } from "./icons";
 import { ClipAudioLayer } from "./ClipAudioLayer";
+import { KeyframeLanes, LANE_H, laneProperties } from "./KeyframeLanes";
+import { MarkerLane } from "./MarkerLane";
 import { ActivityLayer } from "./activity/ActivityLayer";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { useCutPreview } from "./cutPreview";
@@ -18,6 +20,7 @@ import { MOD, type Tool } from "./keys";
 export const HEADER_W = 188;
 const ROW_H = 41;
 const SNAP_PX = 8;
+const NO_MARKERS: never[] = [];
 const TRACK_ICON: Record<string, IconName> = { video: "media", caption: "captions", audio: "audio", adjustment: "effects", layout: "layout" };
 
 export type SelectMode = "replace" | "toggle";
@@ -78,6 +81,14 @@ export function Timeline(props: TimelineProps) {
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const previewSeq = useRef(0);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
+  // Tracks whose keyframe lanes are open (view state: no revision).
+  const [expanded, setExpanded] = useState<string[]>([]);
+  // Keyframed properties per track, computed once per change of the items (lane toggles and row heights).
+  const lanesByTrack = useMemo(() => {
+    const byTrack = new Map<string, ItemView_Serialize[]>();
+    for (const i of project?.items ?? []) if (i.keyframes?.length) byTrack.set(i.trackId, [...(byTrack.get(i.trackId) ?? []), i]);
+    return new Map([...byTrack].map(([t, list]) => [t, laneProperties(list)]));
+  }, [project?.items]);
   const [syncNote, setSyncNote] = useState<string | null>(null);
   // Snap to beats: beat and downbeat times of the music items, fetched while the option is on.
   const [snapBeats, setSnapBeats] = useState(false);
@@ -145,7 +156,8 @@ export function Timeline(props: TimelineProps) {
   /** Snaps a time to the playhead, 0 and other items' edges (within SNAP_PX). */
   const snapTime = (t: number, ignore: string[]) => {
     if (!snap) return t;
-    const points = [0, playhead, ...items.filter((i) => !ignore.includes(i.id)).flatMap((i) => [i.start ?? 0, i.end ?? 0])];
+    const markerPoints = (project?.markers ?? []).flatMap((m) => ((m.dur ?? 0) > 0 ? [m.at ?? 0, (m.at ?? 0) + (m.dur ?? 0)] : [m.at ?? 0]));
+    const points = [0, playhead, ...markerPoints, ...items.filter((i) => !ignore.includes(i.id)).flatMap((i) => [i.start ?? 0, i.end ?? 0])];
     const reach = SNAP_PX / pps;
     const nearest = (list: number[]) => {
       let best: number | null = null;
@@ -201,8 +213,14 @@ export function Timeline(props: TimelineProps) {
   const trackAtY = (clientY: number) => {
     const r = rows.current?.getBoundingClientRect();
     if (!r) return null;
-    const i = Math.floor((clientY - r.top) / ROW_H);
-    return tracks[Math.min(Math.max(i, 0), tracks.length - 1)] ?? null;
+    // Rows are ROW_H tall, plus LANE_H per keyframe lane of an expanded track.
+    let y = clientY - r.top;
+    for (const t of tracks) {
+      const h = ROW_H + (expanded.includes(t.id) ? (lanesByTrack.get(t.id)?.length ?? 0) * LANE_H : 0);
+      if (y < h) return t;
+      y -= h;
+    }
+    return tracks[tracks.length - 1] ?? null;
   };
 
   const startMove = (e: React.PointerEvent, item: ItemView_Serialize) => {
@@ -456,13 +474,25 @@ export function Timeline(props: TimelineProps) {
               ))}
             </div>
           </div>
+          <MarkerLane markers={project?.markers ?? NO_MARKERS} pps={pps} headerW={HEADER_W} onEdit={onEdit} onSeek={onScrub} />
           <div className="tracks" ref={rows}>
             {tracks.map((t) => (
+              <Fragment key={t.id}>
               <div className={`track${t.visible ? "" : " track-hidden"}`} key={t.id} data-testid={`track-${t.name}`}>
                 <div className="track-head">
                   <Icon name={TRACK_ICON[t.kind] ?? "media"} size={14} />
                   <span>{t.name}</span>
                   <span className="track-tools">
+                    {(lanesByTrack.get(t.id)?.length ?? 0) > 0 && (
+                      <button
+                        className={`tiny kf-toggle${expanded.includes(t.id) ? " on" : ""}`}
+                        data-testid={`kf-toggle-${t.name}`}
+                        title={expanded.includes(t.id) ? "Hide keyframe lanes" : "Show keyframe lanes"}
+                        onClick={() => setExpanded((e) => (e.includes(t.id) ? e.filter((x) => x !== t.id) : [...e, t.id]))}
+                      >
+                        ◆
+                      </button>
+                    )}
                     {t.kind !== "caption" && (
                       <button
                         className={`tiny${t.muted ? " on" : ""}`}
@@ -567,6 +597,8 @@ export function Timeline(props: TimelineProps) {
                     })}
                 </div>
               </div>
+              {expanded.includes(t.id) && <KeyframeLanes items={items.filter((i) => i.trackId === t.id)} pps={pps} headerW={HEADER_W} onEdit={onEdit} />}
+              </Fragment>
             ))}
             {!items.length && <div className="timeline-empty muted">Import media to start your timeline.</div>}
           </div>

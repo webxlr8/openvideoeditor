@@ -1241,6 +1241,10 @@
           "preview": {
             "type": "boolean",
             "description": "Return the plan without applying it"
+          },
+          "markers": {
+            "type": "boolean",
+            "description": "Markers follow a ripple: later markers shift with it, points inside a removed range go"
           }
         },
         "required": [
@@ -2704,6 +2708,431 @@
       },
       "annotations": {
         "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_markers",
+      "description": "List the timeline markers in time order: id, time and duration in seconds, name, colour, note, status (open, review, resolved), assignee, and the ids of the items under each marker. Filter with `status` and `assignee` (for example open markers assigned to `agent`).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "status": {
+            "type": "string",
+            "description": "Only markers with this status: open, review or resolved"
+          },
+          "assignee": {
+            "type": "string",
+            "description": "Only markers assigned to this name (`agent`, `user`, …)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "add_marker",
+      "description": "Add a marker at `at` seconds (a range with `dur`), as one revision. Status defaults to open. Markers carry review work: an agent never sets `resolved` (refused); see update_marker.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "at": {
+            "type": "number",
+            "description": "Timeline time in seconds"
+          },
+          "dur": {
+            "type": "number",
+            "description": "Duration in seconds (default 0: a point marker)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Short label"
+          },
+          "color": {
+            "type": "string",
+            "description": "red, orange, yellow, green, teal, blue, purple, pink or #rrggbb"
+          },
+          "note": {
+            "type": "string",
+            "description": "Free text, at most 4,000 characters"
+          },
+          "status": {
+            "type": "string",
+            "description": "open (default), review or resolved"
+          },
+          "assignee": {
+            "type": "string",
+            "description": "Who should act on it: `agent`, `user` or a name"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_marker",
+      "description": "Change one marker as one revision: time, duration, name, colour, note, status or assignee; `unset` removes name, color, note or assignee. Markers carry review work: list open markers assigned to `agent`, make the edit, check it with `look`, then set the marker's status to `review`. Never set `resolved`: only the person resolves a marker, and the request is refused with `marker.resolveByAgent`.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "id": {
+            "type": "string",
+            "description": "Marker id (from list_markers)"
+          },
+          "at": {
+            "type": "number",
+            "description": "New time in seconds"
+          },
+          "dur": {
+            "type": "number",
+            "description": "New duration in seconds"
+          },
+          "name": {
+            "type": "string",
+            "description": "New label"
+          },
+          "color": {
+            "type": "string",
+            "description": "New colour"
+          },
+          "note": {
+            "type": "string",
+            "description": "New note"
+          },
+          "status": {
+            "type": "string",
+            "description": "open, review or resolved (resolved: people only)"
+          },
+          "assignee": {
+            "type": "string",
+            "description": "New assignee"
+          },
+          "unset": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Fields to remove: name, color, note, assignee"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "remove_markers",
+      "description": "Remove markers by id as one revision.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Marker ids (from list_markers)"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "edit_keyframes",
+      "description": "Set, add or remove the keyframes of one property of one item, as one revision. Properties: x, y, scale, rotation, opacity, gaussianBlur, borderRadius, volume (sound items, 0-200), crop.top, crop.right, crop.bottom, crop.left (percent). Times are seconds from the item's start and must lie inside the item (`keyframe.outOfRange` otherwise). Each keyframe may set `easing` for the segment that starts at it (linear, ease-in, ease-out, ease-in-out, hold: keep the value until the next keyframe). `set` replaces the list (empty removes it), `add` adds or replaces keyframes at their times, `remove` takes times. gaussianBlur keyframes are saved but not rendered yet: the receipt lists a `keyframe.notRendered` finding.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "item": {
+            "type": "string",
+            "description": "Item id"
+          },
+          "property": {
+            "type": "string",
+            "description": "The keyframed property, e.g. opacity or crop.left"
+          },
+          "set": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "time": {
+                  "type": "number"
+                },
+                "value": {
+                  "type": "number"
+                },
+                "easing": {
+                  "type": "string",
+                  "enum": [
+                    "linear",
+                    "ease-in",
+                    "ease-out",
+                    "ease-in-out",
+                    "hold"
+                  ]
+                }
+              },
+              "required": [
+                "time",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every keyframe: [{time, value, easing?}] or \"0:1,2:0\""
+          },
+          "add": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "time": {
+                  "type": "number"
+                },
+                "value": {
+                  "type": "number"
+                },
+                "easing": {
+                  "type": "string",
+                  "enum": [
+                    "linear",
+                    "ease-in",
+                    "ease-out",
+                    "ease-in-out",
+                    "hold"
+                  ]
+                }
+              },
+              "required": [
+                "time",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Keyframes to add: [{time, value, easing?}] or \"1:0.5:hold\""
+          },
+          "remove": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "items": {
+              "type": "number"
+            },
+            "description": "Times of the keyframes to remove (seconds from the item's start)"
+          },
+          "easing": {
+            "type": "string",
+            "description": "The track's easing for segments without their own"
+          },
+          "preview": {
+            "type": "boolean",
+            "description": "Return the plan without applying it"
+          }
+        },
+        "required": [
+          "item",
+          "property"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "save_version",
+      "description": "Save the current revision as a named version (\"client v2\") with an optional note. Versions survive history pruning and can be printed, compared and restored later. A name already in use is refused with `version.exists`.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Version name"
+          },
+          "note": {
+            "type": "string",
+            "description": "What this version is"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_versions",
+      "description": "List the project's named versions, oldest first: name, revision, time, who saved it, note and the bytes it added.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "print_version",
+      "description": "Print a named version's timeline as its TSX projection (read-only: apply edits to the current timeline, not to a version).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Version name"
+          },
+          "from": {
+            "type": "integer",
+            "description": "First line (1-based)"
+          },
+          "lines": {
+            "type": "integer",
+            "description": "Number of lines"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "diff_versions",
+      "description": "Compare two named versions, or a version and the current timeline (omit `to`): the items and markers added, removed, moved, trimmed or otherwise changed, with their old and new times.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "from": {
+            "type": "string",
+            "description": "The older version's name"
+          },
+          "to": {
+            "type": "string",
+            "description": "The newer version's name (default: the current timeline)"
+          }
+        },
+        "required": [
+          "from"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "restore_version",
+      "description": "Make the timeline equal to a named version again, as one new revision (one undo step brings back what was there).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Version name"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
         "destructiveHint": false,
         "openWorldHint": false
       }

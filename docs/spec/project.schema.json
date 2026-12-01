@@ -73,6 +73,12 @@
             "$ref": "#/$defs/item"
           }
         },
+        "markers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/marker"
+          }
+        },
         "folders": {
           "type": "array",
           "items": {
@@ -369,6 +375,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -474,7 +494,11 @@
                           "opacity",
                           "gaussianBlur",
                           "borderRadius",
-                          "volume"
+                          "volume",
+                          "crop.top",
+                          "crop.right",
+                          "crop.bottom",
+                          "crop.left"
                         ]
                       },
                       {
@@ -497,6 +521,16 @@
                         "value": {
                           "type": "number",
                           "description": "Property value at that time."
+                        },
+                        "easing": {
+                          "enum": [
+                            "linear",
+                            "ease-in",
+                            "ease-out",
+                            "ease-in-out",
+                            "hold"
+                          ],
+                          "description": "Easing of the segment that starts here (overrides the track easing)."
                         }
                       }
                     },
@@ -507,7 +541,8 @@
                       "linear",
                       "ease-in",
                       "ease-out",
-                      "ease-in-out"
+                      "ease-in-out",
+                      "hold"
                     ],
                     "description": "Interpolation between keyframes.",
                     "default": "linear"
@@ -942,6 +977,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -1047,7 +1096,11 @@
                           "opacity",
                           "gaussianBlur",
                           "borderRadius",
-                          "volume"
+                          "volume",
+                          "crop.top",
+                          "crop.right",
+                          "crop.bottom",
+                          "crop.left"
                         ]
                       },
                       {
@@ -1070,6 +1123,16 @@
                         "value": {
                           "type": "number",
                           "description": "Property value at that time."
+                        },
+                        "easing": {
+                          "enum": [
+                            "linear",
+                            "ease-in",
+                            "ease-out",
+                            "ease-in-out",
+                            "hold"
+                          ],
+                          "description": "Easing of the segment that starts here (overrides the track easing)."
                         }
                       }
                     },
@@ -1080,7 +1143,8 @@
                       "linear",
                       "ease-in",
                       "ease-out",
-                      "ease-in-out"
+                      "ease-in-out",
+                      "hold"
                     ],
                     "description": "Interpolation between keyframes.",
                     "default": "linear"
@@ -1439,6 +1503,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -1544,7 +1622,11 @@
                           "opacity",
                           "gaussianBlur",
                           "borderRadius",
-                          "volume"
+                          "volume",
+                          "crop.top",
+                          "crop.right",
+                          "crop.bottom",
+                          "crop.left"
                         ]
                       },
                       {
@@ -1567,6 +1649,16 @@
                         "value": {
                           "type": "number",
                           "description": "Property value at that time."
+                        },
+                        "easing": {
+                          "enum": [
+                            "linear",
+                            "ease-in",
+                            "ease-out",
+                            "ease-in-out",
+                            "hold"
+                          ],
+                          "description": "Easing of the segment that starts here (overrides the track easing)."
                         }
                       }
                     },
@@ -1577,7 +1669,8 @@
                       "linear",
                       "ease-in",
                       "ease-out",
-                      "ease-in-out"
+                      "ease-in-out",
+                      "hold"
                     ],
                     "description": "Interpolation between keyframes.",
                     "default": "linear"
@@ -1978,6 +2071,62 @@
               },
               "description": "Text animation preset and parameters."
             },
+            "textFill": {
+              "enum": [
+                "color",
+                "footage",
+                "inverted"
+              ],
+              "description": "How the letters are filled: color (the text colour), footage (the composite below shows through the letters; the rest of the box is footageMatteColor) or inverted (the inverse of the composite below).",
+              "default": "color"
+            },
+            "footageMatteColor": {
+              "type": "string",
+              "description": "Colour around the letters of a footage fill (default black)."
+            },
+            "textSpans": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "First word index (0-based)."
+                  },
+                  "to": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Last word index, inclusive."
+                  },
+                  "color": {
+                    "type": "string",
+                    "description": "Text colour of these words."
+                  },
+                  "fontWeight": {
+                    "description": "Font weight of these words (number or keyword)."
+                  },
+                  "fontStyle": {
+                    "enum": [
+                      "normal",
+                      "italic"
+                    ],
+                    "description": "Font style of these words."
+                  },
+                  "backgroundColor": {
+                    "type": "string",
+                    "description": "Background colour behind these words."
+                  },
+                  "scale": {
+                    "type": "number",
+                    "minimum": 0.1,
+                    "maximum": 10.0,
+                    "description": "Size of these words relative to the item's font size."
+                  }
+                }
+              },
+              "description": "Per-word styles by word index; spans past the last word are dropped on apply."
+            },
             "transform": {
               "type": "object",
               "properties": {
@@ -2006,6 +2155,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -2111,7 +2274,11 @@
                           "opacity",
                           "gaussianBlur",
                           "borderRadius",
-                          "volume"
+                          "volume",
+                          "crop.top",
+                          "crop.right",
+                          "crop.bottom",
+                          "crop.left"
                         ]
                       },
                       {
@@ -2134,6 +2301,16 @@
                         "value": {
                           "type": "number",
                           "description": "Property value at that time."
+                        },
+                        "easing": {
+                          "enum": [
+                            "linear",
+                            "ease-in",
+                            "ease-out",
+                            "ease-in-out",
+                            "hold"
+                          ],
+                          "description": "Easing of the segment that starts here (overrides the track easing)."
                         }
                       }
                     },
@@ -2144,7 +2321,8 @@
                       "linear",
                       "ease-in",
                       "ease-out",
-                      "ease-in-out"
+                      "ease-in-out",
+                      "hold"
                     ],
                     "description": "Interpolation between keyframes.",
                     "default": "linear"
@@ -2449,6 +2627,49 @@
               "type": "string",
               "description": "Active-word highlight colour."
             },
+            "textSpans": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "First word index (0-based)."
+                  },
+                  "to": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Last word index, inclusive."
+                  },
+                  "color": {
+                    "type": "string",
+                    "description": "Text colour of these words."
+                  },
+                  "fontWeight": {
+                    "description": "Font weight of these words (number or keyword)."
+                  },
+                  "fontStyle": {
+                    "enum": [
+                      "normal",
+                      "italic"
+                    ],
+                    "description": "Font style of these words."
+                  },
+                  "backgroundColor": {
+                    "type": "string",
+                    "description": "Background colour behind these words."
+                  },
+                  "scale": {
+                    "type": "number",
+                    "minimum": 0.1,
+                    "maximum": 10.0,
+                    "description": "Size of these words relative to the item's font size."
+                  }
+                }
+              },
+              "description": "Per-word styles by word index of the caption text; spans past the last word are dropped on apply."
+            },
             "transform": {
               "type": "object",
               "properties": {
@@ -2477,6 +2698,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -2582,7 +2817,11 @@
                           "opacity",
                           "gaussianBlur",
                           "borderRadius",
-                          "volume"
+                          "volume",
+                          "crop.top",
+                          "crop.right",
+                          "crop.bottom",
+                          "crop.left"
                         ]
                       },
                       {
@@ -2605,6 +2844,16 @@
                         "value": {
                           "type": "number",
                           "description": "Property value at that time."
+                        },
+                        "easing": {
+                          "enum": [
+                            "linear",
+                            "ease-in",
+                            "ease-out",
+                            "ease-in-out",
+                            "hold"
+                          ],
+                          "description": "Easing of the segment that starts here (overrides the track easing)."
                         }
                       }
                     },
@@ -2615,7 +2864,8 @@
                       "linear",
                       "ease-in",
                       "ease-out",
-                      "ease-in-out"
+                      "ease-in-out",
+                      "hold"
                     ],
                     "description": "Interpolation between keyframes.",
                     "default": "linear"
@@ -2900,6 +3150,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -3005,7 +3269,11 @@
                           "opacity",
                           "gaussianBlur",
                           "borderRadius",
-                          "volume"
+                          "volume",
+                          "crop.top",
+                          "crop.right",
+                          "crop.bottom",
+                          "crop.left"
                         ]
                       },
                       {
@@ -3028,6 +3296,16 @@
                         "value": {
                           "type": "number",
                           "description": "Property value at that time."
+                        },
+                        "easing": {
+                          "enum": [
+                            "linear",
+                            "ease-in",
+                            "ease-out",
+                            "ease-in-out",
+                            "hold"
+                          ],
+                          "description": "Easing of the segment that starts here (overrides the track easing)."
                         }
                       }
                     },
@@ -3038,7 +3316,8 @@
                       "linear",
                       "ease-in",
                       "ease-out",
-                      "ease-in-out"
+                      "ease-in-out",
+                      "hold"
                     ],
                     "description": "Interpolation between keyframes.",
                     "default": "linear"
@@ -3308,6 +3587,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -3413,7 +3706,11 @@
                           "opacity",
                           "gaussianBlur",
                           "borderRadius",
-                          "volume"
+                          "volume",
+                          "crop.top",
+                          "crop.right",
+                          "crop.bottom",
+                          "crop.left"
                         ]
                       },
                       {
@@ -3436,6 +3733,16 @@
                         "value": {
                           "type": "number",
                           "description": "Property value at that time."
+                        },
+                        "easing": {
+                          "enum": [
+                            "linear",
+                            "ease-in",
+                            "ease-out",
+                            "ease-in-out",
+                            "hold"
+                          ],
+                          "description": "Easing of the segment that starts here (overrides the track easing)."
                         }
                       }
                     },
@@ -3446,7 +3753,8 @@
                       "linear",
                       "ease-in",
                       "ease-out",
-                      "ease-in-out"
+                      "ease-in-out",
+                      "hold"
                     ],
                     "description": "Interpolation between keyframes.",
                     "default": "linear"
@@ -3850,6 +4158,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -3955,7 +4277,11 @@
                           "opacity",
                           "gaussianBlur",
                           "borderRadius",
-                          "volume"
+                          "volume",
+                          "crop.top",
+                          "crop.right",
+                          "crop.bottom",
+                          "crop.left"
                         ]
                       },
                       {
@@ -3978,6 +4304,16 @@
                         "value": {
                           "type": "number",
                           "description": "Property value at that time."
+                        },
+                        "easing": {
+                          "enum": [
+                            "linear",
+                            "ease-in",
+                            "ease-out",
+                            "ease-in-out",
+                            "hold"
+                          ],
+                          "description": "Easing of the segment that starts here (overrides the track easing)."
                         }
                       }
                     },
@@ -3988,7 +4324,450 @@
                       "linear",
                       "ease-in",
                       "ease-out",
-                      "ease-in-out"
+                      "ease-in-out",
+                      "hold"
+                    ],
+                    "description": "Interpolation between keyframes.",
+                    "default": "linear"
+                  }
+                }
+              },
+              "description": "Animated properties."
+            },
+            "transitionIn": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Built-in transition type."
+                },
+                "presetId": {
+                  "type": "string",
+                  "description": "Transition preset id."
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Seconds."
+                },
+                "easing": {
+                  "enum": [
+                    "linear",
+                    "ease-in",
+                    "ease-out",
+                    "ease-in-out"
+                  ],
+                  "description": "Easing curve."
+                },
+                "direction": {
+                  "enum": [
+                    "left",
+                    "right",
+                    "up",
+                    "down"
+                  ],
+                  "description": "Direction of travel for wipe, push and fly."
+                }
+              },
+              "description": "Transition at the start."
+            },
+            "transitionOut": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Built-in transition type."
+                },
+                "presetId": {
+                  "type": "string",
+                  "description": "Transition preset id."
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Seconds."
+                },
+                "easing": {
+                  "enum": [
+                    "linear",
+                    "ease-in",
+                    "ease-out",
+                    "ease-in-out"
+                  ],
+                  "description": "Easing curve."
+                },
+                "direction": {
+                  "enum": [
+                    "left",
+                    "right",
+                    "up",
+                    "down"
+                  ],
+                  "description": "Direction of travel for wipe, push and fly."
+                }
+              },
+              "description": "Transition at the end."
+            },
+            "effects": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Effect instance id."
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "Effect preset type."
+                  }
+                }
+              },
+              "description": "Effect stack."
+            },
+            "layout": {
+              "type": "object",
+              "properties": {
+                "preset": {
+                  "enum": [
+                    "split-horizontal",
+                    "split-vertical",
+                    "3up-horizontal",
+                    "3up-vertical",
+                    "4up-horizontal",
+                    "4up-vertical",
+                    "grid-2x2",
+                    "pip-bottom-right",
+                    "pip-bottom-left",
+                    "pip-top-right",
+                    "pip-top-left",
+                    "hero-top",
+                    "hero-bottom",
+                    "hero-left",
+                    "hero-right"
+                  ],
+                  "description": "Layout preset."
+                },
+                "slot": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "description": "Slot index within the preset.",
+                  "default": 0
+                }
+              },
+              "description": "Layout slot the item fills (x, y, w, h from the preset)."
+            },
+            "captionComposition": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "front",
+                    "behind-subject"
+                  ],
+                  "description": "Draw in front of or behind the subject.",
+                  "default": "front"
+                },
+                "fallback": {
+                  "enum": [
+                    "front",
+                    "hide"
+                  ],
+                  "description": "When no subject matte is available.",
+                  "default": "front"
+                }
+              },
+              "description": "Caption depth compositing."
+            },
+            "autoReframe": {
+              "type": "boolean",
+              "description": "Fill the frame height with a centred crop when not transformed.",
+              "default": true
+            }
+          }
+        },
+        {
+          "title": "lottie item",
+          "type": "object",
+          "required": [
+            "id",
+            "trackId",
+            "type",
+            "startTime",
+            "endTime"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Unique item id."
+            },
+            "trackId": {
+              "type": "string",
+              "description": "Id of the track the item is on."
+            },
+            "type": {
+              "const": "lottie"
+            },
+            "startTime": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Timeline start, seconds."
+            },
+            "endTime": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Timeline end, seconds (greater than startTime)."
+            },
+            "name": {
+              "type": "string",
+              "description": "Display name.",
+              "default": ""
+            },
+            "trimStart": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Seconds trimmed from the start of the source.",
+              "default": 0
+            },
+            "trimEnd": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Seconds trimmed from the end of the source.",
+              "default": 0
+            },
+            "mediaItemId": {
+              "type": "string",
+              "description": "Id of the media item the item plays."
+            },
+            "pending": {
+              "type": "boolean",
+              "description": "Placeholder awaiting generated or supplied media.",
+              "default": false
+            },
+            "pendingDescription": {
+              "type": "string",
+              "description": "What the pending placeholder should become."
+            },
+            "link": {
+              "type": "string",
+              "description": "Link group: items with the same value move, trim, slip and delete together."
+            },
+            "speed": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 100.0,
+              "description": "Animation speed factor.",
+              "default": 1
+            },
+            "loop": {
+              "type": "boolean",
+              "description": "Play the animation again from its start when it ends.",
+              "default": false
+            },
+            "holdLast": {
+              "type": "boolean",
+              "description": "When the animation ends before the item does (and does not loop), show its last frame; false shows nothing.",
+              "default": true
+            },
+            "colorSlots": {
+              "description": "Colour overrides by the animation's colour slot id: {\"slotId\": \"#rrggbb\"}."
+            },
+            "transform": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "Horizontal offset in pixels from the frame centre.",
+                  "default": 0
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Vertical offset in pixels from the frame centre.",
+                  "default": 0
+                },
+                "scale": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "description": "Uniform scale factor.",
+                  "default": 1
+                },
+                "rotation": {
+                  "type": "number",
+                  "description": "Rotation in degrees, clockwise.",
+                  "default": 0
+                },
+                "flipX": {
+                  "type": "boolean",
+                  "description": "Mirror horizontally.",
+                  "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
+                }
+              },
+              "description": "Position, scale, rotation, flip."
+            },
+            "crop": {
+              "type": "object",
+              "properties": {
+                "top": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 100.0,
+                  "description": "Percent of height removed from the top.",
+                  "default": 0
+                },
+                "right": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 100.0,
+                  "description": "Percent of width removed from the right.",
+                  "default": 0
+                },
+                "bottom": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 100.0,
+                  "description": "Percent of height removed from the bottom.",
+                  "default": 0
+                },
+                "left": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 100.0,
+                  "description": "Percent of width removed from the left.",
+                  "default": 0
+                }
+              },
+              "description": "Crop in percent per edge."
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0,
+              "description": "Opacity.",
+              "default": 1
+            },
+            "hidden": {
+              "type": "boolean",
+              "description": "Hidden items render nothing.",
+              "default": false
+            },
+            "zIndex": {
+              "type": "number",
+              "description": "Stacking order within the track.",
+              "default": 0
+            },
+            "blendMode": {
+              "enum": [
+                "normal",
+                "multiply",
+                "screen",
+                "overlay",
+                "darken",
+                "lighten",
+                "color-dodge",
+                "color-burn",
+                "hard-light",
+                "soft-light",
+                "difference",
+                "exclusion",
+                "hue",
+                "saturation",
+                "color",
+                "luminosity"
+              ],
+              "description": "Blend mode.",
+              "default": "normal"
+            },
+            "borderRadius": {
+              "type": "number",
+              "minimum": 0.0,
+              "description": "Corner radius in pixels.",
+              "default": 0
+            },
+            "gaussianBlur": {
+              "type": "number",
+              "minimum": 0.0,
+              "description": "Blur radius in pixels.",
+              "default": 0
+            },
+            "keyframeTracks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "property": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "x",
+                          "y",
+                          "scale",
+                          "rotation",
+                          "opacity",
+                          "gaussianBlur",
+                          "borderRadius",
+                          "volume",
+                          "crop.top",
+                          "crop.right",
+                          "crop.bottom",
+                          "crop.left"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^effects\\..+\\.[^.]+$"
+                      }
+                    ],
+                    "description": "Animated property, or an effect parameter as `effects.<effect id>.<parameter>`."
+                  },
+                  "keyframes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "time": {
+                          "type": "number",
+                          "minimum": 0,
+                          "description": "Seconds from the item's start."
+                        },
+                        "value": {
+                          "type": "number",
+                          "description": "Property value at that time."
+                        },
+                        "easing": {
+                          "enum": [
+                            "linear",
+                            "ease-in",
+                            "ease-out",
+                            "ease-in-out",
+                            "hold"
+                          ],
+                          "description": "Easing of the segment that starts here (overrides the track easing)."
+                        }
+                      }
+                    },
+                    "description": "Keyframes in time order."
+                  },
+                  "easing": {
+                    "enum": [
+                      "linear",
+                      "ease-in",
+                      "ease-out",
+                      "ease-in-out",
+                      "hold"
                     ],
                     "description": "Interpolation between keyframes.",
                     "default": "linear"
@@ -4150,6 +4929,55 @@
           }
         }
       ]
+    },
+    "marker": {
+      "type": "object",
+      "required": [
+        "id",
+        "at"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Marker id."
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Timeline time of the marker, in seconds."
+        },
+        "dur": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Duration in seconds; 0 for a point marker.",
+          "default": 0
+        },
+        "name": {
+          "type": "string",
+          "description": "Short label."
+        },
+        "color": {
+          "type": "string",
+          "description": "A named colour (red, orange, yellow, green, teal, blue, purple, pink) or #rrggbb."
+        },
+        "status": {
+          "enum": [
+            "open",
+            "review",
+            "resolved"
+          ],
+          "description": "Review status: open, review or resolved.",
+          "default": "open"
+        },
+        "assignee": {
+          "type": "string",
+          "description": "Who should act on it: `user`, `agent` or a name."
+        },
+        "note": {
+          "type": "string",
+          "description": "Free text, at most 4,000 characters."
+        }
+      }
     }
   }
 }

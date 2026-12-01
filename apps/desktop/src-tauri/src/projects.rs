@@ -125,6 +125,10 @@ pub struct ItemView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub audio: Option<crate::waveforms::ItemAudio>,
+    /// Keyframe tracks other than volume (opacity, scale, crop, …), for the keyframe lanes (absent: none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub keyframes: Option<Vec<crate::keyframes::KeyframeTrackView>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -221,6 +225,10 @@ pub struct ProjectView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub use_proxies: Option<bool>,
+    /// Timeline markers in time order (absent: none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub markers: Option<Vec<crate::markers::MarkerView>>,
 }
 
 /// The open project changed (any source).
@@ -561,10 +569,12 @@ fn view_from(
                 speed: i.fields.get("playbackSpeed").and_then(Value::as_f64).unwrap_or(1.0),
                 link: i.fields.get("link").and_then(Value::as_str).map(str::to_string),
                 audio: crate::waveforms::item_audio(i),
+                keyframes: crate::keyframes::views(i),
             })
             .collect(),
         media,
         use_proxies: ove_render::proxy::enabled(d).then_some(true),
+        markers: crate::markers::views(d),
     }
 }
 

@@ -10,6 +10,7 @@ import type { EditResult } from "./edit";
 import { Icon } from "./icons";
 import { runCommand } from "./notify";
 import { formatWhen } from "./timecode";
+import { VersionsSection } from "./VersionsSection";
 import "./history.css";
 
 /** Kinds of actor whose changes "Undo this agent's changes" can take back. */
@@ -63,6 +64,8 @@ export function HistoryPanel({
 }) {
   const [rows, setRows] = useState<HistoryRow[] | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
+  // Show only one actor's changes (view state).
+  const [actor, setActor] = useState("all");
   // The group whose undo was refused, and why.
   const [refused, setRefused] = useState<{ key: string; conflicts: UndoConflictRow[] } | null>(null);
 
@@ -85,6 +88,8 @@ export function HistoryPanel({
   }, [rev, onError]);
 
   const chosen = rows?.find((r) => r.rev === picked) ?? null;
+  const actors = [...new Set((rows ?? []).map((r) => r.who))];
+  const shown = (rows ?? []).filter((r) => actor === "all" || r.who === actor);
 
   return (
     <div
@@ -104,6 +109,20 @@ export function HistoryPanel({
             <Icon name="close" size={16} />
           </button>
         </header>
+        <VersionsSection rev={rev} onEdit={onEdit} onError={onError} />
+        {actors.length > 1 && (
+          <label className="history-filter small">
+            Show changes by{" "}
+            <select value={actor} onChange={(e) => setActor(e.target.value)} data-testid="history-actor">
+              <option value="all">Everyone</option>
+              {actors.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <p className="muted small">
           Every change to this project, newest first. Pick one to go back to
           how the project was before it; that is one more change you can undo.
@@ -114,7 +133,7 @@ export function HistoryPanel({
           <p className="muted">No changes yet.</p>
         ) : (
           <ul className="history-list" data-testid="history-list">
-            {groupHistory(rows).map((g, gi) => (
+            {groupHistory(shown).map((g, gi) => (
               <Fragment key={`${g.key}-${gi}`}>
                 <li className="history-group" data-testid="history-group" data-actor={g.key}>
                   <span className="history-group-name">{g.name}</span>

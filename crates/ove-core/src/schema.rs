@@ -69,7 +69,8 @@ const NONNEG: Kind = Kind::Num { min: Some(0.0), max: None };
 // ---------------------------------------------------------------------------------------------------------------
 
 pub const TRACK_TYPES: &[&str] = &["video", "audio", "caption", "adjustment", "layout"];
-pub const ITEM_TYPES: &[&str] = &["video", "image", "audio", "text", "caption", "code", "adjustment", "shader"];
+pub const ITEM_TYPES: &[&str] =
+    &["video", "image", "audio", "text", "caption", "code", "adjustment", "shader", "lottie"];
 pub const ASPECT_RATIOS: &[&str] = &["16:9", "4:3", "3:4", "9:16", "1:1", "4:5"];
 pub const BLEND_MODES: &[&str] = &[
     "normal",
@@ -90,13 +91,37 @@ pub const BLEND_MODES: &[&str] = &[
     "luminosity",
 ];
 pub const EASINGS: &[&str] = &["linear", "ease-in", "ease-out", "ease-in-out"];
-pub const KEYFRAME_PROPERTIES: &[&str] =
-    &["x", "y", "scale", "rotation", "opacity", "gaussianBlur", "borderRadius", "volume"];
+/// Keyframe easings: the curve easings plus `hold`, which keeps the value until the next keyframe.
+pub const KEYFRAME_EASINGS: &[&str] = &["linear", "ease-in", "ease-out", "ease-in-out", "hold"];
+pub const KEYFRAME_PROPERTIES: &[&str] = &[
+    "x",
+    "y",
+    "scale",
+    "rotation",
+    "opacity",
+    "gaussianBlur",
+    "borderRadius",
+    "volume",
+    "crop.top",
+    "crop.right",
+    "crop.bottom",
+    "crop.left",
+];
 /// Value ranges of keyframe properties whose values are bounded, checked on every keyframe of such a track.
-pub const KEYFRAME_VALUE_RANGES: &[(&str, f64, f64)] = &[("volume", 0.0, 200.0)];
+pub const KEYFRAME_VALUE_RANGES: &[(&str, f64, f64)] = &[
+    ("volume", 0.0, 200.0),
+    ("crop.top", 0.0, 100.0),
+    ("crop.right", 0.0, 100.0),
+    ("crop.bottom", 0.0, 100.0),
+    ("crop.left", 0.0, 100.0),
+];
 pub const PLAYBACK_DIRECTIONS: &[&str] = &["forward", "reverse"];
 pub const TEXT_ALIGNS: &[&str] = &["left", "center", "right", "justify"];
 pub const FONT_STYLES: &[&str] = &["normal", "italic"];
+/// How a text item's letters are filled.
+pub const TEXT_FILLS: &[&str] = &["color", "footage", "inverted"];
+/// The largest perspective tilt, in degrees, on each axis (the quad never folds over).
+pub const MAX_TILT: f64 = 80.0;
 pub const CAPTION_MODES: &[&str] = &["front", "behind-subject"];
 pub const CAPTION_FALLBACKS: &[&str] = &["front", "hide"];
 pub const PROBE_STATUSES: &[&str] = &["awaiting-probe", "probed", "failed"];
@@ -131,6 +156,18 @@ const TRANSFORM: &[Field] = &[
     fd("scale", Kind::Num { min: Some(0.0), max: None }, Def::Num(1.0), "Uniform scale factor."),
     fd("rotation", NUM, Def::Num(0.0), "Rotation in degrees, clockwise."),
     fd("flipX", Kind::Bool, Def::Bool(false), "Mirror horizontally."),
+    fd(
+        "rotationX",
+        num(-MAX_TILT, MAX_TILT),
+        Def::Num(0.0),
+        "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+    ),
+    fd(
+        "rotationY",
+        num(-MAX_TILT, MAX_TILT),
+        Def::Num(0.0),
+        "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+    ),
 ];
 
 const CROP: &[Field] = &[
@@ -140,8 +177,11 @@ const CROP: &[Field] = &[
     fd("left", num(0.0, 100.0), Def::Num(0.0), "Percent of width removed from the left."),
 ];
 
-const KEYFRAME: &[Field] =
-    &[f("time", Kind::Time, "Seconds from the item's start."), f("value", NUM, "Property value at that time.")];
+const KEYFRAME: &[Field] = &[
+    f("time", Kind::Time, "Seconds from the item's start."),
+    f("value", NUM, "Property value at that time."),
+    f("easing", Kind::Enum(KEYFRAME_EASINGS), "Easing of the segment that starts here (overrides the track easing)."),
+];
 const KEYFRAME_KIND: Kind = Kind::Obj { fields: KEYFRAME, open: false };
 const KEYFRAME_TRACK: &[Field] = &[
     f(
@@ -150,7 +190,7 @@ const KEYFRAME_TRACK: &[Field] = &[
         "Animated property, or an effect parameter as `effects.<effect id>.<parameter>`.",
     ),
     f("keyframes", Kind::Arr(&KEYFRAME_KIND), "Keyframes in time order."),
-    fd("easing", Kind::Enum(EASINGS), Def::Str("linear"), "Interpolation between keyframes."),
+    fd("easing", Kind::Enum(KEYFRAME_EASINGS), Def::Str("linear"), "Interpolation between keyframes."),
 ];
 const KEYFRAME_TRACK_KIND: Kind = Kind::Obj { fields: KEYFRAME_TRACK, open: false };
 
@@ -203,6 +243,18 @@ const COLOR_GRADE: &[Field] = &[
     f("lut", Kind::Obj { fields: LUT, open: false }, "LUT applied in the grade."),
     f("match", Kind::Any, "Reference match; fitted on apply and replaced by concrete values."),
 ];
+
+/// A per-word style: words `from` to `to` (0-based word indexes, inclusive) of a text or caption item.
+const TEXT_SPAN: &[Field] = &[
+    f("from", Kind::Int { min: Some(0), max: None }, "First word index (0-based)."),
+    f("to", Kind::Int { min: Some(0), max: None }, "Last word index, inclusive."),
+    f("color", Kind::Str, "Text colour of these words."),
+    f("fontWeight", Kind::Any, "Font weight of these words (number or keyword)."),
+    f("fontStyle", Kind::Enum(FONT_STYLES), "Font style of these words."),
+    f("backgroundColor", Kind::Str, "Background colour behind these words."),
+    f("scale", num(0.1, 10.0), "Size of these words relative to the item's font size."),
+];
+const TEXT_SPAN_KIND: Kind = Kind::Obj { fields: TEXT_SPAN, open: false };
 
 const TEXT_ANIMATION: &[Field] = &[f("preset", Kind::Str, "Text animation preset id.")];
 
@@ -324,6 +376,18 @@ const TEXT: &[Field] = &[
     f("backgroundOpacity", num(0.0, 1.0), "Background box opacity."),
     f("backgroundPadding", NONNEG, "Background box padding in pixels."),
     f("textAnimation", Kind::Obj { fields: TEXT_ANIMATION, open: true }, "Text animation preset and parameters."),
+    fd(
+        "textFill",
+        Kind::Enum(TEXT_FILLS),
+        Def::Str("color"),
+        "How the letters are filled: color (the text colour), footage (the composite below shows through the letters; the rest of the box is footageMatteColor) or inverted (the inverse of the composite below).",
+    ),
+    f("footageMatteColor", Kind::Str, "Colour around the letters of a footage fill (default black)."),
+    f(
+        "textSpans",
+        Kind::Arr(&TEXT_SPAN_KIND),
+        "Per-word styles by word index; spans past the last word are dropped on apply.",
+    ),
 ];
 
 const CAPTION: &[Field] = &[
@@ -335,6 +399,11 @@ const CAPTION: &[Field] = &[
     f("captionFontFamily", Kind::Str, "Font family."),
     f("captionTextColor", Kind::Str, "Text colour."),
     f("captionHighlightColor", Kind::Str, "Active-word highlight colour."),
+    f(
+        "textSpans",
+        Kind::Arr(&TEXT_SPAN_KIND),
+        "Per-word styles by word index of the caption text; spans past the last word are dropped on apply.",
+    ),
 ];
 
 const CODE: &[Field] = &[f(
@@ -347,6 +416,19 @@ const ADJUSTMENT: &[Field] = &[
     f("adjustmentKind", Kind::Str, "Kind of adjustment layer."),
     f("lutPresetId", Kind::Str, "LUT preset id."),
     fd("lutIntensity", num(0.0, 1.0), Def::Num(1.0), "LUT blend amount."),
+];
+
+/// A Lottie animation (JSON or .lottie media), rendered from its vector source at the output size.
+const LOTTIE: &[Field] = &[
+    fd("speed", num(0.01, 100.0), Def::Num(1.0), "Animation speed factor."),
+    fd("loop", Kind::Bool, Def::Bool(false), "Play the animation again from its start when it ends."),
+    fd(
+        "holdLast",
+        Kind::Bool,
+        Def::Bool(true),
+        "When the animation ends before the item does (and does not loop), show its last frame; false shows nothing.",
+    ),
+    f("colorSlots", Kind::Any, "Colour overrides by the animation's colour slot id: {\"slotId\": \"#rrggbb\"}."),
 ];
 
 const SHADER: &[Field] =
@@ -363,6 +445,7 @@ fn build_item_fields(item_type: &str) -> Vec<&'static Field> {
         "code" => groups.extend([CODE, LOOK]),
         "adjustment" => groups.extend([ADJUSTMENT, LOOK, GRADE]),
         "shader" => groups.extend([SHADER, LOOK]),
+        "lottie" => groups.extend([LOTTIE, LOOK]),
         _ => groups.push(LOOK),
     }
     groups.into_iter().flat_map(|g| g.iter()).collect()
@@ -495,6 +578,7 @@ pub const PROJECT_FIELDS: &[Field] = &[
     f("media", Kind::Any, "Media items."),
     f("timelineItems", Kind::Any, "Items."),
     f("tracks", Kind::Any, "Tracks."),
+    f("markers", Kind::Any, "Timeline markers (see Marker)."),
     f("folders", Kind::Arr(&FOLDER), "Media panel folders that hold no media yet, and smart folders (saved queries)."),
 ];
 
@@ -735,6 +819,34 @@ pub fn default_value(field: &Field) -> Option<Value> {
         Def::Bool(b) => Value::Bool(b),
         Def::Str(s) => Value::String(s.to_string()),
     })
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Markers (add-markers-keyframe-lanes-and-versions D1)
+// ---------------------------------------------------------------------------------------------------------------
+
+/// Review statuses of a marker, in workflow order.
+pub const MARKER_STATUSES: &[&str] = &["open", "review", "resolved"];
+/// Named marker colours; any `#rrggbb` value is accepted too.
+pub const MARKER_COLORS: &[&str] = &["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
+/// Longest marker note, in characters.
+pub const MARKER_NOTE_MAX: usize = 4000;
+
+/// Marker fields in projection attribute order (head fields first).
+pub const MARKER_FIELDS: &[Field] = &[
+    f("id", Kind::Str, "Marker id."),
+    f("at", Kind::Time, "Timeline time of the marker, in seconds."),
+    fd("dur", Kind::Time, Def::Num(0.0), "Duration in seconds; 0 for a point marker."),
+    f("name", Kind::Str, "Short label."),
+    f("color", Kind::Str, "A named colour (red, orange, yellow, green, teal, blue, purple, pink) or #rrggbb."),
+    fd("status", Kind::Enum(MARKER_STATUSES), Def::Str("open"), "Review status: open, review or resolved."),
+    f("assignee", Kind::Str, "Who should act on it: `user`, `agent` or a name."),
+    f("note", Kind::Str, "Free text, at most 4,000 characters."),
+];
+
+/// Looks up a known marker field.
+pub fn marker_field(name: &str) -> Option<&'static Field> {
+    MARKER_FIELDS.iter().find(|f| f.name == name)
 }
 
 #[cfg(test)]

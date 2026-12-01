@@ -11,6 +11,8 @@ import type {
   MentionChip,
   MentionInput,
   AgentConnect,
+  VersionChange,
+  VersionView_Serialize,
   AgentInfo_Serialize,
   AgentLimits_Deserialize,
   AgentLimits_Serialize,
@@ -885,6 +887,10 @@ function createMock(): {
   let project: ProjectView_Serialize | null = null;
   let undoStack: ProjectView_Serialize[] = [];
   let redoStack: ProjectView_Serialize[] = [];
+  // Named versions per project bundle, with the project as it was when saved.
+  const versionStore: Record<string, (VersionView_Serialize & { snapshot: ProjectView_Serialize })[]> = {};
+  const versionViews = (): VersionView_Serialize[] =>
+    (project ? (versionStore[project.bundle] ?? []) : []).map(({ snapshot: _s, ...v }) => v).reverse();
   let history: {
     row: HistoryRow_Serialize;
     before: ProjectView_Serialize | null;
@@ -1100,6 +1106,18 @@ function createMock(): {
       volumeEasing: typeof track?.easing === "string" ? track.easing : "linear",
     };
   };
+  /** The keyframe lanes' view of an item: its keyframe tracks other than volume (as the core builds it). */
+  const mockKeyframes = (f: Fields): ItemView_Serialize["keyframes"] => {
+    const tracks = ((f.keyframeTracks as Fields[] | undefined) ?? []).filter((t) => t.property !== "volume");
+    if (!tracks.length) return undefined;
+    return tracks.map((t) => ({
+      property: String(t.property),
+      easing: typeof t.easing === "string" ? t.easing : "linear",
+      keys: ((t.keyframes as Fields[] | undefined) ?? [])
+        .map((k) => ({ time: n(k.time), value: n(k.value), easing: typeof k.easing === "string" ? k.easing : null }))
+        .sort((a, b) => a.time - b.time),
+    }));
+  };
   const refresh = (i: MockItem) => {
     const f = i.fields;
     const tr = (k: string) => n((f[k] as Fields | undefined)?.duration);
@@ -1115,6 +1133,7 @@ function createMock(): {
     i.transitionOut = tr("transitionOut");
     i.speed = n(f.playbackSpeed, 1);
     i.audio = mockAudio(i.kind, f);
+    i.keyframes = mockKeyframes(f);
     return i;
   };
   function fromDetail(d: Fields): MockItem {
@@ -1950,6 +1969,109 @@ function createMock(): {
         for (const d of JSON.parse(itemsJson) as Fields[])
           p.items.push(fromDetail({ ...d, id: d.id ?? `i${++seq}` }));
       }),
+    // Markers (add-markers-keyframe-lanes-and-versions 2.5): one revision per add, save or delete.
+    markerAdd: (at: number | null, fieldsJson: string | null) =>
+      editProject("add marker", (p) => {
+        const f = (fieldsJson ? JSON.parse(fieldsJson) : {}) as Record<string, unknown>;
+        const s = (k: string) => (typeof f[k] === "string" ? f[k] : null);
+        const list = [...(p.markers ?? [])];
+        list.push({
+          id: `mk${++seq}`,
+          at: at ?? 0,
+          dur: typeof f.dur === "number" ? f.dur : 0,
+          status: s("status") ?? "open",
+          name: s("name"),
+          color: s("color"),
+          note: s("note"),
+          assignee: s("assignee"),
+        });
+        p.markers = list.sort((a, b) => (a.at ?? 0) - (b.at ?? 0) || a.id.localeCompare(b.id));
+      }),
+    markerUpdate: (id: string, setJson: string, unset: string[]) => {
+      if (!project?.markers?.some((m) => m.id === id))
+        return fail("not_found", "That marker no longer exists.");
+      const set = JSON.parse(setJson) as Record<string, unknown>;
+      const summary =
+        set.status === "resolved" ? "resolve marker" : set.status === "review" ? "marker to review" : "edit marker";
+      return editProject(summary, (p) => {
+        const m = p.markers?.find((x) => x.id === id);
+        if (!m) return;
+        Object.assign(m, set);
+        for (const k of unset) (m as Record<string, unknown>)[k] = null;
+        p.markers!.sort((a, b) => (a.at ?? 0) - (b.at ?? 0) || a.id.localeCompare(b.id));
+      });
+    },
+    markerRemove: (ids: string[]) =>
+      editProject(ids.length === 1 ? "remove marker" : "remove markers", (p) => {
+        const left = (p.markers ?? []).filter((m) => !ids.includes(m.id));
+        if (left.length) p.markers = left;
+        else delete p.markers;
+      }),
+    // Keyframe lanes (add-markers-keyframe-lanes-and-versions 3.3): one revision per gesture.
+    keyframesSet: (id: string, property: string, keysJson: string, summary: string | null) => {
+      const i = mock(id);
+      if (!i) return fail("not_found", "That item no longer exists.");
+      const keys = JSON.parse(keysJson) as { time: number; value: number; easing?: string }[];
+      const len = (i.end ?? 0) - (i.start ?? 0);
+      if (keys.some((k) => k.time < 0 || k.time > len)) return fail("invalid_argument", "A keyframe is outside the item.");
+      return editProject(summary ?? `set ${property} keyframes`, () => {
+        const others = ((i.fields.keyframeTracks as Fields[] | undefined) ?? []).filter((t) => t.property !== property);
+        const old = ((i.fields.keyframeTracks as Fields[] | undefined) ?? []).find((t) => t.property === property);
+        const next = keys.length ? [...others, { ...(old ?? {}), property, keyframes: keys }] : others;
+        if (next.length) i.fields.keyframeTracks = next;
+        else delete i.fields.keyframeTracks;
+        refresh(i);
+      });
+    },
+    // Named versions (add-markers-keyframe-lanes-and-versions 4.5), kept per project in memory.
+    versionList: () => ok(versionViews()),
+    versionSave: (name: string, note: string | null) => {
+      if (!project) return fail("invalid_argument", "No project is open.");
+      const n = name.trim();
+      const list = (versionStore[project.bundle] ??= []);
+      if (!n) return fail("invalid_argument", "A version needs a name.");
+      if (list.some((v) => v.name === n)) return fail("invalid_argument", `A version named "${n}" already exists.`);
+      list.push({ name: n, rev: project.rev, createdAt: Date.now(), note, who: "You", bytes: 0, snapshot: clone(project) });
+      return ok(versionViews());
+    },
+    versionDiff: (from: string, to: string | null) => {
+      const list = project ? (versionStore[project.bundle] ?? []) : [];
+      const a = list.find((v) => v.name === from)?.snapshot;
+      const b = to === null ? project : list.find((v) => v.name === to)?.snapshot;
+      if (!a || !b) return fail("not_found", "There is no version with that name.");
+      const out: VersionChange[] = [];
+      const ids = [...new Set([...a.items.map((i) => i.id), ...b.items.map((i) => i.id)])].sort();
+      for (const id of ids) {
+        const x = a.items.find((i) => i.id === id);
+        const y = b.items.find((i) => i.id === id);
+        const t = (i: ItemView_Serialize) => `${i.start ?? 0}–${i.end ?? 0} s`;
+        let cls: string | null = null;
+        if (x && !y) cls = "removed";
+        else if (!x && y) cls = "added";
+        else if (x && y) {
+          const lx = (x.end ?? 0) - (x.start ?? 0);
+          const ly = (y.end ?? 0) - (y.start ?? 0);
+          if (lx !== ly) cls = "trimmed";
+          else if (x.start !== y.start || x.trackId !== y.trackId) cls = "moved";
+          else if (JSON.stringify(x) !== JSON.stringify(y)) cls = "changed";
+        }
+        if (!cls) continue;
+        const span = x && y ? `${t(x)} → ${t(y)}` : t((x ?? y)!);
+        out.push({ entity: "item", id, class: cls, line: `${cls} item ${id}: ${span}` });
+      }
+      return ok(out);
+    },
+    versionRestore: (name: string) => {
+      const v = project ? (versionStore[project.bundle] ?? []).find((x) => x.name === name) : undefined;
+      if (!v) return fail("not_found", "There is no version with that name.");
+      return editProject(`restore version “${name}”`, (p) => {
+        const s = clone(v.snapshot);
+        p.items = s.items;
+        p.tracks = s.tracks;
+        if (s.markers) p.markers = s.markers;
+        else delete p.markers;
+      });
+    },
     duplicateItems: (ids: string[]) =>
       editProject("duplicate", (p) => {
         for (const id of ids) {

@@ -98,3 +98,118 @@ All new fields are optional. `keyframeTracks` keeps its shape. `versions.json` i
   remote URL (host to be decided); community skill catalog URL is configurable and 3 original starter skills ship.
   None of these block this change.
 - Marker colour palette: 8 named colours plus any hex value (assumed).
+
+## Results
+
+Measured on the Windows 11 build machine (debug build, `cargo test`).
+
+### Group 1: markers in the document and projection
+
+- Markers live in `project.markers` (written in time order, then id; the key is left out when there are none, so
+  existing bundles and golden files are unchanged). Ops: `addMarker`, `updateMarker` (set and unset),
+  `removeMarkers`; invariants `marker.id.unique`, `marker.note.length`, `value.nonNegative` on `at`/`dur`,
+  `enum.known` on `status`. `crates/ove-core/tests/markers.rs`: 6 tests pass.
+- Projection: golden corpus case `valid/markers` (point, range, unknown fields, a 244-character note printed as a
+  braced string on its own line) and invalid cases `marker-status-unknown` (`enum.known` at 22:35, `value.type`,
+  `attr.required`) and `marker-id-duplicate` (`marker.id.unique`, `marker.note.length`, `structure.element`).
+- Round trip with marker generators (`arb_document_with_markers`): 10,000 cases pass in 12 s, together with the
+  merge property below.
+- Merge: the item merge's per-field 3-way rule is now one shared step (`Ctx::decide_fields`) used by items and
+  markers. Item-only steps (ripple rebase, kind-dependent views, duplicate-add detection) stay in the item loop;
+  markers have no tracks, so they are not rebased through ripples on apply. Property "concurrent edits to different
+  markers never conflict and both are kept": 10,000 cases pass. The existing merge property suite
+  (`tests/properties.rs`, `tests/rebase.rs`) passes unchanged.
+
+### Group 2: markers in edits and agents
+
+- Ripples (`ove_edit::markers::follow`): markers follow the time map of the edit's main track (the edited item's
+  track, or the first target track), because markers are timeline-wide and time maps are per track. The request
+  states whether markers follow: `edit_timeline` and `ove edit` take `markers` (default off, so agent results never
+  depend on a preference); the editor's planned edits always pass it on (GUI default on). The marker ops join the
+  ripple's batch, so the edit stays one revision. Property (`crates/ove-edit/tests/markers.rs`, ripple delete of a
+  random range with 0–6 random point and range markers): markers that end before the range never move, markers
+  after it shift by its length, points inside it are removed, ranges overlapping it shrink, and nothing moves when
+  markers do not follow. 10,000 cases pass.
+- Snapping: marker starts and ends are `snap::Kind::Marker` targets; the timeline's drag snapping includes them.
+- Tools (`list_markers`, `add_marker`, `update_marker`, `remove_markers`) are registry tools on every agent surface
+  and on `ove markers list|add|update|remove`. Agent surfaces (in-app, MCP, pinned MCP) are refused `resolved` with
+  `marker.resolveByAgent`; the command line is a person, so it may resolve. `list_markers` returns the item ids
+  under each marker (items covering a point, or overlapping a range).
+- The in-app assistant's prompt has a "Markers and review" section; the agent test drives a scripted model through
+  list → look → review → resolve (refused) and checks the marker ends in review. `look` is a stand-in frame in that
+  test, as in the existing frames test, because the renderer is not part of the agent crate's tests.
+- Timeline UI: a marker lane under the ruler with a status filter (view state, no revision), M adds a point marker
+  at the playhead, a click opens a popover (name, note, colour, status, assignee; Save and Delete are one revision
+  each). Vitest: `ui/src/Markers.test.tsx`, 5 tests. The built-app check is task 5.1.
+
+### Group 3: keyframes
+
+- One evaluator (`ove_core::retime::value_at`) now serves the renderer, the audio mix's volume curve and the edit
+  planners' split and trim windowing, so per-keyframe easing and `hold` mean the same everywhere. A split keeps each
+  keyframe's easing, and the keyframe added at the cut takes the easing of the segment it cuts (a held value stays
+  held). Schema: keyframe `easing` (linear, ease-in, ease-out, ease-in-out, hold), the track easing accepts `hold`,
+  and `crop.top|right|bottom|left` (0–100 %) join the keyframable properties. The renderer animates crop edges and
+  `borderRadius`. `gaussianBlur` keyframes are accepted by the schema but nothing renders a blur from that field
+  yet; that is unchanged by this change.
+- Golden render (`crates/ove-render/tests/keyframes_golden.rs`, `tests/golden/keyframes-32x18.pam`): each of the five
+  easings at 0.5 s, 1 s and 1.5 s matches its curve within 2 of 255 grey levels, the hold scenario steps at 2 s,
+  and `crop.left` 0→50 % shows the left quarter cropped at 0.5 s. The frames come from `Renderer`, which export uses;
+  preview evaluates layers with the same `eval` code, and the built-app preview check is task 5.1.
+- Merge (`keyframeTracks` keyed by `property`): property tests in `crates/ove-projection/tests/keyframes.rs`
+  (10,000 cases each, 10 s): different properties never conflict under either preference and both edits are kept;
+  the same property gives exactly one conflict, `keyframeTracks.<property>`, resolved by the preference.
+- Lanes: a ◆ button on a track head with keyframed items opens one lane per property (view state). Diamonds drag in
+  time and value, Alt-click adds a keyframe at the current value, Delete removes the focused one; each gesture is one
+  `keyframes_set` revision through the shared planner. Volume keeps its existing gain line on the clip. Vitest:
+  `ui/src/KeyframeLanes.test.tsx`, 4 tests (expansion makes no revision; drag, add and delete make one each).
+- Commands: `ove edit keyframes <project> --item … --property … --set|--add|--remove`, and the MCP tool
+  `edit_keyframes`, both through `ove_edit::keyframes::plan_keyframes`. A keyframe outside the item is refused with
+  `keyframe.outOfRange` (exit 1). The documented examples in `docs/cli/edit.md` run in the CLI doc test.
+
+### Group 4: versions and scoped undo
+
+- Storage (`crates/ove-store/src/versions.rs`): `.revs/versions.json` lists `{name, rev, snapshot, createdAt, actor,
+  note, bytes}`. Each version writes one pack (`packs/<id>.items.json` and `.hashes.json`) with only the items no
+  earlier version stored (content hash: first 16 bytes of SHA-256), and a snapshot `<id>.json` holding the document
+  without its items plus the items as ranges `[pack, start, count]`, so unchanged runs collapse. A save is four atomic
+  writes (pack items, pack hashes, snapshot, list); pruning only touches revision records and periodic snapshots. A
+  first design stored one file per item: the 5.2 measurement showed 68 s for the first save of 5,000 items (one
+  flush per file) and 6.3x growth over 20 versions (a hash per item per snapshot), so it was replaced by packs and
+  ranges before this group was finished. In the two-version test the second version stores one item out of two.
+- Fault injection (`tests/versions.rs`): a disk-full failure injected at each write, flush and rename point of the
+  objects, the snapshot and the list leaves no version listed, no temp files, and the project usable; a retry then
+  succeeds. Pruning: a version saved after 20 revisions survives 3,000 more revisions and a prune 31 days later (its
+  own revision is gone from history, the version still prints and restores); 46 s for the 3,000 durable commits, so
+  the test is `#[ignore]`d like the existing 2,300-commit retention test and was run with `--ignored`.
+- Semantic diff (`crates/ove-core/src/semdiff.rs`): added, removed, moved (same length, new start or track), trimmed
+  (new length) and changed (other fields, listed) for items and markers; unit tests per class.
+- Restore is one revision through the document pipeline (source `restore`), and `undo` returns to the state before
+  it. Commands: `ove version save|list|print|diff|restore`, registry tools `save_version`, `list_versions`,
+  `print_version`, `diff_versions`, `restore_version`; `docs/cli/versions.md` examples run in a CLI test.
+- Scoped undo: `ove_store::undo::{UndoScope, in_scope, Project::undo_scope}` select the user's, one agent session's
+  or one turn's revisions; the agent tool `undo_my_changes` now selects through `in_scope`. Revisions without an
+  actor never match an agent scope. A project has one timeline today, so the timeline scope is the whole project
+  until timelines arrive. Property (`tests/scoped_undo.rs`, durable revisions, 500 cases by default): undoing agent
+  A either equals replaying everyone else's edits alone, or is refused with a conflict and changes nothing; it is
+  refused only when someone else later changed a field A changed.
+  At the full 500 cases the property found a false conflict: an agent revision that set a value already there was
+  skipped as a no-op and then counted as someone else's later change. `undo_scope` now ignores every revision of
+  its own scope when looking for conflicts (`undo_selected_among`); the seed is in `scoped_undo.proptest-regressions`.
+  The agents' `undo_my_changes` and `undo_timeline` tools had the same false conflict; they now pass their own
+  no-op revisions as `ours` (also through the app's control link). A tool-level property (`ove-tools`
+  `tests/actors.rs`, 300 cases by default) then found a wrong result in both paths: a revision whose revert alone
+  is a no-op (the person set "p", the agent set "x" and then "p" again) was skipped, so the undo left "x". Revisions
+  are now chosen newest first against the document as the newer ones leave it (`split_effective`); the seed is in
+  `actors.proptest-regressions`.
+- History panel: a Versions section (save with a name, compare with now, restore) and a filter by who made each
+  change (view state). Vitest: `ui/src/Versions.test.tsx` (save, compare, restore + undo, duplicate refusal) and the
+  filter test in `ui/src/HistoryPanel.test.tsx`.
+
+### Group 5: integration checks
+
+- 5.2 (`crates/ove-store/tests/versions_size.rs`, debug build, Windows 11, `--ignored --nocapture`): 5,000 text
+  items, 20 versions with 50 items (1%) edited between them. `project.json` 1,706,970 bytes; first version 1,135,965
+  bytes; all 20 versions 1,854,450 bytes on disk (1.63x one snapshot, against 20x for full copies); save: first
+  86 ms, later median 69 ms; `version diff` v0 to v19 (950 changes) 185 ms, v10 to the current timeline (450 changes)
+  173 ms.
+- 5.1 needs the built app on macOS and Windows and is not done in this session.

@@ -241,6 +241,28 @@ export const commands = {
 	 *  as one revision. A refusal is the error and changes nothing.
 	 */
 	editPlan: (request: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("edit_plan", { request })),
+	/**
+	 *  Adds a marker at `at` seconds (the M key adds a point marker at the playhead). `fields_json` may set dur, name,
+	 *  color, note, status and assignee.
+	 */
+	markerAdd: (at: number | null, fieldsJson: string | null) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("marker_add", { at, fieldsJson })),
+	/**  Changes a marker (`set_json`: at, dur, name, color, note, status, assignee) and removes optional fields. */
+	markerUpdate: (id: string, setJson: string, unset: string[]) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("marker_update", { id, setJson, unset })),
+	/**  Removes markers. */
+	markerRemove: (ids: string[]) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("marker_remove", { ids })),
+	/**
+	 *  Replaces the keyframes of one property of an item (`keys_json`: `[{time, value, easing?}]`, seconds from the
+	 *  item's start; an empty list removes the property's keyframes) as one revision.
+	 */
+	keyframesSet: (item: string, property: string, keysJson: string, summary: string | null) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("keyframes_set", { item, property, keysJson, summary })),
+	/**  The open project's versions, newest first. */
+	versionList: () => typedError<VersionView_Serialize[], AppError>(__TAURI_INVOKE("version_list")),
+	/**  Saves the current revision as a named version and returns the list, newest first. */
+	versionSave: (name: string, note: string | null) => typedError<VersionView_Serialize[], AppError>(__TAURI_INVOKE("version_save", { name, note })),
+	/**  The changes from version `from` to version `to`, or to the current timeline when `to` is absent. */
+	versionDiff: (from: string, to: string | null) => typedError<VersionChange[], AppError>(__TAURI_INVOKE("version_diff", { from, to })),
+	/**  Makes the timeline equal to a version again, as one new revision that Undo reverts. */
+	versionRestore: (name: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("version_restore", { name })),
 	/**  Plans an edit verb without applying it (no revision): what a drag would do while it is held. */
 	editPreview: (request: string) => typedError<EditPreview_Serialize, AppError>(__TAURI_INVOKE("edit_preview", { request })),
 	/**  Adds a track. Video/caption/adjustment/layout tracks go on top, audio tracks at the bottom. */
@@ -1501,6 +1523,8 @@ export type ItemView_Deserialize = {
 	link?: string | null,
 	/**  Volume, fades and volume keyframes of video and audio items, for the waveform and gain line. */
 	audio?: ItemAudio | null,
+	/**  Keyframe tracks other than volume (opacity, scale, crop, …), for the keyframe lanes (absent: none). */
+	keyframes?: KeyframeTrackView_Deserialize[] | null,
 };
 
 export type ItemView_Serialize = {
@@ -1525,6 +1549,8 @@ export type ItemView_Serialize = {
 	link: string | null,
 	/**  Volume, fades and volume keyframes of video and audio items, for the waveform and gain line. */
 	audio?: ItemAudio,
+	/**  Keyframe tracks other than volume (opacity, scale, crop, …), for the keyframe lanes (absent: none). */
+	keyframes?: KeyframeTrackView_Serialize[],
 };
 
 /**  The result of trying the saved key with a real (free) request. */
@@ -1553,6 +1579,46 @@ export type KeySample_Serialize = {
 	/**  The sampled colour (RGB 0..1), when set. */
 	color: (number | null)[] | null,
 	project: ProjectView_Serialize | null,
+};
+
+/**  One keyframe as a lane shows it. */
+export type KeyView = KeyView_Serialize | KeyView_Deserialize;
+
+/**  One keyframe as a lane shows it. */
+export type KeyView_Deserialize = {
+	/**  Seconds from the item's start. */
+	time: number | null,
+	value: number | null,
+	/**  The easing of the segment that starts here, when it overrides the track's. */
+	easing?: string | null,
+};
+
+/**  One keyframe as a lane shows it. */
+export type KeyView_Serialize = {
+	/**  Seconds from the item's start. */
+	time: number | null,
+	value: number | null,
+	/**  The easing of the segment that starts here, when it overrides the track's. */
+	easing: string | null,
+};
+
+/**  One keyframed property of an item. */
+export type KeyframeTrackView = KeyframeTrackView_Serialize | KeyframeTrackView_Deserialize;
+
+/**  One keyframed property of an item. */
+export type KeyframeTrackView_Deserialize = {
+	property: string,
+	/**  The track's easing (`linear` when not set). */
+	easing: string,
+	keys: KeyView_Deserialize[],
+};
+
+/**  One keyframed property of an item. */
+export type KeyframeTrackView_Serialize = {
+	property: string,
+	/**  The track's easing (`linear` when not set). */
+	easing: string,
+	keys: KeyView_Serialize[],
 };
 
 /**  One model as the Storage list shows it. */
@@ -1668,6 +1734,39 @@ export type LostProperty = {
 	property: string,
 	count: number,
 	items: string[],
+};
+
+/**  A marker as the timeline shows it. */
+export type MarkerView = MarkerView_Serialize | MarkerView_Deserialize;
+
+/**  A marker as the timeline shows it. */
+export type MarkerView_Deserialize = {
+	id: string,
+	/**  Seconds. */
+	at: number | null,
+	/**  Seconds; 0 for a point marker. */
+	dur: number | null,
+	/**  open, review or resolved. */
+	status: string,
+	name?: string | null,
+	color?: string | null,
+	note?: string | null,
+	assignee?: string | null,
+};
+
+/**  A marker as the timeline shows it. */
+export type MarkerView_Serialize = {
+	id: string,
+	/**  Seconds. */
+	at: number | null,
+	/**  Seconds; 0 for a point marker. */
+	dur: number | null,
+	/**  open, review or resolved. */
+	status: string,
+	name: string | null,
+	color: string | null,
+	note: string | null,
+	assignee: string | null,
 };
 
 /**  What the media panel's index pill shows. */
@@ -2048,6 +2147,8 @@ export type ProjectView_Deserialize = {
 	media: MediaView_Deserialize[],
 	/**  The project's "Use proxies" setting (absent: off). */
 	useProxies?: boolean | null,
+	/**  Timeline markers in time order (absent: none). */
+	markers?: MarkerView_Deserialize[] | null,
 };
 
 /**  Everything the editor shows about the open project. */
@@ -2068,6 +2169,8 @@ export type ProjectView_Serialize = {
 	media: MediaView_Serialize[],
 	/**  The project's "Use proxies" setting (absent: off). */
 	useProxies?: boolean,
+	/**  Timeline markers in time order (absent: none). */
+	markers?: MarkerView_Serialize[],
 };
 
 /**  A project was opened from the command line: the UI switches to the editor. */
@@ -2655,6 +2758,46 @@ export type UsageTotals_Serialize = {
 	/**  Every chat of the open project this calendar month (UTC). */
 	month: SpendView,
 	monthCapUsd: number | null,
+};
+
+/**  One classified change between two versions. */
+export type VersionChange = {
+	/**  `item` or `marker`. */
+	entity: string,
+	id: string,
+	/**  added, removed, moved, trimmed or changed. */
+	class: string,
+	/**  The change in words, with old and new times. */
+	line: string,
+};
+
+/**  A version as the History panel shows it. */
+export type VersionView = VersionView_Serialize | VersionView_Deserialize;
+
+/**  A version as the History panel shows it. */
+export type VersionView_Deserialize = {
+	name: string,
+	rev: number | null,
+	/**  ms since the epoch. */
+	createdAt: number | null,
+	note?: string | null,
+	/**  Who saved it, in words. */
+	who: string,
+	/**  Bytes it added to the bundle. */
+	bytes: number | null,
+};
+
+/**  A version as the History panel shows it. */
+export type VersionView_Serialize = {
+	name: string,
+	rev: number | null,
+	/**  ms since the epoch. */
+	createdAt: number | null,
+	note: string | null,
+	/**  Who saved it, in words. */
+	who: string,
+	/**  Bytes it added to the bundle. */
+	bytes: number | null,
 };
 
 /**  A video codec with its profiles. */
