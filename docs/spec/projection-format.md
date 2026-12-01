@@ -223,6 +223,7 @@ Text-edit apply takes `{oldText, newText}` edits against the projection printed 
 | `time.offFrame` | warning | An item's start or end is not on the timeline's frame grid (`fps`) |
 | `link.single` | warning | A link group has only one member |
 | `link.offset` | warning | Members of a link group show different source offsets (`start − in ÷ speed`); the message gives the drift in frames |
+| `keyframe.notRendered` | warning | An item has keyframes for a property that preview and export do not draw yet (`gaussianBlur`). `edit_keyframes` and `apply_timeline` return the same finding when they write such keyframes |
 
 Verify exits 1 when any finding is an error. Later changes register more lints (off-screen text, invalid
 compositions) in the same registry.
