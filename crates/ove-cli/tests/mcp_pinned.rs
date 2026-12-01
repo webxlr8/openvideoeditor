@@ -191,6 +191,11 @@ fn a_session_of_the_apps_chat_offers_only_what_stays_inside_the_project() {
         let r = s.request("tools/call", json!({"name": tool, "arguments": args}));
         assert_eq!(r["error"]["data"]["code"], code, "{tool}: {r}");
     }
+    // Seeing works on the project's own media only, never a file by its path.
+    let r = s.call("probe_media", json!({"media": outside}));
+    assert_eq!(r["structuredContent"]["error"]["code"], "media.notInProject", "{r}");
+    let r = s.call("print_timeline", json!({"project": "Q"}));
+    assert_eq!(r["structuredContent"]["error"]["code"], "project.pinned", "{r}");
     // The same tools on a pinned session that is not the chat's are unchanged.
     let mut other = Mcp::start(&lib, &["--project", "P", "--turn", "my-turn"]);
     let names = other.request("tools/list", json!({}))["result"]["tools"].to_string();

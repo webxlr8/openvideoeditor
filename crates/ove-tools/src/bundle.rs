@@ -449,6 +449,9 @@ impl ToolCtx for LinkCtx {
     fn set_client(&mut self, name: &str) {
         self.inner.set_client(name);
     }
+    fn project_only(&self) -> bool {
+        self.app_only
+    }
     fn bundle(&mut self, project: Option<&str>) -> Result<PathBuf, Fail> {
         self.inner.resolve(project)
     }
