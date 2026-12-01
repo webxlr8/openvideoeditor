@@ -40,7 +40,7 @@
 - [x] 4.3 Projective draw on CPU and GPU and tilt rendering; verify corners within 0.5 px of the analytic result and
       quad-to-alpha IoU ≥ 0.98. (The GPU backend draws the perspective quad with the CPU draw for now: it reads the
       frame back, draws and uploads; its frames equal the CPU frames.)
-- [ ] 4.4 Per-word spans combined with word animations, with out-of-range drop and `check` warning; verify golden
+- [x] 4.4 Per-word spans combined with word animations, with out-of-range drop and `check` warning; verify golden
       frames and the shortened-text scenario.
 - [ ] 4.5 Document the new attributes in `docs/spec/projection-format.md`, `docs/spec/timeline.d.ts` and `ove docs`;
       verify the typings drift check passes.
