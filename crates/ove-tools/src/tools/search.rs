@@ -180,6 +180,10 @@ fn visual(
     let visual_rows: Vec<&Row> = rows.iter().filter(|r| matches!(r.kind.as_str(), "video" | "image")).collect();
     let total = visual_rows.len();
     let (files, mut health) = match model_store().map(|s| installed(&s)) {
+        // Not in this build (its model's licence is under review): say so, with nothing to install.
+        _ if !ove_models::manifest::visual_search_cleared() => {
+            (None, json!({"visual": "unavailable", "message": "visual search is not available in this build"}))
+        }
         Some(Ok(f)) => (Some(f), json!({})),
         Some(Err(n)) => (
             None,
@@ -293,6 +297,7 @@ pub fn search_media(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
             })
             .collect();
         match index_health["visual"].as_str() {
+            Some("unavailable") => text.push("moments: visual search is not available in this build".into()),
             Some("notInstalled") => text.push(format!(
                 "moments: model not installed ({}); nothing was downloaded",
                 index_health["message"].as_str().unwrap_or("visual search model")

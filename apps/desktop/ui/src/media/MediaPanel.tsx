@@ -100,6 +100,8 @@ const secs = (t: number | null) => {
 /** The index pill's text and whether it links to the background tasks. */
 export function pillText(s: MediaIndexStatus | null): { text: string; tasks: boolean } | null {
   if (!s) return null;
+  // Not offered in this build (the model's licence is under review): no pill at all.
+  if (s.available === false) return null;
   if (!s.modelInstalled)
     return { text: `Visual search not installed · ${sizeText(s.downloadBytes)}`, tasks: false };
   if (s.total === 0) return null;
@@ -238,7 +240,9 @@ export function MediaPanel({
   };
 
   const pill = pillText(status);
-  const want = (s: Scope) => scope === "all" || scope === s;
+  // Moments need visual search, which this build may not offer.
+  const visual = status?.available !== false;
+  const want = (s: Scope) => (s !== "moments" || visual) && (scope === "all" || scope === s);
   const searchingNow = !!debounced;
 
   return (
@@ -274,7 +278,7 @@ export function MediaPanel({
         {project && project.media.length > 0 && <AskAssistant panel="media" project={project} selection={[]} />}
         {searchingNow && (
           <div className="ms-chips" role="group" aria-label="Search scope">
-            {SCOPES.map((s) => (
+            {SCOPES.filter((s) => s.id !== "moments" || visual).map((s) => (
               <button
                 key={s.id}
                 className={`ms-chip${scope === s.id ? " on" : ""}`}
@@ -319,7 +323,7 @@ export function MediaPanel({
           </button>
         )}
       </div>
-      {confirmInstall && status && (
+      {confirmInstall && visual && status && (
         <div className="ms-install" role="dialog" aria-label="Install visual search" data-testid="install-offer">
           <p>
             Visual search finds shots by what they show, on this computer. It needs the model{" "}

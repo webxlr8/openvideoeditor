@@ -1804,6 +1804,11 @@ export type MarkerView_Serialize = {
 
 /**  What the media panel's index pill shows. */
 export type MediaIndexStatus = {
+	/**
+	 *  Visual search may be offered in this build (see `ove_models::manifest::visual_search_cleared`). When false
+	 *  the panel shows no Moments and no install offer.
+	 */
+	available: boolean,
 	/**  The visual search model is installed. */
 	modelInstalled: boolean,
 	/**  Its download size when it is not. */

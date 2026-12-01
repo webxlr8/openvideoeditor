@@ -13,7 +13,10 @@ approval for workflow runs from outside contributors (Settings → Actions → G
 | --- | --- | --- |
 | Windows installer (`-setup.exe`) | `ubuntu-24.04`, cross-compiled with MinGW-w64 and packaged with NSIS | `ove.exe` under Wine, then the installer is installed on `windows-2025`: the `ove` command line runs the full smoke test and the app must start and stay up (a screenshot is kept) |
 | macOS installer (`.dmg`) | `macos-15` | The `ove` command line inside the `.app` runs the full smoke test |
-| Linux (development only) | `ubuntu-24.04` | CI |
+| Linux | not a supported platform (owner's decision, 2026-12-01) | — |
+
+Linux runners remain build hosts only: they cross-build the Windows installer, run the Windows cross clippy, the licence
+check, nightly fuzzing and the release's publish step.
 
 ## Self-hosted runners (optional, private use only)
 
@@ -25,9 +28,9 @@ approval for workflow runs from outside contributors (Settings → Actions → G
 
 ## Which OSes CI runs on
 
-The repository variable `OVE_CI_OSES` (a JSON array) picks the CI matrix. It defaults to `["linux"]`, so runs finish
-even with no Mac or Windows runner. After adding a Mac runner set it to `["linux","macos"]`, and with a Windows runner
-too `["linux","macos","windows"]`.
+The repository variable `OVE_CI_OSES` (a JSON array) picks the CI matrix for the core and workspace jobs; it defaults to
+`["macos","windows"]`. `OVE_E2E_OSES` picks the app e2e matrix; it defaults to `["windows-2025"]` (tauri-driver has no
+macOS driver). A Windows-only release can set `OVE_CI_OSES` to `["windows"]` for its tag run.
 
 ## Labels
 
@@ -38,7 +41,7 @@ repository variable switches one OS to self-hosted runners:
 | --- | --- | --- |
 | macOS | `macos-15` | `OVE_RUNNER_MACOS`, e.g. `["self-hosted","macOS","ARM64"]` |
 | Windows | `windows-2025` | `OVE_RUNNER_WINDOWS`, e.g. `["self-hosted","Windows","X64"]` |
-| Linux | `ubuntu-24.04` | `OVE_RUNNER_LINUX`, e.g. `["self-hosted","Linux","X64"]` |
+| Linux (build host only) | `ubuntu-24.04` | `OVE_RUNNER_LINUX`, e.g. `["self-hosted","Linux","X64"]` |
 
 Set the variable in Settings → Secrets and variables → Actions → Variables. A job whose labels match no online runner
 waits in the queue. Self-hosted runners are for private use only (see Security above).
@@ -62,10 +65,7 @@ Windows 11 x64:
 - MSYS2 is set up by the workflow.
 - WebView2 runtime (present on Windows 11).
 
-Linux x64 (Ubuntu 24.04), development only:
-- These packages, or passwordless `sudo apt-get` so the workflow installs them: `nasm libdav1d-dev pkg-config
-  ffmpeg clang libclang-dev cmake libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev
-  libdbus-1-dev`.
+Linux x64 (Ubuntu 24.04), build host only:
 - The release `publish` job also needs the `gh` CLI and `sha256sum`.
 - The Windows installer is cross-built here (release `package-windows`, CI `windows-cross`): MinGW-w64, NSIS and
   Wine, installed by the workflow with passwordless `sudo apt-get`, or present: `gcc-mingw-w64-x86-64

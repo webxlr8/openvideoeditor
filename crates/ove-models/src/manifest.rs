@@ -458,12 +458,20 @@ pub fn siglip2_manifest() -> Manifest {
     }
 }
 
-/// Every model this build knows: the speech models, voice activity, visual search, and the inference runtime for this
-/// platform.
+/// Whether visual (semantic) media search may be offered. Its model's weights licence is still under review, so
+/// release builds leave it out (0.1.0-alpha.2): it is on in debug builds (tests) and with `OVE_VISUAL_SEARCH=1`.
+pub fn visual_search_cleared() -> bool {
+    cfg!(debug_assertions) || std::env::var("OVE_VISUAL_SEARCH").is_ok_and(|v| v.trim() == "1")
+}
+
+/// Every model this build knows: the speech models, voice activity, visual search (when cleared, see
+/// [`visual_search_cleared`]), and the inference runtime for this platform.
 pub fn catalog() -> Vec<Manifest> {
     let mut all: Vec<Manifest> = WHISPER.iter().map(WhisperPin::manifest).collect();
     all.push(vad_manifest());
-    all.push(siglip2_manifest());
+    if visual_search_cleared() {
+        all.push(siglip2_manifest());
+    }
     all.extend(RuntimePlatform::current().map(runtime_manifest));
     all
 }

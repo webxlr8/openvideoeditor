@@ -29,7 +29,7 @@ async function newProject(app, name) {
   const input = await app.find("input.project-name-input");
   await app.replaceText(input, name);
   await input.sendKeys(Key.ENTER);
-  await app.waitFor(async () => (await app.text("project-name")) === name, `project renamed to ${name}`);
+  await app.waitFor(async () => (await app.text("project-name")) === name, `project renamed to ${name}`, 30000);
   const view = await app.waitFor(async () => {
     const p = await app.project();
     return p && p.name === name ? p : null;
@@ -166,7 +166,8 @@ function startMcp(ctx, args, env = {}) {
   let id = 0;
   const request = (method, params) =>
     new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`no reply to ${method}`)), 60000);
+      // Long: `job_status` with `wait` returns when an export finishes, and debug-build exports on CI runners are slow.
+      const timer = setTimeout(() => reject(new Error(`no reply to ${method}`)), 5 * 60 * 1000);
       waiting.push((l) => {
         clearTimeout(timer);
         const m = JSON.parse(l);
@@ -221,6 +222,17 @@ function decodeErrors(file) {
   return r.status === 0 ? (r.stderr ?? "").trim() : `exit ${r.status}: ${(r.stderr ?? "").slice(-400)}`;
 }
 
+/** Moves a file, also across drives (the runner's temp folder and the workspace can be on different drives). */
+function moveFile(from, to) {
+  try {
+    fs.renameSync(from, to);
+  } catch (e) {
+    if (e.code !== "EXDEV") throw e;
+    fs.copyFileSync(from, to);
+    fs.unlinkSync(from);
+  }
+}
+
 /** Integrated loudness (LUFS) of a file, measured with a full FFmpeg's EBU R128 filter. */
 function integratedLoudness(file) {
   const bin = process.env.OVE_FIXTURE_FFMPEG || which("ffmpeg");
@@ -260,7 +272,7 @@ async function exportWithPreset(ctx, project, preset, ext, name, timeout = 6 * 6
   const written = path.join(ctx.dialogs, "save", `${project}.${ext}`);
   assert.ok(fs.existsSync(written), `${written} exists`);
   const to = path.join(ctx.out, name);
-  fs.renameSync(written, to);
+  moveFile(written, to);
   return { file: to, line, summary };
 }
 
@@ -281,7 +293,14 @@ async function exportRows(app) {
 async function rangeMenu(app, entry) {
   const range = await app.find("range");
   await app.scrollIntoView(range);
-  await app.driver.actions({ async: true }).contextClick(range).perform();
+  // At the range's position in the page rather than on the element: WebKitGTK's driver calls the range overlay "not
+  // interactable", also as a move origin (Edge's does not); the ruler under it takes the right-click either way.
+  const r = await app.rect(range);
+  await app.driver
+    .actions({ async: true })
+    .move({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) })
+    .contextClick()
+    .perform();
   await app.click(`menu-${entry}`);
 }
 
@@ -888,7 +907,7 @@ export const FLOWS = [
         const written = path.join(ctx.dialogs, "save", `${project}.mp4`);
         assert.ok(fs.existsSync(written), `${written} exists`);
         const to = path.join(ctx.out, name);
-        fs.renameSync(written, to);
+        moveFile(written, to);
         return to;
       };
       const uncut = await exportTo("split-uncut.mp4");
@@ -1008,7 +1027,11 @@ export const FLOWS = [
         {
           preset: "youtube-1080p",
           ext: "mp4",
-          ok: (p) => p.video?.codec_name === "h264" && p.video.height === 1080 && p.audio?.codec_name === "aac",
+          // Linux has no H.264 encoder without OpenH264 (left out of the build): export falls back to MPEG-4 there.
+          ok: (p) =>
+            (p.video?.codec_name === "h264" || (process.platform === "linux" && p.video?.codec_name === "mpeg4")) &&
+            p.video.height === 1080 &&
+            p.audio?.codec_name === "aac",
         },
         {
           preset: "audio-wav-24-bit",
@@ -1115,7 +1138,7 @@ export const FLOWS = [
       const lufs = integratedLoudness(save("wav"));
       ctx.log(`    WAV integrated loudness ${lufs} LUFS (target -14)`);
       assert.ok(lufs !== null && Math.abs(lufs + 14) <= 1, `loudness ${lufs}`);
-      for (const ext of ["mov", "wav"]) fs.renameSync(save(ext), path.join(ctx.out, `queue.${ext}`));
+      for (const ext of ["mov", "wav"]) moveFile(save(ext), path.join(ctx.out, `queue.${ext}`));
     },
   },
 

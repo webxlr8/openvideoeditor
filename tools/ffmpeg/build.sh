@@ -185,7 +185,9 @@ if [ "$TARGET" = windows-x64 ]; then
   # configure checks zlib with -lz, which its MSVC toolchain links as zlib.lib.
   cp "$WORK/zlib-${ZLIB_VERSION}/zlib.lib" "$DEPS/lib/zlib.lib"
   # MSVC link takes -LIBPATH: (configure translates only the flags it gets from pkg-config).
-  WIN_DEP_FLAGS=(--extra-cflags=-I"$(cygpath -m "$DEPS/include")"
+  # One C runtime for everything: the DLL runtime (-MD), as zlib, the oneVPL dispatcher, vcpkg's libraries and Rust
+  # use. Without it configure links its checks against the static runtime and libvpl's check fails.
+  WIN_DEP_FLAGS=(--extra-cflags=-MD --extra-cflags=-I"$(cygpath -m "$DEPS/include")"
     --extra-ldflags=-LIBPATH:"$(cygpath -m "$DEPS/lib")" --extra-ldflags=-LIBPATH:"$(cygpath -m "$VCPKG_DEPS/lib")")
 fi
 
@@ -327,6 +329,9 @@ case "$TARGET" in
       FLAGS+=(--enable-cross-compile --arch=x86_64 --target-os=mingw32 --cross-prefix=x86_64-w64-mingw32-)
       FLAGS+=(--pkg-config=pkg-config --extra-cflags=-I"$DEPS/include" --extra-ldflags=-L"$DEPS/lib")
       FLAGS+=(--extra-ldflags=-static-libgcc)
+      # The oneVPL dispatcher (QSV) is a static C++ library: its C++ runtime is linked statically too, so the DLLs
+      # still import only Windows system DLLs.
+      FLAGS+=(--extra-libs=-l:libstdc++.a)
     fi
     FLAGS+=(--enable-d3d11va --enable-hwaccel=h264_d3d11va,h264_d3d11va2,hevc_d3d11va,hevc_d3d11va2,vp9_d3d11va,vp9_d3d11va2,av1_d3d11va,av1_d3d11va2)
     # Media Foundation encoders use the GPU vendor's hardware encoder MFT when present, else Microsoft's software one.
@@ -336,6 +341,13 @@ case "$TARGET" in
     FLAGS+=(--enable-ffnvcodec --enable-nvenc --enable-encoder=h264_nvenc,hevc_nvenc,av1_nvenc)
     FLAGS+=(--enable-amf --enable-encoder=h264_amf,hevc_amf,av1_amf)
     FLAGS+=(--enable-libvpl --enable-encoder=h264_qsv,hevc_qsv,av1_qsv)
+    # The static oneVPL dispatcher reads the registry (advapi32) and formats GUIDs (ole32); its pkg-config file lists
+    # these only as private libraries, which configure does not pass.
+    if [ "$TARGET" = windows-x64 ]; then
+      FLAGS+=(--extra-libs=advapi32.lib --extra-libs=ole32.lib)
+    else
+      FLAGS+=(--extra-libs=-ladvapi32 --extra-libs=-lole32)
+    fi
     ;;
   linux-x64) ;;
 esac

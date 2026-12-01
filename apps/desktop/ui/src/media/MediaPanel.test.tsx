@@ -62,6 +62,19 @@ async function search(q: string) {
 const calls = () => window.__oveMock!.calls.filter((c) => c.startsWith("mediaSearch"));
 
 describe("media panel", () => {
+  it("offers no Moments and no visual search install where the build does not have visual search", async () => {
+    results();
+    window.__oveMock!.mediaSearch.status = { ...window.__oveMock!.mediaSearch.status, available: false, modelInstalled: false };
+    await panel();
+    expect(screen.queryByTestId("index-pill")).toBeNull();
+    await search("harbour");
+    expect(screen.queryByTestId("scope-moments")).toBeNull();
+    expect(screen.queryByTestId("section-moments")).toBeNull();
+    expect(screen.getByTestId("spoken").textContent).toContain("the price is");
+    window.__oveMock!.mediaSearch.status = { ...window.__oveMock!.mediaSearch.status, available: true, modelInstalled: true };
+  });
+
+
   it("searches after typing stops and shows Moments, Spoken, Timelines and Files", async () => {
     results();
     await panel();

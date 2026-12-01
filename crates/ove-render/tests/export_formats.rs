@@ -90,12 +90,13 @@ fn ssim(a: &Path, b: &Path) -> (f64, f64) {
 
 /// The first frame of a video file as straight RGBA.
 fn first_frame_rgba(p: &Path, w: u32, h: u32) -> Vec<u8> {
-    let o = Command::new(ffmpeg())
-        .args(["-v", "error", "-i"])
-        .arg(p)
-        .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
-        .output()
-        .unwrap();
+    let mut cmd = Command::new(ffmpeg());
+    cmd.args(["-v", "error"]);
+    // VP9 keeps alpha in a side channel that only libvpx's decoder reads; FFmpeg's own VP9 decoder returns it opaque.
+    if p.extension().is_some_and(|e| e == "webm") {
+        cmd.args(["-c:v", "libvpx-vp9"]);
+    }
+    let o = cmd.arg("-i").arg(p).args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"]).output().unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(o.stdout.len(), (w * h * 4) as usize, "decoded frame size");
     o.stdout
@@ -285,8 +286,16 @@ fn codec_matrix_probes_as_expected_and_matches_the_h264_export() {
             case.name, r.video_encoder, r.encoder_label, r.encoder_fallbacks
         );
         assert!(r.video_encoder.is_some() && r.encoder_label.is_some());
-        // Proxy is the offline-editing profile, at about a fifth of HQ's data rate: its floor is lower.
-        let floor = if case.name.contains("Proxy") { 0.98 } else { 0.99 };
+        // ProRes Proxy and DNxHR LB are the offline-editing profiles, at about a fifth of the top profiles' data rate:
+        // their floor is lower.
+        // VP9 is a lossy delivery codec at a web bitrate, not an intermediate: its floor is lower still.
+        let floor = if case.name == "VP9" {
+            0.96
+        } else if case.name.contains("Proxy") || case.name.contains(" LB") {
+            0.98
+        } else {
+            0.99
+        };
         assert!(s >= floor, "{}: SSIM {s} against the H.264 export", case.name);
     }
     eprintln!("skipped (no encoder in this build or on this computer): {skipped:?}");
@@ -322,18 +331,19 @@ fn text_only() -> Document {
     apply_batch(&Document::new("p", "Alpha", 1), &ops).unwrap().doc
 }
 
-fn check_alpha(out: &Path, expect: &Rgba) {
+/// `tolerance`: how far a lossy codec's alpha may stray from 0 and 255 (ProRes 4444 is exact; VP9 is lossy).
+fn check_alpha(out: &Path, expect: &Rgba, tolerance: u8) {
     let got = first_frame_rgba(out, expect.w, expect.h);
     let (mut outside, mut inside) = (0usize, 0usize);
     for (i, px) in expect.data.chunks_exact(4).enumerate() {
         let a = got[i * 4 + 3];
         match px[3] {
             0 => {
-                assert_eq!(a, 0, "pixel {i} outside the text must be transparent");
+                assert!(a <= tolerance, "pixel {i} outside the text must be transparent (alpha {a})");
                 outside += 1;
             }
             255 => {
-                assert_eq!(a, 255, "pixel {i} inside the text must be opaque");
+                assert!(a >= 255 - tolerance, "pixel {i} inside the text must be opaque (alpha {a})");
                 inside += 1;
             }
             _ => {}
@@ -363,14 +373,14 @@ fn prores_4444_and_vp9_carry_the_alpha_of_a_text_only_timeline() {
         "alpha pixel format"
     );
     assert_eq!(stream(&info, "video")["profile"], "4444");
-    check_alpha(&out, &expect);
+    check_alpha(&out, &expect, 0);
     eprintln!("RESULT ProRes 4444 alpha via {:?}", res.video_encoder);
 
     let mut s = preset("Web VP9 with alpha").unwrap().settings.clone();
     s.size = Size::Height(360);
     let out = d.path().join("alpha.webm");
     match export(&doc, None, &out, &s, &AtomicBool::new(false), |_| {}) {
-        Ok(_) => check_alpha(&out, &expect),
+        Ok(_) => check_alpha(&out, &expect, 4),
         Err(e) => {
             let inv = Inventory::current();
             assert!(!inv.has_encoder("libvpx-vp9") || !inv.has_muxer("webm"), "{e}");
