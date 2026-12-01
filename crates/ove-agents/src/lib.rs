@@ -5,11 +5,14 @@
 //! - [`connect`]: gives an agent used from its own terminal the app's editing guide and MCP server, by running the
 //!   agent's own command. Only a command checked against a real install is run; for the others the app shows what
 //!   to do ([`connect_instructions`]).
+//! - [`acp`] and [`launch`]: the in-app chat's side of the Agent Client Protocol, which starts an installed agent and
+//!   talks with it about the open project.
 //!
 //! The app never shows an agent's sign-in and never reads, stores or forwards its credentials: it starts the program
 //! the person installed, as that person.
 #![forbid(unsafe_code)]
 
+pub mod acp;
 pub mod clients;
 mod detect;
 mod run;
@@ -40,8 +43,9 @@ pub enum McpSetup {
 pub enum AcpStart {
     /// The agent's own program with these arguments.
     Own(&'static [&'static str]),
-    /// A separate adapter program (an npm package) that drives the installed agent.
-    Adapter { package: &'static str },
+    /// A separate adapter program (an npm package, at a pinned version) that drives the installed agent; started
+    /// with `npx`.
+    Adapter { package: &'static str, version: &'static str },
 }
 
 /// One supported agent.
@@ -72,7 +76,8 @@ pub const AGENTS: &[AgentSpec] = &[
         vendor: "Anthropic",
         programs: &["claude"],
         version_args: &["--version"],
-        acp: AcpStart::Adapter { package: "@agentclientprotocol/claude-agent-acp" },
+        // Checked on npm 2026-11-26 (the package Zed's adapter is published as).
+        acp: AcpStart::Adapter { package: "@agentclientprotocol/claude-agent-acp", version: "0.112.0" },
         // Checked against Claude Code 2.1.325: `claude mcp add [options] <name> <commandOrUrl> [args...]`, default
         // scope `local` (one folder), so `--scope user` makes the server available wherever the agent is started.
         mcp: McpSetup::Command {
@@ -89,12 +94,14 @@ pub const AGENTS: &[AgentSpec] = &[
         vendor: "OpenAI",
         programs: &["codex"],
         version_args: &["--version"],
-        acp: AcpStart::Adapter { package: "@zed-industries/codex-acp" },
-        // From OpenAI's documentation; not yet run by us against a real install.
+        // Checked on npm 2026-11-26; `@zed-industries/codex-acp` is the old name (0.16).
+        acp: AcpStart::Adapter { package: "@agentclientprotocol/codex-acp", version: "2.12.1" },
+        // Checked against codex-cli 0.101.0 (2026-11-26): `codex mcp add <NAME> -- <COMMAND>...` adds a global server
+        // without asking anything; `codex mcp get <NAME>` exits 0 when it is there and 1 when it is not.
         mcp: McpSetup::Command {
             add: &["mcp", "add", SERVER_NAME, "--", "{ove}", "mcp"],
-            registered: None,
-            checked: false,
+            registered: Some(&["mcp", "get", SERVER_NAME]),
+            checked: true,
         },
         skills_dir: Some(".codex/skills"),
         get_it: "https://developers.openai.com/codex/cli",
@@ -172,6 +179,27 @@ pub fn under_home(home: &Path, rel: &str) -> PathBuf {
 /// The entry with this id.
 pub fn agent(id: &str) -> Option<&'static AgentSpec> {
     AGENTS.iter().find(|a| a.id == id)
+}
+
+/// How to start `spec` as an Agent Client Protocol agent: its own program (found by [`detect`]) with its arguments,
+/// or `npx` running its adapter at the pinned version. `None` when the program (or `npx`) is not there.
+pub fn launch(spec: &AgentSpec, program: Option<&Path>, env: &Env) -> Option<acp::Launch> {
+    match spec.acp {
+        AcpStart::Own(args) => Some(acp::Launch {
+            program: program?.to_path_buf(),
+            args: args.iter().map(|a| a.to_string()).collect(),
+            env: Vec::new(),
+        }),
+        AcpStart::Adapter { package, version } => {
+            // The adapter drives the installed agent, so the agent itself must be there too.
+            program?;
+            Some(acp::Launch {
+                program: find_program(&["npx"], env)?,
+                args: vec!["-y".into(), format!("{package}@{version}")],
+                env: Vec::new(),
+            })
+        }
+    }
 }
 
 /// What Connect did.
@@ -316,9 +344,10 @@ mod tests {
     fn only_a_checked_command_is_ever_run() {
         for a in AGENTS {
             if let McpSetup::Command { checked, .. } = a.mcp {
+                // Run against a real install: Claude (2.1.325) and Codex (0.101.0).
                 assert_eq!(
                     checked,
-                    a.id == "claude",
+                    a.id == "claude" || a.id == "codex",
                     "{}: mark a command checked only after running it for real",
                     a.id
                 );
