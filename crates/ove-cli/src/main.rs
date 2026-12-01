@@ -323,20 +323,30 @@ enum SourceCmd {
         /// Number of lines to print.
         #[arg(long)]
         lines: Option<usize>,
+        /// Timeline to print (default: the main timeline, timeline.tsx).
+        #[arg(long)]
+        timeline: Option<String>,
     },
-    /// Check a projection file (default: the bundle's timeline.tsx; `-` reads stdin) without applying it.
+    /// Check a projection file (default: the bundle's timeline.tsx, or timelines/<id>.tsx with --timeline; `-`
+    /// reads stdin) without applying it.
     Check {
         project: String,
         file: Option<String>,
         #[arg(long, value_enum, default_value_t = Side::File)]
         prefer: Side,
+        /// Timeline the file edits (checked against the file's root <timeline id>).
+        #[arg(long)]
+        timeline: Option<String>,
     },
-    /// Apply a projection file onto the current document as one revision.
+    /// Apply a projection file onto the current document as one revision. A file changes only its own timeline.
     Apply {
         project: String,
         file: Option<String>,
         #[arg(long, value_enum, default_value_t = Side::File)]
         prefer: Side,
+        /// Timeline the file edits (checked against the file's root <timeline id>).
+        #[arg(long)]
+        timeline: Option<String>,
     },
 }
 
@@ -346,13 +356,16 @@ enum Side {
     Editor,
 }
 
-fn read_input(bundle: &Path, file: Option<&str>) -> Result<String, Fail> {
+fn read_input(bundle: &Path, file: Option<&str>, timeline: Option<&str>) -> Result<String, Fail> {
     let read = |p: &Path| {
         std::fs::read_to_string(p)
             .map_err(|e| Fail::new("file.unreadable", format!("could not read {}: {e}", p.display())))
     };
     match file {
-        None => read(&bundle.join(PROJECTION_FILE)),
+        None => match timeline {
+            Some(t) => read(&bundle.join(ove_projection::file_for(t))),
+            None => read(&bundle.join(PROJECTION_FILE)),
+        },
         Some("-") => {
             let mut s = String::new();
             std::io::stdin()
@@ -415,16 +428,23 @@ fn run(cli: &Cli, source: Source) -> Out {
             ctx.tool("layer_geometry", json!({"project": project, "at": at, "height": height}))
         }
         Cmd::Screenshot { out, width } => ctx.tool("screenshot", json!({"out": out, "width": width})),
-        Cmd::Source { cmd: SourceCmd::Print { project, from, lines } } => {
-            ctx.tool("print_timeline", json!({"project": project, "from": from, "lines": lines}))
+        Cmd::Source { cmd: SourceCmd::Print { project, from, lines, timeline } } => ctx.tool(
+            "print_timeline",
+            json!({"project": project, "from": from, "lines": lines, "timeline": timeline}),
+        ),
+        Cmd::Source { cmd: SourceCmd::Check { project, file, prefer, timeline } } => {
+            let text = read_input(&ctx.find(project)?, file.as_deref(), timeline.as_deref())?;
+            ctx.tool(
+                "check_timeline",
+                json!({"project": project, "source": text, "prefer": side(*prefer), "timeline": timeline}),
+            )
         }
-        Cmd::Source { cmd: SourceCmd::Check { project, file, prefer } } => {
-            let text = read_input(&ctx.find(project)?, file.as_deref())?;
-            ctx.tool("check_timeline", json!({"project": project, "source": text, "prefer": side(*prefer)}))
-        }
-        Cmd::Source { cmd: SourceCmd::Apply { project, file, prefer } } => {
-            let text = read_input(&ctx.find(project)?, file.as_deref())?;
-            ctx.tool("apply_timeline", json!({"project": project, "source": text, "prefer": side(*prefer)}))
+        Cmd::Source { cmd: SourceCmd::Apply { project, file, prefer, timeline } } => {
+            let text = read_input(&ctx.find(project)?, file.as_deref(), timeline.as_deref())?;
+            ctx.tool(
+                "apply_timeline",
+                json!({"project": project, "source": text, "prefer": side(*prefer), "timeline": timeline}),
+            )
         }
         Cmd::Edit(a) => edit::run(&ctx, a),
         Cmd::Markers { cmd } => markers::run(&ctx, cmd),

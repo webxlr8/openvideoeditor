@@ -1,0 +1,155 @@
+{
+  "format": "ove-project",
+  "version": 1,
+  "project": {
+    "id": "p_timelines",
+    "name": "Timelines",
+    "createdAt": 1762000000000,
+    "updatedAt": 1762000000000,
+    "stateUpdatedAt": 1762000000000,
+    "aspectRatio": "16:9",
+    "media": [
+      {
+        "id": "m_a",
+        "data": {
+          "type": "video",
+          "fileName": "cam_a.mov",
+          "duration": 60,
+          "hasAudio": true
+        }
+      },
+      {
+        "id": "m_b",
+        "data": {
+          "type": "video",
+          "fileName": "cam_b.mov",
+          "duration": 60,
+          "hasAudio": true
+        }
+      },
+      {
+        "id": "m_lav",
+        "data": {
+          "type": "audio",
+          "fileName": "lav.wav",
+          "duration": 70
+        }
+      }
+    ],
+    "tracks": [
+      {
+        "id": "v1",
+        "name": "Program",
+        "order": 0,
+        "type": "video"
+      },
+      {
+        "id": "t_intro",
+        "name": "Intro titles",
+        "order": 1,
+        "type": "video",
+        "timelineId": "tl_intro"
+      },
+      {
+        "id": "cam_a",
+        "name": "Camera A",
+        "order": 2,
+        "type": "video",
+        "timelineId": "tl_cams",
+        "role": "angle",
+        "label": "Wide"
+      },
+      {
+        "id": "cam_b",
+        "name": "Camera B",
+        "order": 3,
+        "type": "video",
+        "timelineId": "tl_cams",
+        "role": "both"
+      },
+      {
+        "id": "lav1",
+        "name": "Lav",
+        "order": 4,
+        "type": "audio",
+        "timelineId": "tl_cams",
+        "role": "mic"
+      }
+    ],
+    "timelineItems": [
+      {
+        "id": "i_nest",
+        "trackId": "v1",
+        "type": "nest",
+        "startTime": 0,
+        "endTime": 4,
+        "timeline": "tl_intro"
+      },
+      {
+        "id": "i_prog",
+        "trackId": "v1",
+        "type": "multicam",
+        "startTime": 4,
+        "endTime": 30,
+        "trimStart": 2,
+        "timeline": "tl_cams",
+        "angle": "cam_b",
+        "audio": [
+          "lav1"
+        ]
+      },
+      {
+        "id": "i_title",
+        "trackId": "t_intro",
+        "type": "text",
+        "startTime": 0,
+        "endTime": 4,
+        "textContent": "Intro"
+      },
+      {
+        "id": "i_a",
+        "trackId": "cam_a",
+        "type": "video",
+        "startTime": 0,
+        "endTime": 60,
+        "mediaItemId": "m_a"
+      },
+      {
+        "id": "i_b",
+        "trackId": "cam_b",
+        "type": "video",
+        "startTime": 1.5,
+        "endTime": 61.5,
+        "mediaItemId": "m_b"
+      },
+      {
+        "id": "i_lav",
+        "trackId": "lav1",
+        "type": "audio",
+        "startTime": 0,
+        "endTime": 70,
+        "mediaItemId": "m_lav"
+      }
+    ],
+    "timelines": [
+      {
+        "id": "tl_cams",
+        "name": "Interview cameras",
+        "kind": "multicam"
+      },
+      {
+        "id": "tl_intro",
+        "name": "Intro",
+        "kind": "edit",
+        "aspectRatio": "9:16",
+        "fps": 25
+      },
+      {
+        "id": "tl_main",
+        "name": "Main",
+        "kind": "edit"
+      }
+    ]
+  },
+  "media": []
+}

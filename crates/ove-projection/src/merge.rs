@@ -263,7 +263,7 @@ fn set_track_field(t: &mut Track, k: &str, v: Option<Value>) {
 }
 
 /// Generates an id not used in any of the given documents or the reserved set.
-fn fresh_id(prefix: &str, taken: &dyn Fn(&str) -> bool, seed: &mut u64) -> String {
+pub(crate) fn fresh_id(prefix: &str, taken: &dyn Fn(&str) -> bool, seed: &mut u64) -> String {
     loop {
         *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         let id = format!("{prefix}{:08x}", (*seed >> 32) as u32);

@@ -55,9 +55,14 @@ pub fn typings() -> String {
         ts(&Kind::Enum(schema::ASPECT_RATIOS)),
         ts(&Kind::Enum(schema::TRACK_TYPES))
     ));
-    s.push_str("interface TimelineProps {\n  aspect?: Aspect;\n");
+    s.push_str(
+        "interface TimelineProps {\n  /** Timeline id: absent in timeline.tsx (the main timeline); the file's timeline in timelines/<id>.tsx. */\n  id?: string;\n  /** Timeline name. */\n  name?: string;\n  aspect?: Aspect;\n",
+    );
     if let Some(f) = schema::project_field("fps") {
         prop(&mut s, f, "fps");
+    }
+    if let Some(f) = schema::timeline_field("kind") {
+        prop(&mut s, f, "kind");
     }
     s.push_str("  children?: unknown;\n}\n\n");
     s.push_str("interface MarkerProps {\n");
@@ -72,7 +77,7 @@ pub fn typings() -> String {
     }
     s.push_str("  [attribute: string]: unknown;\n}\n\n");
     s.push_str("interface TrackProps {\n  /** Track id; omit for a new track. */\n  id?: string;\n  name?: string;\n  kind: TrackKind;\n");
-    for f in schema::TRACK_FIELDS {
+    for f in schema::TRACK_FIELDS.iter().filter(|f| f.name != "timelineId") {
         prop(&mut s, f, f.name);
     }
     s.push_str("  children?: unknown;\n  [attribute: string]: unknown;\n}\n\n");

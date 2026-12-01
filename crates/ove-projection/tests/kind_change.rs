@@ -37,6 +37,7 @@ fn doc(item: Item) -> Document {
             items: [(item.id.clone(), Arc::new(item))].into_iter().collect(),
             tracks: vec![track(0), track(1)],
             markers: Default::default(),
+            timelines: ove_core::model::Timeline::main_only(),
             extra: Default::default(),
         },
         registry: Default::default(),

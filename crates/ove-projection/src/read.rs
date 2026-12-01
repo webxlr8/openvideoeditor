@@ -59,6 +59,12 @@ pub struct NewMedia {
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct FileModel {
+    /// The `id` attribute of `<timeline>`: the timeline the file edits (`None` means the main timeline).
+    pub timeline: Option<String>,
+    /// The `name` attribute of `<timeline>`.
+    pub timeline_name: Option<String>,
+    /// The `kind` attribute of `<timeline>` (`None` means unchanged).
+    pub timeline_kind: Option<String>,
     pub aspect: Option<String>,
     /// The `fps` attribute of `<timeline>`; `None` when absent (the default, 30).
     pub fps: Option<Value>,
@@ -514,6 +520,27 @@ pub fn read(root: &Element, r: Resolve) -> (FileModel, Vec<Diagnostic>) {
                     a.value_pos,
                     "enum.known",
                     format!("aspect must be one of {}", schema::ASPECT_RATIOS.join(", ")),
+                )),
+            }
+        } else if a.name == "id" || a.name == "name" {
+            match a.value.as_str() {
+                Some(v) if a.name == "id" && !v.is_empty() => model.timeline = Some(v.to_string()),
+                Some(v) if a.name == "name" => model.timeline_name = Some(v.to_string()),
+                _ => rd.push(diag(
+                    Severity::Error,
+                    a.value_pos,
+                    "value.type",
+                    format!("<timeline> {} must be a non-empty string", a.name),
+                )),
+            }
+        } else if a.name == "kind" {
+            match a.value.as_str() {
+                Some(s) if schema::TIMELINE_KINDS.contains(&s) => model.timeline_kind = Some(s.to_string()),
+                _ => rd.push(diag(
+                    Severity::Error,
+                    a.value_pos,
+                    "enum.known",
+                    format!("kind must be one of {}", schema::TIMELINE_KINDS.join(", ")),
                 )),
             }
         } else if a.name == "fps" {

@@ -26,6 +26,12 @@ const BACKEND: Arg = arg(
 
 const EDITS: &str = r#"{"type": "array", "items": {"type": "object", "properties": {"oldText": {"type": "string"}, "newText": {"type": "string"}}, "required": ["oldText", "newText"], "additionalProperties": false}}"#;
 const PREFER: &str = r#"{"type": "string", "enum": ["file", "editor"]}"#;
+/// The timeline a projection tool works on (add-timelines-nesting-and-multicam D2).
+const TIMELINE: Arg = arg(
+    "timeline",
+    Str,
+    "Timeline id; leave it out for the main timeline (timeline.tsx). Other timelines print as timelines/<id>.tsx and their text names the timeline in its root <timeline id>",
+);
 const OBJECT: &str = r#"{"type": "object"}"#;
 const REQUEST: &str = r#"{"type": ["object", "string"]}"#;
 const SCOPE: &str = r#"{"type": "string", "enum": ["session", "turn"]}"#;
@@ -117,7 +123,7 @@ pub static TOOLS: &[ToolSpec] = &[
         name: "print_timeline",
         aliases: &[],
         about: "Print the timeline as its literal TSX projection (header with media table, pending count and rev, then <track> and item elements, one per line). Always print before editing; use from/lines to read part of a long timeline.",
-        args: &[PROJECT, arg("from", Int, "First line (1-based)"), arg("lines", Int, "Number of lines")],
+        args: &[PROJECT, arg("from", Int, "First line (1-based)"), arg("lines", Int, "Number of lines"), TIMELINE],
         annotations: READ,
         surfaces: AGENTS,
         run: timeline::print_timeline,
@@ -130,6 +136,7 @@ pub static TOOLS: &[ToolSpec] = &[
         args: &[
             PROJECT,
             req("source", Str, "The full edited timeline.tsx text"),
+            TIMELINE,
             arg(
                 "prefer",
                 Json(PREFER),
@@ -150,6 +157,7 @@ pub static TOOLS: &[ToolSpec] = &[
             arg("rev", Int, "The rev from the printed header the edits were made against"),
             arg("edits", Json(EDITS), "Text edits against the printed timeline"),
             arg("source", Str, "Complete replacement projection text (instead of edits)"),
+            TIMELINE,
             arg(
                 "prefer",
                 Json(PREFER),

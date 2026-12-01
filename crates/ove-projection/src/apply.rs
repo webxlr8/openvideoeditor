@@ -198,14 +198,25 @@ pub fn plan_rebased(input: &ApplyInput, ripples_since: &dyn Fn(i64) -> Vec<Rippl
     let Some(root) = &parsed.root else {
         return Err(refuse("check.failed", "the projection has errors", diags));
     };
-    let (model, read_diags) = read(root, Resolve { base: &base, current: input.current, bundle: input.bundle });
+    // The file edits one timeline (add-timelines-nesting-and-multicam D2): merge on that timeline's views.
+    let timeline = crate::scope::timeline_of(root);
+    if input.current.timeline(&timeline).is_none() {
+        return Err(refuse(
+            "timeline.missing",
+            format!("the project has no timeline {timeline}; list timelines with `ove timeline list`"),
+            diags,
+        ));
+    }
+    let views = crate::scope::views(timeline, &base, input.current);
+    let (model, read_diags) = read(root, Resolve { base: &views.base, current: &views.current, bundle: input.bundle });
     diags.extend(read_diags);
+    crate::scope::check_file(&views.timeline, &model, &mut diags);
     diags.sort_by_key(|d| (d.line, d.column));
     if diags.iter().any(Diagnostic::is_error) {
         return Err(refuse("check.failed", "the projection has errors; nothing was applied", diags));
     }
     let ripples = if rev < input.current.project.rev { ripples_since(rev) } else { Vec::new() };
-    let mut merged = merge_rebased(&base, input.current, &model, input.prefer, input.now_ms, &ripples);
+    let mut merged = merge_rebased(&views.base, &views.current, &model, input.prefer, input.now_ms, &ripples);
     // Per-word styles past the last word are dropped, with a warning, from items whose text or spans the apply
     // changes (design D8).
     let text_of =
@@ -240,7 +251,12 @@ pub fn plan_rebased(input: &ApplyInput, ripples_since: &dyn Fn(i64) -> Vec<Rippl
             message,
         });
     }
-    let ops = ove_core::diff::diff_documents(input.current, &merged.target);
+    let target = if views.scoped {
+        crate::scope::splice(&views, &base, input.current, &model, &mut merged, input.prefer, input.now_ms)
+    } else {
+        std::mem::replace(&mut merged.target, Document::new("", "", 0))
+    };
+    let ops = ove_core::diff::diff_documents(input.current, &target);
     if !ops.is_empty()
         && let Err(e) = apply_batch(input.current, &ops)
     {
@@ -254,6 +270,7 @@ pub fn plan_rebased(input: &ApplyInput, ripples_since: &dyn Fn(i64) -> Vec<Rippl
                 .trim_start_matches("items[")
                 .trim_start_matches("tracks[")
                 .trim_start_matches("markers[")
+                .trim_start_matches("timelines[")
                 .trim_end_matches(']');
             errs.push(at(merged.positions.get(id), issue.code, issue.message.clone()));
         }
@@ -261,7 +278,7 @@ pub fn plan_rebased(input: &ApplyInput, ripples_since: &dyn Fn(i64) -> Vec<Rippl
         return Err(refuse("check.failed", "the result would be invalid; nothing was applied", errs));
     }
     let warnings: Vec<Diagnostic> = diags.into_iter().filter(|d| !d.is_error()).collect();
-    let orphaned_links = orphaned_links(input.current, &merged.target);
+    let orphaned_links = orphaned_links(input.current, &target);
     Ok(Plan {
         orphaned_links,
         base_rev: rev,
