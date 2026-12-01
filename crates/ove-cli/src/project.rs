@@ -1,4 +1,4 @@
-//! `ove project …`: list, create, show, rename, duplicate, remove, open in the app, reveal.
+//! `ove project …`: list, create, show, rename, duplicate, remove, open in the app, reveal, package.
 
 use clap::Subcommand;
 use serde_json::json;
@@ -46,6 +46,30 @@ pub enum ProjectCmd {
     Open { project: String },
     /// Show the project bundle in the file manager.
     Reveal { project: String },
+    /// Copy the project and every media file it uses into DEST, a folder that opens on another computer. Runs in
+    /// the export queue and waits for it (--detach returns the job id).
+    Package {
+        project: String,
+        dest: std::path::PathBuf,
+        /// Copy only the used ranges of video and audio files, plus handles.
+        #[arg(long)]
+        trim_to_used: bool,
+        /// Seconds kept each side of a used range with --trim-to-used.
+        #[arg(long, default_value_t = 2.0)]
+        handles: f64,
+        /// Copy the project's proxies too.
+        #[arg(long)]
+        include_proxies: bool,
+        /// Write DEST.zip instead of a folder.
+        #[arg(long)]
+        zip: bool,
+        /// Fail when any media file is offline.
+        #[arg(long)]
+        strict: bool,
+        /// Return the job id at once.
+        #[arg(long)]
+        detach: bool,
+    },
 }
 
 pub fn run(ctx: &Ctx, cmd: &ProjectCmd) -> Out {
@@ -79,6 +103,11 @@ pub fn run(ctx: &Ctx, cmd: &ProjectCmd) -> Out {
             reveal(&bundle)?;
             Ok((json!({"bundle": bundle}), bundle.display().to_string()))
         }
+        ProjectCmd::Package { project, dest, trim_to_used, handles, include_proxies, zip, strict, detach } => ctx.tool(
+            "package_project",
+            json!({"project": project, "dest": dest, "trim_to_used": trim_to_used, "handles": handles,
+                   "include_proxies": include_proxies, "zip": zip, "strict": strict, "wait": !detach}),
+        ),
     }
 }
 

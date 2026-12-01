@@ -8,7 +8,8 @@ use crate::spec::{
 };
 use crate::tools::{
     analyze, app, audio, audio_intel, code, color, deadair, docs, edit, exchange, export, export_queue, export_range,
-    feedback, generate, geometry, media, models, organize, project, search, skills, tasks, timeline, transcript,
+    feedback, generate, geometry, media, models, organize, package, project, search, skills, tasks, timeline,
+    transcript,
 };
 
 pub(crate) const PROJECT: Arg = arg(
@@ -457,6 +458,16 @@ pub static TOOLS: &[ToolSpec] = &[
         annotations: WRITE,
         surfaces: SERVERS,
         run: exchange::import_timeline_file,
+        model: ModelText::Json,
+    },
+    ToolSpec {
+        name: "package_project",
+        aliases: &[],
+        about: package::PACKAGE_PROJECT_ABOUT,
+        args: package::PACKAGE_PROJECT_ARGS,
+        annotations: WRITE,
+        surfaces: SERVERS,
+        run: package::package_project,
         model: ModelText::Json,
     },
     ToolSpec {
