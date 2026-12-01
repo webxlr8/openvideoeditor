@@ -30,14 +30,14 @@
 
 ## 4. Packaging
 
-- [ ] 4.1 Implement the packaging job (space check, `.partial` staging, bundle copy, content deduplication with full-hash
+- [x] 4.1 Implement the packaging job (space check, `.partial` staging, bundle copy, content deduplication with full-hash
       confirmation, one relink batch in the copy, rename); verify the opens-elsewhere (on a second user account),
       source-unchanged, interrupted, same-file-twice and not-enough-space scenarios.
-- [ ] 4.2 Implement trim to used with handles through the export pipeline, proxies and zip options; verify the trimmed
+- [x] 4.2 Implement trim to used with handles through the export pipeline, proxies and zip options; verify the trimmed
       package scenario.
-- [ ] 4.3 Implement the package report, missing-media handling and strict mode; verify the missing-file and strict
+- [x] 4.3 Implement the package report, missing-media handling and strict mode; verify the missing-file and strict
       scenarios.
-- [ ] 4.4 Add `ove project package`, MCP `package_project`, File → Package Project with progress in the Exports panel;
+- [x] 4.4 Add `ove project package`, MCP `package_project`, File → Package Project with progress in the Exports panel;
       verify CLI, MCP and UI tests including the destination-exists refusal; document in `docs/cli/project.md`.
 
 ## 5. Integration checks

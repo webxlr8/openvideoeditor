@@ -170,3 +170,38 @@ output version.
   no flip and no keyframe easing.
 - Task 2.3 is open. It needs DaVinci Resolve 19/20 and Final Cut Pro 11 round trips with SSIM, on the owner's
   machines. The table and the manual checklist are in `docs/cli/interchange.md`.
+
+### Group 3: fidelity report and surfaces (Windows 11 x64)
+
+- The report now works per format and FCPXML target. It lists each lost property with the item count and up to three
+  item names (`lost`), and `lines()` says "nothing will be lost" when nothing is lost. Checked scenarios: two blur
+  effects in FCP7 XML give "effects: 2 items (Street, Market)"; cuts, scale and volume for Final Cut Pro (and for
+  Resolve) give an empty report.
+- FCPXML and FCP7 XML now write the fill-height placement of footage whose size differs from the frame, even when
+  nobody moved it. A vertical project's fill-the-frame crop therefore carries when the footage size is known.
+- Surfaces: `ove timeline export|import --target --version`; `target` and `version` on `export_timeline_file` and
+  `import_timeline_file` (existing tool names kept; the registry goldens were regenerated); export dialog pickers
+  fed by a new `fcpxml_targets` command. A refused version returns `format.unsupported` with the accepted versions.
+  Import checks `--version` with `import.version`.
+
+### Group 4: packaging (Windows 11 x64, debug build)
+
+- Packaging speed (`packaging_speed`, an ignored test that writes 3 × 300 MB of external media, plus the fixture, to a
+  folder on the same NVMe drive while other workers were building): 24.8 MB/s cold, then 126.5 MB/s and 192.5 MB/s
+  in two warm runs, for 944.3 MB in 6 files. The speed includes content ids, the bundle copy and the relink revision.
+  The macOS figure belongs to task 5.2.
+- Deduplication: the same footage through two paths is copied once. Two 5 MiB files of the same size that differ only
+  between the sampled regions have the same sampled id, but the full hash keeps them apart.
+- Interrupted packaging: cancelling at 50 % progress leaves neither `<dest>` nor `<dest>.partial`. A stale
+  `.partial` from an earlier attempt is replaced. "Not enough space" is checked before copying, against the bundle
+  plus media plus 10 %, and says "needs about … and … is free".
+- Opens elsewhere: the package is moved to another folder and the original media folders are renamed. All media
+  that was online stays online, and the offline file stays referenced. The relink is one revision on top of the
+  copied history. Not done: the check on a second user account (task 4.1 text). The cross-computer check in task 5.2
+  covers it.
+- Trim to used (`crates/ove-cli/tests/package.rs`, real media): 6 s used of a 60 s H.264 file with 2 s handles gives
+  a 10.0 s ProRes MOV. The item's in-point moves from 30 s to 2 s into a file that starts at 28 s, which is the same
+  source frame. Uses far apart become separate media entries (`<id>_p2`, …).
+- Deviation from the task text: the app has no File menu. Packaging is a third tab, "Package project", in the export
+  dialog. Its job shows in the Exports panel, and the dialog shows the report when the job is done. The same project
+  keeps its id in the package, because the history is copied (a duplicate would get a new id and lose the history).
