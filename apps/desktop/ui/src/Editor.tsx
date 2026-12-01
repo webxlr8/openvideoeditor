@@ -826,7 +826,7 @@ function TransportBar({
     <div className="transport" data-testid="transport">
       <div className="transport-left">
         <TimecodeField playback={playback} onTransport={onTransport} />
-        <span className="muted small">
+        <span className="muted small tc-duration">
           {formatShort(playback.frame, playback.frameRate)} /{" "}
           {formatShort(playback.totalFrames, playback.frameRate)}
         </span>

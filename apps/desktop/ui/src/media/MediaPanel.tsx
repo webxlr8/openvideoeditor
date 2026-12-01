@@ -247,7 +247,8 @@ export function MediaPanel({
         <label className="search">
           <Icon name="search" size={15} />
           <input
-            placeholder="Search footage, speech, names…"
+            placeholder="Search media…"
+            title="Search footage, speech and names"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             data-testid="media-search"
@@ -269,8 +270,8 @@ export function MediaPanel({
           </button>
         )}
       </div>
-      {project && project.media.length > 0 && <AskAssistant panel="media" project={project} selection={[]} />}
       <div className="ms-bar">
+        {project && project.media.length > 0 && <AskAssistant panel="media" project={project} selection={[]} />}
         {searchingNow && (
           <div className="ms-chips" role="group" aria-label="Search scope">
             {SCOPES.map((s) => (

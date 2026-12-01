@@ -288,6 +288,49 @@ async function rangeMenu(app, entry) {
 // ---------------------------------------------------------------------------------------------------------------
 // Flows
 
+
+/** Elements that stick out of their panel (or the window) and transport groups that overlap, as short descriptions.
+ * The timeline's own scroller is left out: clips run past its edge on purpose. */
+const LAYOUT_SCAN = `
+const out = [];
+const panels = [...document.querySelectorAll(".chat, .side-panel, .settings, .home-main, .transport, .modal, .key-card")];
+const name = (el) => el.tagName.toLowerCase() + (el.dataset.testid ? "[" + el.dataset.testid + "]" : "") +
+  (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(" ").filter(Boolean).slice(0, 2).join(".") : "");
+for (const el of document.querySelectorAll("body *")) {
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2 || getComputedStyle(el).visibility === "hidden" || el.closest(".tl-scroll")) continue;
+  const inside = panels.filter((p) => p !== el && p.contains(el));
+  const edge = inside.length ? Math.min(...inside.map((p) => p.getBoundingClientRect().right)) : innerWidth;
+  if (r.right > edge + 1 && r.left < edge) out.push(name(el) + " sticks out by " + Math.round(r.right - edge) + " px");
+}
+// Boxes that hold text meant to wrap (commands, cards, the chat and side panels) never hold content wider than
+// themselves: that content is spilling, whether or not the box itself moved.
+for (const el of document.querySelectorAll(".set-code, .key-card, .agent-line, .chat, .side-panel, .msg, .question-card")) {
+  if (el.getBoundingClientRect().width > 0 && el.scrollWidth > el.clientWidth + 1)
+    out.push(name(el) + " holds content " + (el.scrollWidth - el.clientWidth) + " px wider than itself");
+}
+// A group's controls can spill out of its grid cell, so compare the span of the controls, not the cells.
+const span = (g) => {
+  const rs = [...g.querySelectorAll("button, input, select, span, label")].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0);
+  return rs.length ? { left: Math.min(...rs.map((r) => r.left)), right: Math.max(...rs.map((r) => r.right)) } : null;
+};
+const groups = [...document.querySelectorAll(".transport > *")].map((e) => [e, span(e)]).filter(([, r]) => r);
+for (let i = 0; i < groups.length; i++)
+  for (let j = i + 1; j < groups.length; j++)
+    if (groups[i][1].right > groups[j][1].left + 1 && groups[j][1].right > groups[i][1].left + 1)
+      out.push(name(groups[i][0]) + " overlaps " + name(groups[j][0]));
+return [...new Set(out)].slice(0, 12);
+`;
+
+/** Puts a long install path with nothing to break at into every command and configuration box. */
+const LONG_PATHS = `
+// Longer than any panel is wide (about 1,200 px of monospace), so a box that cannot wrap it shows at every size.
+const path = ["C:", "Users", "firstname.lastname.of.a.long.account", "AppData", "Local", "Programs", "OpenVideoEditor",
+  "versions", "0.1.0-alpha.2-windows-x64-installed-for-this-user", "resources", "bin", "ove.exe"].join(String.fromCharCode(92));
+for (const el of document.querySelectorAll("[data-testid^='agent-instructions-'], [data-testid^='connector-snippet-']"))
+  el.textContent += " " + path;
+`;
+
 export const FLOWS = [
   {
     name: "first run: the welcome's three screens, Try the sample, a picture in the viewer, Cut ticked by a split",
@@ -1764,6 +1807,53 @@ export const FLOWS = [
       );
       await app.click("rate-button");
       await app.click("rate-item-1");
+    },
+  },
+  {
+    name: "layout: at 1280x800 and 1920x1080 nothing sticks out of its panel or overlaps; long install paths wrap",
+    async run(ctx) {
+      const { app } = ctx;
+      const d = app.driver;
+      const before = await d.manage().window().getRect();
+      const problems = [];
+      try {
+        for (const [w, h] of [
+          [1280, 800],
+          [1920, 1080],
+        ]) {
+          await d.manage().window().setRect({ width: w, height: h });
+          await sleep(600);
+          const check = async (where) => {
+            await sleep(400);
+            for (const p of await d.executeScript(LAYOUT_SCAN)) problems.push(`${w}x${h} ${where}: ${p}`);
+          };
+          await goHome(app);
+          await app.click("nav-home");
+          await check("Home");
+          await app.click("nav-settings");
+          await app.click("set-agents");
+          // Installed copies run ove from a folder under AppData: a long path with no spaces or hyphens to break at.
+          await app.waitFor(async () => !(await d.executeScript("return document.body.innerText.includes('Looking for assistants')")), "the assistants on this computer to be listed", 30000);
+          await d.executeScript(LONG_PATHS);
+          await check("Settings > Agents");
+          await goHome(app);
+          await app.click("nav-home");
+          await app.click("home-blank");
+          await app.find("editor");
+          await importWithButton(ctx, [ctx.media.video]);
+          if (!(await app.exists("chat"))) await app.click("toggle-chat");
+          await check("editor with the chat");
+          for (const r of ["media", "audio", "captions", "transcript", "text", "effects", "generate", "exports"]) {
+            if (await app.exists(`rail-${r}`)) {
+              await app.click(`rail-${r}`);
+              await check(`${r} panel`);
+            }
+          }
+        }
+      } finally {
+        await d.manage().window().setRect(before);
+      }
+      assert.deepEqual(problems, [], problems.join(String.fromCharCode(10)));
     },
   },
 ];

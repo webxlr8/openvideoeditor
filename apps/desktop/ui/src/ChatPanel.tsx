@@ -691,7 +691,7 @@ export function ChatPanel({
         )}
         <textarea
           ref={input}
-          placeholder={status && !status.hasKey ? "Add your API key above to start." : "Describe an edit… (@ to mention)"}
+          placeholder={status && !status.hasKey ? "Chatting here needs an Anthropic API key." : "Describe an edit… (@ to mention)"}
           rows={3}
           value={text}
           data-testid="composer"

@@ -35,8 +35,8 @@ export function NoKeyCard({ children, onError }: { children: ReactNode; onError:
     <div className="key-card" data-testid="agents-card">
       <h3>Use an assistant you already have</h3>
       <p className="muted">
-        Connect one, start it in its own window and ask it to edit this project. Every change shows up here as it is
-        made, and can be undone.
+        Connect one, then ask it to edit this project from its own window. Its changes show up here as they are made,
+        and each can be undone. To chat here in the app instead, add an Anthropic API key.
       </p>
       <AgentsSection onError={onError} agents={installed} />
       <button className="btn" data-testid="use-api-key" onClick={() => setUseKey(true)}>
