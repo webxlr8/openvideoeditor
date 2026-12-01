@@ -1483,6 +1483,19 @@ function createMock(): {
     isDefault: chosenLibrary === null,
     fromEnv: false,
   });
+  /** The installed agent the chat uses, as the native side decides it (the onboarding choice, when installed). */
+  const localAgentName = (): string | null => {
+    const id = control.onboarding.assistant ?? null;
+    const names: Record<string, string> = {
+      claude: "Claude",
+      codex: "Codex",
+      opencode: "OpenCode",
+      hermes: "Hermes",
+      kimi: "Kimi",
+      grok: "Grok",
+    };
+    return id && names[id] && control.localAgents.includes(id) ? names[id] : null;
+  };
   const agentStatus = (): AgentStatus_Serialize => ({
     hasKey: control.agent.hasKey,
     keySource: control.agent.hasKey ? "keychain" : null,
@@ -1490,6 +1503,9 @@ function createMock(): {
     models: MODELS,
     running: turn !== null,
     limits: agentLimits,
+    assistant: control.onboarding.assistant ?? null,
+    agentName: localAgentName(),
+    needsSignIn: false,
   });
   const agentEvent = (payload: AgentUiEvent_Serialize) =>
     emit("agent-ui-event", payload);
@@ -1518,7 +1534,8 @@ function createMock(): {
       turns: 0,
     };
     for (const it of items)
-      if (it.usage) {
+      // A turn on an installed agent's plan is not spend here.
+      if (it.usage && !it.usage.plan) {
         s.inputTokens += it.usage.inputTokens ?? 0;
         s.outputTokens += it.usage.outputTokens ?? 0;
         s.cacheReadTokens += it.usage.cacheReadTokens ?? 0;
@@ -1646,13 +1663,16 @@ function createMock(): {
           undone: false,
         },
       });
-    const costUsd = control.agent.turnCost ?? 0.0148;
+    // A turn on an installed agent runs on the person's plan: no tokens or price here.
+    const plan = localAgentName();
+    const costUsd = plan ? 0 : (control.agent.turnCost ?? 0.0148);
     const usage = {
       durationMs: Date.now() - started,
-      inputTokens: 5400,
-      outputTokens: 320,
-      cacheReadTokens: 4800,
+      inputTokens: plan ? 0 : 5400,
+      outputTokens: plan ? 0 : 320,
+      cacheReadTokens: plan ? 0 : 4800,
       costUsd,
+      plan,
     };
     chat.items.push({ ...item("usage", ""), usage });
     agentEvent({
@@ -1712,8 +1732,8 @@ function createMock(): {
             state: installed ? "ready" : "notInstalled",
             version: installed ? version : null,
             getIt: `https://example.com/${id}`,
-            // As in the app: only Claude's command has been checked against a real install.
-            connectRuns: id === "claude",
+            // As in the app: Claude's and Codex's commands have been checked against a real install.
+            connectRuns: id === "claude" || id === "codex",
             connectInstructions:
               id === "claude"
                 ? "claude mcp add --scope user openvideoeditor -- ove mcp"
@@ -1726,9 +1746,10 @@ function createMock(): {
     connectAgent: (id: string) => (
       track(`connectAgent:${id}`),
       ok<AgentConnect>({
-        status: id === "claude" ? "connected" : "manual",
+        status: id === "claude" || id === "codex" ? "connected" : "manual",
         instructions: `${id} mcp add openvideoeditor -- ove mcp`,
-        detail: id === "claude" ? "Added stdio MCP server openvideoeditor" : "set up in the agent's own settings",
+        detail:
+          id === "claude" || id === "codex" ? "Added stdio MCP server openvideoeditor" : "set up in the agent's own settings",
       })
     ),
     takePendingOpenPaths: () => (
@@ -3072,7 +3093,7 @@ function createMock(): {
         : fail("not_found", "That conversation no longer exists.");
     },
     agentSend: (chatId: string | null, text: string) => {
-      if (!control.agent.hasKey)
+      if (!control.agent.hasKey && !localAgentName())
         return fail(
           "invalid_argument",
           "Add an Anthropic API key to use the assistant.",

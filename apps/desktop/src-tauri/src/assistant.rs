@@ -171,6 +171,12 @@ pub struct AgentStatus {
     pub models: Vec<ModelOption>,
     pub running: bool,
     pub limits: AgentLimits,
+    /// The assistant the chat uses: an installed agent's id, `"api-key"` (the built-in one), or `None`.
+    pub assistant: Option<String>,
+    /// The chosen agent's name, when the chat uses an installed agent.
+    pub agent_name: Option<String>,
+    /// The chosen agent's last start failed because it needs its person to sign in.
+    pub needs_sign_in: bool,
 }
 
 /// The result of trying the saved key with a real (free) request.
@@ -228,6 +234,8 @@ pub struct TurnUsageView {
     pub output_tokens: f64,
     pub cache_read_tokens: f64,
     pub cost_usd: f64,
+    /// The turn ran on an installed agent, on the person's plan with it (its name).
+    pub plan: Option<String>,
 }
 
 /// What a turn changed on the timeline, for "Show" and "Undo this turn".
@@ -346,6 +354,8 @@ pub enum AgentUiEvent {
         cache_read_tokens: f64,
         cost_usd: f64,
         note: Option<String>,
+        /// The turn ran on an installed agent, on the person's plan with it (its name): no price is shown.
+        plan: Option<String>,
     },
     Error {
         code: String,
@@ -376,6 +386,7 @@ impl From<AgentEvent> for AgentUiEvent {
                 cache_read_tokens: usage.cache_read_input_tokens as f64,
                 cost_usd,
                 note,
+                plan: None,
             },
             AgentEvent::Error { code, message } => AgentUiEvent::Error { code, message },
         }
@@ -588,7 +599,36 @@ fn status(a: &Assistant) -> AppResult<AgentStatus> {
         models: ove_agent::MODELS.iter().map(|m| ModelOption { id: m.id.into(), label: m.label.into() }).collect(),
         running: lock(&a.running)?.is_some(),
         limits: lock(&a.limits)?.clone(),
+        assistant: None,
+        agent_name: None,
+        needs_sign_in: false,
     })
+}
+
+/// The installed agent the chat uses, when the person chose one (Welcome, Settings or the chat).
+pub fn chosen_agent(app: &AppHandle) -> Option<&'static ove_agents::AgentSpec> {
+    let choice = app.try_state::<crate::onboarding::Onboarding>()?.get().assistant?;
+    ove_agents::agent(&choice)
+}
+
+/// [`status`] with the chosen assistant filled in.
+fn full_status(app: &AppHandle, a: &Assistant) -> AppResult<AgentStatus> {
+    let mut s = status(a)?;
+    s.assistant = app.try_state::<crate::onboarding::Onboarding>().and_then(|o| o.get().assistant);
+    if let Some(spec) = chosen_agent(app) {
+        s.agent_name = Some(spec.name.into());
+        s.needs_sign_in = app.try_state::<crate::local_agent::LocalAgents>().is_some_and(|l| l.needs_sign_in(spec.id));
+    }
+    Ok(s)
+}
+
+/// Stops the running turn, if any (Stop, and the app's exit).
+pub fn stop_running(app: &AppHandle) {
+    if let Some(state) = app.try_state::<AppState>()
+        && let Some(r) = relock(&state.assistant.running).as_ref()
+    {
+        r.cancel.store(true, Ordering::SeqCst);
+    }
 }
 
 fn bundle(state: &AppState) -> AppResult<PathBuf> {
@@ -604,7 +644,7 @@ pub async fn agent_status(app: AppHandle) -> AppResult<AgentStatus> {
     worker::blocking("agent_status", move || {
         let state = app.state::<AppState>();
         let state = &*state;
-        status(&state.assistant)
+        full_status(&app, &state.assistant)
     })
     .await
 }
@@ -617,7 +657,7 @@ pub async fn agent_set_key(app: AppHandle, key: String) -> AppResult<AgentStatus
         let state = &*state;
         state.assistant.keys.set(&key).map_err(|m| AppError::new(ErrorCode::InvalidArgument, m))?;
         tracing::info!("assistant API key stored in the system credential store");
-        status(&state.assistant)
+        full_status(&app, &state.assistant)
     })
     .await
 }
@@ -629,7 +669,7 @@ pub async fn agent_clear_key(app: AppHandle) -> AppResult<AgentStatus> {
         let state = app.state::<AppState>();
         let state = &*state;
         state.assistant.keys.clear().map_err(|m| AppError::new(ErrorCode::Io, m))?;
-        status(&state.assistant)
+        full_status(&app, &state.assistant)
     })
     .await
 }
@@ -645,7 +685,7 @@ pub async fn agent_set_model(app: AppHandle, model: String) -> AppResult<AgentSt
         }
         *lock(&state.assistant.model)? = model;
         state.assistant.save_settings();
-        status(&state.assistant)
+        full_status(&app, &state.assistant)
     })
     .await
 }
@@ -660,7 +700,7 @@ pub async fn agent_set_limits(app: AppHandle, limits: AgentLimits) -> AppResult<
         limits.validate().map_err(|m| AppError::new(ErrorCode::InvalidArgument, m))?;
         *lock(&state.assistant.limits)? = limits;
         state.assistant.save_settings();
-        status(&state.assistant)
+        full_status(&app, &state.assistant)
     })
     .await
 }
@@ -821,7 +861,7 @@ pub fn chat_items(records: &[Record]) -> Vec<ChatItem> {
                     });
                 }
             }
-            Record::Result { is_error, text, note, cost_usd, duration_ms, thread_usage: u, .. } => {
+            Record::Result { is_error, text, note, cost_usd, duration_ms, thread_usage: u, plan, .. } => {
                 flush(&mut out, &turn, &mut revs);
                 if *is_error {
                     out.push(item("note", text.clone()));
@@ -836,9 +876,24 @@ pub fn chat_items(records: &[Record]) -> Vec<ChatItem> {
                         output_tokens: u.output_tokens as f64,
                         cache_read_tokens: u.cache_read_input_tokens as f64,
                         cost_usd: *cost_usd,
+                        plan: plan.clone(),
                     }),
                     ..item("usage", String::new())
                 });
+            }
+            Record::AgentTool { id, title, ok } => {
+                // An installed agent's tool call: a chip when it starts, its outcome when it ends.
+                match out.iter_mut().rev().find(|i| i.role == "tool" && i.id.as_deref() == Some(id)) {
+                    Some(it) => {
+                        if ok.is_some() {
+                            it.ok = *ok;
+                        }
+                    }
+                    None if !title.is_empty() => {
+                        out.push(ChatItem { id: Some(id.clone()), ok: *ok, ..item("tool", title.clone()) });
+                    }
+                    None => {}
+                }
             }
             Record::Mentions { mentions, .. } => {
                 if let Some(u) = out.iter_mut().rev().find(|i| i.role == "user") {
@@ -1110,6 +1165,9 @@ fn send(app: AppHandle, chat_id: Option<String>, text: String, refs: Vec<Mention
             return Err(AppError::new(ErrorCode::InvalidArgument, "Type a message first."));
         }
         let a = &state.assistant;
+        if let Some(spec) = chosen_agent(&app) {
+            return send_local(&app, state, spec, chat_id, text, &refs);
+        }
         let Some((key, _)) = a.keys.get() else {
             return Err(AppError::new(ErrorCode::InvalidArgument, "Add your Anthropic API key to use the assistant."));
         };
@@ -1196,6 +1254,7 @@ fn send(app: AppHandle, chat_id: Option<String>, text: String, refs: Vec<Mention
                         cache_read_tokens: 0.0,
                         cost_usd: 0.0,
                         note: None,
+                        plan: None,
                     }
                     .emit(&app2);
                 }
@@ -1206,6 +1265,80 @@ fn send(app: AppHandle, chat_id: Option<String>, text: String, refs: Vec<Mention
             .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;
         Ok(SendResult { chat_id, notices })
     }
+}
+
+/// A turn on an installed agent (design D5): the same chat, records and events as the built-in assistant; the agent
+/// runs on the person's own plan with it, so no spend caps apply.
+fn send_local(
+    app: &AppHandle,
+    state: &AppState,
+    spec: &'static ove_agents::AgentSpec,
+    chat_id: Option<String>,
+    text: String,
+    refs: &[MentionInput],
+) -> AppResult<SendResult> {
+    let a = &state.assistant;
+    let bundle = bundle(state)?;
+    let limits = lock(&a.limits)?.clone();
+    let (mentions, notices) = resolve_mentions(app, refs)?;
+    let store = ChatStore::for_bundle(&bundle);
+    let chat_id = match chat_id.filter(|c| !c.is_empty()) {
+        Some(c) => c,
+        None => {
+            store
+                .create(&text, spec.name)
+                .map_err(|e| AppError::new(ErrorCode::Io, format!("Couldn't start the chat: {e}")))?
+                .id
+        }
+    };
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut running = lock(&a.running)?;
+        if running.is_some() {
+            return Err(AppError::new(ErrorCode::InvalidArgument, "The assistant is still working. Stop it or wait."));
+        }
+        *running = Some(Running { cancel: cancel.clone() });
+    }
+    let input = crate::local_agent::TurnInput {
+        chat_id: chat_id.clone(),
+        agent_id: spec.id.into(),
+        text,
+        mentions,
+        bundle,
+        max_tool_calls: limits.max_requests as usize,
+        max_duration: Duration::from_secs(u64::from(limits.max_minutes) * 60),
+        cancel,
+    };
+    let (app2, chat2) = (app.clone(), chat_id.clone());
+    std::thread::Builder::new()
+        .name("assistant-local-turn".into())
+        .spawn(move || {
+            let result =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::local_agent::run_turn(&app2, input)));
+            if result.is_err() {
+                tracing::error!("the local agent turn panicked");
+                let _ = AgentUiEvent::Error {
+                    code: "internal".into(),
+                    message: "The assistant stopped unexpectedly. Details are in the log.".into(),
+                }
+                .emit(&app2);
+                let _ = AgentUiEvent::TurnDone {
+                    chat_id: chat2,
+                    stopped: true,
+                    duration_ms: 0.0,
+                    input_tokens: 0.0,
+                    output_tokens: 0.0,
+                    cache_read_tokens: 0.0,
+                    cost_usd: 0.0,
+                    note: None,
+                    plan: None,
+                }
+                .emit(&app2);
+            }
+            *relock(&app2.state::<AppState>().assistant.running) = None;
+        })
+        .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;
+    Ok(SendResult { chat_id, notices })
 }
 
 #[tauri::command]
@@ -1343,6 +1476,7 @@ mod tests {
                 thread_usage: ove_agent::Usage { input_tokens: 100, output_tokens: 20, ..Default::default() },
                 time: 1,
                 note: Some("Stopped: this turn reached its spend cap of $0.01".into()),
+                plan: None,
             },
         ];
         let items = chat_items(&records);

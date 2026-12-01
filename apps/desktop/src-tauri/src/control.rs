@@ -125,6 +125,26 @@ fn socket_actor(params: &Value) -> Result<Option<Actor>, ove_control::Refusal> {
     }
 }
 
+/// An edit from an agent session of the in-app chat carries the chat's turn id (`ove mcp --turn`, with
+/// [`ove_control::CHAT_TURN_PREFIX`]): it is admitted only while that chat's turn runs, on its own project, and the
+/// revision is then attributed to the turn. Other turn ids are the caller's own labels.
+fn admit_turn(app: &AppHandle, actor: Option<&Actor>, bundle: &Path) -> Result<Option<String>, ove_control::Refusal> {
+    let Some(t) = actor.and_then(|a| a.turn.as_deref()).filter(|t| t.starts_with(ove_control::CHAT_TURN_PREFIX)) else {
+        return Ok(None);
+    };
+    let agents = app
+        .try_state::<crate::local_agent::LocalAgents>()
+        .ok_or_else(|| refusal("turn.unknown", "not an assistant session of this app"))?;
+    agents.admit(t, bundle)?;
+    Ok(Some(t.to_string()))
+}
+
+fn record_turn(app: &AppHandle, turn: Option<&str>, rev: i64) {
+    if let (Some(t), Some(agents)) = (turn, app.try_state::<crate::local_agent::LocalAgents>()) {
+        agents.record(t, rev);
+    }
+}
+
 /// The `rate` of a `rate` request: one of the supported playback rates, else a refusal that lists them.
 fn rate_param(params: &Value) -> Result<f64, ove_control::Refusal> {
     let rate = params.get("rate").and_then(Value::as_f64).ok_or_else(|| refusal("argument.missing", "rate"))?;
@@ -174,7 +194,12 @@ fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_con
             let state = app.state::<AppState>();
             let mut g = lock(&state.projects.open).map_err(|e| refusal("app.busy", e.message))?;
             let p = check_open(g.as_mut(), &params)?;
+            let turn = admit_turn(app, actor.as_ref(), p.bundle())?;
+            let before = p.rev();
             p.apply_as(ops, source, summary, actor).map_err(|e| refusal(e.code(), e.to_string()))?;
+            if p.rev() != before {
+                record_turn(app, turn.as_deref(), p.rev());
+            }
             emit(app, Some(p));
             Ok(json!({"rev": p.rev()}))
         }
@@ -206,8 +231,10 @@ fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_con
             let state = app.state::<AppState>();
             let mut g = lock(&state.projects.open).map_err(|e| refusal("app.busy", e.message))?;
             let p = check_open(g.as_mut(), &params)?;
+            let turn = admit_turn(app, actor.as_ref(), p.bundle())?;
             let rev =
                 ove_tools::ctx::undo_on(p, &revs, &ours, summary, actor).map_err(|f| refusal(&f.code, f.message))?;
+            record_turn(app, turn.as_deref(), rev);
             emit(app, Some(p));
             Ok(json!({"rev": rev}))
         }
