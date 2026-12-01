@@ -392,7 +392,7 @@ pub async fn skill_draft(app: AppHandle, with_chat: bool) -> AppResult<String> {
         let key = key.ok_or_else(|| {
             AppError::new(
                 ErrorCode::InvalidArgument,
-                "Drafting needs the assistant: add an Anthropic API key in Settings → Assistant. You can also save the context pack with `ove skills draft --pack-out`.",
+                "Drafting needs the assistant: add an Anthropic API key in Settings → API keys. You can also save the context pack with `ove skills draft --pack-out`.",
             )
         })?;
         // The project is held only while the pack is built, not during the request.

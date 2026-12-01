@@ -1352,6 +1352,40 @@ export const FLOWS = [
   },
 
   {
+    name: "stock: a Pexels video is found, added to the Stock folder with credits, and its file is in the bundle",
+    async run(ctx) {
+      const { app } = ctx;
+      await newProject(app, "Stock E2E");
+      // A new project opens with the Media panel showing; clicking its rail button would close it.
+      if (!(await app.exists("import"))) await app.click("rail-media");
+      await app.click("stock-open");
+      await app.find("stock");
+      await app.click("stock-kind-video");
+      await app.type("stock-query", "harbour");
+      await app.click("stock-search");
+      await app.waitFor(async () => (await app.count("stock-tile")) === 1, "one stock result");
+      await app.click("stock-tile");
+      await app.click("stock-add");
+      const view = await app.waitFor(async () => {
+        const p = await app.project();
+        return p.media.some((m) => m.folder === "Stock") ? p : null;
+      }, "the stock video imported", 30000);
+      const m = view.media.find((x) => x.folder === "Stock");
+      assert.equal(m.kind, "video");
+      assert.deepEqual(m.tags, ["Pexels", "by E2E Videographer"]);
+      assert.equal(m.name, "Video by E2E Videographer");
+      const file = path.join(view.bundle, "media", "stock", "pexels-video-4242.mp4");
+      assert.ok(fs.existsSync(file), file);
+      const credits = fs.readFileSync(path.join(view.bundle, "media", "stock", "CREDITS.md"), "utf8");
+      assert.match(credits, /pexels-video-4242.*E2E Videographer/);
+      // The key went with the search, never with the file download.
+      const search = ctx.pexels.requests.find((r) => r.url.startsWith("/videos/search"));
+      assert.equal(search.authorization, "e2e-pexels-key-not-real-0123456789");
+      assert.ok(ctx.pexels.requests.filter((r) => r.url.startsWith("/files/")).every((r) => r.authorization === null));
+    },
+  },
+
+  {
     // fix-render-and-edit-correctness task 4.3, app path.
     name: "generate resume: the app is killed while a generation runs; reopened, it resumes with one submission",
     timeoutMs: 8 * 60 * 1000,
@@ -1601,7 +1635,7 @@ export const FLOWS = [
       await goHome(app);
       await app.click("nav-settings");
       await app.find("settings");
-      for (const s of ["library", "generation", "assistant", "agents", "shortcuts", "privacy", "about"]) {
+      for (const s of ["library", "keys", "generation", "assistant", "agents", "shortcuts", "privacy", "about"]) {
         await app.click(`set-${s}`);
         const label = await app.text(`set-${s}`);
         await app.waitFor(async () => {
@@ -1621,7 +1655,9 @@ export const FLOWS = [
       await app.click("set-shortcuts");
       assert.equal((await app.text("bind-split")).toLowerCase(), "x");
 
-      await app.click("set-assistant");
+      // Every service's key is on the API keys page; the assistant's key test runs there.
+      await app.click("set-keys");
+      for (const id of ["anthropic", "fal", "openai", "elevenlabs", "pexels"]) await app.find(`key-${id}`);
       await app.click("agent-key-test");
       await app.waitFor(async () => !/Checking/.test(await app.text("agent-key-check")), "the key check", 30000);
       const check = await app.find("agent-key-check");

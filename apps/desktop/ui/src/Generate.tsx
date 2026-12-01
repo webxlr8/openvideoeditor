@@ -29,6 +29,8 @@ export interface KeyStatus {
   label: string;
   keyUrl: string;
   envVar: string;
+  /** What the app uses the provider for. */
+  usedFor?: string;
   hasKey: boolean;
   source: string | null;
 }
@@ -146,6 +148,7 @@ export function KeyEntry({
     <div className="gen-key" data-testid={`key-${status.provider}`}>
       <div className="gen-key-head">
         <strong>{status.label}</strong>
+        {status.usedFor && <span className="muted small">{status.usedFor}</span>}
         {status.hasKey ? (
           <span className="badge ok">
             {status.source === "environment"
@@ -499,6 +502,16 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
           </label>
         )}
       </div>
+      {kind === "voice" && key?.hasKey && (
+        <CloneVoice
+          project={project}
+          onCloned={(v) => {
+            setVoices((vs) => [...vs.filter((x) => x.id !== v.id), v]);
+            setVoice(v.id);
+          }}
+          onError={fail}
+        />
+      )}
       <label className="gen-check">
         <input
           type="checkbox"
@@ -541,6 +554,119 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
             ))}
           </ul>
         </>
+      )}
+    </div>
+  );
+}
+
+/** Makes an ElevenLabs voice from a stretch of a media item's sound (10–90 s), after the person confirms consent. */
+function CloneVoice({
+  project,
+  onCloned,
+  onError,
+}: {
+  project: PanelProps["project"];
+  onCloned: (v: { id: string; name: string }) => void;
+  onError: (e: AppError) => void;
+}) {
+  const sources = project.media.filter((m) => (m.kind === "audio" || m.kind === "video") && (m.durationSeconds ?? 0) > 0);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [mediaId, setMediaId] = useState("");
+  const [from, setFrom] = useState(0);
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const media = sources.find((m) => m.id === (mediaId || sources[0]?.id));
+  const length = Math.min(90, Math.max(0, (media?.durationSeconds ?? 0) - from));
+  if (!open)
+    return (
+      <button className="btn" onClick={() => setOpen(true)} data-testid="clone-open">
+        Clone a voice…
+      </button>
+    );
+  const clone = async () => {
+    if (!media) return;
+    setBusy(true);
+    setDone(null);
+    const r = await commands.cloneVoice(name, media.id, from, from + length, consent);
+    setBusy(false);
+    if (r.status === "error") return onError(r.error);
+    const v = JSON.parse(r.data) as { id: string; name: string; labels?: { requiresVerification?: boolean } };
+    // Each clone is its own confirmation.
+    setConsent(false);
+    if (v.labels?.requiresVerification) {
+      setDone(`ElevenLabs made “${v.name}” but holds it until you verify it is your voice in your ElevenLabs account.`);
+      return;
+    }
+    setDone(`“${v.name}” is ready and picked for this voice-over.`);
+    onCloned(v);
+  };
+  return (
+    <div className="gen-clone" data-testid="clone-voice">
+      <strong>Clone a voice</strong>
+      <p className="muted small">
+        ElevenLabs learns a voice from 10 to 90 seconds of clear speech in your project. The sample is sent to
+        ElevenLabs only, and the voice is added to your ElevenLabs account.
+      </p>
+      {sources.length === 0 ? (
+        <p className="muted small">Add a clip with someone speaking to the project first.</p>
+      ) : (
+        <>
+          <label>
+            <span>Name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ana" data-testid="clone-name" />
+          </label>
+          <label>
+            <span>From</span>
+            <select
+              value={media?.id ?? ""}
+              onChange={(e) => {
+                setMediaId(e.target.value);
+                // Another clip may be another speaker: the confirmation is asked again.
+                setConsent(false);
+              }}
+              data-testid="clone-media"
+            >
+              {sources.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Start at (s)</span>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={from}
+              onChange={(e) => setFrom(Math.max(0, Number(e.target.value) || 0))}
+              data-testid="clone-from"
+            />
+          </label>
+          <p className="muted small" data-testid="clone-length">
+            {length >= 10 ? `Uses ${Math.round(length)} s of sound.` : "Less than 10 s of sound from here: start earlier or pick a longer clip."}
+          </p>
+          <label className="gen-check">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} data-testid="clone-consent" />
+            <span>I am this speaker, or I have their permission to clone their voice.</span>
+          </label>
+          <button
+            className="btn primary"
+            disabled={busy || !consent || !name.trim() || length < 10}
+            onClick={() => fire(clone(), onError)}
+            data-testid="clone-start"
+          >
+            {busy ? "Cloning…" : "Clone voice"}
+          </button>
+        </>
+      )}
+      {done && (
+        <p className="key-ok small" role="status" data-testid="clone-done">
+          {done}
+        </p>
       )}
     </div>
   );

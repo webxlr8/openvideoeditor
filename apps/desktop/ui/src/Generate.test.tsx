@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
+import { commands } from "./bridge";
 import { keyToAction, resetBindings } from "./keys";
 
 async function openGenerate() {
@@ -49,6 +50,29 @@ describe("generate panel", () => {
     );
   });
 
+  it("clones a voice from project media only after consent, and picks it", async () => {
+    await openGenerate();
+    fireEvent.click(screen.getByTestId("gen-kind-voice"));
+    const keyBox = await screen.findByTestId("key-elevenlabs");
+    fireEvent.change(keyBox.querySelector("input")!, { target: { value: "el-key-0123456789abcdef" } });
+    fireEvent.click(screen.getByText("Save"));
+    fireEvent.click(await screen.findByTestId("clone-open"));
+    fireEvent.change(screen.getByTestId("clone-name"), { target: { value: "Ana" } });
+    expect(screen.getByTestId("clone-length").textContent).toContain("Uses");
+    const start = screen.getByTestId<HTMLButtonElement>("clone-start");
+    expect(start.disabled).toBe(true);
+    fireEvent.change(screen.getByTestId("clone-from"), { target: { value: "55" } });
+    expect(screen.getByTestId("clone-length").textContent).toContain("Less than 10 s");
+    fireEvent.change(screen.getByTestId("clone-from"), { target: { value: "0" } });
+    fireEvent.click(screen.getByTestId("clone-consent"));
+    expect(start.disabled).toBe(false);
+    fireEvent.click(start);
+    expect((await screen.findByTestId("clone-done")).textContent).toContain("“Ana” is ready");
+    expect(window.__oveMock!.calls.some((c) => c.startsWith("cloneVoice:Ana:"))).toBe(true);
+    expect(screen.getAllByDisplayValue("Ana").some((el) => el.tagName === "SELECT")).toBe(true);
+    await commands.clearProviderKey("elevenlabs");
+  });
+
   it("switches kinds with their own options", async () => {
     await openGenerate();
     fireEvent.click(screen.getByTestId("gen-kind-video"));
@@ -64,7 +88,7 @@ describe("settings", () => {
     render(<App />);
     fireEvent.click(screen.getByTestId("nav-settings"));
     await screen.findByTestId("settings");
-    fireEvent.click(screen.getByTestId("set-generation"));
+    fireEvent.click(screen.getByTestId("set-keys"));
     const el = await screen.findByTestId("key-elevenlabs");
     fireEvent.change(el.querySelector("input")!, {
       target: { value: "el-key-0123456789abcdef" },

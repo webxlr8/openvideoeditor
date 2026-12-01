@@ -321,3 +321,48 @@ export async function startFalStandIn() {
     close: () => server.close(),
   };
 }
+
+/** A local stand-in for the Pexels API: one video result whose file is `videoFile`; records each request. */
+export async function startPexelsStandIn(videoFile) {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    requests.push({ url: req.url, authorization: req.headers.authorization ?? null });
+    const json = (v) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(v));
+    };
+    req.resume();
+    req.on("end", () => {
+      const url = new URL(req.url, base);
+      if (url.pathname === "/v1/curated") json({ photos: [] });
+      else if (url.pathname === "/videos/search")
+        json({
+          total_results: 1,
+          page: 1,
+          videos: [
+            {
+              id: 4242,
+              duration: 4,
+              url: "https://www.pexels.com/video/4242/",
+              image: `${base}/files/thumb.png`,
+              user: { name: "E2E Videographer", url: "https://www.pexels.com/@e2e" },
+              video_files: [{ file_type: "video/mp4", width: 320, height: 180, link: `${base}/files/clip.mp4` }],
+            },
+          ],
+        });
+      else if (url.pathname === "/files/clip.mp4") {
+        res.writeHead(200, { "Content-Type": "video/mp4" });
+        fs.createReadStream(videoFile).pipe(res);
+      } else if (url.pathname === "/files/thumb.png") {
+        res.writeHead(200, { "Content-Type": "image/png" });
+        res.end(solidPng(32, 18, [200, 120, 40]));
+      } else {
+        res.writeHead(404);
+        res.end("{}");
+      }
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  return { url: `http://127.0.0.1:${server.address().port}`, requests, close: () => server.close() };
+}

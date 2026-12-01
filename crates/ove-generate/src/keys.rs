@@ -1,6 +1,6 @@
 //! Provider API keys: in the OS credential store (macOS Keychain, Windows Credential Manager, Linux Secret Service
 //! with the kernel keyring as a cache), never in project files or logs. Environment variables (`FAL_KEY`,
-//! `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`) are used when nothing is stored. Every key this module hands out or stores
+//! `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `PEXELS_API_KEY`) are used when nothing is stored. Every key this module hands out or stores
 //! is registered with [`ove_guard::register_secret`], so log output never shows it.
 
 use std::collections::BTreeMap;
@@ -19,6 +19,7 @@ pub fn env_var(p: Provider) -> &'static str {
         Provider::Fal => "FAL_KEY",
         Provider::OpenAi => "OPENAI_API_KEY",
         Provider::ElevenLabs => "ELEVENLABS_API_KEY",
+        Provider::Pexels => "PEXELS_API_KEY",
     }
 }
 
@@ -125,6 +126,7 @@ pub fn status(store: &dyn KeyStore) -> Vec<serde_json::Value> {
             let got = store.get(*p);
             serde_json::json!({
                 "provider": p.id(), "label": p.label(), "keyUrl": p.key_url(), "envVar": env_var(*p),
+                "usedFor": p.used_for(),
                 "hasKey": got.is_some(), "source": got.map(|(_, s)| s),
             })
         })

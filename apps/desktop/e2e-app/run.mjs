@@ -46,6 +46,7 @@ import {
   logRecords,
   sleep,
   startFalStandIn,
+  startPexelsStandIn,
   startMockMessages,
   startTauriDriver,
   stop,
@@ -97,6 +98,8 @@ fs.mkdirSync(models, { recursive: true });
 const mock = await startMockMessages({ bin: MOCK, logFile: path.join(OUT, "mock-messages.log") });
 // Generation goes to a local stand-in for fal.ai: nothing leaves the machine and nothing is spent.
 const fal = await startFalStandIn();
+// Stock search goes to a local stand-in for Pexels (one video result, served from the test media).
+const pexels = await startPexelsStandIn(path.join(MEDIA, "h264_longgop.mp4"));
 
 // What the app sees. A fresh library and, on Linux, a fresh home (config, web storage, logs). Windows keeps the
 // profile folders (they are not read from the environment there); CI runners start clean.
@@ -110,6 +113,7 @@ const env = {
   OVE_WHISPER_MODEL_DIR: models,
   OVE_ANTHROPIC_BASE_URL: mock.url,
   OVE_FAL_QUEUE_URL: fal.url,
+  OVE_PEXELS_URL: pexels.url,
   OVE_GENERATE_POLL_MS: "200",
   // The export queue the app, `ove` and MCP share, kept out of the person's app data; its worker is the `ove` under test.
   OVE_EXPORT_QUEUE_DIR: path.join(work, "exports"),
@@ -117,6 +121,7 @@ const env = {
   // The assistant and the generation panel read keys from the environment when the credential store has none.
   ANTHROPIC_API_KEY: "e2e-demo-key-not-real-0123456789",
   FAL_KEY: "e2e-fal-key-not-real-0123456789",
+  PEXELS_API_KEY: "e2e-pexels-key-not-real-0123456789",
   OVE_LOG: process.env.OVE_LOG ?? "info",
   RUST_BACKTRACE: "1",
 };
@@ -169,6 +174,7 @@ const ctx = {
   ove: OVE,
   env,
   fal,
+  pexels,
   /** Closes the app as the person would (window closed, normal shutdown), then starts it again. */
   async restart() {
     await closeApp();
@@ -295,6 +301,7 @@ try {
   stop(driver);
   stop(mock.child);
   fal.close();
+  pexels.close();
   if (appRunning(APP_EXE)) killApp(APP_EXE);
   copyAppLog(OUT);
   fs.writeFileSync(path.join(OUT, "summary.json"), JSON.stringify({ app: APP, results, allowedLogErrors: ALLOWED_ERRORS.map((a) => a.why) }, null, 2));

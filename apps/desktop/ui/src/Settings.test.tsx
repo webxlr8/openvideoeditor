@@ -79,6 +79,9 @@ describe("settings", () => {
     expect((await screen.findByTestId("assistant-data")).textContent).toContain(
       "the timeline as text (item names and times, text and caption words, media file names)",
     );
+    // The key itself is on the API keys page.
+    fireEvent.click(screen.getByTestId("open-keys"));
+    await screen.findByTestId("key-anthropic");
     window.__oveMock!.agent.keyWorks = false;
     fireEvent.click(screen.getByTestId("agent-key-test"));
     expect((await screen.findByTestId("agent-key-check")).textContent).toContain("rejected");
@@ -87,11 +90,19 @@ describe("settings", () => {
     await waitFor(() => expect(screen.getByTestId("agent-key-check").textContent).toBe("Key works."));
   });
 
+  it("lists every service's key on one page, with what each is for", async () => {
+    await openSettings("keys");
+    for (const id of ["anthropic", "fal", "openai", "elevenlabs", "pexels"]) expect(await screen.findByTestId(`key-${id}`)).toBeTruthy();
+    expect(screen.getByTestId("key-pexels").textContent).toContain("Free stock photos and video");
+    expect(screen.getByTestId("key-elevenlabs").textContent).toContain("voice cloning");
+  });
+
   it("tests a generation key when it is saved, where the provider allows it", async () => {
     await openSettings("generation");
     expect((await screen.findByTestId("generation-data")).textContent).toContain(
       "prompt and any reference image you attach",
     );
+    fireEvent.click(screen.getByTestId("open-keys"));
     const box = await screen.findByTestId("key-openai");
     fireEvent.change(box.querySelector("input")!, { target: { value: "sk-openai-test-0123456789" } });
     fireEvent.click(within(box).getByText("Save"));
@@ -114,6 +125,8 @@ describe("settings", () => {
     expect(list).toContain("never sends your media files themselves");
     expect(list).toContain("prompt and any reference image you attach to the provider you pick");
     expect(list).toContain("no telemetry");
+    expect(list).toContain("only the words you type to Pexels");
+    expect(list).toContain("only after you confirm you may");
   });
 
   it("turns GPU compositing off and on and shows the active backend", async () => {

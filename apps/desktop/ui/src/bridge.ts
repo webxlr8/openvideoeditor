@@ -763,11 +763,18 @@ function createMock(): {
         "https://elevenlabs.io/app/settings/api-keys",
         "ELEVENLABS_API_KEY",
       ],
+      ["pexels", "Pexels", "https://www.pexels.com/api/", "PEXELS_API_KEY"],
     ].map(([provider, label, keyUrl, envVar]) => ({
       provider,
       label,
       keyUrl,
       envVar,
+      usedFor: {
+        fal: "Images and video clips",
+        openai: "Images",
+        elevenlabs: "Voice-over, voice cloning, music and sound effects",
+        pexels: "Free stock photos and video",
+      }[provider],
       hasKey: genKeys.has(provider),
       source: genKeys.has(provider) ? "keychain" : null,
     })),
@@ -1905,6 +1912,48 @@ function createMock(): {
       return ok(null);
     },
     projectView: () => ok(project ? clone(project) : null),
+    stockSearch: (kind: string, query: string, _orientation: string | null, page: number | null) => {
+      track(`stockSearch:${kind}:${query}:${page ?? 1}`);
+      if (!genKeys.has("pexels")) return fail("invalid_argument", "Add a Pexels key in Settings → API keys to search stock photos and video (it is free).");
+      const n = page ?? 1;
+      const svg = (i: number) => `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="hsl(${i * 47},60%,45%)"/></svg>`)}`;
+      const items = Array.from({ length: 6 }, (_, i) => ({
+        id: `pexels-${kind}-${n * 100 + i}`,
+        kind,
+        width: 1920,
+        height: 1080,
+        duration: kind === "video" ? 8 + i : null,
+        thumb: svg(i),
+        download: `https://images.pexels.com/mock/${n * 100 + i}.${kind === "video" ? "mp4" : "jpg"}`,
+        author: `Author ${i + 1}`,
+        authorUrl: "https://www.pexels.com/@mock",
+        pageUrl: `https://www.pexels.com/${kind}/${n * 100 + i}/`,
+        alt: kind === "photo" ? `${query} ${i + 1}` : "",
+      }));
+      return ok(JSON.stringify({ items, total: 12, page: n, more: n < 2 }));
+    },
+    stockImport: (itemsJson: string) => {
+      const items = JSON.parse(itemsJson) as { id: string; kind: string; alt: string; author: string }[];
+      track(`stockImport:${items.map((i) => i.id).join(",")}`);
+      return editProject(`import ${items.length} file${items.length === 1 ? "" : "s"}`, (p) => {
+        for (const i of items)
+          p.media.push({
+            id: `m_${i.id}`,
+            name: i.alt || `${i.kind === "photo" ? "Photo" : "Video"} by ${i.author}`,
+            path: `/mock/library/media/stock/${i.id}.${i.kind === "video" ? "mp4" : "jpg"}`,
+            kind: i.kind === "video" ? "video" : "image",
+            durationSeconds: i.kind === "video" ? 8 : null,
+            width: 1920,
+            height: 1080,
+            status: "online",
+            thumbnail: null,
+            skim: null,
+            folder: "Stock",
+            tags: ["Pexels", `by ${i.author}`],
+            subclips: [],
+          });
+      });
+    },
     importMedia: (paths: string[]) => importPaths(paths),
     importMediaDialog: () => importPaths(["/mock/Sample clip.mov"]),
     moveItem: (id: string, start: number | null, trackId: string | null, linked: boolean | null) =>
@@ -2696,7 +2745,7 @@ function createMock(): {
       if (!genKeys.has(provider))
         return fail(
           "unsupported",
-          `Add your ${provider === "fal" ? "fal.ai" : "ElevenLabs"} API key in Settings → Generation first.`,
+          `Add your ${provider === "fal" ? "fal.ai" : "ElevenLabs"} API key in Settings → API keys first.`,
         );
       const id = `g_${++seq}`;
       const itemId = `i_gen_${seq}`;
@@ -2748,6 +2797,13 @@ function createMock(): {
       if (j && j.status === "running") j.status = "cancelled";
       return ok(null);
     },
+    cloneVoice: (name: string, mediaId: string, start: number | null, end: number | null, consent: boolean) => {
+      track(`cloneVoice:${name}:${mediaId}:${start ?? 0}:${end ?? 0}`);
+      if (!consent) return fail("invalid_argument", "Confirm that you are the speaker or have their permission to clone this voice.");
+      if (!genKeys.has("elevenlabs")) return fail("invalid_argument", "Add your ElevenLabs API key in Settings → API keys.");
+      if ((end ?? 0) - (start ?? 0) < 10) return fail("invalid_argument", "A voice clone needs at least 10 seconds of clear speech.");
+      return ok(JSON.stringify({ id: `v_clone_${name.toLowerCase().replace(/\W+/g, "_")}`, name, category: "cloned" }));
+    },
     listVoices: () =>
       genKeys.has("elevenlabs")
         ? ok(
@@ -2758,7 +2814,7 @@ function createMock(): {
           )
         : fail(
             "invalid_argument",
-            "Add your ElevenLabs API key in Settings → Generation.",
+            "Add your ElevenLabs API key in Settings → API keys.",
           ),
     reportUiState: (ui: { selection: string[]; viewer: string }) => (
       track(`reportUiState:${ui.viewer}:${ui.selection.length}`),

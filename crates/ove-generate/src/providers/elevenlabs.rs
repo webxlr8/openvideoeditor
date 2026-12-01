@@ -1,5 +1,6 @@
 //! ElevenLabs (`xi-api-key` header): text to speech `POST /v1/text-to-speech/<voice>`, sound effects
-//! `POST /v1/sound-generation`, music `POST /v1/music`, voices `GET /v2/voices`. All return MP3 bytes.
+//! `POST /v1/sound-generation`, music `POST /v1/music`, voices `GET /v2/voices`, instant voice clones
+//! `POST /v1/voices/add` (multipart). Generation returns MP3 bytes.
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -51,6 +52,90 @@ pub fn voices(key: &str, search: Option<&str>) -> Result<Vec<Voice>> {
                 .collect()
         })
         .unwrap_or_default())
+}
+
+/// An audio sample for [`clone_voice`]: a file name (its extension tells ElevenLabs the format) and its bytes.
+pub struct Sample {
+    pub file_name: String,
+    pub bytes: Vec<u8>,
+}
+
+/// The multipart body for `POST /v1/voices/add` and its content type.
+fn clone_body(name: &str, description: &str, samples: &[Sample]) -> (String, Vec<u8>) {
+    // A boundary that occurs in no sample (checked; a clash picks the next one).
+    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
+    let mut boundary = String::new();
+    for n in 0u64.. {
+        boundary = format!("ove-{seed:016x}-{n}");
+        let b = boundary.as_bytes();
+        if !samples.iter().any(|s| s.bytes.windows(b.len()).any(|w| w == b)) {
+            break;
+        }
+    }
+    let mut body = Vec::new();
+    // Form values stay on one line: a line break in a name or description cannot start another part.
+    let field = |body: &mut Vec<u8>, k: &str, v: &str| {
+        let v = v.replace(['\r', '\n'], " ");
+        body.extend_from_slice(
+            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").as_bytes(),
+        );
+    };
+    field(&mut body, "name", name);
+    if !description.is_empty() {
+        field(&mut body, "description", description);
+    }
+    field(&mut body, "remove_background_noise", "false");
+    for s in samples {
+        let safe: String =
+            s.file_name.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')).collect();
+        let mime = if safe.ends_with(".mp3") { "audio/mpeg" } else { "audio/wav" };
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{safe}\"\r\nContent-Type: {mime}\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(&s.bytes);
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+    (format!("multipart/form-data; boundary={boundary}"), body)
+}
+
+/// Makes an instant voice clone from audio samples (`POST /v1/voices/add`) and returns the new voice, which
+/// [`run`] then speaks with by id. The caller must have the speaker's consent (the app asks for it).
+pub fn clone_voice(key: &str, name: &str, description: &str, samples: &[Sample]) -> Result<Voice> {
+    ove_guard::register_secret(key);
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(GenError::new("argument.invalid", "Give the voice a name."));
+    }
+    if samples.is_empty() {
+        return Err(GenError::new("argument.invalid", "A voice clone needs at least one audio sample."));
+    }
+    let root = base("OVE_ELEVENLABS_URL", "https://api.elevenlabs.io");
+    let (ctype, body) = clone_body(name, description, samples);
+    let v: Value = agent()
+        .post(&format!("{root}/v1/voices/add"))
+        .set("xi-api-key", key)
+        .set("Content-Type", &ctype)
+        .send_bytes(&body)
+        .map_err(|e| http_error("ElevenLabs", e))?
+        .into_json()
+        .map_err(|e| GenError::new("provider.failed", e.to_string()))?;
+    let id = v
+        .get("voice_id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| GenError::new("provider.failed", "ElevenLabs did not return the new voice's id"))?;
+    // ElevenLabs may hold a new voice back until the account owner verifies it is theirs.
+    let verify = v.get("requires_verification").and_then(Value::as_bool).unwrap_or(false);
+    Ok(Voice {
+        id: id.to_string(),
+        name: name.to_string(),
+        category: Some(if verify { "cloned, needs verification" } else { "cloned" }.into()),
+        labels: json!({"requiresVerification": verify}),
+        preview_url: None,
+    })
 }
 
 fn looks_like_id(s: &str) -> bool {

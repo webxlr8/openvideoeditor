@@ -115,7 +115,7 @@ pub fn draft(
         return Err(Fail::new(
             "draft.noAssistant",
             format!(
-                "Drafting needs the assistant: add an Anthropic API key in Settings → Assistant (or set ANTHROPIC_API_KEY). {saved}"
+                "Drafting needs the assistant: add an Anthropic API key in Settings → API keys (or set ANTHROPIC_API_KEY). {saved}"
             ),
         )
         .details(json!({"packSaved": pack_out})));

@@ -51,16 +51,19 @@ pub enum Provider {
     Fal,
     OpenAi,
     ElevenLabs,
+    /// Stock photos and video (search and download; free with a key, no generation).
+    Pexels,
 }
 
 impl Provider {
-    pub const ALL: [Provider; 3] = [Provider::Fal, Provider::OpenAi, Provider::ElevenLabs];
+    pub const ALL: [Provider; 4] = [Provider::Fal, Provider::OpenAi, Provider::ElevenLabs, Provider::Pexels];
 
     pub fn id(self) -> &'static str {
         match self {
             Provider::Fal => "fal",
             Provider::OpenAi => "openai",
             Provider::ElevenLabs => "elevenlabs",
+            Provider::Pexels => "pexels",
         }
     }
 
@@ -69,6 +72,7 @@ impl Provider {
             Provider::Fal => "fal.ai",
             Provider::OpenAi => "OpenAI",
             Provider::ElevenLabs => "ElevenLabs",
+            Provider::Pexels => "Pexels",
         }
     }
 
@@ -78,6 +82,17 @@ impl Provider {
             Provider::Fal => "https://fal.ai/dashboard/keys",
             Provider::OpenAi => "https://platform.openai.com/api-keys",
             Provider::ElevenLabs => "https://elevenlabs.io/app/settings/api-keys",
+            Provider::Pexels => "https://www.pexels.com/api/",
+        }
+    }
+
+    /// What the app uses the provider for, for settings screens.
+    pub fn used_for(self) -> &'static str {
+        match self {
+            Provider::Fal => "Images and video clips",
+            Provider::OpenAi => "Images",
+            Provider::ElevenLabs => "Voice-over, voice cloning, music and sound effects",
+            Provider::Pexels => "Free stock photos and video",
         }
     }
 

@@ -1378,10 +1378,22 @@ fn add_probed(
     app: &AppHandle,
     state: &AppState,
     bundle: &Path,
-    probed: Vec<Probed>,
+    mut probed: Vec<Probed>,
     now: i64,
     source: Source,
+    extra: &HashMap<PathBuf, ImportExtra>,
 ) -> AppResult<ProjectView> {
+    // Fields the caller sets on new media (a stock file's folder, name and credits) and on its registry entry (a file
+    // the bundle owns), in the same revision.
+    for f in &mut probed {
+        let Some(more) = extra.get(&f.path) else { continue };
+        if let Some(media) = f.media.as_object_mut() {
+            media.extend(more.media.clone());
+        }
+        if let Some(entry) = f.entry.as_object_mut() {
+            entry.extend(more.entry.clone());
+        }
+    }
     let mut g = lock(&state.projects.open)?;
     let p = g.as_ref().ok_or_else(|| AppError::new(ErrorCode::InvalidArgument, "Open or create a project first."))?;
     if p.bundle() != bundle {
@@ -1406,6 +1418,25 @@ pub async fn import_media(app: AppHandle, paths: Vec<String>) -> AppResult<Proje
 
 /// Imports files as one revision attributed to `source` (the editor, or the assistant's `import_media` tool).
 pub(crate) async fn import_paths(app: AppHandle, paths: Vec<String>, source: Source) -> AppResult<ProjectView> {
+    import_paths_with(app, paths, source, HashMap::new()).await
+}
+
+/// Fields set on an imported file's media item (`folder`, `name`, `tags`) and on its registry entry (`ownedByBundle`,
+/// a bundle-relative `nativePath`).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ImportExtra {
+    pub media: Map<String, Value>,
+    pub entry: Map<String, Value>,
+}
+
+/// [`import_paths`], also setting the fields in `extra` on the files it names, keyed by their canonical path
+/// (`dunce::canonicalize`, as the probe reports them).
+pub(crate) async fn import_paths_with(
+    app: AppHandle,
+    paths: Vec<String>,
+    source: Source,
+    extra: HashMap<PathBuf, ImportExtra>,
+) -> AppResult<ProjectView> {
     let now = ove_core::Clock::now_ms(&ove_core::SystemClock);
     let a = app.clone();
     let (bundle, probed, errors) =
@@ -1419,7 +1450,8 @@ pub(crate) async fn import_paths(app: AppHandle, paths: Vec<String>, source: Sou
         })
         .collect();
     let b = bundle.clone();
-    let v = serial(&app, "import_media", move |app, state| add_probed(app, state, &b, probed, now, source)).await?;
+    let v =
+        serial(&app, "import_media", move |app, state| add_probed(app, state, &b, probed, now, source, &extra)).await?;
     // The files are listed now; thumbnails follow as their tasks finish.
     queue_thumbnails(&app, &bundle, thumbs);
     if !errors.is_empty() {

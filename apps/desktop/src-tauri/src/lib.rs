@@ -41,6 +41,7 @@ pub mod scrub;
 pub mod search;
 pub mod skills;
 pub mod spend;
+pub mod stock;
 pub mod storage;
 pub mod support;
 pub mod tasks;
@@ -49,6 +50,7 @@ pub mod transcript;
 pub mod transport;
 pub mod versions;
 pub mod viewer;
+pub mod voice_clone;
 pub mod waveforms;
 pub mod window_state;
 pub mod worker;
@@ -191,6 +193,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             generation::generation_jobs,
             generation::cancel_generation,
             generation::list_voices,
+            stock::stock_search,
+            stock::stock_import,
+            voice_clone::clone_voice,
             // Agents spend only after a person approves the price (unify-agent-tool-layer).
             spend::answer_spend,
             spend::spend_cap,
