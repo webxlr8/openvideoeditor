@@ -44,7 +44,14 @@ fn a_clone_is_one_multipart_request() {
         "{body}"
     );
     drop(s);
-
+    // A line break in a value cannot start another form part.
+    clone_voice(KEY, "Ana\r\nContent-Disposition: form-data; name=\"x\"", "", &samples).unwrap();
+    {
+        let s = seen.lock().unwrap();
+        let body = &s.last().unwrap().3;
+        let want = "name=\"name\"\r\n\r\nAna  Content-Disposition: form-data; name=\"x\"\r\n";
+        assert!(body.contains(want), "{body:?}");
+    }
     assert_eq!(clone_voice(KEY, " ", "", &samples).unwrap_err().code, "argument.invalid");
     assert_eq!(clone_voice(KEY, "x", "", &[]).unwrap_err().code, "argument.invalid");
 }

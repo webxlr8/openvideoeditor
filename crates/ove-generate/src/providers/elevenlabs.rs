@@ -62,12 +62,20 @@ pub struct Sample {
 
 /// The multipart body for `POST /v1/voices/add` and its content type.
 fn clone_body(name: &str, description: &str, samples: &[Sample]) -> (String, Vec<u8>) {
-    let boundary = format!(
-        "ove-{:016x}",
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
-    );
+    // A boundary that occurs in no sample (checked; a clash picks the next one).
+    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
+    let mut boundary = String::new();
+    for n in 0u64.. {
+        boundary = format!("ove-{seed:016x}-{n}");
+        let b = boundary.as_bytes();
+        if !samples.iter().any(|s| s.bytes.windows(b.len()).any(|w| w == b)) {
+            break;
+        }
+    }
     let mut body = Vec::new();
+    // Form values stay on one line: a line break in a name or description cannot start another part.
     let field = |body: &mut Vec<u8>, k: &str, v: &str| {
+        let v = v.replace(['\r', '\n'], " ");
         body.extend_from_slice(
             format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").as_bytes(),
         );
@@ -119,11 +127,13 @@ pub fn clone_voice(key: &str, name: &str, description: &str, samples: &[Sample])
         .get("voice_id")
         .and_then(Value::as_str)
         .ok_or_else(|| GenError::new("provider.failed", "ElevenLabs did not return the new voice's id"))?;
+    // ElevenLabs may hold a new voice back until the account owner verifies it is theirs.
+    let verify = v.get("requires_verification").and_then(Value::as_bool).unwrap_or(false);
     Ok(Voice {
         id: id.to_string(),
         name: name.to_string(),
-        category: Some("cloned".into()),
-        labels: Value::Null,
+        category: Some(if verify { "cloned, needs verification" } else { "cloned" }.into()),
+        labels: json!({"requiresVerification": verify}),
         preview_url: None,
     })
 }

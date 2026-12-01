@@ -18,7 +18,7 @@ use tauri::{AppHandle, Manager};
 use crate::AppState;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::generation::Generation;
-use crate::projects::{ProjectView, lock};
+use crate::projects::{ImportExtra, ProjectView, lock};
 use crate::worker;
 
 fn bad(m: impl Into<String>) -> AppError {
@@ -80,16 +80,16 @@ pub fn media_fields(item: &StockItem) -> Map<String, Value> {
     m
 }
 
-/// Adds lines for new files to `CREDITS.md` in `dir` (one per file, kept once).
+/// Adds lines for new files to `CREDITS.md` in `dir` (one per file id, kept once).
 pub fn write_credits(dir: &Path, items: &[StockItem]) -> std::io::Result<()> {
     let path = dir.join("CREDITS.md");
     let mut text = std::fs::read_to_string(&path)
         .unwrap_or_else(|_| "# Stock media credits\n\nFrom Pexels (https://www.pexels.com), free to use.\n\n".into());
     for i in items {
-        let marker = format!("({})", i.page_url);
-        if text.contains(&marker) {
+        if text.contains(&format!("`{}`", i.id)) {
             continue;
         }
+        let marker = format!("({})", i.page_url);
         let what = if i.kind == StockKind::Photo { "Photo" } else { "Video" };
         let by = if i.author.is_empty() { String::new() } else { format!(" by [{}]({})", i.author, i.author_url) };
         text.push_str(&format!("- `{}`: [{what}]{marker}{by} on Pexels\n", i.id));
@@ -105,7 +105,7 @@ pub async fn stock_import(app: AppHandle, items_json: String) -> AppResult<Proje
     if items.is_empty() {
         return Err(bad("Pick something to add."));
     }
-    if let Some(i) = items.iter().find(|i| !pexels::is_pexels_file(&i.download)) {
+    if let Some(i) = items.iter().find(|i| !pexels::is_pexels_file(&i.download) || !pexels::valid_id(&i.id, i.kind)) {
         return Err(bad(format!("{} is not a Pexels file.", i.id)));
     }
     let a = app.clone();
@@ -117,14 +117,17 @@ pub async fn stock_import(app: AppHandle, items_json: String) -> AppResult<Proje
         };
         let dir = bundle.join("media").join("stock");
         let mut paths = Vec::new();
-        let mut extra: HashMap<PathBuf, Map<String, Value>> = HashMap::new();
+        let mut extra: HashMap<PathBuf, ImportExtra> = HashMap::new();
         for item in &items {
             let path = pexels::download(item, &dir).map_err(gen_error)?;
-            let fields = media_fields(item);
-            if let Ok(c) = std::fs::canonicalize(&path) {
-                extra.insert(c, fields.clone());
-            }
-            extra.insert(path.clone(), fields);
+            // The file lives in the bundle: registered as the bundle's own, by a relative path, so it travels with
+            // the project when it is moved or copied.
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let mut entry = Map::new();
+            entry.insert("ownedByBundle".into(), json!(true));
+            entry.insert("nativePath".into(), json!(format!("media/stock/{name}")));
+            let key = dunce::canonicalize(&path).unwrap_or_else(|_| path.clone());
+            extra.insert(key, ImportExtra { media: media_fields(item), entry });
             paths.push(path.display().to_string());
         }
         write_credits(&dir, &items).map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;

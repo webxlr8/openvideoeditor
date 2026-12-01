@@ -25,6 +25,10 @@ interface StockPage {
   total: number;
   page: number;
   more: boolean;
+  /** The search these results answer (later pages repeat it, whatever the box says now). */
+  query: string;
+  kind: "photo" | "video";
+  orientation: string;
 }
 
 const ORIENTATIONS = [
@@ -42,6 +46,7 @@ export function StockSearch({ onClose }: { onClose: () => void }) {
   const [results, setResults] = useState<StockPage | null>(null);
   const [busy, setBusy] = useState<"search" | "add" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
   const [picked, setPicked] = useState<Record<string, StockItem>>({});
 
   useEffect(() => {
@@ -50,14 +55,22 @@ export function StockSearch({ onClose }: { onClose: () => void }) {
   const key = catalog?.keys.find((k) => k.provider === "pexels");
 
   const search = async (page = 1, k = kind) => {
-    if (!query.trim()) return;
+    // A next page repeats the search that is shown; a first page uses the box.
+    const q = page > 1 && results ? results.query : query;
+    const shape = page > 1 && results ? results.orientation : orientation;
+    if (!q.trim()) return;
     setBusy("search");
     setError(null);
-    const r = await commands.stockSearch(k, query, orientation || null, page);
+    setAdded(null);
+    const r = await commands.stockSearch(k, q, shape || null, page);
     setBusy(null);
     if (r.status === "error") return setError(r.error.message);
-    const found = JSON.parse(r.data) as StockPage;
-    setResults((old) => (page > 1 && old ? { ...found, items: [...old.items, ...found.items] } : found));
+    const found = { ...(JSON.parse(r.data) as Omit<StockPage, "query" | "kind" | "orientation">), query: q, kind: k, orientation: shape };
+    setResults((old) => {
+      if (page === 1 || !old) return found;
+      const seen = new Set(old.items.map((i) => i.id));
+      return { ...found, items: [...old.items, ...found.items.filter((i) => !seen.has(i.id))] };
+    });
   };
 
   const add = async () => {
@@ -68,7 +81,10 @@ export function StockSearch({ onClose }: { onClose: () => void }) {
     try {
       const r = await commands.stockImport(JSON.stringify(items));
       if (r.status === "error") setError(r.error.message);
-      else setPicked({});
+      else {
+        setPicked({});
+        setAdded(`Added ${items.length} to the Stock folder.`);
+      }
     } catch (e) {
       reportError(asAppError(e));
     } finally {
@@ -160,7 +176,7 @@ export function StockSearch({ onClose }: { onClose: () => void }) {
             ))}
           </div>
           {results?.more && (
-            <button className="btn" disabled={busy === "search"} onClick={() => fire(search(results.page + 1))} data-testid="stock-more">
+            <button className="btn" disabled={busy === "search"} onClick={() => fire(search(results.page + 1, results.kind))} data-testid="stock-more">
               More results
             </button>
           )}
@@ -171,6 +187,11 @@ export function StockSearch({ onClose }: { onClose: () => void }) {
             </button>
           </div>
         </>
+      )}
+      {added && (
+        <p className="key-ok small" role="status" data-testid="stock-added">
+          {added}
+        </p>
       )}
       {error && (
         <p className="key-error small" role="alert" data-testid="stock-error">

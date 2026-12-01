@@ -96,6 +96,16 @@ fn search_download_and_key_check() {
     assert!(!pexels::is_pexels_file("https://pexels.com.evil.example/a.jpg"));
     assert!(!pexels::is_pexels_file("http://images.pexels.com/a.jpg"));
 
+    // Ids name the saved file: only the shapes search makes, for the right kind.
+    assert!(pexels::valid_id("pexels-photo-11", StockKind::Photo));
+    assert!(!pexels::valid_id("pexels-photo-11", StockKind::Video));
+    for bad in ["", "pexels-video-", "pexels-video-1a", "pexels-video-../x", "x-pexels-video-1"] {
+        assert!(!pexels::valid_id(bad, StockKind::Video), "{bad}");
+    }
+    let mut odd = v.clone();
+    odd.id = "pexels-video-..".into();
+    assert_eq!(pexels::download(&odd, d.path()).unwrap_err().code, "argument.invalid");
+
     assert!(check_key(Provider::Pexels, KEY).unwrap());
     assert_eq!(pexels::search(KEY, StockKind::Photo, "  ", None, 1).unwrap_err().code, "argument.invalid");
 }

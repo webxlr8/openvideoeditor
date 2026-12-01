@@ -167,18 +167,28 @@ pub fn is_pexels_file(url: &str) -> bool {
     })
 }
 
+/// Whether `id` is a result id [`search`] makes for `kind` (`pexels-photo-<n>` or `pexels-video-<n>`): it names the
+/// downloaded file, so nothing else is accepted.
+pub fn valid_id(id: &str, kind: StockKind) -> bool {
+    let prefix = if kind == StockKind::Photo { "pexels-photo-" } else { "pexels-video-" };
+    id.strip_prefix(prefix).is_some_and(|n| !n.is_empty() && n.len() <= 20 && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// Downloads a result's file to `dir/<id>.<jpg|mp4>` (kept if it is already there) and returns its path.
 pub fn download(item: &StockItem, dir: &Path) -> Result<PathBuf> {
-    if !is_pexels_file(&item.download) {
+    if !is_pexels_file(&item.download) || !valid_id(&item.id, item.kind) {
         return Err(GenError::new("argument.invalid", "That file is not on Pexels."));
     }
-    let safe: String = item.id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
     let ext = if item.kind == StockKind::Photo { "jpg" } else { "mp4" };
-    let dest = dir.join(format!("{safe}.{ext}"));
+    let dest = dir.join(format!("{}.{ext}", item.id));
     if dest.is_file() {
         return Ok(dest);
     }
     let resp = download_agent().get(&item.download).call().map_err(|e| http_error("Pexels", e))?;
+    // CDNs redirect: the file must still come from Pexels' own servers (no key is ever sent on downloads).
+    if !is_pexels_file(resp.get_url()) {
+        return Err(GenError::new("argument.invalid", "The file was redirected away from Pexels; not saved."));
+    }
     let limit = if item.kind == StockKind::Photo { MAX_PHOTO } else { MAX_VIDEO };
     match download_to(resp, dir, limit)? {
         Data::File(f) => {

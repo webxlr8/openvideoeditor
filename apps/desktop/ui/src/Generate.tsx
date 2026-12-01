@@ -592,7 +592,13 @@ function CloneVoice({
     const r = await commands.cloneVoice(name, media.id, from, from + length, consent);
     setBusy(false);
     if (r.status === "error") return onError(r.error);
-    const v = JSON.parse(r.data) as { id: string; name: string };
+    const v = JSON.parse(r.data) as { id: string; name: string; labels?: { requiresVerification?: boolean } };
+    // Each clone is its own confirmation.
+    setConsent(false);
+    if (v.labels?.requiresVerification) {
+      setDone(`ElevenLabs made “${v.name}” but holds it until you verify it is your voice in your ElevenLabs account.`);
+      return;
+    }
     setDone(`“${v.name}” is ready and picked for this voice-over.`);
     onCloned(v);
   };
@@ -613,7 +619,15 @@ function CloneVoice({
           </label>
           <label>
             <span>From</span>
-            <select value={media?.id ?? ""} onChange={(e) => setMediaId(e.target.value)} data-testid="clone-media">
+            <select
+              value={media?.id ?? ""}
+              onChange={(e) => {
+                setMediaId(e.target.value);
+                // Another clip may be another speaker: the confirmation is asked again.
+                setConsent(false);
+              }}
+              data-testid="clone-media"
+            >
               {sources.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}

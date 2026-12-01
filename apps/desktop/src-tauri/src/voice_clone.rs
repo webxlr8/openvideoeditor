@@ -104,7 +104,10 @@ pub async fn clone_voice(
                 .ok_or_else(|| bad("That media is not in the project."))?
         };
         let start = if start.is_finite() { start.max(0.0) } else { 0.0 };
-        let seconds = end.filter(|e| e.is_finite() && *e > start).map_or(MAX_SECONDS, |e| e - start).min(MAX_SECONDS);
+        if let Some(e) = end.filter(|e| !e.is_finite() || *e <= start) {
+            return Err(bad(format!("The end ({e} s) must come after the start ({start} s).")));
+        }
+        let seconds = end.map_or(MAX_SECONDS, |e| e - start).min(MAX_SECONDS);
         let sound = sound(&path, start, seconds)?;
         let got = sound.len() as f64 / RATE as f64;
         if got < MIN_SECONDS {
@@ -113,11 +116,9 @@ pub async fn clone_voice(
             )));
         }
         let sample = Sample { file_name: "sample.wav".into(), bytes: wav(&sound) };
-        let description = format!(
-            "Made in OpenVideoEditor from {}",
-            path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-        );
-        let voice = el_clone(&key, &name, &description, &[sample])
+        // Only the sound leaves the computer, not the file's name.
+        let description = "Made in OpenVideoEditor";
+        let voice = el_clone(&key, &name, description, &[sample])
             .map_err(|e| AppError::new(ErrorCode::Unsupported, e.message))?;
         serde_json::to_string(&voice).map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))
     })
