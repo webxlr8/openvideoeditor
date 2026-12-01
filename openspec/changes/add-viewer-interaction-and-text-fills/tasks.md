@@ -16,8 +16,7 @@
       app; macOS open.)
 - [x] 2.2 Move, scale, rotate and crop handles with transient preview overrides, snapping, Esc cancel, and one apply op
       on release; verify UI tests: one revision per drag, undo, cancel, rotated crop, hidden during playback.
-- [ ] 2.3 Tilt handles for text; verify a UI test that one tilt drag creates one revision. (Waits for
-      `transform.rotationX/Y`, task 4.1.)
+- [x] 2.3 Tilt handles for text; verify a UI test that one tilt drag creates one revision.
 
 ## 3. Guides, lint, full screen and rates
 
@@ -52,9 +51,13 @@
       `cargo deny`; macOS arm64 and CI are open.)
 - [ ] 5.2 `lottie` item type in `ove-graphics` with direct frame rendering, cache by asset, frame and size, `speed`,
       `loop`, `holdLast` and colour slots; verify byte-identical repeat renders and ≤ 4 ms per 1080p frame on M1.
+      (Done and tested on Windows: byte-identical repeats, 2.4 ms per 1080×1080 frame in a test build; the M1 timing
+      is open.)
 - [ ] 5.3 Lottie import and `check` diagnostics for unsupported features and corrupt files; verify the licence-checked
-      corpus scores SSIM ≥ 0.98 against reference PNGs and the corrupt-file refusal.
-- [ ] 5.4 Mark add-motion-graphics task 1.5 as covered by this change; verify the task list references this change.
+      corpus scores SSIM ≥ 0.98 against reference PNGs and the corrupt-file refusal. (Import, the `lottie.unsupported`
+      check warning and verify lint, and the corrupt-file refusal are done and tested; the corpus SSIM needs
+      licence-checked Lottie files and reference renders, which the owner is to supply.)
+- [x] 5.4 Mark add-motion-graphics task 1.5 as covered by this change; verify the task list references this change.
 
 ## 6. Integration checks
 

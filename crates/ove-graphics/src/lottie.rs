@@ -123,6 +123,39 @@ fn scan(v: &Value, found: &mut std::collections::BTreeSet<&'static str>) {
     }
 }
 
+/// A Lottie file to import: its bytes, info and unsupported features, or a message saying why it is refused (for the
+/// person: the file name and what is wrong).
+pub fn read_file(path: &std::path::Path) -> Result<(Vec<u8>, LottieInfo, Vec<String>), String> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let bytes = std::fs::read(path).map_err(|e| format!("“{name}” can't be read: {e}."))?;
+    let info = probe(&bytes).map_err(|e| format!("“{name}” can't be imported: {e}."))?;
+    if info.total_frames < 1.0 || info.width < 1.0 || info.height < 1.0 {
+        return Err(format!("“{name}” can't be imported: the Lottie animation has no frames or no size."));
+    }
+    let warnings = unsupported(&bytes);
+    Ok((bytes, info, warnings))
+}
+
+/// The media record's `data` of an imported Lottie file: type `lottie`, file name, duration (seconds), size, frame
+/// rate, and the features the renderer does not draw (`unsupported`, when there are any).
+pub fn media_data(file_name: &str, info: &LottieInfo, unsupported: &[String]) -> serde_json::Map<String, Value> {
+    let mut d = serde_json::Map::new();
+    let round = |v: f64, k: f64| (v * k).round() / k;
+    d.insert("type".into(), "lottie".into());
+    d.insert("fileName".into(), file_name.into());
+    d.insert("duration".into(), serde_json::json!(round(info.duration as f64, 1e6)));
+    d.insert("width".into(), serde_json::json!(info.width.round() as u32));
+    d.insert("height".into(), serde_json::json!(info.height.round() as u32));
+    d.insert("frameRate".into(), serde_json::json!(round(info.fps() as f64, 1e3)));
+    if !unsupported.is_empty() {
+        d.insert("unsupported".into(), serde_json::json!(unsupported));
+    }
+    d
+}
+
+/// File extensions read as Lottie.
+pub const EXTENSIONS: [&str; 2] = ["json", "lottie"];
+
 /// A loaded animation kept for the next frame: the player draws into `buffer` (declared after it, so the player is
 /// dropped first: ThorVG keeps a pointer to the buffer).
 struct Loaded {

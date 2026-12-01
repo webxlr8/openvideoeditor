@@ -150,3 +150,8 @@
   align-items: center;
   gap: 6px;
 }
+
+.viewer-overlay .overlay-tilt {
+  fill: #ffd84a;
+  stroke: var(--accent);
+}

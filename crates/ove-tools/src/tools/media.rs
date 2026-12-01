@@ -114,7 +114,26 @@ pub(crate) fn describe(
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let e = ext(path);
     let mut data = Map::new();
-    data.insert("fileName".into(), name.into());
+    data.insert("fileName".into(), name.clone().into());
+    // Lottie animations (JSON or .lottie): read and checked here; a file that is not one is refused.
+    #[cfg(feature = "media")]
+    if ove_graphics::lottie::EXTENSIONS.contains(&e.as_str()) {
+        let (_, info, unsupported) =
+            ove_graphics::lottie::read_file(path).map_err(|m| Fail::new("media.unsupported", m))?;
+        data = ove_graphics::lottie::media_data(&name, &info, &unsupported);
+        let dur = ((info.duration as f64 * 1e6).round() as i64).max(40_000);
+        let mut entry = json!({"mediaId": id, "nativePath": path.display().to_string(), "ownedByBundle": false,
+            "probeStatus": "probed"});
+        if let Some(e) = entry.as_object_mut() {
+            e.extend(ove_store::media::identity_fields(path));
+        }
+        return Ok((
+            json!({"id": id, "createdAt": now, "addedAt": now, "data": Value::Object(data)}),
+            entry,
+            dur,
+            "lottie",
+        ));
+    }
     let (kind, dur) = if IMAGE_EXTENSIONS.contains(&e.as_str()) {
         let info = probe_json(path).ok();
         if let Some(v) = info.as_ref().and_then(|i| i.get("video")) {
@@ -241,7 +260,7 @@ pub fn add_media(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
             let media_id = match known.get(file) {
                 Some(id) => id.clone(),
                 None => {
-                    if *kind != "audio" {
+                    if *kind != "audio" && *kind != "lottie" {
                         fresh.push((file.clone(), media["id"].as_str().unwrap_or_default().to_string()));
                     }
                     ops.push(Op::AddMedia { media: media.clone(), entry: Some(entry.clone()) });
