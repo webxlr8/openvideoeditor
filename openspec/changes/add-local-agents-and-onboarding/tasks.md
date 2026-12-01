@@ -50,17 +50,52 @@
 
 ## 3. Chat through a local agent
 
-- [ ] 3.1 Assistant backend trait; the built-in assistant behind it unchanged.
-- [ ] 3.2 Agent Client Protocol client over stdio: initialise, new session with the pinned MCP server, prompt, stream,
+- [x] 3.1 Assistant backend trait; the built-in assistant behind it unchanged.
+      Verified: `agent_send` sends a turn to the installed agent chosen in Welcome, Settings or the chat
+      (`local_agent.rs`), else to the built-in assistant, unchanged; both write the same chat records and events
+      (`Record::AgentTool`, `Record::Result.plan`); a chat can mix both. UI: `ChatPanel.test.tsx` ("chats through an
+      installed agent").
+- [x] 3.2 Agent Client Protocol client over stdio: initialise, new session with the pinned MCP server, prompt, stream,
       permission requests, cancel.
-- [ ] 3.3 `ove mcp` pinned to one project and one turn (revisions attributed to the turn; other projects refused).
+      Verified: `ove-agents/src/acp.rs` against the stand-in agent (`tests/acp.rs`: a scripted turn, a hostile agent,
+      sign-in, cancel, time limit, not an agent) and against a real install (3.7). Adapters pinned on npm:
+      `@agentclientprotocol/claude-agent-acp` 0.112.0, `@agentclientprotocol/codex-acp` 2.12.1.
+- [x] 3.3 `ove mcp` pinned to one project and one turn (revisions attributed to the turn; other projects refused).
+      Verified: the chat starts `ove mcp --project <bundle> --turn <id>` with a turn id the app makes
+      (`ove_control::new_chat_turn`). Such a session edits only through the app and offers only the tools that stay
+      inside the project (`ove_tools::in_chat`); `ove-cli/tests/mcp_pinned.rs` (no edit without the app, the
+      tool list, import and export refused with tool.unavailable, another project refused). The control link admits
+      an edit carrying the id only during its chat turn, on its project, and records the revision for Undo this turn
+      (`local_agent.rs` unit test; app end-to-end, 3.6).
 - [ ] 3.3a Tools for seeing the project in the pinned server and for the built-in assistant: timeline and media
       frames, contact sheet, frame statistics, sound levels, silences, loudness, transcripts; pictures as images, at
       most 1280 pixels; media outside the open project refused.
-- [ ] 3.4 Harmless-agent rules (D6 layers 1 to 4 and 6) and the hostile stand-in agent in the suite on every platform.
-- [ ] 3.5 Sign-in needed: the agent's own instruction in the chat; "uses your plan" where a price would be.
-- [ ] 3.6 A scripted stand-in agent for the app end-to-end suite: a turn edits the timeline, Show, Undo this turn.
+      Done: the seeing tools are on the pinned surface (unify-agent-tool-layer); the chat's sessions are refused media
+      by path (media.notInProject, `mcp_pinned.rs` and the hostile app end-to-end flow). Not done: the 1280-pixel cap
+      on the pinned server's pictures.
+- [x] 3.4 Harmless-agent rules (D6 layers 1 to 4 and 6) and the hostile stand-in agent in the suite on every platform.
+      Verified: layers 2 to 6 in the client, the chat's `ove mcp` session and the control link; the hostile stand-in
+      in `ove-agents/tests/acp.rs` and in the app end-to-end suite (a shell command, a fetch, a file write, a disguised
+      shell, file and terminal methods, another project, a file outside the project, listing projects, import and
+      export: all refused and shown). Layer 1 (the agent's own switches) is not used: the adapters take no switches
+      through the protocol, and layers 2 to 4 hold without it.
+- [x] 3.5 Sign-in needed: the agent's own instruction in the chat; "uses your plan" where a price would be.
+      Verified: `tests/acp.rs` (sign-in recognised from -32000 or the agent's message); the chat shows the instruction
+      and "needs you to sign in" until a session starts; "uses your Claude plan" in the turn row and footer, not
+      counted as spend (app end-to-end and `ChatPanel.test.tsx`).
+- [x] 3.6 A scripted stand-in agent for the app end-to-end suite: a turn edits the timeline, Show, Undo this turn.
+      Verified on Windows (2026-12-01): the flow passes (chips, "Changed 1 item", the clip renamed, "uses your Claude
+      plan", Undo this turn restores it). `OVE_AGENT_OVERRIDE` starts the stand-in in Claude's and Codex's place in
+      development builds.
 - [ ] 3.7 Each of the six agents run once by hand against a real install; results recorded here.
+      Results (Windows 11, 2026-12-01, `ove-agents/examples/acp_probe.rs` with `ove mcp --project` on a throwaway
+      library):
+      - Claude 2.1.332 (adapter 0.112.0): session in 6 s (adapter already in the npm cache); printed the timeline
+        and applied one text item in 15 s; the edit is a revision of the throwaway project. Tool titles
+        `openvideoeditor: print_timeline`. The session's own `openvideoeditor` server was used, although this
+        Claude also has the app's server registered for the person (`claude mcp add --scope user`).
+      - The phase2 branch ran OpenCode, Codex and Hermes (2026-11-26); not run again on this branch. Kimi, Grok: not
+        installed here.
 
 ## 4. After
 
@@ -68,5 +103,10 @@
       trademark notice in the app's licences. Verified: `agents/Agents.test.tsx`; screenshot.
 - [ ] 4.2 Connect buttons for Codex, OpenCode, Hermes, Kimi and Grok as each command is checked against a real
       install.
-- [ ] 4.3 Release notes and the in-app "What's new", with the changed privacy text (the assistant sees frames and
+      Done for Codex: `codex mcp add` / `codex mcp get` were run against codex-cli 0.101.0 on the phase2 branch
+      (2026-11-26): a button. The others are unchanged.
+- [x] 4.3 Release notes and the in-app "What's new", with the changed privacy text (the assistant sees frames and
       sound measurements; media files stay on the computer).
+      Done: `docs/releases/0.1.0-alpha.2.md`, `releaseNotes.ts`, Settings → Privacy and the chat's data list say what
+      goes to the chosen assistant's provider, what the chat's agent may and may not do, and that its turns use the
+      person's own plan; tests updated.

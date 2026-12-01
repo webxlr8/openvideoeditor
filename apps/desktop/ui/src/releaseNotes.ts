@@ -27,6 +27,10 @@ export const RELEASE_NOTES: ReleaseNotes = {
       text: "Mention media, clips or the marked range with @, and it edits them without reading the whole timeline first. Panels hand it prepared requests you edit before sending, / picks a skill or template, and its reasoning shows in a collapsible block.",
     },
     {
+      title: "Your own assistant in the chat",
+      text: "If Claude Code is installed and signed in, choose Chat here with Claude: it answers in the app on your own Claude plan, with no API key (Codex and the other supported assistants can be chosen the same way). It sees and edits only the open project, through the app's tools; it gets no files, no terminal and no other projects, and anything else it asks for is refused and shown in the chat. Each turn shows what changed and can be undone.",
+    },
+    {
       title: "Agents at work",
       text: "While the assistant or an external agent works, the timeline shows what it reads and changes, with the agent's name. History groups changes by agent and can undo one agent's changes.",
     },
@@ -57,7 +61,7 @@ export const RELEASE_NOTES: ReleaseNotes = {
   ],
   privacy: [
     "No account, no sign-in, no telemetry. Media never leaves your computer.",
-    "The assistant sends the timeline as text, your chat, what you mention and tool results to Anthropic. When it looks at the picture that includes still frames of the timeline, and a picture you mention is attached, downscaled. It never sends your media files themselves.",
+    "The assistant you choose sends the timeline as text, your chat, what you mention and tool results to its provider: Anthropic for the built-in assistant, or the provider of an assistant installed on your computer (Anthropic for Claude Code, OpenAI for Codex), under your own plan with it. When it looks at the picture that includes still frames of the timeline; a picture you mention is attached, downscaled, for the built-in assistant only. It never sends your media files themselves.",
     "Generation sends your prompt and any reference image to the provider you pick, after you approve the price. Keys are kept in the system keychain.",
   ],
   limitations: [
@@ -67,7 +71,11 @@ export const RELEASE_NOTES: ReleaseNotes = {
     },
     {
       title: "Not in this build",
-      text: "macOS. Chat through installed agents (Claude Code, Codex): not yet; coming next. Semantic media search, DirectML, SVT-AV1 and the remote model catalog.",
+      text: "macOS. Semantic media search, DirectML, SVT-AV1 and the remote model catalog.",
+    },
+    {
+      title: "Chat through an installed assistant",
+      text: "Claude and Codex need Node.js: the app starts their adapter with npx, which downloads it from npm the first time. You sign in to the assistant in its own terminal, not in the app. It cannot import or export files or spend money for you; you do those in the app.",
     },
     {
       title: "Export",
