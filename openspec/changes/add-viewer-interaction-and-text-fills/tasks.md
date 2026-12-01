@@ -2,9 +2,9 @@
 
 ## 1. Layer geometry and hit testing
 
-- [ ] 1.1 Implement `layer_geometry(doc, t)` in `ove-render::eval` from the compositor's layer data; verify the
+- [x] 1.1 Implement `layer_geometry(doc, t)` in `ove-render::eval` from the compositor's layer data; verify the
       property test (quad contains point ⇔ rendered alpha > 0 for ≥ 99.5% of sampled points) on rotated, cropped and
-      tilted fixtures. (Rotated and cropped fixtures pass; the tilted ones wait for `transform.rotationX/Y` in 4.1.)
+      tilted fixtures.
 - [x] 1.2 Add `ove geometry --at` and the MCP tool, documented in `docs/cli/`; verify CLI tests for success and the
       time-past-end refusal, and that the docs examples run.
 - [x] 1.3 Viewer click-to-select using geometry plus alpha; verify a UI test for the transparent-title scenario.
@@ -37,8 +37,9 @@
 - [x] 4.2 Footage fill (stencil pass) and inverted fill (difference blend) on CPU and GPU; verify golden frames for
       both fills and the nothing-below scenario. (Both are native on the GPU backend: the footage matte draws with
       the normal blend and the inverted letters with its difference blend; no CPU fallback is used.)
-- [ ] 4.3 Projective draw on CPU and GPU and tilt rendering; verify corners within 0.5 px of the analytic result and
-      quad-to-alpha IoU ≥ 0.98.
+- [x] 4.3 Projective draw on CPU and GPU and tilt rendering; verify corners within 0.5 px of the analytic result and
+      quad-to-alpha IoU ≥ 0.98. (The GPU backend draws the perspective quad with the CPU draw for now: it reads the
+      frame back, draws and uploads; its frames equal the CPU frames.)
 - [ ] 4.4 Per-word spans combined with word animations, with out-of-range drop and `check` warning; verify golden
       frames and the shortened-text scenario.
 - [ ] 4.5 Document the new attributes in `docs/spec/projection-format.md`, `docs/spec/timeline.d.ts` and `ove docs`;

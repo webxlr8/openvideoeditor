@@ -17,7 +17,7 @@ use serde_json::Value;
 use crate::canvas::{Place, Rgba};
 use crate::captions::{CaptionCache, CaptionPlacement, draw_caption};
 use crate::eval::{Layer, LayerKind, canvas_size, layers_at, reference_size};
-use crate::render::{Renderer, TextFrame, code_place, code_size, layer_area, media_placement};
+use crate::render::{Renderer, TextFrame, code_place, code_size, layer_area, media_placement, tilt_quad};
 
 /// A point in canvas pixels: x to the right, y down, from the frame's top-left corner.
 pub type Point = [f64; 2];
@@ -136,8 +136,13 @@ fn locate(
             let text = TextFrame::of(layer, k, area_w)?;
             let img = text.animated(Arc::new(text.raster()));
             let place = text.place(layer, centre);
-            // The renderer draws text without a crop.
-            let (quad, crop_quad) = quads(&place, img.w as f64, img.h as f64, [0.0; 4]);
+            // The renderer draws text without a crop; a tilted title is a perspective quad.
+            let (quad, crop_quad) = if text.tilt == (0.0, 0.0) {
+                quads(&place, img.w as f64, img.h as f64, [0.0; 4])
+            } else {
+                let q = tilt_quad(&place, img.w as f64, img.h as f64, text.tilt, (w, h));
+                (q, q)
+            };
             Some((quad, crop_quad, place.rotation, true))
         }
         LayerKind::Code => {

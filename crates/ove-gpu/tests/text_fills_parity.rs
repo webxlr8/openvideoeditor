@@ -33,8 +33,9 @@ fn gpu() -> Option<GpuBackend> {
     }
 }
 
-/// Red and blue boxes, and a title with `fill` on top (`rotation` degrees, to exercise the general draw path).
-fn doc(fill: &str, rotation: f64) -> Document {
+/// Red and blue boxes, and a title with `fill` on top (`rotation` degrees, to exercise the general draw path, and a
+/// perspective tilt).
+fn doc(fill: &str, rotation: f64, tilt: (f64, f64)) -> Document {
     let mut ops = vec![
         Op::AddTrack { track: json!({"id": "top", "name": "Top", "order": 0, "type": "video"}) },
         Op::AddTrack { track: json!({"id": "b1", "name": "B1", "order": 1, "type": "video"}) },
@@ -50,7 +51,7 @@ fn doc(fill: &str, rotation: f64) -> Document {
     ops.push(Op::AddItem {
         item: json!({"id": "t", "trackId": "top", "type": "text", "startTime": 0, "endTime": 2, "textContent": "FILL",
             "fontSize": 360, "fontWeight": 900, "textFill": fill, "footageMatteColor": "#204060",
-            "transform": {"rotation": rotation}}),
+            "transform": {"rotation": rotation, "rotationX": tilt.0, "rotationY": tilt.1}}),
     });
     apply_batch(&Document::new("p", "Fills", 1), &ops).unwrap().doc
 }
@@ -60,12 +61,21 @@ fn text_fills_match_the_cpu_reference() {
     let Some(backend) = gpu() else { return };
     let mut gpu = Renderer::with_backend(None, 360, Box::new(backend));
     let mut cpu = Renderer::new(None, 360);
-    for (fill, rotation) in [("footage", 0.0), ("footage", 12.0), ("inverted", 0.0), ("inverted", -20.0)] {
-        let d = doc(fill, rotation);
+    let cases = [
+        ("footage", 0.0, (0.0, 0.0)),
+        ("footage", 12.0, (0.0, 0.0)),
+        ("inverted", 0.0, (0.0, 0.0)),
+        ("inverted", -20.0, (0.0, 0.0)),
+        // Tilt: the GPU backend draws the perspective quad with the CPU draw (read back, draw, upload).
+        ("color", 0.0, (30.0, -45.0)),
+        ("footage", 10.0, (-40.0, 25.0)),
+    ];
+    for (fill, rotation, tilt) in cases {
+        let d = doc(fill, rotation, tilt);
         let (a, b) = (cpu.render(&d, 500_000), gpu.render(&d, 500_000));
         let m = compare(&a, &b);
-        eprintln!("{fill} rotated {rotation}: {m:?}");
-        assert!(m.within(&TOLERANCE), "{fill} rotated {rotation}: {m:?}");
+        eprintln!("{fill} rotated {rotation} tilted {tilt:?}: {m:?}");
+        assert!(m.within(&TOLERANCE), "{fill} rotated {rotation} tilted {tilt:?}: {m:?}");
     }
     assert_eq!((gpu.backend_name(), gpu.fallback()), ("gpu", None), "rendered on the GPU throughout");
 }

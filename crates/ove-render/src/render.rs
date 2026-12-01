@@ -122,6 +122,38 @@ pub struct TextFrame {
     pub reveal: usize,
     pub anim: AnimState,
     pub fill: TextFill,
+    /// Perspective tilt in degrees about the horizontal and vertical axes (`transform.rotationX`, `rotationY`).
+    pub tilt: (f64, f64),
+}
+
+/// A layer's perspective tilt (`transform.rotationX`, `rotationY`), clamped to ±80°.
+pub fn tilt_of(fields: &Map<String, Value>) -> (f64, f64) {
+    let t = fields.get("transform").and_then(Value::as_object);
+    let deg = |k: &str| {
+        let v = t.and_then(|t| t.get(k)).and_then(Value::as_f64).unwrap_or(0.0);
+        v.clamp(-ove_core::schema::MAX_TILT, ove_core::schema::MAX_TILT)
+    };
+    (deg("rotationX"), deg("rotationY"))
+}
+
+/// Where the corners of a `sw`×`sh` image placed by `place` land with a perspective tilt of `(rx, ry)` degrees on a
+/// `w`×`h` canvas (design D7): the image is tilted about its centre (positive `rx` takes the top edge away, positive
+/// `ry` the right edge), projected with a focal length of twice the canvas's long edge, then turned by the layer's
+/// rotation. Corner order: top-left, top-right, bottom-right, bottom-left of the image.
+pub fn tilt_quad(place: &Place, sw: f64, sh: f64, (rx, ry): (f64, f64), (w, h): (u32, u32)) -> [[f64; 2]; 4] {
+    let focal = 2.0 * w.max(h) as f64;
+    let (sa, ca) = rx.to_radians().sin_cos();
+    let (sb, cb) = ry.to_radians().sin_cos();
+    let (sr, cr) = place.rotation.to_radians().sin_cos();
+    [(0.0, 0.0), (sw, 0.0), (sw, sh), (0.0, sh)].map(|(u, v)| {
+        let (x, y) = ((u - sw / 2.0) * place.sx, (v - sh / 2.0) * place.sy);
+        // About the horizontal axis, then the vertical one; z grows away from the viewer.
+        let (y1, z1) = (y * ca, -y * sa);
+        let (x2, z2) = (x * cb - z1 * sb, x * sb + z1 * cb);
+        let k = focal / (focal + z2);
+        let (px, py) = (x2 * k, y1 * k);
+        [px * cr - py * sr + place.cx, px * sr + py * cr + place.cy]
+    })
 }
 
 /// How a text layer's letters are filled (`textFill`, add-viewer-interaction-and-text-fills design D6).
@@ -197,7 +229,7 @@ impl TextFrame {
         } else {
             usize::MAX
         };
-        Some(TextFrame { content, words, style, reveal, anim, fill })
+        Some(TextFrame { content, words, style, reveal, anim, fill, tilt: tilt_of(&layer.fields) })
     }
 
     /// Cache key of the rasterised text (before blur and glitch).
@@ -533,6 +565,7 @@ impl Renderer {
                 let img = animate_text(img, &text.anim, text.style.size);
                 let place = text.place(layer, centre);
                 let tex = self.backend.upload(&img);
+                let tilted = text.tilt != (0.0, 0.0);
                 // A footage fill is its matte drawn normally (the composite stays in the letters); an inverted fill
                 // is white letters drawn with the difference blend. Both are native on every backend.
                 let params = DrawParams {
@@ -540,7 +573,12 @@ impl Renderer {
                     blend: text.fill.blend(blend),
                     ..Default::default()
                 };
-                self.backend.draw(target, tex, place, &params);
+                if tilted {
+                    let q = tilt_quad(&place, img.w as f64, img.h as f64, text.tilt, (w, h));
+                    self.backend.draw_quad(target, tex, q, &params);
+                } else {
+                    self.backend.draw(target, tex, place, &params);
+                }
                 self.backend.release(tex);
             }
             LayerKind::Code => {
