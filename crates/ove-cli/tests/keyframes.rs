@@ -102,6 +102,35 @@ fn cli_sets_adds_and_removes_keyframes_in_one_revision_each() {
     ok(&ove(&lib, &["edit", "keyframes", "Demo", "--item", "i_1", "--property", "crop.left", "--set", "0:0,1:25"]));
 }
 
+/// True when `ove verify` lists a `keyframe.notRendered` warning for Demo (the fixture also has a gap warning).
+fn unrendered(lib: &Path) -> bool {
+    let v = ok(&ove(lib, &["verify", "Demo"]));
+    v["findings"].as_array().unwrap().iter().any(|f| f["lint"] == "keyframe.notRendered" && f["severity"] == "warning")
+}
+
+#[test]
+fn blur_keyframes_are_saved_with_a_not_rendered_warning_and_verify_lists_them() {
+    let (_d, lib, _bundle) = setup();
+    // A rendered property: no warning.
+    let r =
+        ok(&ove(&lib, &["edit", "keyframes", "Demo", "--item", "i_1", "--property", "opacity", "--set", "0:1,2:0"]));
+    assert!(r.get("findings").is_none(), "{r}");
+    assert!(!unrendered(&lib), "no keyframe.notRendered finding");
+    // gaussianBlur is accepted and saved, but nothing draws it yet: the edit and verify say so.
+    let r = ok(&ove(
+        &lib,
+        &["edit", "keyframes", "Demo", "--item", "i_1", "--property", "gaussianBlur", "--set", "0:0,2:8"],
+    ));
+    assert_eq!(r["findings"][0]["lint"], "keyframe.notRendered", "{r}");
+    assert_eq!(r["findings"][0]["severity"], "warning");
+    assert_eq!(r["findings"][0]["itemIds"], json!(["i_1"]));
+    assert_eq!(r["track"]["keyframes"].as_array().unwrap().len(), 2, "the keyframes are still saved");
+    assert!(unrendered(&lib), "verify lists keyframe.notRendered");
+    // Removing them clears it.
+    ok(&ove(&lib, &["edit", "keyframes", "Demo", "--item", "i_1", "--property", "gaussianBlur", "--remove", "0,2"]));
+    assert!(!unrendered(&lib), "no keyframe.notRendered finding");
+}
+
 #[test]
 fn a_keyframe_outside_the_item_is_refused() {
     let (_d, lib, bundle) = setup();
