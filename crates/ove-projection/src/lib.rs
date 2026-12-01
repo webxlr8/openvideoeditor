@@ -10,6 +10,7 @@ pub mod normal;
 pub mod parse;
 pub mod print;
 pub mod read;
+pub mod spans;
 pub mod textedit;
 pub mod typings;
 pub mod verify;

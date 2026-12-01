@@ -205,7 +205,30 @@ pub fn plan_rebased(input: &ApplyInput, ripples_since: &dyn Fn(i64) -> Vec<Rippl
         return Err(refuse("check.failed", "the projection has errors; nothing was applied", diags));
     }
     let ripples = if rev < input.current.project.rev { ripples_since(rev) } else { Vec::new() };
-    let merged = merge_rebased(&base, input.current, &model, input.prefer, input.now_ms, &ripples);
+    let mut merged = merge_rebased(&base, input.current, &model, input.prefer, input.now_ms, &ripples);
+    // Per-word styles past the last word are dropped, with a warning, from items whose text or spans the apply
+    // changes (design D8).
+    let text_of =
+        |i: &ove_core::model::Item| ["textContent", "captionText", "textSpans"].map(|k| i.fields.get(k).cloned());
+    let edited: BTreeSet<String> = merged
+        .target
+        .project
+        .items
+        .values()
+        .filter(|i| input.current.item(&i.id).is_none_or(|was| text_of(was) != text_of(i)))
+        .map(|i| i.id.clone())
+        .collect();
+    let dropped = crate::spans::drop_out_of_range(&mut merged.target, &|id| edited.contains(id));
+    for d in &dropped {
+        let p = merged.positions.get(&d.item_id).copied().unwrap_or_default();
+        diags.push(Diagnostic {
+            severity: Severity::Warning,
+            line: p.line.max(1),
+            column: p.column.max(1),
+            code: "textSpans.dropped".into(),
+            message: d.message(),
+        });
+    }
     let ops = ove_core::diff::diff_documents(input.current, &merged.target);
     if !ops.is_empty()
         && let Err(e) = apply_batch(input.current, &ops)
