@@ -736,7 +736,8 @@ pub const TIMELINES_DIR: &str = "timelines";
 /// Writes `timelines/<id>.tsx` for every timeline but the main one, and removes files of timelines that are gone.
 fn write_other_timelines(bundle: &Path, doc: &Document, ctx: &ove_projection::PrintContext) {
     let dir = bundle.join(TIMELINES_DIR);
-    let ids: Vec<&str> = doc.project.timelines.keys().map(String::as_str).filter(|id| *id != ove_core::schema::MAIN_TIMELINE).collect();
+    let ids: Vec<&str> =
+        doc.project.timelines.keys().map(String::as_str).filter(|id| *id != ove_core::schema::MAIN_TIMELINE).collect();
     for id in &ids {
         let path = bundle.join(ove_projection::file_for(id));
         let text = ove_projection::print_timeline(doc, id, ctx);

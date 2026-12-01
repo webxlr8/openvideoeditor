@@ -136,10 +136,7 @@ fn timeline_lines(full: &Document, id: &str) -> Vec<String> {
     };
     let this = full.timeline(id).map(label).unwrap_or_else(|| id.to_string());
     let all: Vec<String> = full.timelines_in_order().into_iter().map(label).collect();
-    vec![
-        format!("timeline: {this} · file: {}", file_for(id)),
-        format!("timelines: {}", all.join(", ")),
-    ]
+    vec![format!("timeline: {this} · file: {}", file_for(id)), format!("timelines: {}", all.join(", "))]
 }
 
 fn header(doc: &Document, ctx: &PrintContext, names: &BTreeMap<String, String>, timelines: &[String]) -> String {

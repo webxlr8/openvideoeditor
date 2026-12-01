@@ -428,10 +428,9 @@ fn run(cli: &Cli, source: Source) -> Out {
             ctx.tool("layer_geometry", json!({"project": project, "at": at, "height": height}))
         }
         Cmd::Screenshot { out, width } => ctx.tool("screenshot", json!({"out": out, "width": width})),
-        Cmd::Source { cmd: SourceCmd::Print { project, from, lines, timeline } } => ctx.tool(
-            "print_timeline",
-            json!({"project": project, "from": from, "lines": lines, "timeline": timeline}),
-        ),
+        Cmd::Source { cmd: SourceCmd::Print { project, from, lines, timeline } } => {
+            ctx.tool("print_timeline", json!({"project": project, "from": from, "lines": lines, "timeline": timeline}))
+        }
         Cmd::Source { cmd: SourceCmd::Check { project, file, prefer, timeline } } => {
             let text = read_input(&ctx.find(project)?, file.as_deref(), timeline.as_deref())?;
             ctx.tool(

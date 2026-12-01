@@ -18,6 +18,8 @@ pub const FORMAT_ID: &str = "ove-project";
 pub const CURRENT_VERSION: u64 = 1;
 
 pub type Fields = Map<String, Value>;
+/// The persistent map of a project's items by id.
+pub type ItemMap = imbl::OrdMap<String, Arc<Item>>;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Document {

@@ -168,6 +168,13 @@ fn locate(
             let quad = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
             Some((quad, quad, 0.0, true))
         }
+        LayerKind::Nest { timeline, .. } => {
+            // A nested timeline's canvas (its aspect ratio at this height), fitted like a medium.
+            let (fw, fh) = crate::eval::canvas_size(&doc.timeline_aspect(timeline), h);
+            let (place, crop) = media_placement(layer, fw, fh, w, h, k);
+            let (quad, crop_quad) = quads(&place, fw as f64, fh as f64, crop);
+            Some((quad, crop_quad, place.rotation, true))
+        }
         LayerKind::Adjustment | LayerKind::Shader => {
             let (fw, fh) = (w as f64, h as f64);
             let quad = [[0.0, 0.0], [fw, 0.0], [fw, fh], [0.0, fh]];

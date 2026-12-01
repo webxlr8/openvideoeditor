@@ -15,6 +15,7 @@ pub mod geometry;
 pub mod layouts;
 pub mod loudness;
 pub mod meter;
+pub mod nest;
 pub mod parity;
 pub mod proxy;
 pub mod queue;

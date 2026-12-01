@@ -82,7 +82,9 @@ pub fn splice(
                 file_value: None,
                 editor_value: Some(Value::String(elsewhere.clone())),
                 kept: Prefer::Editor,
-                message: format!("track {t} was moved to timeline {elsewhere} in the editor; the file's edits to it were not kept"),
+                message: format!(
+                    "track {t} was moved to timeline {elsewhere} in the editor; the file's edits to it were not kept"
+                ),
                 group: None,
             });
             target.project.tracks.retain(|x| x.id != t);
@@ -116,9 +118,7 @@ pub fn splice(
         let target = &mut merged.target;
         let Some(item) = target.project.items.remove(&i) else { continue };
         if new_ids.contains(&i) {
-            let taken = |x: &str| {
-                current.item(x).is_some() || target.item(x).is_some() || full_base.item(x).is_some()
-            };
+            let taken = |x: &str| current.item(x).is_some() || target.item(x).is_some() || full_base.item(x).is_some();
             let fresh = fresh_id("i_", &taken, &mut seed);
             let mut item = (*item).clone();
             item.id = fresh.clone();
@@ -137,7 +137,9 @@ pub fn splice(
                 file_value: Some(item.to_json()),
                 editor_value: Some(Value::String(elsewhere.clone())),
                 kept: Prefer::Editor,
-                message: format!("item {i} was moved to timeline {elsewhere} in the editor; the file's edits to it were not kept"),
+                message: format!(
+                    "item {i} was moved to timeline {elsewhere} in the editor; the file's edits to it were not kept"
+                ),
                 group: None,
             });
         }
@@ -170,7 +172,11 @@ pub fn splice(
                 prefer == Prefer::File
             };
             if take {
-                if k == "name" { t.name = fv } else { t.kind = fv }
+                if k == "name" {
+                    t.name = fv
+                } else {
+                    t.kind = fv
+                }
                 changed = true;
             }
         }

@@ -48,6 +48,8 @@ pub struct Renderer {
     proxies: HashMap<String, Option<PathBuf>>,
     /// Lottie animations by file: their bytes and info (`None`: unreadable).
     lottie: HashMap<PathBuf, Option<LottieSource>>,
+    /// Drawn nested timelines (nest and multicam items).
+    pub nests: crate::nest::NestCache,
 }
 
 /// The animation frame a `lottie` item shows `rel_s` seconds after its start (design D9): its `speed`, then `loop`
@@ -428,6 +430,7 @@ impl Renderer {
             use_proxies: false,
             proxies: HashMap::new(),
             lottie: HashMap::new(),
+            nests: Default::default(),
         }
     }
 
@@ -714,6 +717,29 @@ impl Renderer {
                     self.backend.release(b);
                 }
             }
+            LayerKind::Nest { timeline, child_us, angle } => {
+                let Some(frame) = self.nested_frame(doc, timeline, *child_us, angle.as_deref(), h) else { return };
+                let cg = self.color_grade(&layer.item_id, &layer.fields);
+                let tex = self.backend.upload(&frame);
+                if let Some(g) = &layer.grade {
+                    self.backend.grade(tex, g);
+                }
+                if let Some(l) = &cg {
+                    self.backend.lut(tex, l, 1.0);
+                }
+                if let Some(e) = layer.fields.get("effects") {
+                    effect_stack(&mut *self.backend, tex, e, layer);
+                }
+                let (place, crop) = media_placement(layer, frame.w, frame.h, w, h, k);
+                let params = DrawParams {
+                    opacity,
+                    blend,
+                    crop,
+                    radius: (layer.border_radius as f64 * k / place.sy.abs().max(1e-6)) as f32,
+                };
+                self.backend.draw(target, tex, place, &params);
+                self.backend.release(tex);
+            }
             LayerKind::Shader => {
                 let Some(comp) = layer.fields.get("shaderComposition").and_then(Value::as_object) else { return };
                 let Some(id) = comp.get("template").and_then(Value::as_str) else { return };
@@ -845,7 +871,28 @@ impl Renderer {
         let (_, ref_h) = reference_size(&doc.project.aspect_ratio);
         let k = h as f64 / ref_h as f64;
         let canvas = self.backend.create(w, h, if self.transparent { [0, 0, 0, 0] } else { [0, 0, 0, 255] });
-        for layer in layers_at(doc, t_us) {
+        self.draw_layers(doc, canvas, layers_at(doc, t_us), k);
+        self.frames += 1;
+        if self.frames.is_multiple_of(120) {
+            self.sources.trim(240);
+            if self.grades.len() > 256 {
+                self.grades.clear();
+            }
+        }
+        if !self.transparent {
+            self.backend.opaque(canvas);
+        }
+        let out = self.backend.read(canvas);
+        self.backend.release(canvas);
+        out
+    }
+}
+
+impl Renderer {
+    /// Draws evaluated layers onto `canvas` bottom first, with their transitions.
+    fn draw_layers(&mut self, doc: &Document, canvas: Tex, layers: Vec<Layer>, k: f64) {
+        let (w, h) = self.backend.size(canvas);
+        for layer in layers {
             let Some(st) = layer.trans.clone() else {
                 self.draw_layer(doc, canvas, &layer, k, layer.opacity, layer.blend);
                 continue;
@@ -864,19 +911,49 @@ impl Renderer {
                 self.backend.effect(canvas, id, &params, amount, layer.rel_s);
             }
         }
-        self.frames += 1;
-        if self.frames.is_multiple_of(120) {
-            self.sources.trim(240);
-            if self.grades.len() > 256 {
-                self.grades.clear();
-            }
+    }
+
+    /// The frame of a nested timeline at its time `child_us`, `out_h` pixels high in the timeline's own aspect
+    /// ratio, on a transparent canvas: the whole timeline for a nest, or only the `angle` member's track for a
+    /// multicam program item. Cached per child timeline, time, size and subtree revision (design D3). `None` past the
+    /// nesting depth limit.
+    pub fn nested_frame(
+        &mut self,
+        doc: &Document,
+        timeline: &str,
+        child_us: Micros,
+        angle: Option<&str>,
+        out_h: u32,
+    ) -> Option<Arc<Rgba>> {
+        if self.nests.depth >= ove_core::schema::MAX_NEST_DEPTH || doc.timeline(timeline).is_none() {
+            return None;
         }
-        if !self.transparent {
-            self.backend.opaque(canvas);
+        let aspect = doc.timeline_aspect(timeline);
+        let size = canvas_size(&aspect, out_h);
+        let key = crate::nest::NestKey {
+            timeline: timeline.to_string(),
+            angle: angle.map(str::to_string),
+            child_us,
+            size,
+            subtree: self.nests.subtree(doc, timeline),
+        };
+        if let Some(f) = self.nests.get(&key) {
+            return Some(f);
         }
-        let out = self.backend.read(canvas);
+        let (_, ref_h) = reference_size(&aspect);
+        let k = size.1 as f64 / ref_h as f64;
+        let layers = match angle {
+            Some(a) => crate::eval::layers_on_track(doc, a, child_us),
+            None => crate::eval::layers_at_timeline(doc, timeline, child_us),
+        };
+        let canvas = self.backend.create(size.0, size.1, [0, 0, 0, 0]);
+        self.nests.depth += 1;
+        self.draw_layers(doc, canvas, layers, k);
+        self.nests.depth -= 1;
+        let frame = Arc::new(self.backend.read(canvas));
         self.backend.release(canvas);
-        out
+        self.nests.put(key, frame.clone());
+        Some(frame)
     }
 }
 

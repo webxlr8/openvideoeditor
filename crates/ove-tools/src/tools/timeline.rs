@@ -93,7 +93,9 @@ fn text_timeline(a: &Args, text: &str) -> Result<(), Fail> {
     } else {
         Err(Fail::new(
             "timeline.mismatch",
-            format!("the text is the file of timeline {got}, not {want}; its root <timeline> names the timeline it edits"),
+            format!(
+                "the text is the file of timeline {got}, not {want}; its root <timeline> names the timeline it edits"
+            ),
         ))
     }
 }

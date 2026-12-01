@@ -76,7 +76,8 @@ fn every_timeline_prints_to_its_golden_file() {
 fn applying_a_timeline_file_with_all_items_removed_changes_only_that_timeline() {
     let doc = load();
     let text = print_timeline(&doc, "tl_intro", &Default::default());
-    let edited: String = text.lines().filter(|l| !l.trim_start().starts_with("<text")).map(|l| format!("{l}\n")).collect();
+    let edited: String =
+        text.lines().filter(|l| !l.trim_start().starts_with("<text")).map(|l| format!("{l}\n")).collect();
     let (p, after) = apply(&edited, &doc, &doc, Prefer::File).unwrap();
     assert_eq!(p.removed.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["i_title"]);
     assert!(after.item("i_title").is_none());
@@ -133,7 +134,8 @@ fn existing_callers_edit_the_main_timeline_as_before() {
     let doc = load();
     let text = print(&doc, &Default::default());
     assert!(!text.contains("i_title"), "the main file holds only main items");
-    let edited = text.replace("endTime", "endTime").replace("end={4} timeline=\"tl_intro\"", "end={5} timeline=\"tl_intro\"");
+    let edited =
+        text.replace("endTime", "endTime").replace("end={4} timeline=\"tl_intro\"", "end={5} timeline=\"tl_intro\"");
     let (p, after) = apply(&edited, &doc, &doc, Prefer::File).unwrap();
     assert_eq!(p.counts.updated, 1, "{}", edited);
     assert_eq!(after.item("i_nest").unwrap().end, 5_000_000);
@@ -158,7 +160,14 @@ impl WithRev for Document {
 
 // ------------------------------------------------------------------------------------------------ property
 
-type Content = (Vec<ove_core::model::Track>, Vec<ove_core::model::Item>, Option<ove_core::model::Timeline>, String, u64, Vec<ove_core::model::Marker>);
+type Content = (
+    Vec<ove_core::model::Track>,
+    Vec<ove_core::model::Item>,
+    Option<ove_core::model::Timeline>,
+    String,
+    u64,
+    Vec<ove_core::model::Marker>,
+);
 
 /// Everything that makes up one timeline: its tracks in order, its items, its entity, its effective aspect ratio
 /// and frame rate, and (for the main timeline) the markers.

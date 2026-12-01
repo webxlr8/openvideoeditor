@@ -433,11 +433,11 @@ impl Mixer {
         let mut out = vec![0f32; frames * CHANNELS];
         let t1 = t0 + frames as Micros * 1_000_000 / RATE as Micros;
         let base = frames_for(t0) as i64;
-        for track in &doc.project.tracks {
-            if track.fields.get("muted").and_then(Value::as_bool) == Some(true) {
-                continue;
-            }
-            for item in doc.items_on_track(&track.id) {
+        // The main timeline's items, with the sound of nested timelines and multicam members mapped onto it
+        // (add-timelines-nesting-and-multicam); track mutes are applied there.
+        for (key, item) in crate::nest::audible(doc, t0, t1) {
+            let item: &Item = &item;
+            {
                 if item.end <= t0 || item.start >= t1 || item.is_pending() || !has_sound(doc, item) {
                     continue;
                 }
@@ -461,7 +461,7 @@ impl Mixer {
                 }
                 let Some(mid) = item.media_id() else { continue };
                 let Some(path) = media_path(doc, self.bundle.as_deref(), mid) else { continue };
-                let src = self.sources.entry(item.id.clone()).or_insert_with(|| Source::open(&path));
+                let src = self.sources.entry(key.into_owned()).or_insert_with(|| Source::open(&path));
                 src.used = self.tick;
                 let samples = if (speed - 1.0).abs() < 1e-9 {
                     src.read(source_time(item, a), n)
