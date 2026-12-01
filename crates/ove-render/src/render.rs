@@ -19,6 +19,9 @@ use crate::text::{Align, TextStyle, parse_color, render_words, render_words_part
 use crate::text_anim::{AnimState, TextAnimation, blur, glitch};
 use crate::{effects, layouts};
 
+/// A Lottie file's bytes and info.
+type LottieSource = (Arc<Vec<u8>>, ove_graphics::lottie::LottieInfo);
+
 /// Renders timeline frames. Keeps decoders and rasterised text between frames.
 pub struct Renderer {
     bundle: Option<PathBuf>,
@@ -44,7 +47,7 @@ pub struct Renderer {
     /// The proxy found for each media id (`None`: none, the original is read), looked up once per renderer.
     proxies: HashMap<String, Option<PathBuf>>,
     /// Lottie animations by file: their bytes and info (`None`: unreadable).
-    lottie: HashMap<PathBuf, Option<(Arc<Vec<u8>>, ove_graphics::lottie::LottieInfo)>>,
+    lottie: HashMap<PathBuf, Option<LottieSource>>,
 }
 
 /// The animation frame a `lottie` item shows `rel_s` seconds after its start (design D9): its `speed`, then `loop`
@@ -546,11 +549,7 @@ impl Renderer {
     }
 
     /// The bytes and info of a Lottie media file, read once per renderer.
-    fn lottie_source(
-        &mut self,
-        doc: &Document,
-        media_id: &str,
-    ) -> Option<(Arc<Vec<u8>>, ove_graphics::lottie::LottieInfo)> {
+    fn lottie_source(&mut self, doc: &Document, media_id: &str) -> Option<LottieSource> {
         let path = media_path(doc, self.bundle.as_deref(), media_id)?;
         self.lottie
             .entry(path.clone())
