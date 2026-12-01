@@ -227,7 +227,6 @@ export function Viewer({
         {overlay && media && <ViewerOverlay {...overlay} width={box.width} height={box.height} onError={onError} />}
         <KeySamplerOverlay onError={onError} />
       </div>
-      {toolbarLeft && !full && <div className="viewer-tools-left">{toolbarLeft}</div>}
       {full && transport && (
         <FullscreenControls
           playback={transport.playback}
@@ -237,6 +236,10 @@ export function Viewer({
           guidesMenu={<GuidesMenu guides={guides} presets={presets} onChange={setGuides} onPresets={setPresets} testId="fs-guides" />}
         />
       )}
+      {/* One row: the project bar on the left, the viewer's own tools on the right. They never overlap; the left side
+          wraps within its share of the row. */}
+      <div className="viewer-toolbar" hidden={full}>
+      {toolbarLeft && <div className="viewer-tools-left">{toolbarLeft}</div>}
       <div className="viewer-tools" hidden={full}>
         <GuidesMenu guides={guides} presets={presets} onChange={setGuides} onPresets={setPresets} />
         <button
@@ -252,6 +255,7 @@ export function Viewer({
           label={zoom.label}
           items={ZOOMS.map((z) => ({ id: z.id, label: z.label, onSelect: () => setZoom(z) }))}
         />
+      </div>
       </div>
       {diagnosticsOpen && <DiagnosticsOverlay onError={onError} />}
       <ContextMenu at={menuAt} items={contextItems} onClose={() => setMenuAt(null)} />

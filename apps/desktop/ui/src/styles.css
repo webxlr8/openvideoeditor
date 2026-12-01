@@ -550,18 +550,53 @@ kbd {
   background: rgba(0, 0, 0, 0.35);
   color: #ddd;
 }
-.viewer-tools-left {
+.viewer-area {
+  container: viewer / inline-size;
+}
+.viewer-toolbar {
   position: absolute;
   top: calc(12px + var(--titlebar-inset));
   left: 14px;
+  right: 12px;
   z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  /* The row spans the viewer; only its controls take clicks. */
+  pointer-events: none;
+}
+.viewer-toolbar[hidden] {
+  display: none;
+}
+.viewer-toolbar > * {
+  pointer-events: auto;
+}
+.viewer-tools-left {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .project-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.project-bar .saved-rev {
+  white-space: nowrap;
+}
+/* A narrow viewer (the side panel and the chat open on a laptop): the save status steps back (it is in History). */
+@container viewer (max-width: 760px) {
+  .project-bar .saved-rev {
+    display: none;
+  }
 }
 .project-name {
+  max-width: 220px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   padding: 4px 8px;
   border-radius: 6px;
   font-size: 14px;
@@ -581,10 +616,7 @@ kbd {
   font-size: 14px;
 }
 .viewer-tools {
-  position: absolute;
-  top: calc(12px + var(--titlebar-inset));
-  right: 12px;
-  z-index: 5;
+  flex: none;
 }
 .diagnostics {
   position: absolute;

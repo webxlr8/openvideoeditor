@@ -415,7 +415,7 @@ export function Editor({
         }))}
       />
       <span
-        className="muted small"
+        className="muted small saved-rev"
         title="Saved continuously; every change is a revision"
       >
         Saved · rev {String(project.rev ?? 0).slice(-6)}
@@ -653,7 +653,7 @@ function ProjectName({
   return (
     <button
       className="project-name"
-      title="Rename project"
+      title={`${name} (click to rename)`}
       onClick={() => setEditing(name)}
       data-testid="project-name"
     >

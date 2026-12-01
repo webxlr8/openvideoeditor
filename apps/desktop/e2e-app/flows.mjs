@@ -312,13 +312,19 @@ for (const el of document.querySelectorAll(".set-code, .key-card, .agent-line, .
 // A group's controls can spill out of its grid cell, so compare the span of the controls, not the cells.
 const span = (g) => {
   const rs = [...g.querySelectorAll("button, input, select, span, label")].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0);
-  return rs.length ? { left: Math.min(...rs.map((r) => r.left)), right: Math.max(...rs.map((r) => r.right)) } : null;
+  return rs.length
+    ? { left: Math.min(...rs.map((r) => r.left)), right: Math.max(...rs.map((r) => r.right)),
+        top: Math.min(...rs.map((r) => r.top)), bottom: Math.max(...rs.map((r) => r.bottom)) }
+    : null;
 };
-const groups = [...document.querySelectorAll(".transport > *")].map((e) => [e, span(e)]).filter(([, r]) => r);
-for (let i = 0; i < groups.length; i++)
-  for (let j = i + 1; j < groups.length; j++)
-    if (groups[i][1].right > groups[j][1].left + 1 && groups[j][1].right > groups[i][1].left + 1)
-      out.push(name(groups[i][0]) + " overlaps " + name(groups[j][0]));
+for (const bar of document.querySelectorAll(".transport, .viewer-toolbar")) {
+  const groups = [...bar.children].map((e) => [e, span(e)]).filter(([, r]) => r);
+  for (let i = 0; i < groups.length; i++)
+    for (let j = i + 1; j < groups.length; j++)
+      if (groups[i][1].right > groups[j][1].left + 1 && groups[j][1].right > groups[i][1].left + 1 &&
+          groups[i][1].bottom > groups[j][1].top + 1 && groups[j][1].bottom > groups[i][1].top + 1)
+        out.push(name(groups[i][0]) + " overlaps " + name(groups[j][0]));
+}
 return [...new Set(out)].slice(0, 12);
 `;
 
