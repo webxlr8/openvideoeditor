@@ -116,7 +116,7 @@ Fields in projection attribute order:
 | `pending` | boolean | `false` |  | Placeholder awaiting generated or supplied media. |
 | `pendingDescription` | string |  |  | What the pending placeholder should become. |
 | `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -154,7 +154,7 @@ Fields in projection attribute order:
 | `pending` | boolean | `false` |  | Placeholder awaiting generated or supplied media. |
 | `pendingDescription` | string |  |  | What the pending placeholder should become. |
 | `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -185,7 +185,7 @@ Fields in projection attribute order:
 | `pending` | boolean | `false` |  | Placeholder awaiting generated or supplied media. |
 | `pendingDescription` | string |  |  | What the pending placeholder should become. |
 | `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -240,7 +240,10 @@ Fields in projection attribute order:
 | `backgroundOpacity` | number [0..1] |  |  | Background box opacity. |
 | `backgroundPadding` | number [0..] |  |  | Background box padding in pixels. |
 | `textAnimation` | object {preset, …} |  |  | Text animation preset and parameters. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `textFill` | `color` \| `footage` \| `inverted` | `"color"` |  | How the letters are filled: color (the text colour), footage (the composite below shows through the letters; the rest of the box is footageMatteColor) or inverted (the inverse of the composite below). |
+| `footageMatteColor` | string |  |  | Colour around the letters of a footage fill (default black). |
+| `textSpans` | array of object {from, to, color, fontWeight, fontStyle, backgroundColor, scale} |  |  | Per-word styles by word index; spans past the last word are dropped on apply. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -277,7 +280,8 @@ Fields in projection attribute order:
 | `captionFontFamily` | string |  |  | Font family. |
 | `captionTextColor` | string |  |  | Text colour. |
 | `captionHighlightColor` | string |  |  | Active-word highlight colour. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `textSpans` | array of object {from, to, color, fontWeight, fontStyle, backgroundColor, scale} |  |  | Per-word styles by word index of the caption text; spans past the last word are dropped on apply. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -307,7 +311,7 @@ Fields in projection attribute order:
 | `pendingDescription` | string |  |  | What the pending placeholder should become. |
 | `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
 | `codeComposition` | object {source, template, props, width, height, assets} |  |  | Motion-graphics composition (pure JSX of {time, width, height, assets}). |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -339,7 +343,7 @@ Fields in projection attribute order:
 | `adjustmentKind` | string |  |  | Kind of adjustment layer. |
 | `lutPresetId` | string |  |  | LUT preset id. |
 | `lutIntensity` | number [0..1] | `1` |  | LUT blend amount. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -371,7 +375,7 @@ Fields in projection attribute order:
 | `pendingDescription` | string |  |  | What the pending placeholder should become. |
 | `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
 | `shaderComposition` | object {source, template, params, controls, amount, fadeIn, fadeOut, region, defaults} |  |  | Shader layer definition. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -398,6 +402,8 @@ Fields in projection attribute order:
 | `scale` | number [0..] | `1` |  | Uniform scale factor. |
 | `rotation` | number | `0` |  | Rotation in degrees, clockwise. |
 | `flipX` | boolean | `false` |  | Mirror horizontally. |
+| `rotationX` | number [-80..80] | `0` |  | Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive). |
+| `rotationY` | number [-80..80] | `0` |  | Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive). |
 
 #### `crop`
 
@@ -518,6 +524,18 @@ Fields in projection attribute order:
 | field | type / range | default | required | meaning |
 |---|---|---|---|---|
 | `preset` | string |  |  | Text animation preset id. |
+
+#### `textSpans`
+
+| field | type / range | default | required | meaning |
+|---|---|---|---|---|
+| `from` | integer ≥ 0 |  |  | First word index (0-based). |
+| `to` | integer ≥ 0 |  |  | Last word index, inclusive. |
+| `color` | string |  |  | Text colour of these words. |
+| `fontWeight` | any |  |  | Font weight of these words (number or keyword). |
+| `fontStyle` | `normal` \| `italic` |  |  | Font style of these words. |
+| `backgroundColor` | string |  |  | Background colour behind these words. |
+| `scale` | number [0.1..10] |  |  | Size of these words relative to the item's font size. |
 
 #### `captionSegments`
 

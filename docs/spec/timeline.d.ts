@@ -77,7 +77,7 @@ interface ClipProps extends ItemBase {
   /** Link group: items with the same value move, trim, slip and delete together. */
   link?: string;
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -140,7 +140,7 @@ interface ImageProps extends ItemBase {
   /** Link group: items with the same value move, trim, slip and delete together. */
   link?: string;
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -189,7 +189,7 @@ interface AudioProps extends ItemBase {
   /** Link group: items with the same value move, trim, slip and delete together. */
   link?: string;
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -285,8 +285,14 @@ interface TextProps extends ItemBase {
   backgroundPadding?: number;
   /** Text animation preset and parameters. */
   textAnimation?: { preset?: string; [key: string]: unknown };
+  /** How the letters are filled: color (the text colour), footage (the composite below shows through the letters; the rest of the box is footageMatteColor) or inverted (the inverse of the composite below). */
+  textFill?: "color" | "footage" | "inverted";
+  /** Colour around the letters of a footage fill (default black). */
+  footageMatteColor?: string;
+  /** Per-word styles by word index; spans past the last word are dropped on apply. */
+  textSpans?: { from?: number; to?: number; color?: string; fontWeight?: unknown; fontStyle?: "normal" | "italic"; backgroundColor?: string; scale?: number; [key: string]: unknown }[];
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -346,8 +352,10 @@ interface CaptionProps extends ItemBase {
   captionTextColor?: string;
   /** Active-word highlight colour. */
   captionHighlightColor?: string;
+  /** Per-word styles by word index of the caption text; spans past the last word are dropped on apply. */
+  textSpans?: { from?: number; to?: number; color?: string; fontWeight?: unknown; fontStyle?: "normal" | "italic"; backgroundColor?: string; scale?: number; [key: string]: unknown }[];
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -394,7 +402,7 @@ interface CodeProps extends ItemBase {
   /** Motion-graphics composition (pure JSX of {time, width, height, assets}). */
   codeComposition?: { source?: string; template?: string; props?: unknown; width?: number; height?: number; assets?: unknown; [key: string]: unknown };
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -445,7 +453,7 @@ interface AdjustmentProps extends ItemBase {
   /** LUT blend amount. */
   lutIntensity?: number;
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -496,7 +504,7 @@ interface ShaderProps extends ItemBase {
   /** Shader layer definition. */
   shaderComposition?: { source?: string; template?: string; params?: unknown; controls?: unknown; amount?: number; fadeIn?: Seconds; fadeOut?: Seconds; region?: "all" | "subject" | "background"; defaults?: unknown; [key: string]: unknown };
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */

@@ -32,7 +32,7 @@
 
 ## 4. Text fills, tilt and spans
 
-- [ ] 4.1 Add `textFill`, `footageMatteColor`, `transform.rotationX`, `transform.rotationY` and `textSpans` to the
+- [x] 4.1 Add `textFill`, `footageMatteColor`, `transform.rotationX`, `transform.rotationY` and `textSpans` to the
       schema, projection and `timeline.d.ts`; verify projection round-trip tests and range diagnostics.
 - [ ] 4.2 Footage fill (stencil pass) and inverted fill (difference blend) on CPU and GPU; verify golden frames for
       both fills and the nothing-below scenario.

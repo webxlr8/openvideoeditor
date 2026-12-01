@@ -375,6 +375,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -963,6 +977,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -1475,6 +1503,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -2029,6 +2071,62 @@
               },
               "description": "Text animation preset and parameters."
             },
+            "textFill": {
+              "enum": [
+                "color",
+                "footage",
+                "inverted"
+              ],
+              "description": "How the letters are filled: color (the text colour), footage (the composite below shows through the letters; the rest of the box is footageMatteColor) or inverted (the inverse of the composite below).",
+              "default": "color"
+            },
+            "footageMatteColor": {
+              "type": "string",
+              "description": "Colour around the letters of a footage fill (default black)."
+            },
+            "textSpans": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "First word index (0-based)."
+                  },
+                  "to": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Last word index, inclusive."
+                  },
+                  "color": {
+                    "type": "string",
+                    "description": "Text colour of these words."
+                  },
+                  "fontWeight": {
+                    "description": "Font weight of these words (number or keyword)."
+                  },
+                  "fontStyle": {
+                    "enum": [
+                      "normal",
+                      "italic"
+                    ],
+                    "description": "Font style of these words."
+                  },
+                  "backgroundColor": {
+                    "type": "string",
+                    "description": "Background colour behind these words."
+                  },
+                  "scale": {
+                    "type": "number",
+                    "minimum": 0.1,
+                    "maximum": 10.0,
+                    "description": "Size of these words relative to the item's font size."
+                  }
+                }
+              },
+              "description": "Per-word styles by word index; spans past the last word are dropped on apply."
+            },
             "transform": {
               "type": "object",
               "properties": {
@@ -2057,6 +2155,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -2515,6 +2627,49 @@
               "type": "string",
               "description": "Active-word highlight colour."
             },
+            "textSpans": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "First word index (0-based)."
+                  },
+                  "to": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Last word index, inclusive."
+                  },
+                  "color": {
+                    "type": "string",
+                    "description": "Text colour of these words."
+                  },
+                  "fontWeight": {
+                    "description": "Font weight of these words (number or keyword)."
+                  },
+                  "fontStyle": {
+                    "enum": [
+                      "normal",
+                      "italic"
+                    ],
+                    "description": "Font style of these words."
+                  },
+                  "backgroundColor": {
+                    "type": "string",
+                    "description": "Background colour behind these words."
+                  },
+                  "scale": {
+                    "type": "number",
+                    "minimum": 0.1,
+                    "maximum": 10.0,
+                    "description": "Size of these words relative to the item's font size."
+                  }
+                }
+              },
+              "description": "Per-word styles by word index of the caption text; spans past the last word are dropped on apply."
+            },
             "transform": {
               "type": "object",
               "properties": {
@@ -2543,6 +2698,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -2981,6 +3150,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -3404,6 +3587,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
@@ -3961,6 +4158,20 @@
                   "type": "boolean",
                   "description": "Mirror horizontally.",
                   "default": false
+                },
+                "rotationX": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+                  "default": 0
+                },
+                "rotationY": {
+                  "type": "number",
+                  "minimum": -80.0,
+                  "maximum": 80.0,
+                  "description": "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+                  "default": 0
                 }
               },
               "description": "Position, scale, rotation, flip."
