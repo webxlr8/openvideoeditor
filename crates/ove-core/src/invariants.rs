@@ -20,6 +20,18 @@
 //! | `marker.note.length` | a marker note has at most 4,000 characters |
 //! | `subclip.id.unique` | subclip ids are unique within their media item |
 //! | `subclip.range` | a subclip's `out` is after its `in` |
+//! | `timeline.id.unique` | timeline ids are unique (enforced when adding) |
+//! | `timeline.main` | the main timeline `tl_main` exists and cannot be removed |
+//! | `timeline.main.fields` | the main timeline takes its aspect ratio and frame rate from the project |
+//! | `timeline.inUse` | a timeline a nest or multicam item uses cannot be removed |
+//! | `timeline.notEmpty` | a timeline with tracks cannot be removed |
+//! | `track.timeline.exists` | a track's `timelineId` names an existing timeline |
+//! | `nest.timeline.exists` | a nest item names an existing timeline |
+//! | `nest.acyclic` | no timeline nests itself, directly or through others |
+//! | `nest.depth` | nesting is at most 8 levels deep |
+//! | `multicam.timeline.exists` | a multicam item names an existing multicam group |
+//! | `multicam.angle.exists` | a multicam item's angle is an angle member of its group |
+//! | `multicam.audio.exists` | a multicam item's audio members are members of its group |
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -43,6 +55,184 @@ pub fn track_path(id: &str) -> String {
 /// Path prefix used for a marker in issues: `markers[<id>]`.
 pub fn marker_path(id: &str) -> String {
     format!("markers[{id}]")
+}
+
+/// Path prefix used for a timeline in issues: `timelines[<id>]`.
+pub fn timeline_path(id: &str) -> String {
+    format!("timelines[{id}]")
+}
+
+/// Timeline structure (add-timelines-nesting-and-multicam): timeline fields, track membership, nest references,
+/// nest cycles and depth, and multicam program references.
+pub fn check_timelines(doc: &Document, out: &mut Vec<Issue>) {
+    let tls = &doc.project.timelines;
+    if !tls.contains_key(schema::MAIN_TIMELINE) {
+        out.push(err("timeline.main", timeline_path(schema::MAIN_TIMELINE), "the main timeline is missing".into()));
+    }
+    for t in tls.values() {
+        let p = timeline_path(&t.id);
+        if !schema::TIMELINE_KINDS.contains(&t.kind.as_str()) {
+            out.push(err(
+                "enum.known",
+                format!("{p}.kind"),
+                format!("{p}.kind must be one of {}, got \"{}\"", schema::TIMELINE_KINDS.join(", "), t.kind),
+            ));
+        }
+        for (k, v) in &t.fields {
+            if let Some(f) = schema::timeline_field(k) {
+                schema::validate(&f.kind, v, &format!("{p}.{k}"), out);
+            }
+        }
+        if t.is_main() {
+            for k in ["aspectRatio", "fps"] {
+                if t.fields.contains_key(k) {
+                    out.push(err(
+                        "timeline.main.fields",
+                        format!("{p}.{k}"),
+                        format!("the main timeline's {k} is the project's; set it on the project"),
+                    ));
+                }
+            }
+            if t.kind != "edit" {
+                out.push(err(
+                    "timeline.main.kind",
+                    format!("{p}.kind"),
+                    "the main timeline is an edit timeline".into(),
+                ));
+            }
+        }
+    }
+    for t in &doc.project.tracks {
+        let tl = t.timeline_id();
+        if !tls.contains_key(tl) {
+            out.push(err(
+                "track.timeline.exists",
+                format!("{}.timelineId", track_path(&t.id)),
+                format!("track {} is in timeline \"{tl}\", which does not exist", t.id),
+            ));
+        }
+    }
+    // Nest and multicam references, and the graph of timelines they form.
+    let mut edges: std::collections::BTreeMap<&str, Vec<(&str, &str)>> = Default::default();
+    for item in doc.project.items.values() {
+        if !matches!(item.kind.as_str(), "nest" | "multicam") {
+            continue;
+        }
+        let p = item_path(&item.id);
+        let Some(child) = item.fields.get("timeline").and_then(|v| v.as_str()) else {
+            out.push(err(
+                if item.kind == "nest" { "nest.timeline.exists" } else { "multicam.timeline.exists" },
+                format!("{p}.timeline"),
+                format!("{} item {} names no timeline", item.kind, item.id),
+            ));
+            continue;
+        };
+        let Some(ct) = doc.timeline(child) else {
+            out.push(err(
+                if item.kind == "nest" { "nest.timeline.exists" } else { "multicam.timeline.exists" },
+                format!("{p}.timeline"),
+                format!("item {} uses timeline \"{child}\", which does not exist", item.id),
+            ));
+            continue;
+        };
+        if let Some(parent) = doc.track_timeline(&item.track_id) {
+            edges.entry(parent).or_default().push((child, item.id.as_str()));
+        }
+        if item.kind != "multicam" {
+            continue;
+        }
+        if !ct.is_multicam() {
+            out.push(err(
+                "multicam.timeline.exists",
+                format!("{p}.timeline"),
+                format!("item {} uses timeline \"{child}\", which is not a multicam group", item.id),
+            ));
+            continue;
+        }
+        let member = |id: &str, roles: &[&str]| {
+            doc.track(id).is_some_and(|t| t.timeline_id() == child && roles.contains(&t.role()))
+        };
+        match item.fields.get("angle").and_then(|v| v.as_str()) {
+            Some(a) if member(a, &["angle", "both"]) => {}
+            a => out.push(err(
+                "multicam.angle.exists",
+                format!("{p}.angle"),
+                format!(
+                    "item {} shows angle \"{}\", which is not an angle member of {child}",
+                    item.id,
+                    a.unwrap_or_default()
+                ),
+            )),
+        }
+        if let Some(list) = item.fields.get("audio").and_then(|v| v.as_array()) {
+            for a in list.iter().filter_map(|v| v.as_str()) {
+                if !member(a, schema::MEMBER_ROLES) {
+                    out.push(err(
+                        "multicam.audio.exists",
+                        format!("{p}.audio"),
+                        format!("item {} plays \"{a}\", which is not a member of {child}", item.id),
+                    ));
+                }
+            }
+        }
+    }
+    nest_graph(&edges, out);
+}
+
+/// Refuses cycles (`nest.acyclic`) and chains deeper than [`schema::MAX_NEST_DEPTH`] (`nest.depth`) in the graph
+/// of timelines that nest one another.
+fn nest_graph(edges: &std::collections::BTreeMap<&str, Vec<(&str, &str)>>, out: &mut Vec<Issue>) {
+    if edges.is_empty() {
+        return;
+    }
+    // Depth of the deepest chain below each timeline; `None` while on the stack (a revisit is a cycle).
+    let mut depth: std::collections::BTreeMap<&str, Option<usize>> = Default::default();
+    fn visit<'a>(
+        t: &'a str,
+        edges: &std::collections::BTreeMap<&'a str, Vec<(&'a str, &'a str)>>,
+        depth: &mut std::collections::BTreeMap<&'a str, Option<usize>>,
+        out: &mut Vec<Issue>,
+    ) -> Result<usize, ()> {
+        match depth.get(t) {
+            Some(Some(d)) => return Ok(*d),
+            Some(None) => return Err(()),
+            None => {}
+        }
+        depth.insert(t, None);
+        let mut d = 0;
+        for (child, item) in edges.get(t).map(Vec::as_slice).unwrap_or_default() {
+            match visit(child, edges, depth, out) {
+                Ok(cd) => d = d.max(cd + 1),
+                Err(()) => {
+                    out.push(err(
+                        "nest.acyclic",
+                        format!("{}.timeline", item_path(item)),
+                        format!("item {item} nests timeline {child}, which already contains {t}: nesting cannot loop"),
+                    ));
+                    return Err(());
+                }
+            }
+        }
+        depth.insert(t, Some(d));
+        if d > schema::MAX_NEST_DEPTH
+            && let Some((child, item)) = edges.get(t).and_then(|e| e.first())
+        {
+            out.push(err(
+                "nest.depth",
+                format!("{}.timeline", item_path(item)),
+                format!(
+                    "timeline {t} nests {child} {d} levels deep; nesting may be at most {} levels deep",
+                    schema::MAX_NEST_DEPTH
+                ),
+            ));
+        }
+        Ok(d)
+    }
+    for t in edges.keys() {
+        if visit(t, edges, &mut depth, out).is_err() {
+            return;
+        }
+    }
 }
 
 /// Checks one marker: non-negative time and duration, a known status, known field types and the note length.
@@ -280,6 +470,7 @@ pub fn check_document(doc: &Document) -> Vec<Issue> {
     for m in doc.project.markers.values() {
         check_marker(m, &mut out);
     }
+    check_timelines(doc, &mut out);
     out
 }
 

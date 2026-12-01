@@ -46,6 +46,9 @@ pub struct Project {
     pub tracks: Vec<Track>,
     /// Timeline markers by id (`project.markers`); written in time order, omitted when empty.
     pub markers: imbl::OrdMap<String, Arc<Marker>>,
+    /// Timelines by id (`project.timelines`). Always holds the main timeline `tl_main`; written only when the project
+    /// has more than the plain main timeline (add-timelines-nesting-and-multicam D1).
+    pub timelines: imbl::OrdMap<String, Arc<Timeline>>,
     /// Other project fields (cast, temp, mediaBaseDirectory, unknown), in original order.
     pub extra: Fields,
 }
@@ -102,6 +105,18 @@ pub struct Marker {
     pub fields: Fields,
 }
 
+/// A timeline (add-timelines-nesting-and-multicam D1): tracks point to it with `timelineId`. Aspect ratio, frame
+/// rate, `forkedFrom` and unknown fields live in the field map; the main timeline takes its aspect ratio and frame
+/// rate from the project.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Timeline {
+    pub id: String,
+    pub name: String,
+    /// `edit` or `multicam` (checked by the invariants).
+    pub kind: String,
+    pub fields: Fields,
+}
+
 /// A structural problem reading a document: the JSON path of the first invalid field and why.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 #[error("{path}: {message}")]
@@ -138,6 +153,7 @@ impl Document {
                 items: imbl::OrdMap::new(),
                 tracks: Vec::new(),
                 markers: imbl::OrdMap::new(),
+                timelines: Timeline::main_only(),
                 extra: Fields::new(),
             },
             registry: BTreeMap::new(),
@@ -174,9 +190,9 @@ impl Document {
             .unwrap_or(schema::DEFAULT_FPS)
     }
 
-    /// Duration of the timeline: the latest item end.
+    /// Duration of the main timeline: the latest end of its items.
     pub fn duration(&self) -> Micros {
-        self.project.items.values().map(|i| i.end).max().unwrap_or(0)
+        self.timeline_duration(schema::MAIN_TIMELINE)
     }
 
     /// Content equality, ignoring revision bookkeeping (`stateUpdatedAt`, `updatedAt`).
@@ -448,6 +464,81 @@ impl Marker {
     }
 }
 
+impl Timeline {
+    pub const HEAD: [&'static str; 3] = ["id", "name", "kind"];
+    /// The kind of a timeline that does not name one.
+    pub const DEFAULT_KIND: &'static str = "edit";
+
+    /// The plain main timeline.
+    pub fn main() -> Timeline {
+        Timeline {
+            id: schema::MAIN_TIMELINE.into(),
+            name: schema::MAIN_TIMELINE_NAME.into(),
+            kind: Self::DEFAULT_KIND.into(),
+            fields: Fields::new(),
+        }
+    }
+
+    /// A timeline map holding only the plain main timeline.
+    pub fn main_only() -> imbl::OrdMap<String, Arc<Timeline>> {
+        imbl::OrdMap::unit(schema::MAIN_TIMELINE.to_string(), Arc::new(Timeline::main()))
+    }
+
+    pub fn is_main(&self) -> bool {
+        self.id == schema::MAIN_TIMELINE
+    }
+
+    pub fn is_multicam(&self) -> bool {
+        self.kind == "multicam"
+    }
+
+    pub fn from_json(v: &Value, path: &str) -> Result<Timeline, ReadError> {
+        let o = obj(v, path)?;
+        Ok(Timeline {
+            id: req_str(o, "id", path)?,
+            name: if o.contains_key("name") { req_str(o, "name", path)? } else { String::new() },
+            kind: if o.contains_key("kind") { req_str(o, "kind", path)? } else { Self::DEFAULT_KIND.into() },
+            fields: rest(o, &Self::HEAD),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut m = Map::new();
+        m.insert("id".into(), self.id.clone().into());
+        m.insert("name".into(), self.name.clone().into());
+        m.insert("kind".into(), self.kind.clone().into());
+        m.extend(self.fields.iter().map(|(k, v)| (k.clone(), v.clone())));
+        Value::Object(m)
+    }
+
+    /// Value of a field by wire name (head or map).
+    pub fn get(&self, key: &str) -> Option<Value> {
+        match key {
+            "id" => Some(self.id.clone().into()),
+            "name" => Some(self.name.clone().into()),
+            "kind" => Some(self.kind.clone().into()),
+            _ => self.fields.get(key).cloned(),
+        }
+    }
+}
+
+impl Track {
+    /// The id of the timeline the track belongs to (`tl_main` when the track names none).
+    pub fn timeline_id(&self) -> &str {
+        self.fields.get("timelineId").and_then(Value::as_str).unwrap_or(schema::MAIN_TIMELINE)
+    }
+
+    /// A multicam member's role (`angle` when absent).
+    pub fn role(&self) -> &str {
+        self.fields.get("role").and_then(Value::as_str).unwrap_or("angle")
+    }
+
+    /// A multicam member's label (the track name when absent).
+    pub fn label(&self) -> &str {
+        self.fields.get("label").and_then(Value::as_str).unwrap_or(&self.name)
+    }
+}
+
 impl Document {
     /// Reads the structure of a current-version document. Does not check invariants (see
     /// [`crate::invariants::check_document`]) and does not migrate (see [`crate::migrate`]).
@@ -510,6 +601,25 @@ impl Document {
             }
         }
 
+        // Timelines. A document written before timelines existed (or with only the plain main timeline) has none:
+        // it gets the main timeline, which holds every track (the migration of design D1 is implicit).
+        let mut timelines = imbl::OrdMap::new();
+        if let Some(arr) = p.get("timelines") {
+            let arr = arr
+                .as_array()
+                .ok_or_else(|| ReadError::new("value.type", "$.project.timelines", "must be an array"))?;
+            for (i, t) in arr.iter().enumerate() {
+                let path = format!("$.project.timelines[{i}]");
+                let tl = Timeline::from_json(t, &path)?;
+                if timelines.insert(tl.id.clone(), Arc::new(tl)).is_some() {
+                    return Err(ReadError::new("timeline.id.unique", format!("{path}.id"), "duplicate timeline id"));
+                }
+            }
+        }
+        if !timelines.contains_key(schema::MAIN_TIMELINE) {
+            timelines.insert(schema::MAIN_TIMELINE.to_string(), Arc::new(Timeline::main()));
+        }
+
         let mut registry = BTreeMap::new();
         if let Some(arr) = root.get("media") {
             let arr = arr.as_array().ok_or_else(|| ReadError::new("value.type", "$.media", "must be an array"))?;
@@ -540,6 +650,7 @@ impl Document {
                 items,
                 tracks,
                 markers,
+                timelines,
                 extra: rest(
                     p,
                     &[
@@ -553,6 +664,7 @@ impl Document {
                         "timelineItems",
                         "tracks",
                         "markers",
+                        "timelines",
                     ],
                 ),
             },
@@ -576,6 +688,9 @@ impl Document {
         pm.insert("timelineItems".into(), Value::Array(self.items_in_canonical_order().map(|i| i.to_json()).collect()));
         if !p.markers.is_empty() {
             pm.insert("markers".into(), Value::Array(self.markers_in_order().iter().map(|m| m.to_json()).collect()));
+        }
+        if !self.has_only_plain_main() {
+            pm.insert("timelines".into(), Value::Array(p.timelines.values().map(|t| t.to_json()).collect()));
         }
 
         let mut root = Map::new();

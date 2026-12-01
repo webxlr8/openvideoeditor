@@ -34,6 +34,7 @@ Conventions:
 | `timelineItems` | any |  |  | Items. |
 | `tracks` | any |  |  | Tracks. |
 | `markers` | any |  |  | Timeline markers (see Marker). |
+| `timelines` | any |  |  | Timelines (see Timeline); omitted when the project has only the main timeline. |
 | `folders` | array of object {path, query, scope} |  |  | Media panel folders that hold no media yet, and smart folders (saved queries). |
 
 Other project fields (`cast`, `temp`, `mediaBaseDirectory`, …) are preserved and changed with `updateProject`.
@@ -50,6 +51,9 @@ Other project fields (`cast`, `temp`, `mediaBaseDirectory`, …) are preserved a
 | `visible` | boolean | `true` |  | Hidden tracks render nothing. |
 | `muted` | boolean | `false` |  | Muted tracks play no audio. |
 | `syncLock` | boolean | `true` |  | Ripple edits on other tracks shift this track's items too. |
+| `timelineId` | string | `"tl_main"` |  | Id of the timeline the track belongs to. |
+| `role` | `angle` \| `mic` \| `both` |  |  | Multicam member role: angle (picture), mic (sound) or both. |
+| `label` | string |  |  | Multicam member label shown in the angle grid. |
 
 ## Media item (`project.media[]`)
 
@@ -91,6 +95,19 @@ Written in time order, then id; omitted when there are none.
 | `assignee` | string |  |  | Who should act on it: `user`, `agent` or a name. |
 | `note` | string |  |  | Free text, at most 4,000 characters. |
 
+## Timeline (`project.timelines[]`)
+
+Every project has the main timeline `tl_main`; tracks without a `timelineId` belong to it. Omitted when the project has only the main timeline with its default name. The main timeline's aspect ratio and frame rate are the project's.
+
+| field | type / range | default | required | meaning |
+|---|---|---|---|---|
+| `id` | string |  | yes | Timeline id; `tl_main` is the main timeline. |
+| `name` | string |  |  | Display name. |
+| `kind` | `edit` \| `multicam` | `"edit"` |  | edit, or multicam for a multicam group. |
+| `aspectRatio` | `16:9` \| `4:3` \| `3:4` \| `9:16` \| `1:1` \| `4:5` |  |  | Frame aspect ratio; absent means the project's. |
+| `fps` | number [1..240] |  |  | Frame rate; absent means the project's. |
+| `forkedFrom` | any |  |  | For a timeline forked from a named version: {timeline, rev, version, idMap} (the source timeline, the version's revision, the version name, and fork id → source id for items and tracks). |
+
 ## Items
 
 Every item has these head fields:
@@ -99,7 +116,7 @@ Every item has these head fields:
 |---|---|---|---|---|
 | `id` | string |  | yes | Unique item id. |
 | `trackId` | string |  | yes | Id of the track the item is on. |
-| `type` | `video` \| `image` \| `audio` \| `text` \| `caption` \| `code` \| `adjustment` \| `shader` \| `lottie` |  | yes | Item type. |
+| `type` | `video` \| `image` \| `audio` \| `text` \| `caption` \| `code` \| `adjustment` \| `shader` \| `lottie` \| `nest` \| `multicam` |  | yes | Item type. |
 | `startTime` | seconds ≥ 0 |  | yes | Timeline start, seconds. |
 | `endTime` | seconds ≥ 0 |  | yes | Timeline end, seconds (greater than startTime). |
 
@@ -423,6 +440,86 @@ Fields in projection attribute order:
 | `layout` | object {preset, slot} |  |  | Layout slot the item fills (x, y, w, h from the preset). |
 | `captionComposition` | object {mode, fallback} |  |  | Caption depth compositing. |
 | `autoReframe` | boolean | `true` |  | Fill the frame height with a centred crop when not transformed. |
+
+### `nest`
+
+Fields in projection attribute order:
+
+| field | type / range | default | required | meaning |
+|---|---|---|---|---|
+| `name` | string | `""` |  | Display name. |
+| `trimStart` | seconds ≥ 0 | `0` |  | Seconds trimmed from the start of the source. |
+| `trimEnd` | seconds ≥ 0 | `0` |  | Seconds trimmed from the end of the source. |
+| `mediaItemId` | string |  |  | Id of the media item the item plays. |
+| `pending` | boolean | `false` |  | Placeholder awaiting generated or supplied media. |
+| `pendingDescription` | string |  |  | What the pending placeholder should become. |
+| `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
+| `timeline` | string |  |  | Id of the nested timeline. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
+| `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
+| `opacity` | number [0..1] | `1` |  | Opacity. |
+| `hidden` | boolean | `false` |  | Hidden items render nothing. |
+| `zIndex` | number | `0` |  | Stacking order within the track. |
+| `blendMode` | `normal` \| `multiply` \| `screen` \| `overlay` \| `darken` \| `lighten` \| `color-dodge` \| `color-burn` \| `hard-light` \| `soft-light` \| `difference` \| `exclusion` \| `hue` \| `saturation` \| `color` \| `luminosity` | `"normal"` |  | Blend mode. |
+| `borderRadius` | number [0..] | `0` |  | Corner radius in pixels. |
+| `gaussianBlur` | number [0..] | `0` |  | Blur radius in pixels. |
+| `keyframeTracks` | array of object {property, keyframes, easing} |  |  | Animated properties. |
+| `transitionIn` | object {type, presetId, duration, easing, direction, …} |  |  | Transition at the start. |
+| `transitionOut` | object {type, presetId, duration, easing, direction, …} |  |  | Transition at the end. |
+| `effects` | array of object {id, type, …} |  |  | Effect stack. |
+| `layout` | object {preset, slot} |  |  | Layout slot the item fills (x, y, w, h from the preset). |
+| `captionComposition` | object {mode, fallback} |  |  | Caption depth compositing. |
+| `autoReframe` | boolean | `true` |  | Fill the frame height with a centred crop when not transformed. |
+| `colorGrading` | object {exposure, brightness, contrast, highlights, shadows, temperature, tint, saturation, vibrance, gamma} |  |  | Basic colour adjustments. |
+| `colorGrade` | object {wheels, curves, saturation, lut, match} |  |  | Wheels, curves, LUT and match. |
+| `volume` | number [0..200] | `100` |  | Volume in percent. |
+| `muted` | boolean | `false` |  | Muted. |
+| `audioFadeIn` | object {duration, easing} |  |  | Audio fade at the start. |
+| `audioFadeOut` | object {duration, easing} |  |  | Audio fade at the end. |
+| `playbackSpeed` | number [0.01..100] | `1` |  | Playback speed factor. |
+| `playbackDirection` | `forward` \| `reverse` | `"forward"` |  | Playback direction. |
+| `denoise` | number [0..100] | `0` |  | Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. |
+
+### `multicam`
+
+Fields in projection attribute order:
+
+| field | type / range | default | required | meaning |
+|---|---|---|---|---|
+| `name` | string | `""` |  | Display name. |
+| `trimStart` | seconds ≥ 0 | `0` |  | Seconds trimmed from the start of the source. |
+| `trimEnd` | seconds ≥ 0 | `0` |  | Seconds trimmed from the end of the source. |
+| `mediaItemId` | string |  |  | Id of the media item the item plays. |
+| `pending` | boolean | `false` |  | Placeholder awaiting generated or supplied media. |
+| `pendingDescription` | string |  |  | What the pending placeholder should become. |
+| `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
+| `timeline` | string |  |  | Id of the multicam group (a timeline of kind multicam). |
+| `angle` | string |  |  | Track id of the member whose picture is shown. |
+| `audio` | array of string |  |  | Track ids of the members whose sound plays; absent means the angle's. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
+| `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
+| `opacity` | number [0..1] | `1` |  | Opacity. |
+| `hidden` | boolean | `false` |  | Hidden items render nothing. |
+| `zIndex` | number | `0` |  | Stacking order within the track. |
+| `blendMode` | `normal` \| `multiply` \| `screen` \| `overlay` \| `darken` \| `lighten` \| `color-dodge` \| `color-burn` \| `hard-light` \| `soft-light` \| `difference` \| `exclusion` \| `hue` \| `saturation` \| `color` \| `luminosity` | `"normal"` |  | Blend mode. |
+| `borderRadius` | number [0..] | `0` |  | Corner radius in pixels. |
+| `gaussianBlur` | number [0..] | `0` |  | Blur radius in pixels. |
+| `keyframeTracks` | array of object {property, keyframes, easing} |  |  | Animated properties. |
+| `transitionIn` | object {type, presetId, duration, easing, direction, …} |  |  | Transition at the start. |
+| `transitionOut` | object {type, presetId, duration, easing, direction, …} |  |  | Transition at the end. |
+| `effects` | array of object {id, type, …} |  |  | Effect stack. |
+| `layout` | object {preset, slot} |  |  | Layout slot the item fills (x, y, w, h from the preset). |
+| `captionComposition` | object {mode, fallback} |  |  | Caption depth compositing. |
+| `autoReframe` | boolean | `true` |  | Fill the frame height with a centred crop when not transformed. |
+| `colorGrading` | object {exposure, brightness, contrast, highlights, shadows, temperature, tint, saturation, vibrance, gamma} |  |  | Basic colour adjustments. |
+| `colorGrade` | object {wheels, curves, saturation, lut, match} |  |  | Wheels, curves, LUT and match. |
+| `volume` | number [0..200] | `100` |  | Volume in percent. |
+| `muted` | boolean | `false` |  | Muted. |
+| `audioFadeIn` | object {duration, easing} |  |  | Audio fade at the start. |
+| `audioFadeOut` | object {duration, easing} |  |  | Audio fade at the end. |
+| `playbackSpeed` | number [0.01..100] | `1` |  | Playback speed factor. |
+| `playbackDirection` | `forward` \| `reverse` | `"forward"` |  | Playback direction. |
+| `denoise` | number [0..100] | `0` |  | Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. |
 
 ### Nested objects
 

@@ -70,7 +70,7 @@ const NONNEG: Kind = Kind::Num { min: Some(0.0), max: None };
 
 pub const TRACK_TYPES: &[&str] = &["video", "audio", "caption", "adjustment", "layout"];
 pub const ITEM_TYPES: &[&str] =
-    &["video", "image", "audio", "text", "caption", "code", "adjustment", "shader", "lottie"];
+    &["video", "image", "audio", "text", "caption", "code", "adjustment", "shader", "lottie", "nest", "multicam"];
 pub const ASPECT_RATIOS: &[&str] = &["16:9", "4:3", "3:4", "9:16", "1:1", "4:5"];
 pub const BLEND_MODES: &[&str] = &[
     "normal",
@@ -434,6 +434,17 @@ const LOTTIE: &[Field] = &[
 const SHADER: &[Field] =
     &[f("shaderComposition", Kind::Obj { fields: SHADER_COMPOSITION, open: false }, "Shader layer definition.")];
 
+/// A nest: another timeline of the project placed at the item's time range; `in` (trimStart) is the time in the
+/// nested timeline at the item's start.
+const NEST: &[Field] = &[f("timeline", Kind::Str, "Id of the nested timeline.")];
+
+/// A multicam program item: shows the `angle` member and plays the `audio` members of a multicam group.
+const MULTICAM: &[Field] = &[
+    f("timeline", Kind::Str, "Id of the multicam group (a timeline of kind multicam)."),
+    f("angle", Kind::Str, "Track id of the member whose picture is shown."),
+    f("audio", Kind::Arr(&Kind::Str), "Track ids of the members whose sound plays; absent means the angle's."),
+];
+
 fn build_item_fields(item_type: &str) -> Vec<&'static Field> {
     let mut groups: Vec<&'static [Field]> = vec![IDENTITY, TIMING, MEDIA];
     match item_type {
@@ -446,6 +457,8 @@ fn build_item_fields(item_type: &str) -> Vec<&'static Field> {
         "adjustment" => groups.extend([ADJUSTMENT, LOOK, GRADE]),
         "shader" => groups.extend([SHADER, LOOK]),
         "lottie" => groups.extend([LOTTIE, LOOK]),
+        "nest" => groups.extend([NEST, LOOK, GRADE, SOUND]),
+        "multicam" => groups.extend([MULTICAM, LOOK, GRADE, SOUND]),
         _ => groups.push(LOOK),
     }
     groups.into_iter().flat_map(|g| g.iter()).collect()
@@ -505,6 +518,9 @@ pub const TRACK_FIELDS: &[Field] = &[
     fd("visible", Kind::Bool, Def::Bool(true), "Hidden tracks render nothing."),
     fd("muted", Kind::Bool, Def::Bool(false), "Muted tracks play no audio."),
     fd("syncLock", Kind::Bool, Def::Bool(true), "Ripple edits on other tracks shift this track's items too."),
+    fd("timelineId", Kind::Str, Def::Str(MAIN_TIMELINE), "Id of the timeline the track belongs to."),
+    f("role", Kind::Enum(MEMBER_ROLES), "Multicam member role: angle (picture), mic (sound) or both."),
+    f("label", Kind::Str, "Multicam member label shown in the angle grid."),
 ];
 
 pub fn track_field(name: &str) -> Option<&'static Field> {
@@ -579,6 +595,7 @@ pub const PROJECT_FIELDS: &[Field] = &[
     f("timelineItems", Kind::Any, "Items."),
     f("tracks", Kind::Any, "Tracks."),
     f("markers", Kind::Any, "Timeline markers (see Marker)."),
+    f("timelines", Kind::Any, "Timelines (see Timeline); omitted when the project has only the main timeline."),
     f("folders", Kind::Arr(&FOLDER), "Media panel folders that hold no media yet, and smart folders (saved queries)."),
 ];
 
@@ -847,6 +864,43 @@ pub const MARKER_FIELDS: &[Field] = &[
 /// Looks up a known marker field.
 pub fn marker_field(name: &str) -> Option<&'static Field> {
     MARKER_FIELDS.iter().find(|f| f.name == name)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Timelines (add-timelines-nesting-and-multicam D1, D5)
+// ---------------------------------------------------------------------------------------------------------------
+
+/// The id of the main timeline: every project has it, `timeline.tsx` prints it, and tracks without a `timelineId`
+/// belong to it.
+pub const MAIN_TIMELINE: &str = "tl_main";
+/// The name of the main timeline when it has none of its own.
+pub const MAIN_TIMELINE_NAME: &str = "Main";
+/// Kinds of timeline: an ordinary edit, or a multicam group whose tracks are members.
+pub const TIMELINE_KINDS: &[&str] = &["edit", "multicam"];
+/// Roles of a multicam member track: a picture source, a sound source, or both.
+pub const MEMBER_ROLES: &[&str] = &["angle", "mic", "both"];
+/// Deepest allowed chain of nest items (a timeline nesting a timeline nesting …).
+pub const MAX_NEST_DEPTH: usize = 8;
+
+/// Timeline fields (`project.timelines[]`) in projection attribute order (head fields first). The main timeline's
+/// aspect ratio and frame rate are the project's `aspectRatio` and `fps`.
+pub const TIMELINE_FIELDS: &[Field] = &[
+    f("id", Kind::Str, "Timeline id; `tl_main` is the main timeline."),
+    f("name", Kind::Str, "Display name."),
+    fd("kind", Kind::Enum(TIMELINE_KINDS), Def::Str("edit"), "edit, or multicam for a multicam group."),
+    f("aspectRatio", Kind::Enum(ASPECT_RATIOS), "Frame aspect ratio; absent means the project's."),
+    f("fps", FPS_KIND, "Frame rate; absent means the project's."),
+    f(
+        "forkedFrom",
+        Kind::Any,
+        "For a timeline forked from a named version: {timeline, rev, version, idMap} (the source timeline, the \
+         version's revision, the version name, and fork id → source id for items and tracks).",
+    ),
+];
+
+/// Looks up a known timeline field.
+pub fn timeline_field(name: &str) -> Option<&'static Field> {
+    TIMELINE_FIELDS.iter().find(|f| f.name == name)
 }
 
 #[cfg(test)]

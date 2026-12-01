@@ -61,6 +61,15 @@ pub fn touched(ops: &[Op]) -> BTreeSet<(String, String)> {
             Op::UpdateMarker { id, set, unset } => {
                 t.extend(set.keys().chain(unset).map(|k| (format!("marker:{id}"), k.clone())))
             }
+            Op::AddTimeline { timeline } => {
+                t.insert((format!("timeline:{}", id_of(timeline)), "*".into()));
+            }
+            Op::RemoveTimeline { id } => {
+                t.insert((format!("timeline:{id}"), "*".into()));
+            }
+            Op::UpdateTimeline { id, set, unset } => {
+                t.extend(set.keys().chain(unset).map(|k| (format!("timeline:{id}"), k.clone())))
+            }
         }
     }
     t
