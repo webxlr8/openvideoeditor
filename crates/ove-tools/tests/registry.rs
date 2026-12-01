@@ -235,3 +235,20 @@ fn the_assistant_runs_edit_timeline_on_the_open_project() {
 fn p_rev(p: &mut Project) -> i64 {
     p.rev()
 }
+
+#[test]
+fn the_apps_chat_offers_the_pinned_tools_that_stay_inside_the_project() {
+    for name in ove_tools::NOT_IN_CHAT {
+        let t = ove_tools::find(name).unwrap_or_else(|| panic!("{name} is not a tool"));
+        assert!(t.on(Surface::Pinned), "{name} is not on the pinned surface, so leaving it out says nothing");
+        assert!(!ove_tools::in_chat(t), "{name}");
+    }
+    let chat: Vec<&str> = ove_tools::TOOLS.iter().filter(|t| ove_tools::in_chat(t)).map(|t| t.name).collect();
+    for name in ["print_timeline", "apply_timeline", "edit_timeline", "undo_timeline", "look", "grab_frame"] {
+        assert!(chat.contains(&name), "{name}: {chat:?}");
+    }
+    for name in ["list_projects", "add_media", "export_video", "generate_image", "send_feedback"] {
+        assert!(!chat.contains(&name), "{name}: {chat:?}");
+    }
+    assert!(ove_tools::TOOLS.iter().filter(|t| t.annotations.spends).all(|t| !ove_tools::in_chat(t)));
+}

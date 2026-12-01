@@ -408,6 +408,9 @@ pub struct LinkCtx {
     pub inner: BundleCtx,
     /// Prints progress (command line without `--json` prints to stderr, with it JSON lines to stdout).
     pub progress: Option<ProgressStyle>,
+    /// Edits go only through the running app, never to the project on disk (the session of an agent the app's chat
+    /// started: the app admits and attributes each edit). Without the app holding the project, edits are refused.
+    pub app_only: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -418,7 +421,7 @@ pub enum ProgressStyle {
 
 impl LinkCtx {
     pub fn open(library: Option<&Path>, surface: Surface, source: Source) -> Result<LinkCtx, Fail> {
-        Ok(LinkCtx { inner: BundleCtx::open(library, surface, source)?, progress: None })
+        Ok(LinkCtx { inner: BundleCtx::open(library, surface, source)?, progress: None, app_only: false })
     }
 
     pub fn root(&self) -> &Path {
@@ -459,7 +462,12 @@ impl ToolCtx for LinkCtx {
     fn edit(&mut self, bundle: &Path, f: &mut dyn FnMut(&mut dyn Editor) -> Result<(), Fail>) -> Result<(), Fail> {
         let mut attempt = 0;
         loop {
-            let r = match self.inner.take_writable(bundle) {
+            let writable = if self.app_only {
+                Err(Fail::new("project.locked", "this session edits through the app only"))
+            } else {
+                self.inner.take_writable(bundle)
+            };
+            let r = match writable {
                 Ok(mut p) => {
                     let r = f(&mut LocalEditor {
                         project: &mut p,
@@ -477,6 +485,12 @@ impl ToolCtx for LinkCtx {
                         actor: self.inner.actor.clone(),
                     };
                     f(&mut w)
+                }
+                Err(_) if self.app_only => {
+                    return Err(Fail::new(
+                        "app.noProject",
+                        "this session edits the project open in the app, and the app no longer has it open",
+                    ));
                 }
                 Err(e) => return Err(e),
             };
