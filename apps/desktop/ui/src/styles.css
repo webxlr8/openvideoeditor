@@ -1051,6 +1051,8 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
   padding: 14px;
   border-radius: 12px;
   background: var(--bg-3);
@@ -2435,9 +2437,16 @@ button.preset-card:disabled {
   border-radius: 8px;
   background: var(--bg-1);
 }
+.set-code {
+  min-width: 0;
+}
 .set-code code {
   flex: 1;
+  min-width: 0;
   font-size: 12.5px;
+  /* Commands carry long paths (C:\Users\...\ove.exe) with no break points: wrap anywhere, or the card grows wider
+     than the chat panel and pushes its Connect buttons out of sight. */
+  overflow-wrap: anywhere;
 }
 .set-table {
   border-collapse: collapse;
