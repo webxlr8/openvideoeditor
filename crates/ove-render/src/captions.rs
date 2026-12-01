@@ -302,6 +302,7 @@ pub fn draw_caption(
         max_width: 1e9,
         highlight: None,
         font: None,
+        spans: Vec::new(),
     };
     let pad_of = |st: &TextStyle| {
         let sw = st.stroke.map(|s| s.1).unwrap_or(0.0);

@@ -88,6 +88,7 @@ pub fn text_style(f: &Map<String, Value>, k: f32, frame_w: f32) -> TextStyle {
         max_width: frame_w * 0.9,
         highlight: None,
         font: crate::fonts::spec_of(f, "fontFamily"),
+        spans: crate::spans::parse(f),
     }
 }
 
@@ -108,6 +109,7 @@ pub fn caption_style(f: &Map<String, Value>, k: f32, frame_w: f32, active: Optio
         max_width: frame_w * 0.86,
         highlight: active.map(|i| (i, color(f, "captionHighlightColor").unwrap_or([255, 212, 0, 255]))),
         font: None,
+        spans: Vec::new(),
     }
 }
 

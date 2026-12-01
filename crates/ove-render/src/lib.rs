@@ -21,6 +21,7 @@ pub mod queue;
 pub mod render;
 pub mod scopes;
 pub mod sources;
+pub mod spans;
 pub mod text;
 pub mod text_anim;
 pub mod transitions;

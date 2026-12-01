@@ -8,6 +8,7 @@ use ab_glyph::{Font, FontArc, PxScale, ScaleFont, point};
 
 use crate::canvas::Rgba;
 use crate::fonts::{FontSpec, face};
+use crate::spans::{WordSpan, style_of};
 
 struct Fonts {
     regular: FontArc,
@@ -51,6 +52,8 @@ pub struct TextStyle {
     pub highlight: Option<(usize, [u8; 4])>,
     /// Font family/weight/style; `None` is Inter regular or bold (by `bold`).
     pub font: Option<FontSpec>,
+    /// Per-word styles by word index (line breaks are not words).
+    pub spans: Vec<WordSpan>,
 }
 
 impl Default for TextStyle {
@@ -68,6 +71,7 @@ impl Default for TextStyle {
             max_width: 1e9,
             highlight: None,
             font: None,
+            spans: Vec::new(),
         }
     }
 }
@@ -110,14 +114,28 @@ struct Placed {
     line: usize,
 }
 
-/// Lays out words: returns (word positions, line widths, line count).
-fn layout(words: &[String], st: &TextStyle, font: &FontArc) -> (Vec<Placed>, Vec<f32>, Vec<Vec<f32>>) {
-    let sf = font.as_scaled(PxScale::from(st.size));
-    let width = |w: &str| -> f32 {
+/// How one word is drawn: its face, size, slant and colours (the item style with the word's span applied).
+struct WordLook<'a> {
+    font: &'a FontArc,
+    size: f32,
+    /// Horizontal shear per pixel above the baseline (a synthetic oblique for italic spans).
+    shear: f32,
+    color: [u8; 4],
+    background: Option<[u8; 4]>,
+}
+
+/// Lays out words: returns (word positions, line widths, line count). `look(i)` gives word `i`'s face and size.
+fn layout<'a>(
+    words: &[String],
+    st: &TextStyle,
+    look: &dyn Fn(usize) -> WordLook<'a>,
+) -> (Vec<Placed>, Vec<f32>, Vec<Vec<f32>>) {
+    let width = |w: &str, l: &WordLook| -> f32 {
+        let sf = l.font.as_scaled(PxScale::from(l.size));
         let mut x = 0.0;
         let mut prev = None;
         for c in w.chars() {
-            let id = font.glyph_id(c);
+            let id = l.font.glyph_id(c);
             if let Some(p) = prev {
                 x += sf.kern(p, id);
             }
@@ -126,18 +144,21 @@ fn layout(words: &[String], st: &TextStyle, font: &FontArc) -> (Vec<Placed>, Vec
         }
         x
     };
-    let space = sf.h_advance(font.glyph_id(' ')) + st.letter_spacing;
+    let base = look(usize::MAX);
+    let space = base.font.as_scaled(PxScale::from(st.size)).h_advance(base.font.glyph_id(' ')) + st.letter_spacing;
     let mut placed = Vec::new();
     let mut lines: Vec<f32> = vec![0.0];
     let mut advances: Vec<Vec<f32>> = Vec::new();
     let mut line = 0;
     for (i, w) in words.iter().enumerate() {
-        if w == "\n" {
+        if w == "
+"
+        {
             line += 1;
             lines.push(0.0);
             continue;
         }
-        let ww = width(w);
+        let ww = width(w, &look(i));
         let cur = lines[line];
         if cur > 0.0 && cur + space + ww > st.max_width {
             line += 1;
@@ -172,14 +193,46 @@ pub fn render_words(words: &[String], st: &TextStyle) -> Rgba {
 pub fn render_words_partial(words: &[String], st: &TextStyle, reveal: usize) -> Rgba {
     let f = fonts();
     let chosen = st.font.as_ref().map(face);
-    let font = match &chosen {
-        Some(c) => c,
-        None if st.bold => &f.bold,
-        None => &f.regular,
+    let pick = |bold: bool| -> &FontArc {
+        match &chosen {
+            Some(c) => c,
+            None if bold => &f.bold,
+            None => &f.regular,
+        }
     };
-    let (placed, lines, _) = layout(words, st, font);
-    let sf = font.as_scaled(PxScale::from(st.size));
-    let lh = st.size * st.line_height;
+    // Word index of each token (line breaks are not words), for the spans.
+    let mut word_index = Vec::with_capacity(words.len());
+    let mut n = 0;
+    for w in words {
+        word_index.push(n);
+        if w != "
+"
+        {
+            n += 1;
+        }
+    }
+    let look = |i: usize| -> WordLook<'_> {
+        let span = word_index.get(i).and_then(|wi| style_of(&st.spans, *wi));
+        let bold = span.and_then(|s| s.bold).unwrap_or(st.bold);
+        let mut color = span.and_then(|s| s.color).unwrap_or(st.color);
+        if let Some((hi, c)) = st.highlight
+            && hi == i
+        {
+            color = c;
+        }
+        WordLook {
+            font: pick(bold),
+            size: st.size * span.and_then(|s| s.scale).unwrap_or(1.0),
+            shear: if span.and_then(|s| s.italic) == Some(true) { 0.2 } else { 0.0 },
+            color,
+            background: span.and_then(|s| s.background),
+        }
+    };
+    let (placed, lines, _) = layout(words, st, &look);
+    let base = look(usize::MAX);
+    let ascent = base.font.as_scaled(PxScale::from(st.size)).ascent();
+    let scale_max = st.spans.iter().filter_map(|s| s.scale).fold(1.0f32, f32::max);
+    let lh = st.size * st.line_height * scale_max;
     let stroke_w = st.stroke.map(|s| s.1).unwrap_or(0.0);
     let (sdx, sdy) = st.shadow.map(|s| (s.1, s.2)).unwrap_or((0.0, 0.0));
     let pad = st.background.map(|b| b.1).unwrap_or(0.0) + stroke_w + sdx.abs().max(sdy.abs()) + 2.0;
@@ -187,10 +240,11 @@ pub fn render_words_partial(words: &[String], st: &TextStyle, reveal: usize) -> 
     let text_h = lh * lines.len() as f32;
     let (w, h) = ((text_w + 2.0 * pad).ceil().max(1.0) as u32, (text_h + 2.0 * pad).ceil().max(1.0) as u32);
     let n = (w * h) as usize;
-    let mut fill = vec![0f32; n];
-    let mut hi = vec![0f32; n];
+    // One fill mask per colour (the item colour, span colours, the highlight), painted in first-use order.
+    let mut fills: Vec<([u8; 4], Vec<f32>)> = Vec::new();
     let mut stroke = vec![0f32; n];
     let mut shadow = vec![0f32; n];
+    let mut boxes: Vec<([u8; 4], [f32; 4])> = Vec::new();
     let line_x = |line: usize| match st.align {
         Align::Left => pad,
         Align::Center => pad + (text_w - lines[line]) / 2.0,
@@ -204,20 +258,22 @@ pub fn render_words_partial(words: &[String], st: &TextStyle, reveal: usize) -> 
     } else {
         Vec::new()
     };
-    let raster = |mask: &mut Vec<f32>, word: &str, x0: f32, base: f32| {
+    let raster = |mask: &mut Vec<f32>, l: &WordLook, word: &str, x0: f32, base: f32| -> f32 {
+        let sf = l.font.as_scaled(PxScale::from(l.size));
         let mut x = x0;
         let mut prev = None;
         for c in word.chars() {
-            let id = font.glyph_id(c);
+            let id = l.font.glyph_id(c);
             if let Some(p) = prev {
                 x += sf.kern(p, id);
             }
-            let g = id.with_scale_and_position(PxScale::from(st.size), point(x, base));
-            if let Some(o) = font.outline_glyph(g) {
+            let g = id.with_scale_and_position(PxScale::from(l.size), point(x, base));
+            if let Some(o) = l.font.outline_glyph(g) {
                 let b = o.px_bounds();
                 o.draw(|gx, gy, cov| {
-                    let px = b.min.x as i32 + gx as i32;
                     let py = b.min.y as i32 + gy as i32;
+                    let lean = ((base - py as f32) * l.shear).round() as i32;
+                    let px = b.min.x as i32 + gx as i32 + lean;
                     if px >= 0 && py >= 0 && (px as u32) < w && (py as u32) < h {
                         let i = (py as u32 * w + px as u32) as usize;
                         mask[i] = (mask[i] + cov).min(1.0);
@@ -227,26 +283,38 @@ pub fn render_words_partial(words: &[String], st: &TextStyle, reveal: usize) -> 
             x += sf.h_advance(id) + st.letter_spacing;
             prev = Some(id);
         }
+        x
     };
     let mut budget = reveal;
     for p in &placed {
         if budget == 0 {
             break;
         }
+        let l = look(p.word);
         let x = line_x(p.line) + p.x;
-        let base = pad + p.line as f32 * lh + (lh - st.size) / 2.0 + sf.ascent();
+        let base = pad + p.line as f32 * lh + (lh - st.size) / 2.0 + ascent;
         let full = &words[p.word];
-        let n = full.chars().count();
+        let chars = full.chars().count();
         let word: &str =
-            if n <= budget { full } else { &full[..full.char_indices().nth(budget).map_or(full.len(), |c| c.0)] };
-        budget = budget.saturating_sub(n + 1);
-        let is_hi = st.highlight.is_some_and(|(i, _)| i == p.word);
-        raster(if is_hi { &mut hi } else { &mut fill }, word, x, base);
+            if chars <= budget { full } else { &full[..full.char_indices().nth(budget).map_or(full.len(), |c| c.0)] };
+        budget = budget.saturating_sub(chars + 1);
+        let slot = match fills.iter().position(|(c, _)| *c == l.color) {
+            Some(i) => i,
+            None => {
+                fills.push((l.color, vec![0f32; n]));
+                fills.len() - 1
+            }
+        };
+        let end = raster(&mut fills[slot].1, &l, word, x, base);
+        if let Some(c) = l.background {
+            let m = l.size * 0.12;
+            boxes.push((c, [x - m, base - l.size * 0.85 - m, end + m, base + l.size * 0.25 + m]));
+        }
         for (ox, oy) in &offsets {
-            raster(&mut stroke, word, x + ox, base + oy);
+            raster(&mut stroke, &l, word, x + ox, base + oy);
         }
         if st.shadow.is_some() {
-            raster(&mut shadow, word, x + sdx, base + sdy);
+            raster(&mut shadow, &l, word, x + sdx, base + sdy);
         }
     }
     let mut img = Rgba::new(w, h);
@@ -270,15 +338,25 @@ pub fn render_words_partial(words: &[String], st: &TextStyle, reveal: usize) -> 
         let full = vec![1f32; n];
         paint(&mut img, &full, c);
     }
+    for (c, [x0, y0, x1, y1]) in boxes {
+        let mut mask = vec![0f32; n];
+        let (x0, x1) = (x0.max(0.0) as u32, (x1.max(0.0) as u32).min(w));
+        let (y0, y1) = (y0.max(0.0) as u32, (y1.max(0.0) as u32).min(h));
+        for y in y0..y1 {
+            for x in x0..x1 {
+                mask[(y * w + x) as usize] = 1.0;
+            }
+        }
+        paint(&mut img, &mask, c);
+    }
     if let Some((c, _, _)) = st.shadow {
         paint(&mut img, &shadow, c);
     }
     if let Some((c, _)) = st.stroke {
         paint(&mut img, &stroke, c);
     }
-    paint(&mut img, &fill, st.color);
-    if let Some((_, c)) = st.highlight {
-        paint(&mut img, &hi, c);
+    for (c, mask) in &fills {
+        paint(&mut img, mask, *c);
     }
     img
 }
