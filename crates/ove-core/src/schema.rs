@@ -69,7 +69,8 @@ const NONNEG: Kind = Kind::Num { min: Some(0.0), max: None };
 // ---------------------------------------------------------------------------------------------------------------
 
 pub const TRACK_TYPES: &[&str] = &["video", "audio", "caption", "adjustment", "layout"];
-pub const ITEM_TYPES: &[&str] = &["video", "image", "audio", "text", "caption", "code", "adjustment", "shader"];
+pub const ITEM_TYPES: &[&str] =
+    &["video", "image", "audio", "text", "caption", "code", "adjustment", "shader", "lottie"];
 pub const ASPECT_RATIOS: &[&str] = &["16:9", "4:3", "3:4", "9:16", "1:1", "4:5"];
 pub const BLEND_MODES: &[&str] = &[
     "normal",
@@ -417,6 +418,19 @@ const ADJUSTMENT: &[Field] = &[
     fd("lutIntensity", num(0.0, 1.0), Def::Num(1.0), "LUT blend amount."),
 ];
 
+/// A Lottie animation (JSON or .lottie media), rendered from its vector source at the output size.
+const LOTTIE: &[Field] = &[
+    fd("speed", num(0.01, 100.0), Def::Num(1.0), "Animation speed factor."),
+    fd("loop", Kind::Bool, Def::Bool(false), "Play the animation again from its start when it ends."),
+    fd(
+        "holdLast",
+        Kind::Bool,
+        Def::Bool(true),
+        "When the animation ends before the item does (and does not loop), show its last frame; false shows nothing.",
+    ),
+    f("colorSlots", Kind::Any, "Colour overrides by the animation's colour slot id: {\"slotId\": \"#rrggbb\"}."),
+];
+
 const SHADER: &[Field] =
     &[f("shaderComposition", Kind::Obj { fields: SHADER_COMPOSITION, open: false }, "Shader layer definition.")];
 
@@ -431,6 +445,7 @@ fn build_item_fields(item_type: &str) -> Vec<&'static Field> {
         "code" => groups.extend([CODE, LOOK]),
         "adjustment" => groups.extend([ADJUSTMENT, LOOK, GRADE]),
         "shader" => groups.extend([SHADER, LOOK]),
+        "lottie" => groups.extend([LOTTIE, LOOK]),
         _ => groups.push(LOOK),
     }
     groups.into_iter().flat_map(|g| g.iter()).collect()

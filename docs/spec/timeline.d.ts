@@ -535,6 +535,59 @@ interface ShaderProps extends ItemBase {
   autoReframe?: boolean;
 }
 
+interface LottieProps extends ItemBase {
+  /** Display name. */
+  name?: string;
+  /** Seconds trimmed from the start of the source. */
+  in?: Seconds;
+  /** Seconds trimmed from the end of the source. */
+  out?: Seconds;
+  /** Placeholder awaiting generated or supplied media. */
+  pending?: boolean;
+  /** What the pending placeholder should become. */
+  pendingDescription?: string;
+  /** Link group: items with the same value move, trim, slip and delete together. */
+  link?: string;
+  /** Animation speed factor. */
+  speed?: number;
+  /** Play the animation again from its start when it ends. */
+  loop?: boolean;
+  /** When the animation ends before the item does (and does not loop), show its last frame; false shows nothing. */
+  holdLast?: boolean;
+  /** Colour overrides by the animation's colour slot id: {"slotId": "#rrggbb"}. */
+  colorSlots?: unknown;
+  /** Position, scale, rotation, flip. */
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
+  /** Crop in percent per edge. */
+  crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
+  /** Opacity. */
+  opacity?: number;
+  /** Hidden items render nothing. */
+  hidden?: boolean;
+  /** Stacking order within the track. */
+  zIndex?: number;
+  /** Blend mode. */
+  blendMode?: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity";
+  /** Corner radius in pixels. */
+  borderRadius?: number;
+  /** Blur radius in pixels. */
+  gaussianBlur?: number;
+  /** Animated properties. */
+  keyframeTracks?: { property?: "x" | "y" | "scale" | "rotation" | "opacity" | "gaussianBlur" | "borderRadius" | "volume" | "crop.top" | "crop.right" | "crop.bottom" | "crop.left" | `effects.${string}.${string}`; keyframes?: { time?: Seconds; value?: number; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out" | "hold"; [key: string]: unknown }[]; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out" | "hold"; [key: string]: unknown }[];
+  /** Transition at the start. */
+  transitionIn?: { type?: string; presetId?: string; duration?: Seconds; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out"; direction?: "left" | "right" | "up" | "down"; [key: string]: unknown };
+  /** Transition at the end. */
+  transitionOut?: { type?: string; presetId?: string; duration?: Seconds; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out"; direction?: "left" | "right" | "up" | "down"; [key: string]: unknown };
+  /** Effect stack. */
+  effects?: { id?: string; type?: string; [key: string]: unknown }[];
+  /** Layout slot the item fills (x, y, w, h from the preset). */
+  layout?: { preset?: "split-horizontal" | "split-vertical" | "3up-horizontal" | "3up-vertical" | "4up-horizontal" | "4up-vertical" | "grid-2x2" | "pip-bottom-right" | "pip-bottom-left" | "pip-top-right" | "pip-top-left" | "hero-top" | "hero-bottom" | "hero-left" | "hero-right"; slot?: number; [key: string]: unknown };
+  /** Caption depth compositing. */
+  captionComposition?: { mode?: "front" | "behind-subject"; fallback?: "front" | "hide"; [key: string]: unknown };
+  /** Fill the frame height with a centred crop when not transformed. */
+  autoReframe?: boolean;
+}
+
 declare global {
   namespace JSX {
     interface Element {}
@@ -550,6 +603,7 @@ declare global {
       code: CodeProps;
       adjustment: AdjustmentProps;
       shader: ShaderProps;
+      lottie: LottieProps;
     }
   }
 }
