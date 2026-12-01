@@ -922,6 +922,56 @@
       }
     },
     {
+      "name": "package_project",
+      "description": "Copy a project and every media file it uses into one folder that opens on another computer (media deduplicated by content; offline files listed). Runs in the export queue: returns a job id (follow it with job_status), or with `wait` the package path and report.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "dest": {
+            "type": "string",
+            "description": "The package folder to create (must not exist)"
+          },
+          "trim_to_used": {
+            "type": "boolean",
+            "description": "Copy only the used ranges of video and audio files, plus handles"
+          },
+          "handles": {
+            "type": "number",
+            "description": "Seconds kept each side of a used range when trimming (default 2)"
+          },
+          "include_proxies": {
+            "type": "boolean",
+            "description": "Copy the project's proxies too"
+          },
+          "zip": {
+            "type": "boolean",
+            "description": "Write <dest>.zip instead of a folder"
+          },
+          "strict": {
+            "type": "boolean",
+            "description": "Fail when any media file is offline"
+          },
+          "wait": {
+            "type": "boolean",
+            "description": "Return when the package is done, with its report"
+          }
+        },
+        "required": [
+          "dest"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "app_context",
       "description": "What the running app shows: open project (name, id, bundle, revision), playhead, play state, selected clip ids, viewer mode.",
       "inputSchema": {

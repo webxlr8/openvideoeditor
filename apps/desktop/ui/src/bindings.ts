@@ -146,6 +146,12 @@ export const commands = {
 	 */
 	queueExport: (form: ExportForm_Deserialize, path: string) => typedError<ExportJobView_Serialize, AppError>(__TAURI_INVOKE("queue_export", { form, path })),
 	/**
+	 *  Queues a package of the open project into `dest` (a folder that must not exist; `None` asks with a save dialog,
+	 *  and `Ok(None)` means it was cancelled). Refused at once for an existing destination and, when strict, for offline
+	 *  media. Progress and the report show in the Exports panel.
+	 */
+	queuePackage: (form: PackageForm, dest: string | null) => typedError<ExportJobView_Serialize | null, AppError>(__TAURI_INVOKE("queue_package", { form, dest })),
+	/**
 	 *  The export queue: every queued and running job, and the jobs finished in the last day, oldest first. Also puts
 	 *  back jobs whose worker died and starts a worker when jobs wait.
 	 */
@@ -1186,6 +1192,8 @@ export type ExportJobView_Deserialize = {
 	/**  "Loudness −14.0 LUFS (was −22.3)" when the export normalised loudness. */
 	loudness?: string | null,
 	form: ExportForm_Deserialize,
+	/**  Set for a project package job: what it copied, once done. */
+	package?: PackageJobView | null,
 };
 
 /**  An export job as the Exports panel shows it. */
@@ -1218,6 +1226,8 @@ export type ExportJobView_Serialize = {
 	/**  "Loudness −14.0 LUFS (was −22.3)" when the export normalised loudness. */
 	loudness: string | null,
 	form: ExportForm_Serialize,
+	/**  Set for a project package job: what it copied, once done. */
+	package: PackageJobView | null,
 };
 
 /**  Everything the export dialog offers. */
@@ -1889,6 +1899,28 @@ export type OnboardingState_Serialize = {
 /**  Paths routed to the running app (second launch, Open With, Dock/taskbar drop, window drop). */
 export type OpenPathsRequested = {
 	paths: string[],
+};
+
+/**  What to package (improve-interchange-and-packaging): the options of `ove project package`. */
+export type PackageForm = {
+	trimToUsed: boolean,
+	/**  Seconds kept each side of a used range. */
+	handles: number | null,
+	includeProxies: boolean,
+	zip: boolean,
+	strict: boolean,
+};
+
+/**  A package job's report, as the Exports panel shows it. */
+export type PackageJobView = {
+	/**  The package folder or zip. */
+	dest: string,
+	filesCollected: number,
+	deduplicated: number,
+	/**  File names of offline media, left referenced. */
+	missing: string[],
+	bytesCopied: number | null,
+	fontsNotIncluded: string[],
 };
 
 /**  An active reason background work is paused, with the words the popover shows after "Paused: ". */

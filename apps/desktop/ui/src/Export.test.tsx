@@ -134,6 +134,23 @@ describe("export dialog", () => {
     expect(mine.some((c) => c.startsWith("timelineTarget:"))).toBe(false);
   });
 
+  it("packages the project in the export queue and shows the report", async () => {
+    await openEditor();
+    fireEvent.click(screen.getByTestId("open-export"));
+    fireEvent.click(await screen.findByTestId("export-kind-package"));
+    // Handles only matter when trimming.
+    expect(screen.queryByTestId("package-handles")).toBeNull();
+    fireEvent.click(screen.getByTestId("package-trimToUsed"));
+    expect(screen.getByTestId("package-handles")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("package-zip"));
+    fireEvent.click(screen.getByTestId("package-start"));
+    expect(await screen.findByTestId("export-progress")).toBeTruthy();
+    const report = await screen.findByTestId("package-report", {}, { timeout: 3000 });
+    expect(report.textContent).toMatch(/media files? copied/);
+    expect(screen.getByTestId("export-done").textContent).toContain("package.zip");
+    expect(window.__oveMock!.calls).toContain("queuePackage:trim:zip");
+  });
+
   it("lists lost properties with item counts and names", () => {
     render(
       <CarryOverList

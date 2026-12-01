@@ -104,7 +104,7 @@ fn color_examples() {
 #[test]
 fn project_examples() {
     let (d, lib) = setup();
-    assert_eq!(run_examples("project.md", &lib, d.path()), 7);
+    assert_eq!(run_examples("project.md", &lib, d.path()), 8);
     let out = ove(&lib, d.path(), &["project", "show", "PromoV2", "--json"]);
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["aspectRatio"], "9:16");

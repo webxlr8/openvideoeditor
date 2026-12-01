@@ -236,6 +236,22 @@ pub struct ExportJobView {
     /// "Loudness −14.0 LUFS (was −22.3)" when the export normalised loudness.
     pub loudness: Option<String>,
     pub form: ExportForm,
+    /// Set for a project package job: what it copied, once done.
+    pub package: Option<PackageJobView>,
+}
+
+/// A package job's report, as the Exports panel shows it.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageJobView {
+    /// The package folder or zip.
+    pub dest: String,
+    pub files_collected: u32,
+    pub deduplicated: u32,
+    /// File names of offline media, left referenced.
+    pub missing: Vec<String>,
+    pub bytes_copied: f64,
+    pub fonts_not_included: Vec<String>,
 }
 
 /// What "Save range as media" or "Render in place" made.
@@ -440,7 +456,7 @@ pub fn job_view(job: &ExportJob, open: Option<&Path>) -> ExportJobView {
             None => "Silent mix: no loudness change".to_string(),
         }
     });
-    ExportJobView {
+    let mut v = ExportJobView {
         id: job.id.clone(),
         project_name: job.project_name.clone(),
         this_project: open.is_some_and(|o| same_bundle(o, &job.project)),
@@ -461,7 +477,34 @@ pub fn job_view(job: &ExportJob, open: Option<&Path>) -> ExportJobView {
         seconds_taken: r.and_then(|r| r.get("secondsTaken")).and_then(Value::as_f64),
         loudness,
         form: ExportForm::from_settings(&job.settings),
+        package: None,
+    };
+    if let Some(spec) = &job.package {
+        // A package: the destination, not the staging folder, and its report.
+        let dest = if spec.zip { PathBuf::from(format!("{}.zip", spec.dest.display())) } else { spec.dest.clone() };
+        let n = |k: &str| r.and_then(|r| r.get(k)).and_then(Value::as_array).map_or(0, |a| a.len() as u32);
+        v.out = dest.display().to_string();
+        v.file_name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        v.summary = "Project package".into();
+        v.range = None;
+        v.package = Some(PackageJobView {
+            dest: v.out.clone(),
+            files_collected: r.and_then(|r| r.get("filesCollected")).and_then(Value::as_u64).unwrap_or(0) as u32,
+            deduplicated: n("deduplicated"),
+            missing: r
+                .and_then(|r| r.get("missing"))
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(|m| m.get("name").and_then(Value::as_str).map(str::to_string)).collect())
+                .unwrap_or_default(),
+            bytes_copied: r.and_then(|r| r.get("bytesCopied")).and_then(Value::as_f64).unwrap_or(0.0),
+            fonts_not_included: r
+                .and_then(|r| r.get("fontsNotIncluded"))
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(|f| f.as_str().map(str::to_string)).collect())
+                .unwrap_or_default(),
+        });
     }
+    v
 }
 
 /// The jobs the panel lists: every unfinished one, and those finished in the last day.
@@ -598,6 +641,68 @@ pub async fn queue_export(app: AppHandle, form: ExportForm, path: String) -> App
         let job = enqueue(&app, &settings, &path)?;
         tracing::info!(job = %job.id, out = %job.out.display(), "export queued");
         Ok(job_view(&job, open_bundle(&app).as_deref()))
+    })
+    .await
+}
+
+/// What to package (improve-interchange-and-packaging): the options of `ove project package`.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageForm {
+    pub trim_to_used: bool,
+    /// Seconds kept each side of a used range.
+    pub handles: f64,
+    pub include_proxies: bool,
+    pub zip: bool,
+    pub strict: bool,
+}
+
+/// Queues a package of the open project into `dest` (a folder that must not exist; `None` asks with a save dialog,
+/// and `Ok(None)` means it was cancelled). Refused at once for an existing destination and, when strict, for offline
+/// media. Progress and the report show in the Exports panel.
+#[tauri::command]
+#[specta::specta]
+pub async fn queue_package(
+    app: AppHandle,
+    form: PackageForm,
+    dest: Option<String>,
+) -> AppResult<Option<ExportJobView>> {
+    worker::blocking("queue_package", move || {
+        let dest = match dest {
+            Some(d) => d,
+            None => {
+                let name = {
+                    let state = app.state::<AppState>();
+                    let g = crate::projects::lock(&state.projects.open)?;
+                    g.as_ref().map(|p| format!("{} package", p.doc().project.name)).unwrap_or_default()
+                };
+                let picked = match crate::scripted_dialogs::save(&name) {
+                    Some(scripted) => scripted,
+                    None => {
+                        use tauri_plugin_dialog::DialogExt;
+                        app.dialog().file().set_file_name(&name).blocking_save_file().and_then(|p| p.into_path().ok())
+                    }
+                };
+                match picked {
+                    Some(p) => p.display().to_string(),
+                    None => return Ok(None),
+                }
+            }
+        };
+        let mut args = Map::new();
+        args.insert("dest".into(), json!(dest));
+        args.insert("trim_to_used".into(), json!(form.trim_to_used));
+        args.insert("handles".into(), json!(form.handles));
+        args.insert("include_proxies".into(), json!(form.include_proxies));
+        args.insert("zip".into(), json!(form.zip));
+        args.insert("strict".into(), json!(form.strict));
+        let mut host = PersonHost { app: app.clone() };
+        let mut ctx = person_ctx(&mut host);
+        let r = ove_tools::tools::package::package_project(&mut ctx, &ove_tools::Args(&args)).map_err(fail_to_error)?;
+        let id = r.json["jobId"].as_str().unwrap_or_default().to_string();
+        let job = queue()?.load(&id).ok_or_else(|| invalid("The package job was not found."))?;
+        tracing::info!(job = %job.id, dest = %dest, "package queued");
+        Ok(Some(job_view(&job, open_bundle(&app).as_deref())))
     })
     .await
 }

@@ -8,6 +8,8 @@ import type {
   ExportPresetView,
   SavedRange,
   FcpxmlTarget,
+  PackageForm,
+  PackageJobView,
   TimelineExportReport,
 } from "./bindings";
 import { commands } from "./bridge";
@@ -500,6 +502,109 @@ function Pick({
   );
 }
 
+/** What a finished package copied, and what it left behind. */
+export function PackageReport({ report }: { report: PackageJobView }) {
+  const mb = ((report.bytesCopied ?? 0) / 1e6).toFixed(1);
+  return (
+    <div className="xp-report" data-testid="package-report">
+      <p className="small">
+        {report.filesCollected} media {report.filesCollected === 1 ? "file" : "files"} copied ({mb} MB)
+        {report.deduplicated > 0 && <span className="muted"> · {report.deduplicated} used twice, copied once</span>}
+      </p>
+      {report.missing.length > 0 && (
+        <p className="small" data-testid="package-missing">
+          Offline, still linked: {report.missing.join(", ")}
+        </p>
+      )}
+      {report.fontsNotIncluded.length > 0 && (
+        <p className="muted small">Fonts are not copied: {report.fontsNotIncluded.join(", ")}</p>
+      )}
+    </div>
+  );
+}
+
+/** Packaging the project with all its media into one folder for another computer. */
+function PackageExport({
+  onClose,
+  onError,
+  onQueued,
+}: {
+  onClose: () => void;
+  onError: (e: AppError) => void;
+  onQueued: (id: string) => void;
+}) {
+  const [form, setForm] = useState<PackageForm>({
+    trimToUsed: false,
+    handles: 2,
+    includeProxies: false,
+    zip: false,
+    strict: false,
+  });
+  const [busy, setBusy] = useState(false);
+  const toggle = (k: "trimToUsed" | "includeProxies" | "zip" | "strict", label: string, note: string) => (
+    <label className="xp-check" key={k}>
+      <input
+        type="checkbox"
+        checked={form[k]}
+        onChange={(e) => setForm({ ...form, [k]: e.target.checked })}
+        data-testid={`package-${k}`}
+      />
+      <span>{label}</span>
+      <span className="muted small">{note}</span>
+    </label>
+  );
+  const start = async () => {
+    setBusy(true);
+    try {
+      const r = await commands.queuePackage(form, null);
+      if (r.status === "error") onError(r.error);
+      else if (r.data) onQueued(r.data.id);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p className="muted small">
+        Copies the project, its history and every media file it uses into one new folder that opens on another
+        computer. Files used twice are copied once. The project itself does not change.
+      </p>
+      {toggle("trimToUsed", "Only the used parts", "Video and sound are cut to the ranges in the timeline")}
+      {form.trimToUsed && (
+        <div className="xp-field">
+          <span>Handles</span>
+          <input
+            type="number"
+            min={0}
+            max={600}
+            step={0.5}
+            value={form.handles ?? 2}
+            onChange={(e) => setForm({ ...form, handles: Math.max(0, Number(e.target.value) || 0) })}
+            data-testid="package-handles"
+          />
+          <span className="muted small">seconds kept before and after each range</span>
+        </div>
+      )}
+      {toggle("includeProxies", "Include proxies", "Faster editing on the other computer, more space")}
+      {toggle("zip", "Zip the folder", "One file to send")}
+      {toggle("strict", "Stop if media is offline", "Otherwise offline files stay linked and are listed")}
+      <div className="xp-actions">
+        <button className="btn" onClick={onClose}>
+          Close
+        </button>
+        <button
+          className="btn primary"
+          onClick={() => fire(start(), onError)}
+          disabled={busy}
+          data-testid="package-start"
+        >
+          Package…
+        </button>
+      </div>
+    </>
+  );
+}
+
 /** Progress, result and cancel of the job the dialog queued. */
 function QueuedJob({
   id,
@@ -532,6 +637,7 @@ function QueuedJob({
           )}
           {job.encoder && <span className="muted"> · {job.encoder}</span>}
         </p>
+        {job.package && <PackageReport report={job.package} />}
         {job.loudness && <p className="muted small">{job.loudness}</p>}
         {job.warnings.map((w) => (
           <p key={w} className="muted small" data-testid="export-warning">
@@ -648,7 +754,7 @@ export function ExportDialog({
   /** The chosen file; its extension follows the container. */
   const [chosen, setPath] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "setup" });
-  const [what, setWhat] = useState<"video" | "timeline">("video");
+  const [what, setWhat] = useState<"video" | "timeline" | "package">("video");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -800,6 +906,15 @@ export function ExportDialog({
             >
               Timeline for another editor
             </button>
+            <button
+              role="tab"
+              aria-selected={what === "package"}
+              className={what === "package" ? "on" : ""}
+              onClick={() => setWhat("package")}
+              data-testid="export-kind-package"
+            >
+              Package project
+            </button>
           </div>
         )}
         {phase.kind === "queued" ? (
@@ -811,6 +926,12 @@ export function ExportDialog({
           />
         ) : what === "timeline" ? (
           <TimelineExport onClose={onClose} onError={onError} />
+        ) : what === "package" ? (
+          <PackageExport
+            onClose={onClose}
+            onError={onError}
+            onQueued={(id) => setPhase({ kind: "queued", id })}
+          />
         ) : !options || !form ? (
           <p className="muted small">Loading formats…</p>
         ) : (

@@ -198,6 +198,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             exports::export_options,
             exports::check_export,
             exports::queue_export,
+            exports::queue_package,
             exports::export_jobs,
             exports::cancel_export_job,
             exports::export_again,

@@ -135,7 +135,9 @@ fn a_package_opens_elsewhere_and_leaves_the_source_unchanged() {
         "offline stays referenced"
     );
     // The history came along: the relink is one more revision on top of the source's.
-    assert_eq!(p.rev(), before.0 + 1);
+    let source_history = Project::open(&f.bundle, Mode::ReadOnly, clock()).unwrap().history().unwrap().len();
+    assert_eq!(p.history().unwrap().len(), source_history + 1);
+    assert!(p.rev() > before.0);
     // The items are untouched.
     assert_eq!(doc.project.items.len(), 6);
 }
@@ -303,4 +305,35 @@ fn trimming_keeps_only_the_used_ranges_and_moves_in_points() {
     let v: Value = serde_json::from_str(&std::fs::read_to_string(dest.join("package-report.json")).unwrap()).unwrap();
     assert_eq!(v["trimmed"].as_array().unwrap().len(), 4);
     assert_eq!(v["missing"][0]["mediaId"], "m5");
+}
+
+/// Packaging speed for design.md Results: three 300 MB files in external folders. Run with
+/// `cargo test -p ove-store --test package -- --ignored --nocapture packaging_speed`.
+#[test]
+#[ignore = "writes 1.8 GB; a measurement, not a check"]
+fn packaging_speed() {
+    let f = fixture();
+    let mut p = Project::open(&f.bundle, Mode::Write, clock()).unwrap();
+    let mut ops = Vec::new();
+    for n in 0..3u8 {
+        let path = f.path(&format!("big{n}/take{n}.mov"));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let chunk = content(1 << 20, n);
+        let mut file = std::fs::File::create(&path).unwrap();
+        for _ in 0..300 {
+            std::io::Write::write_all(&mut file, &chunk).unwrap();
+        }
+        ops.push(json!({"op": "addMedia", "media": {"id": format!("b{n}"), "data": {"type": "video", "fileName": format!("take{n}.mov")}},
+            "entry": {"mediaId": format!("b{n}"), "nativePath": path.display().to_string(), "ownedByBundle": false}}));
+    }
+    p.apply(serde_json::from_value(Value::Array(ops)).unwrap(), Source::Gui, None).unwrap();
+    p.close().unwrap();
+    let r = run(&f, &opts(f.path("out/Speed"))).unwrap();
+    println!(
+        "packaged {} files, {:.1} MB in {:.2} s: {:.1} MB/s",
+        r.files_collected,
+        r.bytes_copied as f64 / 1e6,
+        r.seconds,
+        r.mb_per_second
+    );
 }

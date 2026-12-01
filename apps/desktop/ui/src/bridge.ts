@@ -41,6 +41,7 @@ import type {
   ExportCheck_Serialize as ExportCheck,
   ExportForm_Serialize as ExportForm,
   ExportForm_Deserialize,
+  PackageForm,
   ExportJobView_Serialize as ExportJobView,
   ExportOptions_Serialize as ExportOptions,
   ExportPresetView_Serialize as ExportPresetView,
@@ -1278,6 +1279,7 @@ function createMock(): {
       secondsTaken: null,
       loudness: null,
       form,
+      package: null,
     };
     exportJobsList.push(job);
     startQueue();
@@ -2305,6 +2307,25 @@ function createMock(): {
       const c = checkForm(form);
       if (!c.ok) return fail("invalid_argument", c.message ?? "");
       return ok(copyJob(enqueueJob(form, path)));
+    },
+    // Like the real package job: a destination that exists is refused; the report counts the project's media.
+    queuePackage: (f: PackageForm, dest: string | null) => {
+      track(`queuePackage:${f.trimToUsed ? "trim" : "whole"}${f.zip ? ":zip" : ""}${f.strict ? ":strict" : ""}`);
+      if (!project) return fail("invalid_argument", "Open a project first.");
+      const out = dest ?? `/mock/packages/${project.name} package${f.zip ? ".zip" : ""}`;
+      if (exportJobsList.some((j) => j.package && j.out === out && j.status === "done"))
+        return fail("invalid_argument", `${out} already exists; choose another destination`);
+      const job = enqueueJob(exportJobsList[0]?.form ?? normForm({ container: "mp4" } as ExportForm_Deserialize), out);
+      job.summary = "Project package";
+      job.package = {
+        dest: out,
+        filesCollected: project.media?.length ?? 0,
+        deduplicated: 0,
+        missing: [],
+        bytesCopied: 1_500_000,
+        fontsNotIncluded: [],
+      };
+      return ok(copyJob(job));
     },
     exportJobs: () => ok(exportJobsList.map(copyJob)),
     cancelExportJob: (id: string) => {

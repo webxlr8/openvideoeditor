@@ -81,6 +81,18 @@ returns it; the report is part of the MCP result.
 Missing media stays referenced and is listed in the report; packaging does not fail because of it unless `--strict`.
 Alternative: copy files and rewrite paths in `project.json` (breaks the document pipeline rule and the revision log).
 
+Queue integration (decided with the CTO during apply): package jobs use the single existing export queue. The job
+file gains a typed `package: Option<PackageSpec>` (dest, trim to used, handles, proxies, zip, strict; absent for
+renders, so older job files still load). `run_worker` takes a package runner closure (job, cancel flag, progress);
+its only caller, the `ove-tools` wrapper behind `ove export --worker`, passes `ove_store::package` with the export
+pipeline as the trimmer, so nothing is registered globally. Error codes are `package.*`. A restarted attempt deletes a
+stale `<dest>.partial` first. The job pins and releases its revision like an export. The job's `out` is
+`<dest>.partial`, created when the job is queued: a worker from an older build, which drops the unknown field and
+renders instead, cannot rename its file over that folder, so it writes no video there. Builds without media support
+refuse with `export.unavailable`.
+Alternatives: a `OnceLock` runner registered at start-up (hidden global state); a second queue in `ove-store` (two
+queues for the Exports panel to merge, two workers).
+
 ### D8. Surfaces
 - CLI: `ove timeline export <project> <out> --format fcpxml --target resolve --version 1.10`; `ove timeline import` reads
   extended properties automatically; `ove project package <project> <dest> [--trim-to-used --handles 2] [--include-proxies]
