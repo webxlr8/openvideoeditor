@@ -171,6 +171,10 @@ pub enum LayerKind {
     Code,
     /// A shader item: an effect pass over everything below it (`shaderComposition`).
     Shader,
+    /// A Lottie animation (`lottie` item), drawn from its vectors at the output size.
+    Lottie {
+        media_id: String,
+    },
 }
 
 /// One thing to draw, bottom-up.
@@ -346,6 +350,7 @@ fn layer_for(doc: &Document, item: &Item, t_us: Micros, opacity_mul: f32) -> Opt
             f.get("shaderComposition")?.get("template")?.as_str()?;
             LayerKind::Shader
         }
+        "lottie" => LayerKind::Lottie { media_id: item.media_id()?.to_string() },
         // audio has no picture.
         _ => return None,
     };
@@ -371,7 +376,7 @@ fn layer_for(doc: &Document, item: &Item, t_us: Micros, opacity_mul: f32) -> Opt
         }
     }
     let animated = f.get("keyframeTracks").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
-    let placement = if kind == LayerKind::Code
+    let placement = if matches!(kind, LayerKind::Code | LayerKind::Lottie { .. })
         || f.get("autoReframe").and_then(Value::as_bool) == Some(false) && t.is_none() && !animated
     {
         Placement::Fit

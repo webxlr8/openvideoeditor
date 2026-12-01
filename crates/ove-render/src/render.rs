@@ -43,6 +43,42 @@ pub struct Renderer {
     use_proxies: bool,
     /// The proxy found for each media id (`None`: none, the original is read), looked up once per renderer.
     proxies: HashMap<String, Option<PathBuf>>,
+    /// Lottie animations by file: their bytes and info (`None`: unreadable).
+    lottie: HashMap<PathBuf, Option<(Arc<Vec<u8>>, ove_graphics::lottie::LottieInfo)>>,
+}
+
+/// The animation frame a `lottie` item shows `rel_s` seconds after its start (design D9): its `speed`, then `loop`
+/// (start again) or `holdLast` (keep the last frame, the default) once the animation ends; `None` when it shows
+/// nothing then (ended, without loop or hold).
+pub fn lottie_frame(fields: &Map<String, Value>, rel_s: f64, info: &ove_graphics::lottie::LottieInfo) -> Option<f32> {
+    let speed = num(fields, "speed").unwrap_or(1.0).clamp(0.01, 100.0);
+    let total = info.total_frames.max(1.0) as f64;
+    let t = (rel_s.max(0.0) * speed * info.fps() as f64).max(0.0);
+    if t < total {
+        return Some(t as f32);
+    }
+    if fields.get("loop").and_then(Value::as_bool) == Some(true) {
+        return Some((t % total) as f32);
+    }
+    (fields.get("holdLast").and_then(Value::as_bool) != Some(false)).then_some((total - 1.0) as f32)
+}
+
+/// A `lottie` item's colour slot overrides (`colorSlots`: slot id → colour).
+pub fn lottie_slots(fields: &Map<String, Value>) -> Vec<(String, [u8; 3])> {
+    let mut out: Vec<(String, [u8; 3])> = fields
+        .get("colorSlots")
+        .and_then(Value::as_object)
+        .map(|o| {
+            o.iter()
+                .filter_map(|(k, v)| {
+                    let c = v.as_str().and_then(parse_color)?;
+                    Some((k.clone(), [c[0], c[1], c[2]]))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    out
 }
 
 fn num(f: &Map<String, Value>, k: &str) -> Option<f64> {
@@ -388,6 +424,7 @@ impl Renderer {
             fallback: None,
             use_proxies: false,
             proxies: HashMap::new(),
+            lottie: HashMap::new(),
         }
     }
 
@@ -508,6 +545,28 @@ impl Renderer {
         lut
     }
 
+    /// The bytes and info of a Lottie media file, read once per renderer.
+    fn lottie_source(
+        &mut self,
+        doc: &Document,
+        media_id: &str,
+    ) -> Option<(Arc<Vec<u8>>, ove_graphics::lottie::LottieInfo)> {
+        let path = media_path(doc, self.bundle.as_deref(), media_id)?;
+        self.lottie
+            .entry(path.clone())
+            .or_insert_with(|| {
+                let bytes = std::fs::read(&path).ok()?;
+                match ove_graphics::lottie::probe(&bytes) {
+                    Ok(info) => Some((Arc::new(bytes), info)),
+                    Err(e) => {
+                        tracing::warn!(path = %path.display(), "the Lottie file cannot be drawn: {e}");
+                        None
+                    }
+                }
+            })
+            .clone()
+    }
+
     /// Draws one layer into `target` with the given opacity and blend (the caller handles transitions).
     #[allow(clippy::too_many_arguments)]
     fn draw_layer(&mut self, doc: &Document, target: Tex, layer: &Layer, k: f64, opacity: f32, blend: Blend) {
@@ -597,6 +656,35 @@ impl Renderer {
                     radius: (layer.border_radius as f64 * k / s.abs().max(1e-6)) as f32,
                 };
                 let tex = self.backend.upload(&Arc::new(img));
+                self.backend.draw(target, tex, place, &params);
+                self.backend.release(tex);
+            }
+            LayerKind::Lottie { media_id } => {
+                let Some((bytes, info)) = self.lottie_source(doc, media_id) else { return };
+                let Some(frame) = lottie_frame(&layer.fields, layer.rel_s as f64, &info) else { return };
+                let size = (info.width.max(1.0).round() as u32, info.height.max(1.0).round() as u32);
+                let mut place = code_place(layer, area_w, area_h, centre, size);
+                // Drawn from the vectors at the size it is shown (at most 4096 pixels a side), so it is sharp at any
+                // scale.
+                let shown = |n: u32| ((n as f64 * place.sy.abs()).round() as u32).clamp(1, 4096);
+                let (iw, ih) = (shown(size.0), shown(size.1));
+                let slots = lottie_slots(&layer.fields);
+                let rgba = match ove_graphics::lottie::render_frame(&bytes, frame, iw, ih, &slots) {
+                    Ok((rgba, _)) => rgba,
+                    Err(e) => {
+                        tracing::warn!(item = %layer.item_id, "a Lottie frame failed: {e}");
+                        return;
+                    }
+                };
+                place.sx *= size.0 as f64 / iw as f64;
+                place.sy *= size.1 as f64 / ih as f64;
+                let params = DrawParams {
+                    opacity,
+                    blend,
+                    crop: layer.crop,
+                    radius: (layer.border_radius as f64 * k / place.sy.abs().max(1e-6)) as f32,
+                };
+                let tex = self.backend.upload(&Arc::new(Rgba { w: iw, h: ih, data: rgba }));
                 self.backend.draw(target, tex, place, &params);
                 self.backend.release(tex);
             }

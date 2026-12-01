@@ -55,7 +55,7 @@ pub struct FrameGeometry {
 /// The pixel size of a video or image source from its media record (`data.width`, `data.height`).
 pub fn recorded_size(doc: &Document, layer: &Layer) -> Option<(u32, u32)> {
     let media_id = match &layer.kind {
-        LayerKind::Video { media_id, .. } | LayerKind::Image { media_id } => media_id,
+        LayerKind::Video { media_id, .. } | LayerKind::Image { media_id } | LayerKind::Lottie { media_id } => media_id,
         _ => return None,
     };
     let data = doc.project.media.get(media_id)?.data()?;
@@ -151,6 +151,13 @@ fn locate(
             let (quad, crop_quad) = quads(&place, cw as f64, ch as f64, layer.crop);
             Some((quad, crop_quad, place.rotation, true))
         }
+        LayerKind::Lottie { .. } => {
+            // The animation's size from its media record (`data.width`, `data.height`), placed as the renderer does.
+            let (aw, ah) = media_size(layer)?;
+            let place = code_place(layer, area_w, area_h, centre, (aw, ah));
+            let (quad, crop_quad) = quads(&place, aw as f64, ah as f64, layer.crop);
+            Some((quad, crop_quad, place.rotation, true))
+        }
         LayerKind::Caption { words, .. } => {
             // Captions are laid out word by word on the canvas: their box is the bounds of what they draw.
             let mut canvas = Rgba::new(w, h);
@@ -208,7 +215,8 @@ pub fn quad_contains(q: &[Point; 4], p: Point) -> bool {
 /// The geometry uses the decoded frame sizes and the renderer's canvas size.
 pub fn hit_test(renderer: &mut Renderer, doc: &Document, t_us: Micros, x: f64, y: f64) -> Option<String> {
     let (w, h) = renderer.size(doc);
-    let geometry = layer_geometry_with(doc, t_us, h, &mut |l| renderer.source_size(doc, l));
+    let geometry =
+        layer_geometry_with(doc, t_us, h, &mut |l| renderer.source_size(doc, l).or_else(|| recorded_size(doc, l)));
     let p = [x.clamp(0.0, 1.0) * w as f64, y.clamp(0.0, 1.0) * h as f64];
     let (px, py) = ((p[0] as u32).min(w.saturating_sub(1)), (p[1] as u32).min(h.saturating_sub(1)));
     for layer in geometry.layers.iter().rev().filter(|l| l.selectable) {
