@@ -34,8 +34,9 @@
 
 - [x] 4.1 Add `textFill`, `footageMatteColor`, `transform.rotationX`, `transform.rotationY` and `textSpans` to the
       schema, projection and `timeline.d.ts`; verify projection round-trip tests and range diagnostics.
-- [ ] 4.2 Footage fill (stencil pass) and inverted fill (difference blend) on CPU and GPU; verify golden frames for
-      both fills and the nothing-below scenario.
+- [x] 4.2 Footage fill (stencil pass) and inverted fill (difference blend) on CPU and GPU; verify golden frames for
+      both fills and the nothing-below scenario. (Both are native on the GPU backend: the footage matte draws with
+      the normal blend and the inverted letters with its difference blend; no CPU fallback is used.)
 - [ ] 4.3 Projective draw on CPU and GPU and tilt rendering; verify corners within 0.5 px of the analytic result and
       quad-to-alpha IoU ≥ 0.98.
 - [ ] 4.4 Per-word spans combined with word animations, with out-of-range drop and `check` warning; verify golden

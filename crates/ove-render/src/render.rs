@@ -121,6 +121,56 @@ pub struct TextFrame {
     /// Characters drawn (`usize::MAX`: all).
     pub reveal: usize,
     pub anim: AnimState,
+    pub fill: TextFill,
+}
+
+/// How a text layer's letters are filled (`textFill`, add-viewer-interaction-and-text-fills design D6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TextFill {
+    /// The text colour (and outline, shadow and background as styled).
+    Color,
+    /// The composite below shows through the letters; the rest of the box is this matte colour (straight RGBA).
+    Footage([u8; 4]),
+    /// White letters drawn with the difference blend: the inverse of the composite below.
+    Inverted,
+}
+
+impl TextFill {
+    pub fn of(fields: &Map<String, Value>) -> TextFill {
+        match fields.get("textFill").and_then(Value::as_str) {
+            Some("footage") => TextFill::Footage(color(fields, "footageMatteColor").unwrap_or([0, 0, 0, 255])),
+            Some("inverted") => TextFill::Inverted,
+            _ => TextFill::Color,
+        }
+    }
+
+    /// The blend a layer with this fill draws with (`blend`: the layer's own).
+    pub fn blend(self, blend: Blend) -> Blend {
+        if self == TextFill::Inverted { Blend::Difference } else { blend }
+    }
+}
+
+/// The letters alone as a stencil: white glyphs, no outline, shadow or background colour (its padding kept, so the
+/// box of a footage fill is the box the text would have).
+fn stencil(mut st: TextStyle) -> TextStyle {
+    st.color = [255, 255, 255, 255];
+    st.stroke = None;
+    st.shadow = None;
+    st.highlight = None;
+    st.background = st.background.map(|(_, pad)| ([0, 0, 0, 0], pad));
+    st
+}
+
+/// A footage fill's image from the stencil: the matte colour where there is no glyph, transparent in the glyphs.
+fn footage_matte(mut img: Rgba, matte: [u8; 4]) -> Rgba {
+    for p in img.data.chunks_exact_mut(4) {
+        let glyph = p[3] as u32;
+        p[0] = matte[0];
+        p[1] = matte[1];
+        p[2] = matte[2];
+        p[3] = ((255 - glyph) * matte[3] as u32 / 255) as u8;
+    }
+    img
 }
 
 impl TextFrame {
@@ -137,7 +187,9 @@ impl TextFrame {
         if anim.opacity <= 0.0 || anim.reveal <= 0.0 {
             return None;
         }
+        let fill = TextFill::of(&layer.fields);
         let style = text_style(&layer.fields, k as f32, area_w as f32);
+        let style = if fill == TextFill::Color { style } else { stencil(style) };
         let words = words_of(&content);
         let reveal = if anim.reveal < 1.0 {
             let total: usize = words.iter().map(|w| w.chars().count() + 1).sum();
@@ -145,7 +197,7 @@ impl TextFrame {
         } else {
             usize::MAX
         };
-        Some(TextFrame { content, words, style, reveal, anim })
+        Some(TextFrame { content, words, style, reveal, anim, fill })
     }
 
     /// Cache key of the rasterised text (before blur and glitch).
@@ -154,15 +206,20 @@ impl TextFrame {
         self.content.hash(&mut hasher);
         format!("{:?}", self.style).hash(&mut hasher);
         self.reveal.hash(&mut hasher);
+        self.fill.hash(&mut hasher);
         hasher.finish()
     }
 
     /// The rasterised text, before blur and glitch.
     pub fn raster(&self) -> Rgba {
-        if self.reveal == usize::MAX {
+        let img = if self.reveal == usize::MAX {
             render_words(&self.words, &self.style)
         } else {
             render_words_partial(&self.words, &self.style, self.reveal)
+        };
+        match self.fill {
+            TextFill::Footage(matte) => footage_matte(img, matte),
+            TextFill::Color | TextFill::Inverted => img,
         }
     }
 
@@ -476,7 +533,13 @@ impl Renderer {
                 let img = animate_text(img, &text.anim, text.style.size);
                 let place = text.place(layer, centre);
                 let tex = self.backend.upload(&img);
-                let params = DrawParams { opacity: opacity * text.anim.opacity as f32, blend, ..Default::default() };
+                // A footage fill is its matte drawn normally (the composite stays in the letters); an inverted fill
+                // is white letters drawn with the difference blend. Both are native on every backend.
+                let params = DrawParams {
+                    opacity: opacity * text.anim.opacity as f32,
+                    blend: text.fill.blend(blend),
+                    ..Default::default()
+                };
                 self.backend.draw(target, tex, place, &params);
                 self.backend.release(tex);
             }
