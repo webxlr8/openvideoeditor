@@ -177,3 +177,40 @@
 .duck-popover .error-text {
   color: #ff8a80;
 }
+
+/* The Speakers section (add-speakers-and-caption-tools 1.6). */
+.speakers .speaker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+.speakers .speaker-row input[type="color"] {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+.speakers .speaker-name {
+  flex: 1;
+  min-width: 80px;
+  font-size: 12px;
+}
+.speakers .speaker-pick {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.speakers .speakers-confirm {
+  margin: 6px 0 10px;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--bg-3, #23232a);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+}

@@ -400,6 +400,13 @@ export const commands = {
 	cancelLocalModelInstall: (id: string) => typedError<boolean, AppError>(__TAURI_INVOKE("cancel_local_model_install", { id })),
 	/**  Runs a read-only transcript tool (or a cutting tool with `apply: false`, a dry run) and returns its JSON result. */
 	transcriptQuery: (tool: string, args: string) => typedError<string, AppError>(__TAURI_INVOKE("transcript_query", { tool, args })),
+	/**
+	 *  The speakers, where each talks per media (source seconds), the files not identified yet, and whether the speaker
+	 *  model and the runtime are installed (with the download size, host and licence for the consent prompt).
+	 */
+	speakersView: () => typedError<string, AppError>(__TAURI_INVOKE("speakers_view")),
+	/**  Runs a speaker action on the open project as one revision and returns the new project. */
+	speakersEdit: (tool: string, args: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("speakers_edit", { tool, args })),
 	/**  Runs a cutting tool (`remove_words`, `remove_silence`) on the open project as one revision. */
 	transcriptCut: (tool: string, args: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("transcript_cut", { tool, args })),
 	/**  Every skill in the store, with the catalog address and the export targets. */

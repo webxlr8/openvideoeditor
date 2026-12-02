@@ -148,6 +148,12 @@ export interface MockControl {
   runtime: { installed: boolean; stepMs: number };
   /** The Transcript panel's stand-in: timeline words (as `get_transcript` gives them) and dead-air ranges. */
   transcript: { words: MockWord[]; pauses: { start: number; end: number }[] };
+  /** The Speakers section's stand-in: whether the speaker model is installed, and what `identify_speakers` finds
+   * (speakers, and per media the ranges `[start, end, speaker]` in source seconds). */
+  speakers: {
+    modelInstalled: boolean;
+    found: { speakers: { id: string; name: string; color: string }[]; media: Record<string, [number, number, string][]> };
+  };
   /** Ids of the supported agents that are "installed on this computer" (none unless a test says so). */
   localAgents: string[];
   /** Reports agents drafted (Help → Feedback), newest first. */
@@ -829,6 +835,7 @@ function createMock(): {
     captions: { installed: [], stepMs: 60 },
     runtime: { installed: false, stepMs: 20 },
     transcript: { words: [], pauses: [] },
+    speakers: { modelInstalled: true, found: { speakers: [], media: {} } },
     localAgents: [],
     onboarding: { ...SETTLED },
     skills: initialSkills(),
@@ -3288,6 +3295,72 @@ function createMock(): {
         return ok(JSON.stringify({ rev, dryRun: true, speechFound: true, changed: false, summary: `remove dead air (${t.pauses.length} cuts, ${total.toFixed(1)} s)`, ranges: t.pauses.map((p) => ({ clipId: "", start: p.start, end: p.end, wordIds: [] })), diff: t.pauses.length ? "--- timeline.tsx\n+++ timeline.tsx\n@@ -1,1 +1,1 @@\n-gap\n+" : "" }));
       }
       return fail("invalid_argument", `${tool} is not a transcript tool`);
+    },
+    // The Speakers section: the speaker tools over `control.speakers`; the state lives in the project, so undo
+    // restores it.
+    speakersView: () => {
+      track("speakersView");
+      const st = (project as { mockSpeakers?: MockControl["speakers"]["found"] } | null)?.mockSpeakers ?? { speakers: [], media: {} };
+      const media: Record<string, { identified: boolean; ranges: [number, number, string][] }> = {};
+      for (const m of project?.media ?? []) media[m.id] = { identified: !!st.media[m.id], ranges: st.media[m.id] ?? [] };
+      return ok(
+        JSON.stringify({
+          rev: project?.rev ?? 0,
+          speakers: st.speakers,
+          media,
+          model: { id: "campplus-voxceleb", installed: control.speakers.modelInstalled, runtimeInstalled: control.runtime.installed, downloadBytes: 29596979, host: "github.com", licence: "Apache-2.0" },
+        }),
+      );
+    },
+    speakersEdit: (tool: string, args: string) => {
+      track(`speakersEdit:${tool}`);
+      const a = JSON.parse(args) as Record<string, string | number | boolean | undefined>;
+      type St = MockControl["speakers"]["found"];
+      const copy = (v: St): St => JSON.parse(JSON.stringify(v)) as St;
+      const cur = (): St => copy((project as { mockSpeakers?: St } | null)?.mockSpeakers ?? { speakers: [], media: {} });
+      const put = (summary: string, f: (st: St) => void) =>
+        editProject(summary, (pv) => {
+          const st = cur();
+          f(st);
+          (pv as { mockSpeakers?: St }).mockSpeakers = st;
+        });
+      const has = (id: unknown) => cur().speakers.some((x) => x.id === id);
+      if (tool === "identify_speakers") {
+        if (!control.speakers.modelInstalled) return fail("unsupported", "The speaker model is not installed.");
+        return put("identify speakers", (st) => {
+          const found = copy(control.speakers.found);
+          for (const sp of found.speakers) if (!st.speakers.some((x) => x.id === sp.id)) st.speakers.push(sp);
+          for (const [m, r] of Object.entries(found.media)) if (a.redo || !st.media[m]) st.media[m] = r;
+        });
+      }
+      if (tool === "update_speaker") {
+        if (!has(a.id)) return fail("invalid_argument", `no speaker ${String(a.id)}`);
+        return put(a.name ? `rename speaker ${String(a.id)}` : `recolour speaker ${String(a.id)}`, (st) => {
+          const sp = st.speakers.find((x) => x.id === a.id);
+          if (sp && typeof a.name === "string") sp.name = a.name;
+          if (sp && typeof a.color === "string") sp.color = a.color;
+        });
+      }
+      if (tool === "merge_speakers") {
+        for (const id of [a.from, a.into]) if (!has(id)) return fail("invalid_argument", `no speaker ${String(id)}`);
+        return put(`merge speaker ${String(a.from)} into ${String(a.into)}`, (st) => {
+          for (const [m, r] of Object.entries(st.media))
+            if (!a.media || a.media === m) st.media[m] = r.map(([x, y, s]) => [x, y, s === a.from ? String(a.into) : s]);
+          if (!a.media) st.speakers = st.speakers.filter((x) => x.id !== a.from);
+        });
+      }
+      if (tool === "split_speaker") {
+        if (!has(a.id)) return fail("invalid_argument", `no speaker ${String(a.id)}`);
+        return put(`split speaker ${String(a.id)}`, (st) => {
+          const id = `S${st.speakers.length + 1}`;
+          st.speakers.push({ id, name: id, color: "#30a46c" });
+          const r = st.media[String(a.media)] ?? [];
+          const mine = r.filter((x) => x[2] === a.id);
+          const half = mine.slice(Math.ceil(mine.length / 2));
+          st.media[String(a.media)] = r.map((x) => (half.includes(x) ? [x[0], x[1], id] : x));
+        });
+      }
+      return fail("invalid_argument", `${tool} is not a speaker action`);
     },
     // The media panel: search returns `control.mediaSearch.result`; organise applies the steps to the mock media.
     mediaSearch: (args: string) => {

@@ -11,8 +11,9 @@
 )]
 #![cfg(feature = "media")]
 
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::sync::Arc;
 
 use ove_analyze::speakers::{self as sp, Window, cluster::normalized};
@@ -256,4 +257,73 @@ fn without_the_model_nothing_is_downloaded_and_nothing_changes() {
     assert_eq!(r["downloadBytes"], 29_596_979);
     assert_eq!(history(&lib, &models), n);
     assert!(!models.join("campplus-voxceleb").exists(), "nothing was downloaded");
+}
+
+/// One MCP request after another over `ove mcp`.
+fn mcp(lib: &Path, models: &Path, calls: &[(&str, Value)]) -> Vec<Value> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ove"))
+        .arg("--library")
+        .arg(lib)
+        .arg("mcp")
+        .env_remove("OVE_LIBRARY")
+        .env("OVE_MODELS_DIR", models)
+        .env("OVE_MCP_HOLD_MS", "0")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let mut replies = Vec::new();
+    let init = ("initialize", json!({"protocolVersion": "2025-06-18", "clientInfo": {"name": "contract"}}));
+    for (i, (method, params)) in std::iter::once(&init).chain(calls.iter()).enumerate() {
+        let msg = json!({"jsonrpc": "2.0", "id": i + 1, "method": method, "params": params});
+        let stdin = child.stdin.as_mut().unwrap();
+        writeln!(stdin, "{msg}").unwrap();
+        stdin.flush().unwrap();
+        let mut reply = String::new();
+        out.read_line(&mut reply).unwrap();
+        replies.push(serde_json::from_str::<Value>(&reply).unwrap());
+    }
+    let _ = child.kill();
+    replies.remove(0);
+    replies
+}
+
+#[test]
+fn the_speaker_tools_answer_their_contract_over_mcp() {
+    let d = tempfile::tempdir().unwrap();
+    let models = d.path().join("models");
+    let (lib, _) = setup(d.path());
+    let call = |name: &str, args: Value| ("tools/call", json!({"name": name, "arguments": args}));
+    let r = mcp(
+        &lib,
+        &models,
+        &[
+            ("tools/list", json!({})),
+            call("identify_speakers", json!({"project": "Talk"})),
+            call("merge_speakers", json!({"project": "Talk", "from": "S7", "into": "S1"})),
+            call("update_speaker", json!({"project": "Talk", "id": "S2", "name": "Host"})),
+            call("list_speakers", json!({"project": "Talk"})),
+            call("get_transcript", json!({"project": "Talk"})),
+        ],
+    );
+    let tools = r[0]["result"]["tools"].as_array().unwrap();
+    for name in ["identify_speakers", "list_speakers", "update_speaker", "merge_speakers", "split_speaker"] {
+        let t = tools.iter().find(|t| t["name"] == name).unwrap_or_else(|| panic!("{name} is listed"));
+        assert_eq!(t["inputSchema"]["type"], "object", "{name}");
+    }
+    let req = |name: &str| tools.iter().find(|t| t["name"] == name).unwrap()["inputSchema"]["required"].clone();
+    assert!(req("merge_speakers").as_array().unwrap().contains(&json!("from")));
+    assert!(req("split_speaker").as_array().unwrap().contains(&json!("media")));
+    assert_eq!(r[1]["result"]["isError"], false, "{}", r[1]);
+    assert_eq!(r[1]["result"]["structuredContent"]["added"].as_array().unwrap().len(), 3);
+    let refused = &r[2]["result"];
+    assert_eq!(refused["isError"], true);
+    assert_eq!(refused["structuredContent"]["error"]["code"], "speaker.unknown");
+    assert!(refused["structuredContent"]["error"]["message"].as_str().unwrap().contains("S7"));
+    assert_eq!(r[3]["result"]["isError"], false);
+    assert_eq!(r[4]["result"]["structuredContent"]["speakers"][1]["name"], "Host");
+    let runs = &r[5]["result"]["structuredContent"]["speakerRuns"];
+    assert_eq!(runs[1]["name"], "Host", "{runs}");
 }

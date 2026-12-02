@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ItemView_Serialize, PeakRangeView } from "./bindings";
 import "./audio.css";
 import { events } from "./bridge";
+import { speakerColorAt, speakerTint, useLatestSpeakers } from "./speakers";
 import type { EditResult } from "./edit";
 import { updateItem } from "./edit";
 import {
@@ -90,6 +91,8 @@ export function ClipAudioLayer({ item, width, height, onEdit }: ClipAudioLayerPr
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const version = useAnalysisVersion();
+  const speakers = useLatestSpeakers();
+  const tintOn = speakerTint();
   const [span, setSpan] = useState<[number, number]>([0, Math.min(width, MAX_CANVAS)]);
   const [loaded, setLoaded] = useState<{ key: string; view: PeakRangeView | null } | null>(null);
   const [drag, setDrag] = useState<GainDrag | null>(null);
@@ -153,8 +156,18 @@ export function ClipAudioLayer({ item, width, height, onEdit }: ClipAudioLayerPr
     const c = canvas.current;
     const ctx = c?.getContext?.("2d");
     if (!c || !ctx || !peaks || peaks.status !== "ready") return;
-    drawWaveform(ctx, peaks, src.reverse, cols, height, (x) => gainAt(audio, ((x0 + x + 0.5) / Math.max(1, width)) * len, len));
-  }, [peaks, audio, cols, height, x0, width, len, src.reverse]);
+    // Speaker tint (add-speakers-and-caption-tools): each column takes the colour of who talks at its source time.
+    const tinted = tintOn && speakers?.media[item.mediaId ?? ""]?.ranges.length ? speakers : null;
+    const colorOf = tinted
+      ? (x: number) => {
+          const f = (x0 + x + 0.5) / Math.max(1, width);
+          const t = src.from + (src.to - src.from) * f;
+          const c = speakerColorAt(tinted, item.mediaId, t);
+          return c ? `${c}cc` : null;
+        }
+      : undefined;
+    drawWaveform(ctx, peaks, src.reverse, cols, height, (x) => gainAt(audio, ((x0 + x + 0.5) / Math.max(1, width)) * len, len), undefined, colorOf);
+  }, [peaks, audio, cols, height, x0, width, len, src.reverse, src.from, src.to, speakers, tintOn, item.mediaId]);
 
   // Gain-line geometry.
   const yOf = (rel: number) => gainToY(lineGainAt(audio, rel), height);

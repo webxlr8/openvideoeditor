@@ -8,11 +8,11 @@
       identity; verify DER at most 15% on the 2-speaker 10-minute fixture and record the speed per OS in Results.
 - [x] 1.3 Implement cross-file matching with optimal assignment and centroid updates; verify the same person in 3
       files gets 1 speaker and two analysis orders give identical labels.
-- [ ] 1.4 Add the project speaker list and per-media speaker corrections to the document with migration, projection
+- [x] 1.4 Add the project speaker list and per-media speaker corrections to the document with migration, projection
       header printing and apply; verify round-trip, migration and merge tests and the agent-rename scenario.
-- [ ] 1.5 Add speaker runs to the timeline transcript; CLI `ove speakers` and MCP `identify_speakers`, documented in
+- [x] 1.5 Add speaker runs to the timeline transcript; CLI `ove speakers` and MCP `identify_speakers`, documented in
       `docs/cli/`; verify CLI and MCP contract tests including the unknown-speaker refusal.
-- [ ] 1.6 Audio panel Speakers section (rename, recolour, merge, split, threshold) and speaker tint on waveforms;
+- [x] 1.6 Audio panel Speakers section (rename, recolour, merge, split, threshold) and speaker tint on waveforms;
       verify UI tests for each action and that each action is one revision.
 
 ## 2. Caption building and subtitle files

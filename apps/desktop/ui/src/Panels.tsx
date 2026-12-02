@@ -34,6 +34,7 @@ import {
   usePreview,
 } from "./fx";
 import { DuckPopover } from "./DuckPopover";
+import { SpeakersSection } from "./SpeakersSection";
 import { Icon } from "./icons";
 import { fire, runCommand } from "./notify";
 import { PanelHint, selectFirst } from "./onboarding/PanelHint";
@@ -666,6 +667,7 @@ export function AudioPanel({
   onSelect,
   onPick = onSelect,
   onImport,
+  onError,
 }: PanelProps) {
   const sound = selection.filter(
     (i) => i.kind === "video" || i.kind === "audio",
@@ -799,6 +801,7 @@ export function AudioPanel({
         </button>
       </div>
       {ducking && <DuckPopover project={project} onEdit={onEdit} onClose={() => setDucking(false)} />}
+      <SpeakersSection project={project} onEdit={onEdit} onError={onError} />
       <h5 className="panel-sub">Audio clips</h5>
       {music.length === 0 && (
         <Empty>
