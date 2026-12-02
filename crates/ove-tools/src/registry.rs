@@ -1309,4 +1309,25 @@ pub static TOOLS: &[ToolSpec] = &[
         run: multicam::show_multicam,
         model: ModelText::Text,
     },
+    // Version forks (change add-timelines-nesting-and-multicam, task 4.1).
+    ToolSpec {
+        name: "fork_version",
+        aliases: &[],
+        about: timelines::FORK_VERSION_ABOUT,
+        args: timelines::FORK_VERSION_ARGS,
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: timelines::fork_version,
+        model: ModelText::Text,
+    },
+    ToolSpec {
+        name: "port_version",
+        aliases: &[],
+        about: timelines::PORT_VERSION_ABOUT,
+        args: timelines::PORT_VERSION_ARGS,
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: timelines::port_version,
+        model: ModelText::Text,
+    },
 ];

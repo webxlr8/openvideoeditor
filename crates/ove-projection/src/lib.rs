@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod apply;
+pub mod fork;
 pub mod format;
 pub mod lottie;
 pub mod merge;

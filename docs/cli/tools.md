@@ -232,4 +232,6 @@ ove source print Nope                              # exit 1
 | `create_multicam` |  | in-app, mcp, pinned | write | `project`? `media` `name`? `program`? `sync`? |
 | `switch_angle` |  | in-app, mcp, pinned | write | `project`? `from` `to`? `angle`? `audio`? `items`? `timeline`? |
 | `show_multicam` |  | in-app, mcp, pinned | read | `project`? `timeline`? |
+| `fork_version` |  | in-app, mcp, pinned | write | `project`? `name` `title`? `source`? |
+| `port_version` |  | in-app, mcp, pinned | write | `project`? `timeline` `prefer`? |
 <!-- tools:end -->

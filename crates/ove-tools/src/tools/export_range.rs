@@ -71,28 +71,42 @@ mod imp {
         ExportSettings { container: Container::Mov, video: video(VideoCodec::Dnxhr, "hq"), audio: pcm, ..base }
     }
 
-    /// The tracks a call names (ids or names), or every track that is not an audio track.
+    /// The tracks a call names (ids or names), or every track of the main timeline that is not an audio track. Only
+    /// the main timeline renders, so tracks of other timelines are refused (`timeline.scope`).
     pub fn chosen_tracks(doc: &Document, names: &[String]) -> Result<Vec<String>, Fail> {
+        let main = doc.timeline_tracks(ove_core::schema::MAIN_TIMELINE);
         if names.is_empty() {
-            return Ok(doc.project.tracks.iter().filter(|t| t.kind != "audio").map(|t| t.id.clone()).collect());
+            return Ok(main.iter().filter(|t| t.kind != "audio").map(|t| t.id.clone()).collect());
         }
         names
             .iter()
             .map(|n| {
-                doc.project
+                let t = doc
+                    .project
                     .tracks
                     .iter()
                     .find(|t| t.id == *n || t.name.eq_ignore_ascii_case(n))
-                    .map(|t| t.id.clone())
-                    .ok_or_else(|| Fail::new("track.unknown", format!("there is no track {n:?}")))
+                    .ok_or_else(|| Fail::new("track.unknown", format!("there is no track {n:?}")))?;
+                if t.timeline_id() != ove_core::schema::MAIN_TIMELINE {
+                    return Err(Fail::new(
+                        "timeline.scope",
+                        format!("track {} is in timeline {}; save a range of the main timeline", t.id, t.timeline_id()),
+                    ));
+                }
+                Ok(t.id.clone())
             })
             .collect()
     }
 
     /// The document with only the items of `tracks` (what render in place renders).
     fn only_tracks(doc: &Document, tracks: &[String]) -> Result<Document, Fail> {
-        let others: Vec<String> =
-            doc.project.items.values().filter(|i| !tracks.contains(&i.track_id)).map(|i| i.id.clone()).collect();
+        // Items of other timelines stay: nests on the chosen tracks draw them.
+        let others: Vec<String> = doc
+            .timeline_items(ove_core::schema::MAIN_TIMELINE)
+            .into_iter()
+            .filter(|i| !tracks.contains(&i.track_id))
+            .map(|i| i.id.clone())
+            .collect();
         if others.is_empty() {
             return Ok(doc.clone());
         }
@@ -103,7 +117,7 @@ mod imp {
 
     /// True when a visual track outside `tracks` has content in the range.
     fn others_show(doc: &Document, tracks: &[String], a: Micros, b: Micros) -> bool {
-        doc.project.items.values().any(|i| {
+        doc.timeline_items(ove_core::schema::MAIN_TIMELINE).into_iter().any(|i| {
             !tracks.contains(&i.track_id)
                 && i.end > a
                 && i.start < b

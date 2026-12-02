@@ -151,3 +151,87 @@ pub fn flatten_nest(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
     let item = a.req_str("item")?.to_string();
     commit(ctx, a, |d| timelines::flatten(d, &item).map_err(refused))
 }
+
+pub const FORK_VERSION_ABOUT: &str = "Fork a named version into a new timeline, as one revision: the version's main timeline (or `source`) is copied with new ids, remembering where each came from. Edit the fork like any timeline, then bring its changes back with port_version.";
+pub const FORK_VERSION_ARGS: &[Arg] = &[
+    crate::registry::PROJECT,
+    req("name", Str, "Version name"),
+    arg("title", Str, "Name of the new timeline (default: the version name)"),
+    arg("source", Str, "Timeline of the version to fork (default the main timeline)"),
+];
+
+pub const PORT_VERSION_ABOUT: &str = "Port a fork's changes back onto the timeline it was forked from, as one revision, with the three-way merge (base: the version it was forked from). Edits made to the source since then are kept; conflicts follow `prefer` (file: the fork wins, the default; editor: the source wins) and are listed. A fork with no edits changes nothing.";
+pub const PORT_VERSION_ARGS: &[Arg] = &[
+    crate::registry::PROJECT,
+    req("timeline", Str, "The fork's timeline id"),
+    arg("prefer", Str, "file (the fork wins conflicts, default) or editor (the source wins)"),
+];
+
+fn projection_refusal(r: ove_projection::Refusal) -> Fail {
+    Fail::new(r.code.clone(), r.to_string()).details(json!({"diagnostics": r.diagnostics}))
+}
+
+pub fn fork_version(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
+    let name = a.req_str("name")?.to_string();
+    let title = a.str("title").unwrap_or(&name).to_string();
+    let source = a.str("source").unwrap_or(ove_core::schema::MAIN_TIMELINE).to_string();
+    let bundle = ctx.bundle(a.project())?;
+    edit(ctx, &bundle, |w| {
+        let v = ove_store::versions::find(w.bundle(), &name)?;
+        let vdoc = ove_store::versions::doc(w.bundle(), &v)?;
+        let id = timelines::fresh_timeline_id(w.doc(), &title);
+        let ops = ove_projection::fork::fork_ops(w.doc(), &vdoc, &name, v.rev, &source, &id, &title)
+            .map_err(projection_refusal)?;
+        let summary = format!("Fork version \"{name}\" as timeline {title}");
+        let rev = w.apply(ops, summary.clone())?;
+        let text = format!("rev {rev}: {summary} ({id}){}", via(w));
+        Ok(Receipt::new(json!({"rev": rev, "timeline": id, "details": timeline_json(w.doc(), &id)}), text))
+    })
+}
+
+pub fn port_version(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
+    let fork = a.req_str("timeline")?.to_string();
+    let prefer = match a.str("prefer") {
+        None | Some("file") => ove_projection::Prefer::File,
+        Some("editor") => ove_projection::Prefer::Editor,
+        Some(o) => return Err(Fail::new("argument.invalid", format!("`prefer` is file or editor, not {o}"))),
+    };
+    let bundle = ctx.bundle(a.project())?;
+    edit(ctx, &bundle, |w| {
+        let doc = w.doc().clone();
+        let (source, rev, version, _) = ove_projection::fork::forked_from(&doc, &fork)
+            .ok_or_else(|| Fail::new("fork.missing", format!("timeline {fork} is not a fork of a named version")))?;
+        let v = ove_store::versions::find(w.bundle(), &version)?;
+        let vdoc = ove_store::versions::doc(w.bundle(), &v)?;
+        let text = ove_projection::fork::port_text(&doc, &fork).map_err(projection_refusal)?;
+        let base_for = |r: i64| {
+            if r == rev {
+                Ok(vdoc.clone())
+            } else {
+                Err(ove_projection::BaseError { code: "rev.pruned".into(), message: format!("no version at rev {r}") })
+            }
+        };
+        let plan = ove_projection::plan(&ove_projection::ApplyInput {
+            text: &text,
+            current: &doc,
+            base_for: &base_for,
+            bundle: Some(w.bundle()),
+            prefer,
+            now_ms: crate::fail::now_ms(),
+        })
+        .map_err(projection_refusal)?;
+        let mut v = crate::tools::timeline::plan_json(&plan);
+        v["timeline"] = json!(source);
+        if plan.ops.is_empty() {
+            v["rev"] = json!(w.rev());
+            v["changed"] = json!(false);
+            return Ok(Receipt::new(v, format!("no changes to port from {fork} (rev {})", w.rev())));
+        }
+        let summary =
+            format!("Port {} to {}: {}", doc.timeline_name(&fork), doc.timeline_name(&source), plan.summary());
+        let rev = w.apply(plan.ops.clone(), summary)?;
+        v["rev"] = json!(rev);
+        v["changed"] = json!(true);
+        Ok(Receipt::new(v, format!("rev {rev}: {}{}", crate::tools::timeline::plan_text(&plan), via(w))))
+    })
+}

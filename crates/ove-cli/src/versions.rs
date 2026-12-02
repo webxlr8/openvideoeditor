@@ -31,10 +31,39 @@ pub enum VersionCmd {
     Diff { project: String, from: String, to: Option<String> },
     /// Make the timeline equal to a version again (one undoable revision).
     Restore { project: String, name: String },
+    /// Fork a version into a new timeline (--as-timeline), to edit it beside the current cut.
+    Fork {
+        project: String,
+        name: String,
+        /// Fork into a timeline of the project (the only kind of fork).
+        #[arg(long = "as-timeline", required = true)]
+        as_timeline: bool,
+        /// Name of the new timeline (default: the version name).
+        #[arg(long)]
+        title: Option<String>,
+        /// Timeline of the version to fork (default the main timeline).
+        #[arg(long)]
+        source: Option<String>,
+    },
+    /// Port a fork's changes back onto the timeline it came from, with the three-way merge.
+    Port {
+        project: String,
+        /// The fork's timeline id.
+        timeline: String,
+        /// Which side wins a conflict: file (the fork, default) or editor (the source).
+        #[arg(long)]
+        prefer: Option<String>,
+    },
 }
 
 pub fn run(ctx: &Ctx, cmd: &VersionCmd) -> Out {
     match cmd {
+        VersionCmd::Fork { project, name, title, source, .. } => {
+            ctx.tool("fork_version", json!({"project": project, "name": name, "title": title, "source": source}))
+        }
+        VersionCmd::Port { project, timeline, prefer } => {
+            ctx.tool("port_version", json!({"project": project, "timeline": timeline, "prefer": prefer}))
+        }
         VersionCmd::Save { project, name, note } => {
             ctx.tool("save_version", json!({"project": project, "name": name, "note": note}))
         }

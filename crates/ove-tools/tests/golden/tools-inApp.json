@@ -2411,5 +2411,61 @@
       "additionalProperties": false
     },
     "eager_input_streaming": true
+  },
+  {
+    "name": "fork_version",
+    "description": "Fork a named version into a new timeline, as one revision: the version's main timeline (or `source`) is copied with new ids, remembering where each came from. Edit the fork like any timeline, then bring its changes back with port_version.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "name": {
+          "type": "string",
+          "description": "Version name"
+        },
+        "title": {
+          "type": "string",
+          "description": "Name of the new timeline (default: the version name)"
+        },
+        "source": {
+          "type": "string",
+          "description": "Timeline of the version to fork (default the main timeline)"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
+  },
+  {
+    "name": "port_version",
+    "description": "Port a fork's changes back onto the timeline it was forked from, as one revision, with the three-way merge (base: the version it was forked from). Edits made to the source since then are kept; conflicts follow `prefer` (file: the fork wins, the default; editor: the source wins) and are listed. A fork with no edits changes nothing.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "timeline": {
+          "type": "string",
+          "description": "The fork's timeline id"
+        },
+        "prefer": {
+          "type": "string",
+          "description": "file (the fork wins conflicts, default) or editor (the source wins)"
+        }
+      },
+      "required": [
+        "timeline"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
   }
 ]
