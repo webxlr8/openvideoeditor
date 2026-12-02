@@ -581,7 +581,7 @@ fn a_200_turn_chat_is_summarised_to_stay_under_the_limit_with_tool_pairs_intact(
     let mut host = TestHost::new(project(d.path()), vec![]);
     let store = ChatStore::for_bundle(host.project.bundle());
     let chat = store.create("long", "claude-sonnet-5-5").unwrap();
-    let big = "x".repeat(2_000);
+    let big = "x".repeat(4_000);
     for i in 0..200 {
         let recs = [
             Record::User { id: format!("u_{i}"), text: format!("step {i}"), time: i },
@@ -606,7 +606,10 @@ fn a_200_turn_chat_is_summarised_to_stay_under_the_limit_with_tool_pairs_intact(
             store.append(&chat.id, r).unwrap();
         }
     }
-    let limit = 20_000;
+    // The limit sits a fixed margin above what every request costs before any message (system prompt and tool
+    // definitions), so the test does not depend on how many tools the registry has.
+    let overhead = estimate_tokens(&ove_agent::agent::request_body(&TurnConfig::default(), &[]));
+    let limit = overhead + 12_000;
     let cfg = TurnConfig { compact_at_tokens: Some(limit), ..TurnConfig::default() };
     let before = ove_agent::agent::request_body(&cfg, &ove_agent::chat::messages(&store.records(&chat.id)));
     assert!(estimate_tokens(&before) > 5 * limit, "the synthetic chat is well over the limit");
@@ -625,7 +628,7 @@ fn a_200_turn_chat_is_summarised_to_stay_under_the_limit_with_tool_pairs_intact(
     }
     let reqs = server.requests.lock().unwrap();
     let summaries = reqs.iter().filter(|r| r.get("tools").is_none()).count();
-    assert_eq!(summaries, 1, "one cheap call; the next turn still fits");
+    assert_eq!(summaries, 1, "one cheap call; the next turn still fits (overhead {overhead}, limit {limit} tokens)");
     let summary_req = reqs.iter().find(|r| r.get("tools").is_none()).unwrap();
     assert_eq!(summary_req["model"], "claude-haiku-5-5");
     assert!(summary_req["max_tokens"].as_u64().unwrap() <= 2000);
