@@ -63,9 +63,15 @@ canvas aspect. CSS previews are removed.
 Alternative: keep CSS previews (they drift from the export).
 
 ### D7. Per-word styles
-Caption word timings gain an optional `style` with `color`, `scale` and `emphasis`. It prints in `timeline.tsx` and is
-typed in `timeline.d.ts`. Word animations still apply on top. The Inspector lets the person click a word to style it.
-Alternative: split a caption into several text items per styled word (breaks timing and editing).
+Per-word styles use the item's `textSpans` list, which add-viewer-interaction-and-text-fills added for text and caption
+items: a word index range with `color`, `scale` and `fontWeight` (emphasis is bold, weight 700), plus `fontStyle` and
+`backgroundColor`. It is in the schema, prints in `timeline.tsx`, is typed in `timeline.d.ts`, merges like any field,
+and apply drops spans past the last word with a warning naming the item (`textSpans.dropped`). The caption renderer
+already draws it, and word animations still apply on top. This change adds the Inspector part: click a word of the
+caption, then set its colour, size and emphasis; each change is one revision.
+Alternatives: a `style` inside each word timing (a second way to say the same thing, which print, merge and the
+renderer would all have to learn); split a caption into several text items per styled word (breaks timing and
+editing).
 
 ### D8. Translation through the agent
 `translate_captions {track, language}` asks the connected agent (in-app or external) for the text of each caption id
@@ -100,7 +106,64 @@ with the new fields keeps them through the existing unknown-field round trip in 
   this capability waits.
 - GPU vendor runtimes that need a licence ruling (DirectML) are off by default; CPU is the fallback.
 
+## Speaker model licence review (task 1.1, gate 3)
+
+Checked 2026-12-02. The gate asks for permissive weights, not only permissive code.
+
+| Candidate | Code | Weights | Result |
+| --- | --- | --- | --- |
+| CAM++ VoxCeleb (`iic/speech_campplus_sv_en_voxceleb_16k`, ModelScope) | Apache-2.0 (3D-Speaker) | Apache-2.0: the model card front matter at commit `032b8131…` and the ModelScope `License` field | Chosen |
+| WeSpeaker ResNet34 VoxCeleb | Apache-2.0 | WeSpeaker's own docs say pretrained models follow their dataset's licence (VoxCeleb: CC BY 4.0); some Hugging Face copies say Apache-2.0. The sources disagree. | Not chosen: unclear weights licence, and CC BY 4.0 is not on our list |
+
+CAM++ was trained on VoxCeleb2 (CC BY 4.0 data). The dataset licence covers the data; the weights' publisher releases
+the weights under Apache-2.0. This is recorded in `tools/notices/campplus.md`.
+
+Files: the app uses the sherpa-onnx project's ONNX conversion (Apache-2.0), a GitHub release asset pinned by SHA-256
+and size. The upstream checkpoint is PyTorch, so the conversion is what makes the upstream model usable as published;
+no export of our own and no hosting is needed, and nothing was published. The conversion was checked against the
+checkpoint with `OVE_PYTHON -I` (checkpoint in its own folder, SHA-256 recorded, loaded with `weights_only=True`):
+cosine 1.000000 on the three example recordings of the model repository. The release asset was uploaded again on
+2026-11-19; a changed upload fails the SHA-256 check and does not install. If that happens, the model moves under the
+owner's single hosting decision.
+
+Download: 29.6 MB, below the 50 MB line, but it always needs the person's consent (`manifest::ALWAYS_ASK`), shows its
+size, host and licence, and agents never start it.
+
+The model takes 80-band Kaldi-style filter-bank frames with the mean over time removed (`feature_normalize_type:
+global-mean`), computed from samples in -1..1, and gives a 512-value embedding. The app computes the filter bank
+itself (`ove-analyze/src/speakers/fbank.rs`); the parity test compares it to the reference's frames.
+
 ## Results
 
-To be filled during implementation: DER on the 2-speaker fixture, cross-file identity accuracy, embedding speed per OS,
-segmentation time for a 1-hour transcript.
+### Speakers (tasks 1.2, 1.3), Windows 11 x64, CPU, 2026-12-02
+
+Fixtures: `tools/speaker-fixture/make-fixture.ps1` builds them with the speech voices built into Windows (nothing is
+downloaded or committed). The reference marks each sentence where the voice is audible. Test:
+`crates/ove-cli/tests/speakers_model.rs` (ignored by default; it needs the fixtures, the model files and ONNX Runtime).
+
+| Measure | Result |
+| --- | --- |
+| DER, 2 voices, 10.3 min (`two-speakers`, 145 sentences), collar 0.25 s | 0.00% (missed 0.0 s, false alarm 0.0 s, confusion 0.0 s); 2 speakers found |
+| DER, same fixture, no collar | 1.96% |
+| DER, two real voices (the model repository's three example recordings joined, 25 s), collar 0.25 s | 5.06%; 2 speakers found |
+| Cross-file: voice A in 3 files (`file-a` with B, `file-b` with C, `file-c` alone) | one speaker (S1) in all three; 3 speakers in total |
+| Two analysis orders (a, b, c and c, b, a; each file analysed alone, then identified together) | identical `speakerMap`s |
+| Speed: identify on the 10.3 min file, first run (voice activity, filter bank, embeddings in the model worker, clustering; worker start included) | 7.7 s = 1.25% of real time (target at most 5%) |
+| Identify again from the cache | 0.11 s |
+| Filter bank against the reference implementation | largest difference below 2e-3 (log energy) |
+
+Limits of these numbers: synthetic voices are easier to tell apart than real people, and the real-voice sample is
+short. A labelled real interview is on the owner checklist, with the macOS speed.
+
+### Captions (tasks 2.1, 3.1), Windows 11 x64, 2026-12-02
+
+| Measure | Result |
+| --- | --- |
+| Segmentation of a 1-hour transcript (10,800 words, about 3,000 different words), 2-line limit measured with the renderer's caption layout, release build, cold measurement cache | 9:16: 3.98 s (2,609 captions); 16:9: 2.83 s (1,380 captions) |
+| Same, debug build | 9:16: 4.77 s; 16:9: 3.33 s |
+| 2-line limit at 9:16 and 16:9 (`crates/ove-cli/tests/captions.rs`) | no caption above 2 lines at the reference size or at twice it; texts pinned in `tests/golden/captions-*.txt` |
+| Gallery previews (`crates/ove-render/tests/caption_preview.rs`) | all 21 styles: every preview frame equals the export frame at the same caption time, at 9:16 and 16:9 |
+
+The measurement cache keeps the size of every word it has drawn (layout needs only sizes), so each different word is
+rasterised once. Before that change the same 1-hour run took 13.1 s (debug), because the 600-image cache was cleared
+over and over.

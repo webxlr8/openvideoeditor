@@ -2,37 +2,37 @@
 
 ## 1. Speaker identity
 
-- [ ] 1.1 Review the licences of the candidate speaker-model weights and pin one model with its SHA-256 and size;
+- [x] 1.1 Review the licences of the candidate speaker-model weights and pin one model with its SHA-256 and size;
       verify the licence review is recorded in design.md and the model downloads through the shared downloader.
 - [ ] 1.2 Implement window embeddings over speech cells, per-file clustering and per-word labels, cached by content
       identity; verify DER at most 15% on the 2-speaker 10-minute fixture and record the speed per OS in Results.
-- [ ] 1.3 Implement cross-file matching with optimal assignment and centroid updates; verify the same person in 3
+- [x] 1.3 Implement cross-file matching with optimal assignment and centroid updates; verify the same person in 3
       files gets 1 speaker and two analysis orders give identical labels.
-- [ ] 1.4 Add the project speaker list and per-media speaker corrections to the document with migration, projection
+- [x] 1.4 Add the project speaker list and per-media speaker corrections to the document with migration, projection
       header printing and apply; verify round-trip, migration and merge tests and the agent-rename scenario.
-- [ ] 1.5 Add speaker runs to the timeline transcript; CLI `ove speakers` and MCP `identify_speakers`, documented in
+- [x] 1.5 Add speaker runs to the timeline transcript; CLI `ove speakers` and MCP `identify_speakers`, documented in
       `docs/cli/`; verify CLI and MCP contract tests including the unknown-speaker refusal.
-- [ ] 1.6 Audio panel Speakers section (rename, recolour, merge, split, threshold) and speaker tint on waveforms;
+- [x] 1.6 Audio panel Speakers section (rename, recolour, merge, split, threshold) and speaker tint on waveforms;
       verify UI tests for each action and that each action is one revision.
 
 ## 2. Caption building and subtitle files
 
-- [ ] 2.1 Add segmentation settings (words, characters, lines, gap, case) with the renderer-based fit check and the gap
+- [x] 2.1 Add segmentation settings (words, characters, lines, gap, case) with the renderer-based fit check and the gap
       and overlap pass; verify golden tests at 9:16 and 16:9 and the impossible-limit warning.
-- [ ] 2.2 Expose the settings in the Captions panel, `ove audio captions` flags from docs/spec/cli.md and
+- [x] 2.2 Expose the settings in the Captions panel, `ove audio captions` flags from docs/spec/cli.md and
       `caption_from_transcript` options; verify CLI and MCP tests and the docs examples.
-- [ ] 2.3 Implement the SRT and WebVTT parser with encoding detection, and import as one revision; verify a fixture
+- [x] 2.3 Implement the SRT and WebVTT parser with encoding detection, and import as one revision; verify a fixture
       corpus (CRLF, BOM, Windows-1252, styling tags, hours above 99, broken time line).
-- [ ] 2.4 Implement SRT and WebVTT export with optional WebVTT word timestamps; CLI `ove captions import|export`, MCP
+- [x] 2.4 Implement SRT and WebVTT export with optional WebVTT word timestamps; CLI `ove captions import|export`, MCP
       `import_subtitles` and `export_subtitles`, panel buttons; verify the round-trip and no-caption-track scenarios.
 
 ## 3. Styles and translation
 
-- [ ] 3.1 Render gallery previews with `ove-render`, cached per preset and aspect, and remove CSS previews; verify a
+- [x] 3.1 Render gallery previews with `ove-render`, cached per preset and aspect, and remove CSS previews; verify a
       golden test that preview frames equal export frames.
-- [ ] 3.2 Add optional per-word styles (colour, scale, emphasis) to caption word timings, `timeline.d.ts`, the
+- [x] 3.2 Add optional per-word styles (colour, scale, emphasis) to caption word timings, `timeline.d.ts`, the
       renderer and the Inspector; verify schema round-trip, the out-of-range warning and golden frames.
-- [ ] 3.3 Implement `translate_captions` through the connected agent with id validation, one retry and character-share
+- [x] 3.3 Implement `translate_captions` through the connected agent with id validation, one retry and character-share
       word timing; CLI `ove captions translate`; verify mock-agent tests for success, wrong ids and no agent.
 
 ## 4. Integration checks

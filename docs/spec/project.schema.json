@@ -112,6 +112,27 @@
             }
           },
           "description": "Media panel folders that hold no media yet, and smart folders (saved queries)."
+        },
+        "speakers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Speaker id (`S1`, `S2`, …); never changes."
+              },
+              "name": {
+                "type": "string",
+                "description": "Display name."
+              },
+              "color": {
+                "type": "string",
+                "description": "Tint colour, `#rrggbb`."
+              }
+            }
+          },
+          "description": "Project speakers (see Speaker): who speaks, matched across media files."
         }
       }
     },
@@ -190,6 +211,10 @@
         "label": {
           "type": "string",
           "description": "Multicam member label shown in the angle grid."
+        },
+        "language": {
+          "type": "string",
+          "description": "Caption track language (ISO 639-1), set on translated caption tracks."
         }
       }
     },
@@ -255,6 +280,11 @@
             }
           },
           "description": "Saved source ranges of this media, shown under it and dragged like media."
+        },
+        "speakerMap": {
+          "type": "object",
+          "properties": {},
+          "description": "Project speaker id of each local speaker cluster of this file (`c0`, or a split part `c0a`/`c0b`)."
         }
       }
     },
@@ -5638,6 +5668,10 @@
               },
               "description": "Track ids of the members whose sound plays; absent means the angle's."
             },
+            "seam": {
+              "type": "string",
+              "description": "Id of the program item an angle switch split this one from; a later switch joins them again when they match."
+            },
             "transform": {
               "type": "object",
               "properties": {
@@ -6266,6 +6300,9 @@
         },
         "forkedFrom": {
           "description": "For a timeline forked from a named version: {timeline, rev, version, idMap} (the source timeline, the version's revision, the version name, and fork id → source id for items and tracks)."
+        },
+        "trackOrigins": {
+          "description": "For a timeline made by nesting: {track id: parent track id}, the parent track each of its tracks took items from; flattening puts them back there."
         }
       }
     }

@@ -121,6 +121,7 @@ pub fn project_schema() -> Value {
                     "markers": {"type": "array", "items": {"$ref": "#/$defs/marker"}},
                     "timelines": {"type": "array", "items": {"$ref": "#/$defs/timeline"}},
                     "folders": schema::project_field("folders").map(field_schema).unwrap_or(Value::Null),
+                    "speakers": schema::project_field("speakers").map(field_schema).unwrap_or(Value::Null),
                 },
             },
             "media": {"type": "array", "items": {"$ref": "#/$defs/registryEntry"}},
@@ -238,6 +239,11 @@ Conventions:\n\
     s.push_str("## Marker (`project.markers[]`)\n\nWritten in time order, then id; omitted when there are none.\n\n");
     let mkf: Vec<&Field> = schema::MARKER_FIELDS.iter().collect();
     table(&mut s, &mkf, &["id", "at"]);
+    s.push_str(
+        "## Speaker (`project.speakers[]`)\n\nSpeaker ids are unique. Each media item's `speakerMap` names the speaker of each of its local speaker clusters.\n\n",
+    );
+    let spf: Vec<&Field> = schema::SPEAKER_FIELDS.iter().collect();
+    table(&mut s, &spf, &["id", "name", "color"]);
     s.push_str(
         "## Timeline (`project.timelines[]`)
 

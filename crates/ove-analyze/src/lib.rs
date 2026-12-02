@@ -15,6 +15,7 @@ pub mod guides;
 pub mod image;
 pub mod look;
 pub mod peaks;
+pub mod speakers;
 pub mod storyboard;
 pub mod sync;
 pub mod sync_place;

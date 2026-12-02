@@ -4,6 +4,7 @@
 pub mod audio;
 pub mod backend;
 pub mod canvas;
+pub mod caption_preview;
 pub mod captions;
 pub mod captions_presets;
 pub mod color;

@@ -14,6 +14,7 @@ pub mod print;
 pub mod read;
 pub mod scope;
 pub mod spans;
+pub mod speakers;
 pub mod textedit;
 pub mod typings;
 pub mod verify;

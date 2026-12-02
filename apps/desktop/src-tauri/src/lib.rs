@@ -39,6 +39,7 @@ pub mod scripted_dialogs;
 pub mod scrub;
 pub mod search;
 pub mod skills;
+pub mod speakers;
 pub mod spend;
 pub mod storage;
 pub mod support;
@@ -299,6 +300,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             models::cancel_local_model_install,
             // The Transcript panel (add-transcript-editing).
             transcript::transcript_query,
+            captions::import_subtitles_file,
+            captions::caption_preview,
+            captions::export_subtitles_file,
+            speakers::speakers_view,
+            speakers::speakers_edit,
             transcript::transcript_cut,
             // Settings → Skills (add-agent-skills-and-connectors).
             skills::skills_view,

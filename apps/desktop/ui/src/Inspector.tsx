@@ -1,6 +1,7 @@
 // Properties of the selected item. Every control commits one revision when the gesture ends (slider released,
 // field confirmed); while dragging, the value is shown locally.
 
+import { WordStyles } from "./WordStyles";
 import { useEffect, useState } from "react";
 import type { ItemView_Serialize, ProjectView_Serialize } from "./bindings";
 import { commands } from "./bridge";
@@ -1174,6 +1175,9 @@ function CaptionEditor({
             <option value="bottom">Bottom</option>
           </select>
         </label>
+      </Section>
+      <Section title="Word styles">
+        <WordStyles detail={detail} set={set} />
       </Section>
       <Section title="Transcript">
         <p className="muted small">

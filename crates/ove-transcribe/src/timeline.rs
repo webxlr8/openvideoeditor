@@ -177,6 +177,9 @@ pub struct TimelineWord {
     pub filler: bool,
     /// A word that is a filler only in some contexts ("like"): flagged, never selected by default.
     pub context_filler: bool,
+    /// The project speaker who says it, when the media's speakers were identified (add-speakers-and-caption-tools).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<String>,
 }
 
 /// A sentence of the timeline transcript (segments mode).
@@ -237,6 +240,7 @@ pub fn words(clips: &[SourceClip], transcripts: &HashMap<String, Transcript>) ->
                 media_id: clip.media_id.clone(),
                 source_start: secs(w.start_us),
                 source_end: secs(w.end_us),
+                speaker: None,
             });
         }
     }
@@ -266,6 +270,51 @@ pub fn page(
         next_offset: (end < total).then_some(end),
         untranscribed,
     }
+}
+
+/// A run of consecutive words of one speaker (add-speakers-and-caption-tools).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeakerRun {
+    pub speaker: String,
+    pub name: String,
+    /// Timeline seconds.
+    pub start: f64,
+    pub end: f64,
+    pub first_word: String,
+    pub last_word: String,
+    pub words: usize,
+}
+
+/// Runs of consecutive words with the same speaker; words without a speaker end a run and start none. `name` gives
+/// a speaker's display name.
+pub fn speaker_runs(words: &[TimelineWord], name: &dyn Fn(&str) -> String) -> Vec<SpeakerRun> {
+    let mut out: Vec<SpeakerRun> = Vec::new();
+    let mut open = false;
+    for w in words {
+        let Some(s) = &w.speaker else {
+            open = false;
+            continue;
+        };
+        match out.last_mut() {
+            Some(r) if open && r.speaker == *s => {
+                r.end = r.end.max(w.end);
+                r.last_word = w.id.clone();
+                r.words += 1;
+            }
+            _ => out.push(SpeakerRun {
+                speaker: s.clone(),
+                name: name(s),
+                start: w.start,
+                end: w.end,
+                first_word: w.id.clone(),
+                last_word: w.id.clone(),
+                words: 1,
+            }),
+        }
+        open = true;
+    }
+    out
 }
 
 /// Groups words into sentences: a new segment after a word ending in `.`, `?` or `!`, at a clip change, or after a

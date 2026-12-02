@@ -217,11 +217,11 @@ fn mcp_lists_the_local_models() {
     assert_eq!(ids[..3], ["whisper-tiny", "whisper-base", "whisper-small"]);
     // The inference runtime is listed on the platforms it is pinned for.
     let runtime = ove_models::manifest::RuntimePlatform::current().is_some();
-    assert_eq!(ids[3..5], ["silero-vad", "siglip2-base"]);
-    assert_eq!(ids.len(), if runtime { 6 } else { 5 }, "{ids:?}");
+    assert_eq!(ids[3..6], ["silero-vad", "siglip2-base", "campplus-voxceleb"]);
+    assert_eq!(ids.len(), if runtime { 7 } else { 6 }, "{ids:?}");
     if runtime {
-        assert_eq!(ids[5], "onnxruntime");
-        assert_eq!(models[5]["host"], "files.pythonhosted.org");
+        assert_eq!(ids[6], "onnxruntime");
+        assert_eq!(models[6]["host"], "files.pythonhosted.org");
     }
     assert!(models.iter().all(|m| m["installed"] == false && m["bytes"].as_u64().unwrap() > 0));
 

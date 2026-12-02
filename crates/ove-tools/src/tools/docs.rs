@@ -60,6 +60,16 @@ pub const TOPICS: &[(&str, &str, &str)] = &[
         include_str!("../../../../docs/cli/transcript.md"),
     ),
     (
+        "speakers",
+        "speakers: who speaks when, matched across files; rename, merge, split",
+        include_str!("../../../../docs/cli/speakers.md"),
+    ),
+    (
+        "captions",
+        "captions: build from the transcript with limits, SRT/WebVTT import and export, translation",
+        include_str!("../../../../docs/cli/captions.md"),
+    ),
+    (
         "skills",
         "skills: playbooks agents read (store, builtin skills, list / show)",
         include_str!("../../../../docs/cli/skills.md"),

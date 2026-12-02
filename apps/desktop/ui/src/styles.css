@@ -2698,3 +2698,15 @@ button.timeline-tab {
   left: 4px;
   font-size: 11px;
 }
+
+/* Per-word caption styles in the Inspector (add-speakers-and-caption-tools D7). */
+.word-styles .chip-sm.styled {
+  text-decoration: underline;
+}
+.word-styles .word-style-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}

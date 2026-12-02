@@ -57,6 +57,13 @@ verified. It needs consent like any model over 50 MB, and the inference runtime.
 hold until the owner signs off its licence review (see `openspec/changes/add-semantic-media-search/design.md`).
 See [media-search.md](media-search.md).
 
+## Speakers
+
+The speaker model `campplus-voxceleb` (CAM++ trained on VoxCeleb2; weights licence Apache-2.0) is a 29.6 MB download
+from `github.com` (the sherpa-onnx project's ONNX conversion, pinned by size and SHA-256). It is below 50 MB, but it
+always needs consent, like a large model: an agent, an MCP call or a feature never starts its download. It runs in
+the model worker on the inference runtime. See [speakers.md](speakers.md) and `tools/notices/campplus.md`.
+
 ## The inference runtime
 
 Voice activity detection and the other ONNX models run on ONNX Runtime 1.32.0 (MIT, by Microsoft), which is not in the

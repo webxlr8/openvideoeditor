@@ -408,6 +408,29 @@ export const commands = {
 	cancelLocalModelInstall: (id: string) => typedError<boolean, AppError>(__TAURI_INVOKE("cancel_local_model_install", { id })),
 	/**  Runs a read-only transcript tool (or a cutting tool with `apply: false`, a dry run) and returns its JSON result. */
 	transcriptQuery: (tool: string, args: string) => typedError<string, AppError>(__TAURI_INVOKE("transcript_query", { tool, args })),
+	/**
+	 *  Imports an SRT or WebVTT file as a new caption track (one revision). `path: None` asks with an open dialog;
+	 *  `None` when cancelled.
+	 */
+	importSubtitlesFile: (path: string | null) => typedError<ProjectView_Serialize | null, AppError>(__TAURI_INVOKE("import_subtitles_file", { path })),
+	/**
+	 *  A caption style's gallery preview (add-speakers-and-caption-tools D6): the frames of a short sample caption drawn
+	 *  by the export renderer at the project's aspect, as PNG data URLs for the gallery to loop. Cached per style and
+	 *  aspect.
+	 */
+	captionPreview: (presetId: string, aspect: string) => typedError<string[], AppError>(__TAURI_INVOKE("caption_preview", { presetId, aspect })),
+	/**
+	 *  Writes the first caption track as SRT or WebVTT (`format` srt | vtt), with WebVTT word timestamps when asked.
+	 *  `path: None` asks with a save dialog. Returns the path written, or `None` when cancelled.
+	 */
+	exportSubtitlesFile: (format: string, path: string | null, wordTimestamps: boolean) => typedError<string | null, AppError>(__TAURI_INVOKE("export_subtitles_file", { format, path, wordTimestamps })),
+	/**
+	 *  The speakers, where each talks per media (source seconds), the files not identified yet, and whether the speaker
+	 *  model and the runtime are installed (with the download size, host and licence for the consent prompt).
+	 */
+	speakersView: () => typedError<string, AppError>(__TAURI_INVOKE("speakers_view")),
+	/**  Runs a speaker action on the open project as one revision and returns the new project. */
+	speakersEdit: (tool: string, args: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("speakers_edit", { tool, args })),
 	/**  Runs a cutting tool (`remove_words`, `remove_silence`) on the open project as one revision. */
 	transcriptCut: (tool: string, args: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("transcript_cut", { tool, args })),
 	/**  Every skill in the store, with the catalog address and the export targets. */
@@ -784,6 +807,8 @@ export type AutoCaptionRequest_Deserialize = {
 	presetId?: string | null,
 	/**  Replace captions already on the Captions track in the captioned range. */
 	replace: boolean,
+	/**  Caption building limits (add-speakers-and-caption-tools D4); the defaults when absent. */
+	limits?: CaptionLimits_Deserialize | null,
 };
 
 /**  What to caption. */
@@ -798,6 +823,8 @@ export type AutoCaptionRequest_Serialize = {
 	presetId: string | null,
 	/**  Replace captions already on the Captions track in the captioned range. */
 	replace: boolean,
+	/**  Caption building limits (add-speakers-and-caption-tools D4); the defaults when absent. */
+	limits: CaptionLimits_Serialize | null,
 };
 
 /**  One Storage row. */
@@ -841,6 +868,31 @@ export type CaptionJobProgress_Serialize = {
 	captions: number | null,
 	language: string | null,
 	secondsTaken: number | null,
+};
+
+/**  Caption building limits from the Captions panel. */
+export type CaptionLimits = CaptionLimits_Serialize | CaptionLimits_Deserialize;
+
+/**  Caption building limits from the Captions panel. */
+export type CaptionLimits_Deserialize = {
+	maxWords?: number | null,
+	maxChars?: number | null,
+	maxLines?: number | null,
+	/**  Seconds, 0–2. */
+	maxGap?: number | null,
+	/**  asWritten | upper | lower | sentence */
+	case?: string | null,
+};
+
+/**  Caption building limits from the Captions panel. */
+export type CaptionLimits_Serialize = {
+	maxWords: number | null,
+	maxChars: number | null,
+	maxLines: number | null,
+	/**  Seconds, 0–2. */
+	maxGap: number | null,
+	/**  asWritten | upper | lower | sentence */
+	case: string | null,
 };
 
 /**  A speech model and whether it is on this computer. */

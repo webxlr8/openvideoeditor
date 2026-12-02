@@ -458,12 +458,43 @@ pub fn siglip2_manifest() -> Manifest {
     }
 }
 
-/// Every model this build knows: the speech models, voice activity, visual search, and the inference runtime for this
-/// platform.
+/// The speaker model's id (add-speakers-and-caption-tools: speaker detection).
+pub const SPEAKER_ID: &str = "campplus-voxceleb";
+/// Its one file: 80-band filter-bank frames (`x`, shape `[1, T, 80]`) to a 512-value embedding (`embedding`).
+pub const SPEAKER_FILE: &str = "campplus_voxceleb.onnx";
+
+/// CAM++ trained on VoxCeleb2, the speaker embedding model behind speaker detection. The file is the sherpa-onnx
+/// project's ONNX conversion of the ModelScope checkpoint `iic/speech_campplus_sv_en_voxceleb_16k`; it matches the
+/// checkpoint to a cosine of 1.000000 (tools/notices/campplus.md). Weights licence Apache-2.0 (the model card).
+/// 29.6 MB: it runs in the model worker, and it downloads only after the person agrees, whatever its size
+/// ([`ALWAYS_ASK`]).
+pub fn speaker_manifest() -> Manifest {
+    Manifest {
+        id: SPEAKER_ID.into(),
+        version: "en-16k-98daf9b".into(),
+        purpose: "Speaker detection: who speaks when, matched across the files of a project".into(),
+        licence: "Apache-2.0".into(),
+        files: vec![ModelFile::new(
+            SPEAKER_FILE,
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+            "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5",
+            29_596_979,
+        )],
+        runtime: RuntimeKind::Onnx,
+        in_process: false,
+    }
+}
+
+/// Models whose download always needs the person's consent, whatever their size.
+pub const ALWAYS_ASK: [&str; 1] = [SPEAKER_ID];
+
+/// Every model this build knows: the speech models, voice activity, visual search, speakers, and the inference runtime
+/// for this platform.
 pub fn catalog() -> Vec<Manifest> {
     let mut all: Vec<Manifest> = WHISPER.iter().map(WhisperPin::manifest).collect();
     all.push(vad_manifest());
     all.push(siglip2_manifest());
+    all.push(speaker_manifest());
     all.extend(RuntimePlatform::current().map(runtime_manifest));
     all
 }

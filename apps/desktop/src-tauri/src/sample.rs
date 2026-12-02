@@ -153,7 +153,7 @@ fn fill(p: &mut Project) -> AppResult<()> {
     p.apply(tracks, Source::Gui, Some(summary.clone()))?;
     // Captions through the auto-captions path, from the words instead of a transcription: the same items, on the
     // Captions track the starter tracks just made.
-    let (captions, _) = caption_ops(p.doc(), &spoken_words(&path), None, false);
+    let (captions, _) = caption_ops(p.doc(), &spoken_words(&path), None, false, &Default::default());
     let mut ops = content_ops(media, entry);
     ops.extend(captions);
     p.apply(ops, Source::Gui, Some(format!("{summary}: clips, title and captions")))?;
