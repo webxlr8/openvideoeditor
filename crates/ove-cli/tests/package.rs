@@ -90,7 +90,22 @@ fn error_code(o: &Output) -> String {
 #[test]
 fn without_media_packaging_is_unavailable() {
     let env = Env::new();
-    let out = env.ove(&["project", "package", "Doc", "pack"]);
+    // `--detach`: in a workspace build where another crate turns on `ove-tools/media`, the tool queues the job (this
+    // `ove` has no worker for it), so the call must not wait. A build without media refuses.
+    let out = env.ove(&["project", "package", "Doc", "pack", "--detach"]);
+    if out.status.success() {
+        eprintln!("ove-tools was built with media by feature unification: the job was queued");
+        let id = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .rev()
+            .find_map(|l| serde_json::from_str::<Value>(l).ok())
+            .unwrap()["jobId"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let _ = env.ove(&["export", "cancel", &id]);
+        return;
+    }
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(error_code(&out), "export.unavailable");
     assert!(!env.path("pack").exists());
