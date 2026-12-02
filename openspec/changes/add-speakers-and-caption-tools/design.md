@@ -129,5 +129,22 @@ itself (`ove-analyze/src/speakers/fbank.rs`); the parity test compares it to the
 
 ## Results
 
-To be filled during implementation: DER on the 2-speaker fixture, cross-file identity accuracy, embedding speed per OS,
-segmentation time for a 1-hour transcript.
+### Speakers (tasks 1.2, 1.3), Windows 11 x64, CPU, 2026-12-02
+
+Fixtures: `tools/speaker-fixture/make-fixture.ps1` builds them with the speech voices built into Windows (nothing is
+downloaded or committed). The reference marks each sentence where the voice is audible. Test:
+`crates/ove-cli/tests/speakers_model.rs` (ignored by default; it needs the fixtures, the model files and ONNX Runtime).
+
+| Measure | Result |
+| --- | --- |
+| DER, 2 voices, 10.3 min (`two-speakers`, 145 sentences), collar 0.25 s | 0.00% (missed 0.0 s, false alarm 0.0 s, confusion 0.0 s); 2 speakers found |
+| DER, same fixture, no collar | 1.96% |
+| DER, two real voices (the model repository's three example recordings joined, 25 s), collar 0.25 s | 5.06%; 2 speakers found |
+| Cross-file: voice A in 3 files (`file-a` with B, `file-b` with C, `file-c` alone) | one speaker (S1) in all three; 3 speakers in total |
+| Two analysis orders (a, b, c and c, b, a; each file analysed alone, then identified together) | identical `speakerMap`s |
+| Speed: identify on the 10.3 min file, first run (voice activity, filter bank, embeddings in the model worker, clustering; worker start included) | 7.7 s = 1.25% of real time (target at most 5%) |
+| Identify again from the cache | 0.11 s |
+| Filter bank against the reference implementation | largest difference below 2e-3 (log energy) |
+
+Limits of these numbers: synthetic voices are easier to tell apart than real people, and the real-voice sample is
+short. A labelled real interview is on the owner checklist, with the macOS speed.

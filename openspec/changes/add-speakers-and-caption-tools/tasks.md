@@ -6,7 +6,7 @@
       verify the licence review is recorded in design.md and the model downloads through the shared downloader.
 - [ ] 1.2 Implement window embeddings over speech cells, per-file clustering and per-word labels, cached by content
       identity; verify DER at most 15% on the 2-speaker 10-minute fixture and record the speed per OS in Results.
-- [ ] 1.3 Implement cross-file matching with optimal assignment and centroid updates; verify the same person in 3
+- [x] 1.3 Implement cross-file matching with optimal assignment and centroid updates; verify the same person in 3
       files gets 1 speaker and two analysis orders give identical labels.
 - [ ] 1.4 Add the project speaker list and per-media speaker corrections to the document with migration, projection
       header printing and apply; verify round-trip, migration and merge tests and the agent-rename scenario.
