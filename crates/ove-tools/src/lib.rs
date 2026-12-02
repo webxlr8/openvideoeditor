@@ -43,8 +43,8 @@ pub fn tools_on(surface: Surface) -> impl Iterator<Item = &'static ToolSpec> {
 
 /// Pinned tools the app's chat does not offer an installed agent (add-local-agents-and-onboarding design D6 layer
 /// 3): they read or write files by path outside the project's revisions (importing, relinking, exporting,
-/// interchange files, saving a range as a file), open other projects in the app, send data elsewhere, or stop the
-/// person's own jobs. The person does these in the app. Tools that spend money are left out too ([`in_chat`]).
+/// interchange files, saving a range as a file), write to the project without going through the app (saving a
+/// named version), open other projects in the app, send data elsewhere, or stop the person's own jobs. The person does these in the app. Tools that spend money are left out too ([`in_chat`]).
 pub const NOT_IN_CHAT: &[&str] = &[
     "add_media",
     "relink_media",
@@ -52,6 +52,7 @@ pub const NOT_IN_CHAT: &[&str] = &[
     "export_timeline_file",
     "import_timeline_file",
     "save_range_as_media",
+    "save_version",
     "open_in_app",
     "use_project",
     "send_feedback",
