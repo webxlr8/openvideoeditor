@@ -90,6 +90,14 @@ open a nest, angle switching from a multicam viewer grid and number keys.
 On open, documents without `timelines` gain `tl_main`, every track gets `timelineId = tl_main`, and the project
 `aspect` is copied onto `tl_main`. The project `aspect` stays as a read alias for one release.
 
+As implemented, the migration is implicit and needs no schema version bump: reading a document without
+`timelines` gives it the main timeline `tl_main` in memory, a track without `timelineId` belongs to `tl_main`, and
+`tl_main` takes its aspect ratio and frame rate from the project (`aspectRatio`, `fps`), so there is one value, not
+a copy to keep in step. `timelines` is written only when the project has more than the plain main timeline, so a
+project that uses none of this change writes byte-identical `project.json` and `timeline.tsx` (the corpus round-trip
+and golden tests are unchanged). Risk: a build from before this change opens a project with several timelines as one
+timeline holding every track and refuses nest items (`enum.known`); it never writes a project it cannot validate.
+
 ## Open Questions
 
 - Owner decisions still open across the plan, with the defaults this change assumes: waves proceed in master-plan
@@ -98,3 +106,35 @@ On open, documents without `timelines` gain `tl_main`, every track gets `timelin
   remote URL (host to be decided); community skill catalog URL is configurable and 3 original starter skills ship.
   None of these block this change.
 - Whether nests can have a different frame rate from the parent (assumed yes, with frame-accurate resampling of time).
+
+## Results
+
+Measured on the Windows 11 x64 development machine (debug build unless noted), 2026-12-02.
+
+- **Migration (1.1).** Every projection corpus bundle and the core fixtures open with one timeline `tl_main` holding
+  every track, print to the same golden `timeline.tsx` and write byte-identical `project.json`
+  (`ove-core/tests/timelines.rs`, `ove-projection/tests/corpus.rs`). All render golden tests of `ove-render` pass
+  unchanged (18 test binaries), so existing projects render identical frames.
+- **Scoped apply (1.2).** Property `a_scoped_apply_never_changes_another_timeline`: 10,000 cases, with random files
+  for one of three timelines applied over random concurrent edits, both conflict preferences; no case changed another
+  timeline (tracks, track order, items, timeline entity, effective aspect and frame rate, markers). 10,000 cases run in
+  5.5 s. A companion check shows the property is not vacuous: of 300 generated files at least 70 % apply and at least
+  50 % change their timeline.
+- **Nested render (2.2).** Frames inside a nest match the child timeline rendered alone within 2 levels of 255 (CPU
+  backend); a 9:16 nest in a 16:9 frame is pillarboxed; nested frames are cached per child timeline, time, size and
+  subtree fingerprint (a repeat frame is reused; an edit inside the child redraws; an edit outside it does not).
+  Benchmark, 3 levels of nesting against the same titles flat, 1080 lines, CPU backend: BENCH_LINE
+- **Nest and flatten (2.3).** Property: flatten after nest gives back the original document (content-equal, so it
+  renders the same), 1,000 cases by default; a ripple or a split without named tracks stays inside one timeline.
+- **Multicam (3.1–3.4).** Three synthetic cameras of one scene recorded 0 s, 2.5 s and 6 s late sync to within 2 ms
+  with confidence above 0.2; an unrelated recording stays at 0 marked low confidence; the whole group is one revision.
+  Properties (1,000 cases each): any sequence of switches keeps program timing (pieces tile the range and stay in
+  sync); a switch followed by the switch back gives back the original items. A switch to an angle without footage is
+  refused with `multicam.noCoverage` and the uncovered times.
+- **Fork and port (4.1).** Property: a port with no fork edits creates no revision whatever the source did since the
+  version (1,000 cases); conflicts keep the file side with `file` and the source side with `editor`.
+- **Save range as media (4.2).** Render in place over a nest of another timeline: SSIM of the frame at 8 s against the
+  timeline before the replace 0.9976; the other timelines are untouched; one undo restores the replaced items.
+
+Not measured here: the integration checks of group 5 need the built app on macOS and Windows (5.1) and a 10-minute
+live agent session against the running app (5.2).

@@ -128,6 +128,32 @@ fn nest_and_flatten_keep_ids_and_are_one_undo_step_each() {
     assert!(d.timeline("tl_intro").is_none());
 }
 
+#[test]
+fn a_version_forks_into_a_timeline_and_ports_back() {
+    let (_d, lib, bundle) = setup();
+    ok(&ove(&lib, &["--json", "version", "save", "Demo", "v1"]));
+    let f = ok(&ove(&lib, &["--json", "version", "fork", "Demo", "v1", "--as-timeline", "--title", "Alt cut"]));
+    let fork = f["timeline"].as_str().unwrap().to_string();
+    let history = |lib: &Path| ok(&ove(lib, &["--json", "history", "Demo"]))["revisions"].as_array().unwrap().len();
+    let before = history(&lib);
+    // A port with no fork edits creates no revision.
+    let p = ok(&ove(&lib, &["--json", "version", "port", "Demo", &fork]));
+    assert_eq!(p["changed"], false, "{p}");
+    assert_eq!(history(&lib), before);
+    // Edit the fork through its file: move i_b's copy to 12 s; port brings the move to i_b.
+    let file = bundle.join(format!("timelines/{fork}.tsx"));
+    let text = std::fs::read_to_string(&file).unwrap();
+    let edited = text.replace("start={10} end={20}", "start={12} end={22}");
+    assert_ne!(edited, text);
+    std::fs::write(&file, edited).unwrap();
+    ok(&ove(&lib, &["--json", "source", "apply", "Demo", "--timeline", &fork]));
+    let p = ok(&ove(&lib, &["--json", "version", "port", "Demo", &fork]));
+    assert_eq!(p["changed"], true, "{p}");
+    assert_eq!(doc(&bundle).item("i_b").unwrap().start, 12_000_000);
+    // Forking needs --as-timeline.
+    assert!(!ove(&lib, &["version", "fork", "Demo", "v1"]).status.success());
+}
+
 /// Runs every `ove …  # exit N` line of the ```sh block in docs/cli/timelines.md.
 #[test]
 fn documented_examples_run_with_documented_exit_codes() {

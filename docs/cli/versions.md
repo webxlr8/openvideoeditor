@@ -11,6 +11,8 @@ items that did not change between versions are stored once.
 | `ove version print <project> <name> [--from N] [--lines N]` | The version's timeline as its TSX projection (read-only). |
 | `ove version diff <project> <from> [<to>]` | The items and markers added, removed, moved, trimmed or changed from one version to another, or to the current timeline when `<to>` is left out. |
 | `ove version restore <project> <name>` | Make the timeline equal to the version, as one new revision; `ove undo` brings back what was there. |
+| `ove version fork <project> <name> --as-timeline [--title <t>]` | Copy the version's main timeline into a new timeline of the project (see docs/cli/timelines.md). |
+| `ove version port <project> <fork timeline> [--prefer file\|editor]` | Bring the fork's changes back with the three-way merge, the version as the base. |
 
 MCP and the in-app assistant have the same commands as tools: `save_version`, `list_versions`, `print_version`,
 `diff_versions` and `restore_version`.
