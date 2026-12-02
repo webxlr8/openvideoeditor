@@ -81,7 +81,7 @@ pub fn probe(bytes: &[u8]) -> Result<LottieInfo, LottieError> {
         return Err(LottieError::NotLottie);
     }
     with_player(bytes, &[], 16, 16, |l| {
-        let p = l.player();
+        let p = l.player()?;
         Ok(LottieInfo {
             total_frames: p.total_frames(),
             // dotlottie-rs reports the duration in milliseconds.
@@ -179,8 +179,9 @@ struct Loaded {
 }
 
 impl Loaded {
-    fn player(&mut self) -> &mut Player {
-        self.player.as_mut().expect("a kept Lottie player is present until it is dropped")
+    fn player(&mut self) -> Result<&mut Player, LottieError> {
+        // Only `Drop` takes the player, so a kept animation always has one.
+        self.player.as_mut().ok_or_else(|| LottieError::Load("the player was torn down".into()))
     }
 }
 
@@ -274,7 +275,7 @@ pub fn render_frame(
         return Err(LottieError::Size { width, height });
     }
     with_player(bytes, slots, width, height, |loaded| {
-        let player = loaded.player();
+        let player = loaded.player()?;
         let size = player.animation_size();
         let info = LottieInfo {
             total_frames: player.total_frames(),
