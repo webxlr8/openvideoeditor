@@ -123,7 +123,10 @@ Measured on the Windows 11 x64 development machine (debug build unless noted), 2
 - **Nested render (2.2).** Frames inside a nest match the child timeline rendered alone within 2 levels of 255 (CPU
   backend); a 9:16 nest in a 16:9 frame is pillarboxed; nested frames are cached per child timeline, time, size and
   subtree fingerprint (a repeat frame is reused; an edit inside the child redraws; an edit outside it does not).
-  Benchmark, 3 levels of nesting against the same titles flat, 1080 lines, CPU backend: BENCH_LINE
+  Benchmark, 3 levels of nesting against the same titles flat, 1080 lines, CPU backend, release build: 27.11 ms per frame
+  nested against 6.17 ms flat (30 frames; 93 nested frames drawn, each level a CPU read-back of a 1920×1080 canvas).
+  Static nested content at a new time is drawn again (the cache key holds the child time); the cost is the per-level
+  read-back, which the GPU backend can avoid later by keeping the nested canvas on the device.
 - **Nest and flatten (2.3).** Property: flatten after nest gives back the original document (content-equal, so it
   renders the same), 1,000 cases by default; a ripple or a split without named tracks stays inside one timeline.
 - **Multicam (3.1–3.4).** Three synthetic cameras of one scene recorded 0 s, 2.5 s and 6 s late sync to within 2 ms
