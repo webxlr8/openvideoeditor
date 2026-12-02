@@ -141,6 +141,28 @@ fn flatten_clips_to_the_nest_range_and_copies_a_shared_timeline() {
     assert!(one.plan.result.item("i_1").is_some());
 }
 
+#[test]
+fn ripples_and_default_tracks_stay_inside_one_timeline() {
+    let d = doc();
+    let p = nest(&d, &["i_2".into()], Some("Intro")).unwrap();
+    let nested = &p.plan.result;
+    // Grow the nested timeline with a second item after i_2, then ripple delete i_2 there: only tl_intro moves.
+    let child_track = nested.item("i_2").unwrap().track_id.clone();
+    let grown = apply_batch(nested, &[Op::AddItem {
+        item: json!({"id": "i_9", "trackId": child_track, "type": "text", "startTime": 6, "endTime": 7}),
+    }])
+    .unwrap()
+    .doc;
+    let req: ove_edit::Request = serde_json::from_value(json!({"op": "rippleDelete", "items": ["i_2"]})).unwrap();
+    let r = ove_edit::plan(&grown, &req).unwrap();
+    assert_eq!(r.result.item("i_9").unwrap().start, 1_000_000, "the nested item moved up");
+    assert_eq!(r.result.timeline_view(MAIN_TIMELINE), grown.timeline_view(MAIN_TIMELINE), "main is untouched");
+    // A split with no tracks named cuts only main-timeline tracks.
+    let req: ove_edit::Request = serde_json::from_value(json!({"op": "split", "at": 6.5})).unwrap();
+    let r = ove_edit::plan(&grown, &req).unwrap();
+    assert_eq!(r.result.timeline_items("tl_intro").len(), 2, "i_9 is not cut");
+}
+
 // ------------------------------------------------------------------------------------------------ property
 
 fn cases() -> u32 {
