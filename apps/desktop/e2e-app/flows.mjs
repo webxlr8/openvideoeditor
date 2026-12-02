@@ -1289,7 +1289,7 @@ export const FLOWS = [
   },
 
   {
-    name: "local agent (stand-in for Claude): a turn edits through the app's tools, review, Undo this turn, uses your plan",
+    name: "local agent (stand-in for Claude): a turn edits through the app's tools, review, Undo this turn, who pays",
     async run(ctx) {
       const { app } = ctx;
       await newProject(app, "Agent E2E");
@@ -1303,8 +1303,10 @@ export const FLOWS = [
         assert.match(await app.textOf(review), /Changed 1 item/);
         const usage = await app.text("turn-usage");
         ctx.log(`    turn: ${usage}`);
-        assert.match(usage, /uses your Claude plan/);
-        assert.ok(!usage.includes("$"), "no price for a turn on the person's plan");
+        // The suite gives the app an ANTHROPIC_API_KEY, which the agent inherits: the turn is billed to it, and the
+        // chat says so instead of "uses your Claude plan".
+        assert.match(usage, /billed to the ANTHROPIC_API_KEY in your environment/);
+        assert.ok(!usage.includes("$"), "no price for a turn on an installed agent");
         const renamed = (await app.project()).items.find((i) => i.id === clip.id);
         assert.equal(renamed.name, "Edited by stand-in", "the agent's edit is on the timeline");
         const chips = (await Promise.all((await app.all("tool-chip")).map((c) => app.textOf(c)))).join(" | ");
@@ -1340,6 +1342,9 @@ export const FLOWS = [
         const report = (await Promise.all((await app.all("msg-assistant")).map((m) => app.textOf(m)))).join("\n");
         ctx.log(`    report: ${report.replace(/\n/g, " / ")}`);
         for (const what of [
+          "permission:user server",
+          "permission:lookalike server",
+          "permission:titled like a tool",
           "permission:shell",
           "permission:fetch",
           "permission:write",
@@ -1352,6 +1357,7 @@ export const FLOWS = [
           "mcp:list projects (tool.unknown)",
           "mcp:import (tool.unavailable)",
           "mcp:export (tool.unavailable)",
+          "mcp:save version (tool.unavailable)",
         ])
           assert.ok(report.includes(`REFUSED ${what}`), `${what} must be refused:\n${report}`);
         assert.ok(!report.includes("ALLOWED"), report);
@@ -1360,6 +1366,44 @@ export const FLOWS = [
         const after = await app.project();
         assert.equal(after.items.length, before.items.length, "nothing changed on the timeline");
         assert.equal(after.media.length, before.media.length, "nothing was imported");
+      } finally {
+        await useAgent(app, null);
+      }
+    },
+  },
+
+  {
+    name: "local agent (stubborn stand-in for OpenCode): Stop ends the agent and everything it started",
+    async run(ctx) {
+      const { app } = ctx;
+      if (!WINDOWS) return ctx.log("    (process listing checked on Windows only)");
+      const standins = () =>
+        new Set(
+          execFileSync("tasklist", ["/FI", "IMAGENAME eq standin_acp.exe", "/FO", "CSV", "/NH"], { encoding: "utf8" })
+            .split(/\r?\n/)
+            .map((l) => l.split('","')[1])
+            .filter(Boolean),
+        );
+      const running = (pid) => standins().has(String(pid));
+      await newProject(app, "Stop E2E");
+      await useAgent(app, "opencode");
+      const before = standins();
+      const pidFile = path.join(ctx.work, "stubborn-child.pid");
+      fs.rmSync(pidFile, { force: true });
+      try {
+        await app.type("composer", "Think forever");
+        await app.click("send");
+        await app.waitFor(async () => (await app.all("msg-assistant")).length > 0, "the agent to answer", 60000);
+        const child = Number(fs.readFileSync(pidFile, "utf8").trim());
+        assert.ok(running(child), "the agent's child process runs");
+        const during = [...standins()].filter((p) => !before.has(p));
+        ctx.log(`    new stand-in processes during the turn: ${during.join(", ")}`);
+        await app.click("stop");
+        // The agent ignores session/cancel: it is ended after the 10 s grace period.
+        await app.waitFor(async () => (await app.exists("chat-footer")) && /Stopped/.test(await app.text("chat-footer")), "Stopped", 30000);
+        await app.waitFor(async () => !running(child), "the agent's child process to end", 10000);
+        const left = [...standins()].filter((p) => !before.has(p));
+        assert.deepEqual(left, [], `no process of the stopped turn is left: ${left.join(", ")}`);
       } finally {
         await useAgent(app, null);
       }

@@ -113,10 +113,12 @@ const env = {
   OVE_E2E_DIALOGS: dialogs,
   OVE_WHISPER_MODEL_DIR: models,
   OVE_ANTHROPIC_BASE_URL: mock.url,
-  // Installed assistants in the chat: the stand-in takes Claude's place (a scripted turn) and Codex's (a hostile one).
+  // Installed assistants in the chat: the stand-in takes Claude's place (a scripted turn), Codex's (a hostile one)
+  // and OpenCode's (one that ignores Stop and has started a child process).
   OVE_AGENT_OVERRIDE: JSON.stringify([
     { id: "claude", program: STANDIN, args: ["--mode", "script"] },
     { id: "codex", program: STANDIN, args: ["--mode", "hostile"] },
+    { id: "opencode", program: STANDIN, args: ["--mode", "stubborn", "--child-pid", path.join(work, "stubborn-child.pid")] },
   ]),
   OVE_FAL_QUEUE_URL: fal.url,
   OVE_GENERATE_POLL_MS: "200",
