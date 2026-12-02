@@ -704,6 +704,15 @@ export function Settings({
                 themselves.
               </li>
               <li>
+                An assistant installed on this computer runs as you, on your
+                plan with it (or on an API key set in your environment, which
+                the chat then names). In the chat it gets only this project's
+                tools: for Claude Code the app turns off its own tools, its
+                settings files and hooks, and your other MCP servers. Other
+                assistants follow their own settings; if those let a tool run
+                without asking, the app cannot refuse it.
+              </li>
+              <li>
                 Generation sends the prompt and any reference image you
                 attach to the provider you pick.
               </li>

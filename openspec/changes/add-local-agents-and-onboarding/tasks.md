@@ -77,8 +77,12 @@
       Verified: layers 2 to 6 in the client, the chat's `ove mcp` session and the control link; the hostile stand-in
       in `ove-agents/tests/acp.rs` and in the app end-to-end suite (a shell command, a fetch, a file write, a disguised
       shell, file and terminal methods, another project, a file outside the project, listing projects, import and
-      export: all refused and shown). Layer 1 (the agent's own switches) is not used: the adapters take no switches
-      through the protocol, and layers 2 to 4 hold without it.
+      export, saving a version, the person's own server, a look-alike server, a built-in tool titled like the app's:
+      all refused and shown). Layer 1: Claude's adapter takes its options in `session/new` `_meta` (no built-in
+      tools but tool search, no settings files, only the session's MCP server, no bypass mode; checked against the
+      adapter's source and a real Claude 2.1.332); every agent is put in its most restrictive mode that asks. Stop
+      and the time limit end the agent's whole process tree (`tests/acp.rs`, app end-to-end "stubborn" flow). What
+      the app cannot control is in design.md (D6).
 - [x] 3.5 Sign-in needed: the agent's own instruction in the chat; "uses your plan" where a price would be.
       Verified: `tests/acp.rs` (sign-in recognised from -32000 or the agent's message); the chat shows the instruction
       and "needs you to sign in" until a session starts; "uses your Claude plan" in the turn row and footer, not

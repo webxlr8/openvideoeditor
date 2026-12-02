@@ -75,7 +75,7 @@ export const RELEASE_NOTES: ReleaseNotes = {
     },
     {
       title: "Chat through an installed assistant",
-      text: "Claude and Codex need Node.js: the app starts their adapter with npx, which downloads it from npm the first time. You sign in to the assistant in its own terminal, not in the app. It cannot import or export files or spend money for you; you do those in the app.",
+      text: "Claude and Codex need Node.js: the app starts their adapter with npx, which downloads it from npm the first time. You sign in to the assistant in its own terminal, not in the app. It cannot import or export files or spend money for you; you do those in the app. With an API key in your environment (ANTHROPIC_API_KEY, OPENAI_API_KEY) the assistant bills that key, and the chat says so. For Claude the app turns off its own tools, settings files, hooks and your other MCP servers in the chat; other assistants follow their own settings, and a tool those settings let run without asking is not stopped by the app.",
     },
     {
       title: "Export",
