@@ -2,7 +2,7 @@
 
 ## 1. Speaker identity
 
-- [ ] 1.1 Review the licences of the candidate speaker-model weights and pin one model with its SHA-256 and size;
+- [x] 1.1 Review the licences of the candidate speaker-model weights and pin one model with its SHA-256 and size;
       verify the licence review is recorded in design.md and the model downloads through the shared downloader.
 - [ ] 1.2 Implement window embeddings over speech cells, per-file clustering and per-word labels, cached by content
       identity; verify DER at most 15% on the 2-speaker 10-minute fixture and record the speed per OS in Results.

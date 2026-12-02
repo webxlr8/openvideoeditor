@@ -100,6 +100,33 @@ with the new fields keeps them through the existing unknown-field round trip in 
   this capability waits.
 - GPU vendor runtimes that need a licence ruling (DirectML) are off by default; CPU is the fallback.
 
+## Speaker model licence review (task 1.1, gate 3)
+
+Checked 2026-12-02. The gate asks for permissive weights, not only permissive code.
+
+| Candidate | Code | Weights | Result |
+| --- | --- | --- | --- |
+| CAM++ VoxCeleb (`iic/speech_campplus_sv_en_voxceleb_16k`, ModelScope) | Apache-2.0 (3D-Speaker) | Apache-2.0: the model card front matter at commit `032b8131…` and the ModelScope `License` field | Chosen |
+| WeSpeaker ResNet34 VoxCeleb | Apache-2.0 | WeSpeaker's own docs say pretrained models follow their dataset's licence (VoxCeleb: CC BY 4.0); some Hugging Face copies say Apache-2.0. The sources disagree. | Not chosen: unclear weights licence, and CC BY 4.0 is not on our list |
+
+CAM++ was trained on VoxCeleb2 (CC BY 4.0 data). The dataset licence covers the data; the weights' publisher releases
+the weights under Apache-2.0. This is recorded in `tools/notices/campplus.md`.
+
+Files: the app uses the sherpa-onnx project's ONNX conversion (Apache-2.0), a GitHub release asset pinned by SHA-256
+and size. The upstream checkpoint is PyTorch, so the conversion is what makes the upstream model usable as published;
+no export of our own and no hosting is needed, and nothing was published. The conversion was checked against the
+checkpoint with `OVE_PYTHON -I` (checkpoint in its own folder, SHA-256 recorded, loaded with `weights_only=True`):
+cosine 1.000000 on the three example recordings of the model repository. The release asset was uploaded again on
+2026-11-19; a changed upload fails the SHA-256 check and does not install. If that happens, the model moves under the
+owner's single hosting decision.
+
+Download: 29.6 MB, below the 50 MB line, but it always needs the person's consent (`manifest::ALWAYS_ASK`), shows its
+size, host and licence, and agents never start it.
+
+The model takes 80-band Kaldi-style filter-bank frames with the mean over time removed (`feature_normalize_type:
+global-mean`), computed from samples in -1..1, and gives a 512-value embedding. The app computes the filter bank
+itself (`ove-analyze/src/speakers/fbank.rs`); the parity test compares it to the reference's frames.
+
 ## Results
 
 To be filled during implementation: DER on the 2-speaker fixture, cross-file identity accuracy, embedding speed per OS,
