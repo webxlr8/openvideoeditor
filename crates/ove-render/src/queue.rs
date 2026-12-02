@@ -93,7 +93,77 @@ pub struct ExportJob {
     pub worker_pid: Option<u32>,
     /// Starts so far (a crashed worker's job restarts from the beginning).
     pub attempt: u32,
+    /// Set for a project package job (improve-interchange-and-packaging, design D7): the worker packages the project
+    /// instead of rendering it. `out` is then `<dest>.partial`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<PackageSpec>,
 }
+
+/// What a package job makes (see `ove_store::package`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageSpec {
+    /// The package folder (or, with `zip`, `<dest>.zip`).
+    pub dest: PathBuf,
+    #[serde(default)]
+    pub trim_to_used: bool,
+    /// Seconds kept each side of a used range when trimming.
+    #[serde(default)]
+    pub handles: f64,
+    #[serde(default)]
+    pub include_proxies: bool,
+    #[serde(default)]
+    pub zip: bool,
+    #[serde(default)]
+    pub strict: bool,
+}
+
+/// A queued job.
+fn new_job(
+    project: &Path,
+    project_name: &str,
+    rev: i64,
+    settings: ExportSettings,
+    out: &Path,
+    requested_by: &str,
+) -> ExportJob {
+    let now = now_ms();
+    ExportJob {
+        id: new_id(now),
+        project: project.to_path_buf(),
+        project_name: project_name.to_string(),
+        rev,
+        settings,
+        out: out.to_path_buf(),
+        status: JobStatus::Queued,
+        progress: 0.0,
+        frame: 0,
+        total_frames: 0,
+        encoder: None,
+        result: None,
+        warnings: Vec::new(),
+        error: None,
+        error_code: None,
+        requested_by: requested_by.to_string(),
+        created_at: now,
+        started_at: None,
+        updated_at: now,
+        finished_at: None,
+        worker_pid: None,
+        attempt: 0,
+        package: None,
+    }
+}
+
+/// The staging folder of a package at `dest`: a package job's `out`.
+pub fn package_partial(dest: &Path) -> PathBuf {
+    let mut s = dest.as_os_str().to_owned();
+    s.push(".partial");
+    PathBuf::from(s)
+}
+
+/// What a package job ended with: its report, or a `package.*` code and message.
+pub type PackageOutcome = Result<Value, (String, String)>;
 
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
@@ -223,31 +293,26 @@ impl Queue {
         out: &Path,
         requested_by: &str,
     ) -> std::io::Result<ExportJob> {
-        let now = now_ms();
-        let job = ExportJob {
-            id: new_id(now),
-            project: project.to_path_buf(),
-            project_name: project_name.to_string(),
-            rev,
-            settings,
-            out: out.to_path_buf(),
-            status: JobStatus::Queued,
-            progress: 0.0,
-            frame: 0,
-            total_frames: 0,
-            encoder: None,
-            result: None,
-            warnings: Vec::new(),
-            error: None,
-            error_code: None,
-            requested_by: requested_by.to_string(),
-            created_at: now,
-            started_at: None,
-            updated_at: now,
-            finished_at: None,
-            worker_pid: None,
-            attempt: 0,
-        };
+        let job = new_job(project, project_name, rev, settings, out, requested_by);
+        self.save(&job)?;
+        Ok(job)
+    }
+
+    /// Adds a package job to the end of the queue. Its `out` is `<dest>.partial`, created empty now: a worker from a
+    /// build without package jobs would render the timeline, and its file then cannot replace that folder, so it
+    /// writes no video there.
+    pub fn enqueue_package(
+        &self,
+        project: &Path,
+        project_name: &str,
+        rev: i64,
+        spec: PackageSpec,
+        requested_by: &str,
+    ) -> std::io::Result<ExportJob> {
+        let partial = package_partial(&spec.dest);
+        std::fs::create_dir_all(&partial)?;
+        let mut job = new_job(project, project_name, rev, ExportSettings::default(), &partial, requested_by);
+        job.package = Some(spec);
         self.save(&job)?;
         Ok(job)
     }
@@ -408,11 +473,15 @@ pub enum CancelError {
 /// message).
 pub type Loaded = Result<(Document, Option<PathBuf>), String>;
 
-/// Runs jobs until none is queued. `load` gives a job's document; `release` is called once a job has finished (to
-/// drop its revision pin). Returns the number of jobs run.
+/// A package job's runner: the job, its cancel flag and a progress callback (0–1).
+pub type PackageRunner<'a> = dyn FnMut(&ExportJob, &AtomicBool, &mut dyn FnMut(f64)) -> PackageOutcome + 'a;
+
+/// Runs jobs until none is queued. `load` gives a job's document; `package` runs a package job; `release` is called
+/// once a job has finished (to drop its revision pin). Returns the number of jobs run.
 pub fn run_worker(
     queue: &Queue,
     mut load: impl FnMut(&ExportJob) -> Loaded,
+    package: &mut PackageRunner,
     mut release: impl FnMut(&ExportJob),
 ) -> std::io::Result<usize> {
     let Some(_lock) = queue.lock_worker()? else {
@@ -423,7 +492,7 @@ pub fn run_worker(
     loop {
         queue.recover();
         let Some(job) = queue.next_queued() else { break };
-        run_job(queue, job, &mut load, &mut release)?;
+        run_job(queue, job, &mut load, package, &mut release)?;
         ran += 1;
     }
     // Cancelled queued jobs release their pins too.
@@ -437,6 +506,7 @@ fn run_job(
     queue: &Queue,
     mut job: ExportJob,
     load: &mut impl FnMut(&ExportJob) -> Loaded,
+    package: &mut PackageRunner,
     release: &mut impl FnMut(&ExportJob),
 ) -> std::io::Result<()> {
     let now = now_ms();
@@ -465,6 +535,43 @@ fn run_job(
             }
         })
     };
+    // A package job: its result is the package report.
+    if job.package.is_some() {
+        let mut last_write = Instant::now() - PROGRESS_INTERVAL;
+        let mut live = job.clone();
+        let r = package(&job, &cancel, &mut |f: f64| {
+            live.progress = f;
+            if last_write.elapsed() >= PROGRESS_INTERVAL {
+                last_write = Instant::now();
+                live.updated_at = now_ms();
+                let _ = queue.save(&live);
+            }
+        });
+        job = live;
+        finished.store(true, Ordering::Relaxed);
+        let _ = watcher.join();
+        let now = now_ms();
+        job.updated_at = now;
+        job.finished_at = Some(now);
+        job.worker_pid = None;
+        match r {
+            Ok(report) => {
+                job.status = JobStatus::Done;
+                job.progress = 1.0;
+                job.result = Some(report);
+                tracing::info!(job = %job.id, "package finished");
+            }
+            Err((code, message)) => {
+                job.status = if code == "package.cancelled" { JobStatus::Cancelled } else { JobStatus::Failed };
+                job.error = Some(message);
+                tracing::warn!(job = %job.id, code, "package did not finish");
+                job.error_code = Some(code);
+            }
+        }
+        queue.save(&job)?;
+        release(&job);
+        return Ok(());
+    }
     let outcome = match load(&job) {
         Err(message) => Err(("export.revision", message)),
         Ok((doc, bundle)) => {
@@ -708,5 +815,65 @@ mod tests {
         // A lock left by a dead process is taken over.
         std::fs::write(q.dir().join("worker.lock"), dead_pid().to_string()).unwrap();
         assert!(q.lock_worker().unwrap().is_some());
+    }
+
+    fn spec(dest: &Path) -> PackageSpec {
+        PackageSpec {
+            dest: dest.to_path_buf(),
+            trim_to_used: false,
+            handles: 2.0,
+            include_proxies: false,
+            zip: false,
+            strict: false,
+        }
+    }
+
+    #[test]
+    fn package_jobs_run_their_runner_and_report() {
+        let (d, q) = job_queue();
+        let dest = d.path().join("Pack");
+        let a = q.enqueue_package(Path::new("/p.ove"), "P", 7, spec(&dest), "mcp").unwrap();
+        assert_eq!(a.out, d.path().join("Pack.partial"));
+        assert!(a.out.is_dir(), "the staging folder is made at once");
+        let b = q.enqueue_package(Path::new("/p.ove"), "P", 7, spec(&d.path().join("Fail")), "mcp").unwrap();
+        let mut seen = Vec::new();
+        let mut runner = |job: &ExportJob, _: &AtomicBool, progress: &mut dyn FnMut(f64)| -> PackageOutcome {
+            progress(0.5);
+            seen.push((job.id.clone(), job.rev, job.package.clone().unwrap().dest));
+            if job.package.as_ref().unwrap().dest.ends_with("Fail") {
+                Err(("package.space".into(), "not enough space".into()))
+            } else {
+                Ok(serde_json::json!({"filesCollected": 3}))
+            }
+        };
+        let ran = run_worker(&q, |_| Err("a package job is never rendered".into()), &mut runner, |_| {}).unwrap();
+        assert_eq!(ran, 2);
+        assert_eq!(seen.len(), 2);
+        let a = q.load(&a.id).unwrap();
+        assert_eq!((a.status, a.progress), (JobStatus::Done, 1.0));
+        assert_eq!(a.result, Some(serde_json::json!({"filesCollected": 3})));
+        let b = q.load(&b.id).unwrap();
+        assert_eq!((b.status, b.error_code.as_deref()), (JobStatus::Failed, Some("package.space")));
+    }
+
+    #[test]
+    fn an_older_worker_cannot_write_a_video_over_a_package_job() {
+        let (d, q) = job_queue();
+        let job = q.enqueue_package(Path::new("/p.ove"), "P", 1, spec(&d.path().join("Pack")), "cli").unwrap();
+        // A build without package jobs reads the job without its `package` field: a render to `out`.
+        let mut v = serde_json::to_value(q.load(&job.id).unwrap()).unwrap();
+        assert!(v.get("package").is_some());
+        v.as_object_mut().unwrap().remove("package");
+        let old: ExportJob = serde_json::from_value(v).unwrap();
+        assert!(old.package.is_none());
+        // Its finished file is renamed over `out`, which is the staging folder: the rename fails, nothing is written.
+        let tmp = crate::export::partial_path(&old.out);
+        std::fs::write(&tmp, "video").unwrap();
+        assert!(std::fs::rename(&tmp, &old.out).is_err());
+        assert!(old.out.is_dir() && std::fs::read_dir(&old.out).unwrap().next().is_none());
+        // Jobs written before package jobs existed still load.
+        let mut plain = serde_json::to_value(add(&q, "a.mp4")).unwrap();
+        plain.as_object_mut().unwrap().remove("package");
+        assert!(serde_json::from_value::<ExportJob>(plain).unwrap().package.is_none());
     }
 }

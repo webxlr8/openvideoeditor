@@ -23,6 +23,7 @@ pub mod media;
 pub mod models;
 pub mod multicam;
 pub mod organize;
+pub mod package;
 pub mod project;
 pub mod search;
 pub mod skills;

@@ -43,6 +43,7 @@ import type {
   ExportCheck_Serialize as ExportCheck,
   ExportForm_Serialize as ExportForm,
   ExportForm_Deserialize,
+  PackageForm,
   ExportJobView_Serialize as ExportJobView,
   ExportOptions_Serialize as ExportOptions,
   ExportPresetView_Serialize as ExportPresetView,
@@ -1297,6 +1298,7 @@ function createMock(): {
       secondsTaken: null,
       loudness: null,
       form,
+      package: null,
     };
     exportJobsList.push(job);
     startQueue();
@@ -2488,6 +2490,25 @@ function createMock(): {
       if (!c.ok) return fail("invalid_argument", c.message ?? "");
       return ok(copyJob(enqueueJob(form, path)));
     },
+    // Like the real package job: a destination that exists is refused; the report counts the project's media.
+    queuePackage: (f: PackageForm, dest: string | null) => {
+      track(`queuePackage:${f.trimToUsed ? "trim" : "whole"}${f.zip ? ":zip" : ""}${f.strict ? ":strict" : ""}`);
+      if (!project) return fail("invalid_argument", "Open a project first.");
+      const out = dest ?? `/mock/packages/${project.name} package${f.zip ? ".zip" : ""}`;
+      if (exportJobsList.some((j) => j.package && j.out === out && j.status === "done"))
+        return fail("invalid_argument", `${out} already exists; choose another destination`);
+      const job = enqueueJob(exportJobsList[0]?.form ?? normForm({ container: "mp4" } as ExportForm_Deserialize), out);
+      job.summary = "Project package";
+      job.package = {
+        dest: out,
+        filesCollected: project.media?.length ?? 0,
+        deduplicated: 0,
+        missing: [],
+        bytesCopied: 1_500_000,
+        fontsNotIncluded: [],
+      };
+      return ok(copyJob(job));
+    },
     exportJobs: () => ok(exportJobsList.map(copyJob)),
     cancelExportJob: (id: string) => {
       track(`cancelExportJob:${id}`);
@@ -2800,13 +2821,21 @@ function createMock(): {
         ].map(([id, label]) => ({ id, label, extension: id })),
       ),
     // A rough version of the core's report: item types timeline files can't hold, and what an EDL drops.
+    fcpxmlTargets: () =>
+      Promise.resolve([
+        { id: "resolve", label: "DaVinci Resolve", versions: ["1.10", "1.11", "1.12"] },
+        { id: "fcp", label: "Final Cut Pro", versions: ["1.10", "1.11", "1.12", "1.13", "1.14"] },
+      ]),
     exportTimeline: (
       format: string,
       fps: number | null,
+      target: string | null,
+      version: string | null,
       path: string | null,
       preview: boolean,
     ) => {
       track(`exportTimeline${preview ? "Report" : ""}:${format}@${fps}`);
+      if (target) track(`timelineTarget:${target}@${version}`);
       if (!project) return fail("invalid_argument", "Open a project first.");
       const omitted: { kind: string; count: number; reason: string }[] = [];
       const omit = (kind: string, count: number, reason: string) => {
@@ -2848,10 +2877,18 @@ function createMock(): {
           items.filter((i) => i.kind === "text").length,
           "an EDL has no titles",
         );
-      const notCarried = items.some((i) => i.transitionIn || i.transitionOut)
-        ? ["transitions"]
+      const moving = items.filter((i) => i.transitionIn || i.transitionOut);
+      const notCarried = moving.length ? ["transitions"] : [];
+      const lost = moving.length
+        ? [
+            {
+              property: "transitions",
+              count: moving.length,
+              items: moving.slice(0, 3).map((i) => i.name),
+            },
+          ]
         : [];
-      const report = { omitted, notCarried };
+      const report = { omitted, notCarried, lost };
       if (preview) return ok({ path: null, report });
       return ok({
         path: path ?? `/mock/exports/${project.name}.${format}`,

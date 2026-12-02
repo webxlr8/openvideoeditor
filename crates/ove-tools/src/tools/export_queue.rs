@@ -58,7 +58,7 @@ pub fn requested_by(ctx: &dyn ToolCtx) -> String {
 
 /// The revision pin key of a job.
 #[cfg(feature = "media")]
-fn pin_key(job: &ExportJob) -> String {
+pub(crate) fn pin_key(job: &ExportJob) -> String {
     format!("export-{}", job.id)
 }
 
@@ -120,7 +120,7 @@ pub fn enqueue(ctx: &mut dyn ToolCtx, a: &Args) -> Result<ExportJob, Fail> {
 pub fn job_json(job: &ExportJob) -> Value {
     let mut v = serde_json::to_value(job).unwrap_or_default();
     v["jobId"] = json!(job.id);
-    v["kind"] = json!("export");
+    v["kind"] = json!(if job.package.is_some() { "package" } else { "export" });
     v
 }
 
@@ -166,7 +166,12 @@ fn result_line(r: &Value) -> String {
 
 /// Waits for a job to finish, reporting its progress; at most `limit`.
 #[cfg(feature = "media")]
-fn wait_job(ctx: &mut dyn ToolCtx, q: &Queue, id: &str, limit: std::time::Duration) -> Result<ExportJob, Fail> {
+pub(crate) fn wait_job(
+    ctx: &mut dyn ToolCtx,
+    q: &Queue,
+    id: &str,
+    limit: std::time::Duration,
+) -> Result<ExportJob, Fail> {
     let mut last = -1i64;
     let job = q
         .wait(id, limit, |j| {
@@ -218,7 +223,7 @@ pub fn export_video(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
 
 /// The receipt of a job that has finished: the export result, or the job's failure.
 #[cfg(feature = "media")]
-fn finished_receipt(job: ExportJob) -> Result<Receipt, Fail> {
+pub(crate) fn finished_receipt(job: ExportJob) -> Result<Receipt, Fail> {
     match job.status {
         JobStatus::Done => {
             let mut v = job.result.clone().unwrap_or_default();
@@ -320,6 +325,7 @@ pub fn run_worker(q: &Queue) -> std::io::Result<usize> {
             })?;
             Ok((doc, Some(job.project.clone())))
         },
+        &mut super::package::run,
         |job| ove_store::pins::unpin(&job.project, &pin_key(job)),
     )
 }

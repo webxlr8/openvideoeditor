@@ -909,7 +909,7 @@
     },
     {
       "name": "export_timeline_file",
-      "description": "Write the timeline for another editor: FCPXML (Final Cut, Resolve), XML (Premiere), EDL or OTIO — chosen by the file extension.",
+      "description": "Write the timeline for another editor: FCPXML (Final Cut, Resolve), XML (Premiere), EDL or OTIO — chosen by the file extension. Returns what the file will not carry.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -924,6 +924,14 @@
           "fps": {
             "type": "number",
             "description": "Frame rate (default 30; 29.97 and 23.976 allowed)"
+          },
+          "target": {
+            "type": "string",
+            "description": "FCPXML only: the editor it is for, resolve (default) or fcp"
+          },
+          "version": {
+            "type": "string",
+            "description": "FCPXML only: format version 1.10 (default) to 1.14; resolve opens 1.10 to 1.12"
           }
         },
         "required": [
@@ -954,10 +962,68 @@
           "fps": {
             "type": "number",
             "description": "Frame rate of an EDL (default 30)"
+          },
+          "target": {
+            "type": "string",
+            "description": "FCPXML only: read it as written for resolve or fcp (default: as the file says)"
+          },
+          "version": {
+            "type": "string",
+            "description": "FCPXML only: refuse the file unless it is this version (1.10 to 1.14)"
           }
         },
         "required": [
           "file"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "package_project",
+      "description": "Copy a project and every media file it uses into one folder that opens on another computer (media deduplicated by content; offline files listed). Runs in the export queue: returns a job id (follow it with job_status), or with `wait` the package path and report.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "dest": {
+            "type": "string",
+            "description": "The package folder to create (must not exist)"
+          },
+          "trim_to_used": {
+            "type": "boolean",
+            "description": "Copy only the used ranges of video and audio files, plus handles"
+          },
+          "handles": {
+            "type": "number",
+            "description": "Seconds kept each side of a used range when trimming (default 2)"
+          },
+          "include_proxies": {
+            "type": "boolean",
+            "description": "Copy the project's proxies too"
+          },
+          "zip": {
+            "type": "boolean",
+            "description": "Write <dest>.zip instead of a folder"
+          },
+          "strict": {
+            "type": "boolean",
+            "description": "Fail when any media file is offline"
+          },
+          "wait": {
+            "type": "boolean",
+            "description": "Return when the package is done, with its report"
+          }
+        },
+        "required": [
+          "dest"
         ],
         "additionalProperties": false
       },

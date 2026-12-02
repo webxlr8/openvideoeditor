@@ -116,11 +116,13 @@ export const commands = {
 	 */
 	setSpendCap: (usd: number | null) => typedError<number | null, AppError>(__TAURI_INVOKE("set_spend_cap", { usd })),
 	timelineFormats: () => __TAURI_INVOKE<TimelineFormat[]>("timeline_formats"),
+	/**  The FCPXML targets, the default first. */
+	fcpxmlTargets: () => __TAURI_INVOKE<FcpxmlTarget[]>("fcpxml_targets"),
 	/**
 	 *  Writes the open project's timeline. `path: None` asks with a save dialog. `preview: true` writes nothing and only
 	 *  returns the report, so the person sees what won't carry over before choosing to continue.
 	 */
-	exportTimeline: (format: string, fps: number | null, path: string | null, preview: boolean) => typedError<TimelineExport_Serialize, AppError>(__TAURI_INVOKE("export_timeline", { format, fps, path, preview })),
+	exportTimeline: (format: string, fps: number | null, target: string | null, version: string | null, path: string | null, preview: boolean) => typedError<TimelineExport_Serialize, AppError>(__TAURI_INVOKE("export_timeline", { format, fps, target, version, path, preview })),
 	/**
 	 *  Adds a timeline file's tracks and clips to the open project as one revision. `path: None` asks with an open
 	 *  dialog (`None` when cancelled).
@@ -143,6 +145,12 @@ export const commands = {
 	 *  pending placeholders. The job renders the project as it is now, even if editing goes on.
 	 */
 	queueExport: (form: ExportForm_Deserialize, path: string) => typedError<ExportJobView_Serialize, AppError>(__TAURI_INVOKE("queue_export", { form, path })),
+	/**
+	 *  Queues a package of the open project into `dest` (a folder that must not exist; `None` asks with a save dialog,
+	 *  and `Ok(None)` means it was cancelled). Refused at once for an existing destination and, when strict, for offline
+	 *  media. Progress and the report show in the Exports panel.
+	 */
+	queuePackage: (form: PackageForm, dest: string | null) => typedError<ExportJobView_Serialize | null, AppError>(__TAURI_INVOKE("queue_package", { form, dest })),
 	/**
 	 *  The export queue: every queued and running job, and the jobs finished in the last day, oldest first. Also puts
 	 *  back jobs whose worker died and starts a worker when jobs wait.
@@ -1217,6 +1225,8 @@ export type ExportJobView_Deserialize = {
 	/**  "Loudness −14.0 LUFS (was −22.3)" when the export normalised loudness. */
 	loudness?: string | null,
 	form: ExportForm_Deserialize,
+	/**  Set for a project package job: what it copied, once done. */
+	package?: PackageJobView | null,
 };
 
 /**  An export job as the Exports panel shows it. */
@@ -1249,6 +1259,8 @@ export type ExportJobView_Serialize = {
 	/**  "Loudness −14.0 LUFS (was −22.3)" when the export normalised loudness. */
 	loudness: string | null,
 	form: ExportForm_Serialize,
+	/**  Set for a project package job: what it copied, once done. */
+	package: PackageJobView | null,
 };
 
 /**  Everything the export dialog offers. */
@@ -1338,6 +1350,13 @@ export type ExportRequest = {
 	/**  Output height in pixels (720, 1080, 2160, …). */
 	height: number,
 	fps: number,
+};
+
+/**  An editor an FCPXML file can be written for, and the format versions it opens (first: the default). */
+export type FcpxmlTarget = {
+	id: string,
+	label: string,
+	versions: string[],
 };
 
 /**  One drafted report. */
@@ -1729,6 +1748,13 @@ export type LocalModels_Serialize = {
 	models: LocalModel_Serialize[],
 };
 
+/**  A property the file does not carry, the number of written items that use it, and the first few of their names. */
+export type LostProperty = {
+	property: string,
+	count: number,
+	items: string[],
+};
+
 /**  A marker as the timeline shows it. */
 export type MarkerView = MarkerView_Serialize | MarkerView_Deserialize;
 
@@ -2008,6 +2034,28 @@ export type OnboardingState_Serialize = {
 /**  Paths routed to the running app (second launch, Open With, Dock/taskbar drop, window drop). */
 export type OpenPathsRequested = {
 	paths: string[],
+};
+
+/**  What to package (improve-interchange-and-packaging): the options of `ove project package`. */
+export type PackageForm = {
+	trimToUsed: boolean,
+	/**  Seconds kept each side of a used range. */
+	handles: number | null,
+	includeProxies: boolean,
+	zip: boolean,
+	strict: boolean,
+};
+
+/**  A package job's report, as the Exports panel shows it. */
+export type PackageJobView = {
+	/**  The package folder or zip. */
+	dest: string,
+	filesCollected: number,
+	deduplicated: number,
+	/**  File names of offline media, left referenced. */
+	missing: string[],
+	bytesCopied: number | null,
+	fontsNotIncluded: string[],
 };
 
 /**  An active reason background work is paused, with the words the popover shows after "Paused: ". */
@@ -2595,6 +2643,8 @@ export type TimelineExport = TimelineExport_Serialize | TimelineExport_Deseriali
 export type TimelineExportReport = {
 	omitted: OmittedItems[],
 	notCarried: string[],
+	/**  The properties in `not_carried` that items use, with how many and up to three of their names. */
+	lost: LostProperty[],
 };
 
 /**  The written file (`None` when the dialog was cancelled or for a preview) and what it doesn't carry over. */

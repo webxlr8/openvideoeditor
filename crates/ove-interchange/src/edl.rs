@@ -51,13 +51,13 @@ pub fn write(t: &Timeline) -> String {
     let mut out = format!("TITLE: {}\nFCM: NON-DROP FRAME\n\n", t.name.replace('\n', " "));
     let mut n = 0;
     if let Some(v1) = t.video.first() {
-        for c in v1.clips.iter().filter(|c| c.path.is_some() && c.kind != ClipKind::Title) {
+        for c in v1.clips.iter().filter(|c| c.path.is_some() && c.enabled && c.kind != ClipKind::Title) {
             n += 1;
             event(n, if c.has_audio { "B" } else { "V" }, c, t.rate, offset, &mut out);
         }
     }
     if let Some(a1) = t.audio.first() {
-        for c in a1.clips.iter().filter(|c| c.path.is_some()) {
+        for c in a1.clips.iter().filter(|c| c.path.is_some() && c.enabled) {
             n += 1;
             event(n, "A2", c, t.rate, offset, &mut out);
         }
@@ -68,8 +68,8 @@ pub fn write(t: &Timeline) -> String {
 /// Reads an EDL into V1 / A tracks. Clips carry the `FROM CLIP NAME` and, when present, `SOURCE FILE`.
 pub fn read(text: &str, rate: Rate) -> Result<Timeline> {
     let mut name = "Imported EDL".to_string();
-    let mut video = Track { name: "V1".into(), clips: vec![] };
-    let mut audio = Track { name: "A1".into(), clips: vec![] };
+    let mut video = Track { name: "V1".into(), clips: vec![], ove: None };
+    let mut audio = Track { name: "A1".into(), clips: vec![], ove: None };
     let mut last: Option<(bool, bool)> = None; // (to video, to audio) of the previous event
     let mut speed_pending: Option<f64> = None;
     let mut min_rec = i64::MAX;
@@ -150,6 +150,7 @@ pub fn read(text: &str, rate: Rate) -> Result<Timeline> {
                 has_audio: has_a,
                 has_video: has_v,
                 text: None,
+                ..Default::default()
             };
             if has_v {
                 video.clips.push(clip)
@@ -178,7 +179,7 @@ pub fn read(text: &str, rate: Rate) -> Result<Timeline> {
     if !audio.clips.is_empty() {
         a.push(audio);
     }
-    Ok(Timeline { name, rate, width: 1920, height: 1080, video: v, audio: a })
+    Ok(Timeline { name, rate, width: 1920, height: 1080, video: v, audio: a, notes: vec![] })
 }
 
 #[cfg(test)]

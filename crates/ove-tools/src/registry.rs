@@ -8,8 +8,8 @@ use crate::spec::{
 };
 use crate::tools::{
     analyze, app, audio, audio_intel, code, color, deadair, docs, edit, exchange, export, export_queue, export_range,
-    feedback, generate, geometry, keyframes, markers, media, models, multicam, organize, project, search, skills,
-    tasks, timeline, timelines, transcript, versions,
+    feedback, generate, geometry, keyframes, markers, media, models, multicam, organize, package, project, search,
+    skills, tasks, timeline, timelines, transcript, versions,
 };
 
 pub(crate) const PROJECT: Arg = arg(
@@ -437,12 +437,14 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "export_timeline_file",
         aliases: &[],
-        about: "Write the timeline for another editor: FCPXML (Final Cut, Resolve), XML (Premiere), EDL or OTIO — chosen by the file extension.",
+        about: "Write the timeline for another editor: FCPXML (Final Cut, Resolve), XML (Premiere), EDL or OTIO — chosen by the file extension. Returns what the file will not carry.",
         args: &[
             PROJECT,
             req("file", Str, "Output path (.fcpxml, .xml, .edl or .otio)"),
             arg("fps", Num, "Frame rate (default 30; 29.97 and 23.976 allowed)"),
             cli("format", Str, "fcpxml, xml, edl or otio (default: from the extension)"),
+            arg("target", Str, "FCPXML only: the editor it is for, resolve (default) or fcp"),
+            arg("version", Str, "FCPXML only: format version 1.10 (default) to 1.14; resolve opens 1.10 to 1.12"),
         ],
         annotations: READ,
         surfaces: SERVERS,
@@ -458,10 +460,22 @@ pub static TOOLS: &[ToolSpec] = &[
             req("file", Str, "Timeline file path"),
             arg("fps", Num, "Frame rate of an EDL (default 30)"),
             cli("format", Str, "fcpxml, xml, edl or otio (default: from the extension)"),
+            arg("target", Str, "FCPXML only: read it as written for resolve or fcp (default: as the file says)"),
+            arg("version", Str, "FCPXML only: refuse the file unless it is this version (1.10 to 1.14)"),
         ],
         annotations: WRITE,
         surfaces: SERVERS,
         run: exchange::import_timeline_file,
+        model: ModelText::Json,
+    },
+    ToolSpec {
+        name: "package_project",
+        aliases: &[],
+        about: package::PACKAGE_PROJECT_ABOUT,
+        args: package::PACKAGE_PROJECT_ARGS,
+        annotations: WRITE,
+        surfaces: SERVERS,
+        run: package::package_project,
         model: ModelText::Json,
     },
     ToolSpec {

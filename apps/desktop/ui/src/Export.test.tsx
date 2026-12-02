@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./App";
-import { referenceSize } from "./ExportDialog";
+import { CarryOverList, referenceSize } from "./ExportDialog";
 
 async function openEditor() {
   render(<App />);
@@ -90,6 +90,80 @@ describe("export dialog", () => {
     fireEvent.click(screen.getByTestId("timeline-export-continue"));
     expect((await screen.findByTestId("timeline-export-done")).textContent).toContain(".edl");
     expect(window.__oveMock!.calls).toContain("exportTimeline:edl@30");
+  });
+
+  it("writes FCPXML for the chosen editor and version", async () => {
+    await openEditor();
+    fireEvent.click(screen.getByTestId("open-export"));
+    fireEvent.click(await screen.findByTestId("export-kind-timeline"));
+    const targets = await screen.findByTestId("timeline-targets");
+    // Resolve is the default, at 1.10; it does not open 1.13 or 1.14.
+    expect(within(targets).getByText("DaVinci Resolve").getAttribute("aria-pressed")).toBe("true");
+    const versions = () =>
+      within(screen.getByTestId("timeline-versions"))
+        .getAllByRole("button")
+        .map((b) => b.textContent);
+    expect(versions()).toEqual(["1.10", "1.11", "1.12"]);
+    fireEvent.click(within(targets).getByText("Final Cut Pro"));
+    expect(versions()).toEqual(["1.10", "1.11", "1.12", "1.13", "1.14"]);
+    fireEvent.click(within(screen.getByTestId("timeline-versions")).getByText("1.14"));
+    // Back to Resolve: 1.14 is not offered, so the default comes back.
+    fireEvent.click(within(targets).getByText("DaVinci Resolve"));
+    expect(
+      within(screen.getByTestId("timeline-versions")).getByText("1.10").getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(within(targets).getByText("Final Cut Pro"));
+    fireEvent.click(within(screen.getByTestId("timeline-versions")).getByText("1.13"));
+    fireEvent.click(screen.getByTestId("timeline-export-start"));
+    await screen.findByTestId("timeline-export-done");
+    expect(window.__oveMock!.calls).toContain("timelineTarget:fcp@1.13");
+  });
+
+  it("hides the editor and version for formats without them", async () => {
+    await openEditor();
+    fireEvent.click(screen.getByTestId("open-export"));
+    fireEvent.click(await screen.findByTestId("export-kind-timeline"));
+    await screen.findByTestId("timeline-targets");
+    fireEvent.click(within(screen.getByTestId("timeline-formats")).getByText("XML"));
+    expect(screen.queryByTestId("timeline-targets")).toBeNull();
+    const before = window.__oveMock!.calls.length;
+    fireEvent.click(screen.getByTestId("timeline-export-start"));
+    await screen.findByTestId("timeline-export-done");
+    const mine = window.__oveMock!.calls.slice(before);
+    expect(mine).toContain("exportTimeline:xml@30");
+    expect(mine.some((c) => c.startsWith("timelineTarget:"))).toBe(false);
+  });
+
+  it("packages the project in the export queue and shows the report", async () => {
+    await openEditor();
+    fireEvent.click(screen.getByTestId("open-export"));
+    fireEvent.click(await screen.findByTestId("export-kind-package"));
+    // Handles only matter when trimming.
+    expect(screen.queryByTestId("package-handles")).toBeNull();
+    fireEvent.click(screen.getByTestId("package-trimToUsed"));
+    expect(screen.getByTestId("package-handles")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("package-zip"));
+    fireEvent.click(screen.getByTestId("package-start"));
+    expect(await screen.findByTestId("export-progress")).toBeTruthy();
+    const report = await screen.findByTestId("package-report", {}, { timeout: 3000 });
+    expect(report.textContent).toMatch(/media files? copied/);
+    expect(screen.getByTestId("export-done").textContent).toContain("package.zip");
+    expect(window.__oveMock!.calls).toContain("queuePackage:trim:zip");
+  });
+
+  it("lists lost properties with item counts and names", () => {
+    render(
+      <CarryOverList
+        report={{
+          omitted: [],
+          notCarried: ["effects", "hidden tracks (written as visible)"],
+          lost: [{ property: "effects", count: 4, items: ["Street", "Market", "Pier"] }],
+        }}
+      />,
+    );
+    const lines = screen.getAllByTestId("timeline-not-carried").map((l) => l.textContent);
+    expect(lines[0]).toContain("Effects — 4 items (Street, Market, Pier, …)");
+    expect(lines[1]).toContain("Hidden tracks (written as visible) — not kept");
   });
 
 });
