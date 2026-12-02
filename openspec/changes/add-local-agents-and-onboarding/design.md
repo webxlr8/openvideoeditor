@@ -97,6 +97,32 @@ the most such text can cause is a timeline edit, which is a revision.
 A stand-in agent that tries a shell command, a file write, a file read outside the session folder, a network request
 and a second project is part of the test suite on every platform; each attempt must be refused and logged.
 
+How the layers are met (December 2026):
+
+- Layer 1. Claude (through @agentclientprotocol/claude-agent-acp 0.112.0, `_meta.claudeCode.options` on
+  `session/new`): no built-in tools except tool search (`tools`), no settings files (`settingSources: []`, so the
+  person's hooks, permission rules and `CLAUDE.md` do not apply), only the session's MCP server (`strictMcpConfig`,
+  so not the person's own servers or claude.ai connectors), and no bypass mode. Every agent with permission modes is
+  put in the most restrictive mode that asks (`default` for Claude, `read-only` for Codex) right after the session
+  starts; an agent that has no such mode is not used.
+- Layer 2. The session's MCP server has a name of its own (`ove-chat-…`), never `openvideoeditor`, the name Connect
+  registers with the person's agent. A permission request is granted once (never "always") only when it names one
+  of the chat's tools on that server exactly: Claude's structured tool name, Codex's server and tool, or one of the
+  exact title forms agents use. Built-in tools are refused.
+- Layer 6. Stop and the time limit end the agent's whole process tree (a job object on Windows, a process group on
+  macOS); on Windows the tree also ends with the app.
+
+What the app cannot control:
+
+- An agent that runs a tool without asking the client never reaches layer 2. For Claude, layer 1 removes its own
+  tools and settings; organisation (managed) policy settings still apply. Codex, OpenCode, Hermes, Kimi and Grok
+  take no such switches through the protocol: their own configuration (approval rules, hooks, their own MCP
+  servers) applies, and a tool that their configuration lets run without asking runs. Layers 3 and 4 still hold for
+  the app's own server and the session folder.
+- The agent runs as the person and inherits the app's environment. An API key there (`ANTHROPIC_API_KEY` for
+  Claude, `OPENAI_API_KEY` or `CODEX_API_KEY` for Codex) makes the agent bill that key's account; the chat then says
+  so instead of "uses your plan".
+
 ## D7. Onboarding
 
 - **State** is kept by the native side in the app's configuration folder (`onboarding.json`: version, finished or

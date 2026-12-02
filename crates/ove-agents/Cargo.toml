@@ -10,10 +10,13 @@ publish.workspace = true
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tempfile = "3"
+thiserror = "2"
 tracing = "0.1"
 
-[dev-dependencies]
-tempfile = "3"
+# The agent and everything it starts in one job object, ended together.
+[target.'cfg(windows)'.dependencies]
+win32job = "2"
 
 [lints]
 workspace = true

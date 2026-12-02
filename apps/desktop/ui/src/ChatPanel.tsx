@@ -92,6 +92,11 @@ function fromChat(items: ChatItem_Serialize[]): Item[] {
 /** The / menu's templates. */
 const TEMPLATE_ENTRIES: SlashEntry[] = PROJECT_TEMPLATES.map((t) => ({ kind: "template", id: t.id, label: t.name, hint: "Template" }));
 
+/** Who pays for a turn on an installed agent: the person's plan with it, or the API key in their environment. */
+export function billing(plan: string, apiKeyEnv?: string | null): string {
+  return apiKeyEnv ? `billed to the ${apiKeyEnv} in your environment` : `uses your ${plan} plan`;
+}
+
 /** Dollars: four decimals under a cent, two above. */
 export function usd(v: number | null | undefined): string {
   const c = v ?? 0;
@@ -200,6 +205,8 @@ export function ChatPanel({
   const [items, setItems] = useState<Item[]>([]);
   const [running, setRunning] = useState(false);
   const [thinking, setThinking] = useState(false);
+  // What an installed agent is doing before it says anything (starting).
+  const [starting, setStarting] = useState<string | null>(null);
   const [text, setText] = useState(() => draft ?? takeDraft());
   const [footer, setFooter] = useState<string | null>(null);
   const [totals, setTotals] = useState<UsageTotals_Serialize | null>(null);
@@ -261,7 +268,7 @@ export function ChatPanel({
 
   useEffect(() => loadTotals(chatId), [chatId, projectId, loadTotals]);
 
-  useEffect(() => {
+  const loadStatus = useCallback(() => {
     runCommand(
       commands.agentStatus(),
       (s) => {
@@ -271,6 +278,14 @@ export function ChatPanel({
       report,
     );
   }, [report]);
+  useEffect(loadStatus, [loadStatus]);
+
+  /** Chooses who answers in this chat: an installed agent's id, or "api-key" for the built-in assistant. */
+  const choose = (assistant: string) =>
+    runCommand(commands.onboardingUpdate({ kind: "setAssistant", assistant }), loadStatus, report);
+  /** The chat runs on an agent installed on this computer (no key needed). */
+  const local = !!status?.agentName;
+  const ready = !!status && (status.hasKey || local);
 
   const shownProject = useRef(projectId);
   useEffect(() => {
@@ -318,7 +333,11 @@ export function ChatPanel({
     const un = events.agentUiEvent.listen((e) => {
       const ev = e.payload;
       if (ev.kind !== "thinkingDelta" && ev.kind !== "seek" && ev.kind !== "retrying") endReasoning();
+      if (ev.kind !== "status" && ev.kind !== "turnStarted" && ev.kind !== "seek") setStarting(null);
       switch (ev.kind) {
+        case "status":
+          setStarting(ev.message);
+          break;
         case "turnStarted":
           if (chatRef.current !== ev.chatId) {
             // A turn this panel did not start (e.g. the Home prompt): show what led to it.
@@ -369,8 +388,19 @@ export function ChatPanel({
           setThinking(false);
           const cost = ev.costUsd ?? 0;
           const secs = (ev.durationMs ?? 0) / 1000;
-          // A limit the turn stopped at shows in the log (it is kept there), not twice.
-          setFooter(ev.stopped ? "Stopped." : ev.note ? null : `${secs.toFixed(1)}s · ≈${usd(cost)}`);
+          // A limit the turn stopped at shows in the log (it is kept there), not twice. A turn on an installed
+          // agent runs on the person's plan with it: no price.
+          setFooter(
+            ev.stopped
+              ? "Stopped."
+              : ev.note
+                ? null
+                : ev.plan
+                  ? `${secs.toFixed(1)}s · ${billing(ev.plan, ev.apiKeyEnv)}`
+                  : `${secs.toFixed(1)}s · ≈${usd(cost)}`,
+          );
+          // A failed start (sign-in) changes what the chat shows about the agent.
+          if (ev.plan) loadStatus();
           loadChat(ev.chatId);
           loadChats();
           loadTotals(ev.chatId);
@@ -382,7 +412,7 @@ export function ChatPanel({
       }
     });
     return () => unlisten(un);
-  }, [loadChat, loadChats, loadTotals, report, onSeek, endReasoning, flushReasoning]);
+  }, [loadChat, loadChats, loadTotals, loadStatus, report, onSeek, endReasoning, flushReasoning]);
 
   useEffect(() => {
     scroller.current?.scrollTo?.({ top: scroller.current.scrollHeight });
@@ -587,8 +617,8 @@ export function ChatPanel({
           <span>Project: ≈{usd(totals.project.costUsd)}</span>
         </div>
       )}
-      {status && !status.hasKey ? (
-        <NoKeyCard onError={report}>
+      {status && !ready ? (
+        <NoKeyCard onError={report} onChoose={choose}>
           <KeyCard
             onSaved={(s, check) => {
               setStatus(s);
@@ -603,6 +633,16 @@ export function ChatPanel({
             <p className={keyCheck.ok ? "key-ok" : "key-error"} role="status" data-testid="key-check">
               {keyCheck.ok ? "Key works. " : ""}
               {keyCheck.ok ? "You're ready." : keyCheck.message}
+            </p>
+          )}
+          {local && (
+            <p className="muted small" data-testid="chat-agent-note">
+              {status?.agentName} answers here,{" "}
+              {status?.agentApiKeyEnv
+                ? `billed to the ${status.agentApiKeyEnv} in your environment (not your ${status.agentName} plan)`
+                : `on your own ${status?.agentName} plan`}
+              . It sees this project's timeline, frames and sound measurements and edits only this project; it gets no
+              files and no terminal. Its changes show up here and can be undone.
             </p>
           )}
           <p>Ask for a cut, captions, or a fresh idea.</p>
@@ -627,6 +667,11 @@ export function ChatPanel({
               {n}
             </div>
           ))}
+          {running && starting && (
+            <div className="chat-thinking muted small" role="status" data-testid="chat-starting">
+              {starting}
+            </div>
+          )}
           {running && thinking && !items.some((x) => x.id === LIVE_REASONING) && (
             <div className="chat-thinking muted small">Thinking…</div>
           )}
@@ -634,6 +679,11 @@ export function ChatPanel({
       )}
 
       {footer && <div className="chat-footer muted small" data-testid="chat-footer">{footer}</div>}
+      {local && status?.needsSignIn && (
+        <div className="chat-footer key-error small" role="status" data-testid="chat-sign-in">
+          {status.agentName} needs you to sign in: open a terminal, run it and sign in, then send your message again.
+        </div>
+      )}
       <div className="composer">
         {slash !== null && !menu && (
           <ComposerMenu
@@ -691,7 +741,7 @@ export function ChatPanel({
         )}
         <textarea
           ref={input}
-          placeholder={status && !status.hasKey ? "Chatting here needs an Anthropic API key." : "Describe an edit… (@ to mention)"}
+          placeholder={status && !ready ? "Choose an assistant above to start." : "Describe an edit… (@ to mention)"}
           rows={3}
           value={text}
           data-testid="composer"
@@ -707,7 +757,21 @@ export function ChatPanel({
             <Icon name="attach" size={16} />
           </button>
           <span className="grow" />
-          {status && (
+          {status && local && (
+            <Dropdown
+              testId="agent-picker"
+              direction="up"
+              label={status.agentName ?? "Assistant"}
+              items={[
+                {
+                  id: "api-key",
+                  label: "Use the built-in assistant (API key)",
+                  onSelect: () => choose("api-key"),
+                },
+              ]}
+            />
+          )}
+          {status && !local && (
             <Dropdown
               testId="agent-picker"
               direction="up"
@@ -741,7 +805,7 @@ export function ChatPanel({
               className="send"
               title="Send (Enter)"
               data-testid="send"
-              disabled={!text.trim() || !status?.hasKey}
+              disabled={!text.trim() || !ready}
               onClick={() => fire(send(), report)}
             >
               <Icon name="send" size={16} />
@@ -822,8 +886,16 @@ function ChatLine({
       if (!u) return null;
       return (
         <div className="turn-usage muted small" data-testid="turn-usage">
-          {((u.durationMs ?? 0) / 1000).toFixed(1)}s · {tokens(u.inputTokens)} in · {tokens(u.outputTokens)} out · ≈
-          {usd(u.costUsd)}
+          {u.plan ? (
+            <>
+              {((u.durationMs ?? 0) / 1000).toFixed(1)}s · {billing(u.plan, u.apiKeyEnv)}
+            </>
+          ) : (
+            <>
+              {((u.durationMs ?? 0) / 1000).toFixed(1)}s · {tokens(u.inputTokens)} in · {tokens(u.outputTokens)} out · ≈
+              {usd(u.costUsd)}
+            </>
+          )}
         </div>
       );
     }
@@ -896,14 +968,16 @@ function ChatLine({
   }
 }
 
-/** What the assistant sends to Anthropic, and what it never sends. */
+/** What the assistant sends, and what it never sends. */
 export function AssistantDataList() {
   return (
     <ul className="data-list small" data-testid="assistant-data">
       <li>
-        Sent to Anthropic: the timeline as text (item names and times, text and caption words, media file names), this
-        chat, what you mention in it, and the results of the assistant's tools. When the assistant looks at the
-        picture, that includes still frames of the timeline; a picture you mention is attached, downscaled.
+        Sent to the assistant's provider (Anthropic for the built-in assistant, or the provider of an assistant
+        installed on this computer): the timeline as text (item names and times, text and caption words, media file
+        names), this chat, what you mention in it, and the results of the assistant's tools. When the assistant looks
+        at the picture, that includes still frames of the timeline; a picture you mention is attached to the built-in
+        assistant's message, downscaled.
       </li>
       <li>Never sent: your media files themselves.</li>
       <li>Nothing else leaves this computer, and there is no telemetry.</li>

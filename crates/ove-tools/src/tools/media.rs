@@ -59,13 +59,18 @@ pub fn media_file(doc: &Document, bundle: &Path, id: &str) -> Result<PathBuf, Fa
 }
 
 /// The file of a media item of the call's project or, when `media` is an existing file outside the project, that
-/// file.
+/// file. A session that sees only the project's own media ([`ToolCtx::project_only`]) is refused such a file.
 pub fn media_or_file(ctx: &mut dyn ToolCtx, a: &Args) -> Result<PathBuf, Fail> {
     let q = a.req_str("media")?.to_string();
+    let files = !ctx.project_only();
     let bundle = ctx.bundle(a.project())?;
     read(ctx, &bundle, |p| match find_media(p.doc(), p.bundle(), &q) {
         Ok(id) => media_file(p.doc(), p.bundle(), &id),
-        Err(_) if Path::new(&q).is_file() => Ok(PathBuf::from(&q)),
+        Err(_) if files && Path::new(&q).is_file() => Ok(PathBuf::from(&q)),
+        Err(_) if Path::new(&q).is_file() => Err(Fail::new(
+            "media.notInProject",
+            "only the media of the open project can be used here, not a file by its path",
+        )),
         Err(e) => Err(e),
     })
 }

@@ -94,7 +94,17 @@ pub async fn detect_agents() -> AppResult<Vec<AgentInfo>> {
         let env = ove_agents::Env::from_process();
         let ove = ove_program(&env);
         let found = ove_agents::detect_all(&env, &ove_agents::Limits::default());
-        Ok(found.into_iter().map(|d| info(d, &ove)).collect())
+        Ok(found
+            .into_iter()
+            .map(|mut d| {
+                // The end-to-end suite's stand-in takes an agent's place (development builds only).
+                if crate::local_agent::override_launch(&d.id).is_some() {
+                    d.state = ove_agents::State::Ready;
+                    d.version = Some("stand-in".into());
+                }
+                info(d, &ove)
+            })
+            .collect())
     })
     .await
 }

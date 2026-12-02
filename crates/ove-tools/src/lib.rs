@@ -41,6 +41,33 @@ pub fn tools_on(surface: Surface) -> impl Iterator<Item = &'static ToolSpec> {
     TOOLS.iter().filter(move |t| t.on(surface))
 }
 
+/// Pinned tools the app's chat does not offer an installed agent (add-local-agents-and-onboarding design D6 layer
+/// 3): they read or write files by path outside the project's revisions (importing, relinking, exporting,
+/// interchange files, saving a range as a file), write to the project without going through the app (saving a
+/// named version), open other projects in the app, send data elsewhere, or stop the person's own jobs. The person does these in the app. Tools that spend money are left out too ([`in_chat`]).
+pub const NOT_IN_CHAT: &[&str] = &[
+    "add_media",
+    "relink_media",
+    "export_video",
+    "export_timeline_file",
+    "import_timeline_file",
+    "save_range_as_media",
+    "save_version",
+    "open_in_app",
+    "use_project",
+    "send_feedback",
+    "cancel_job",
+    "cancel_task",
+    "cancel_generation",
+];
+
+/// True when the app's chat offers `t` to an installed agent: a pinned tool that spends nothing and is not in
+/// [`NOT_IN_CHAT`]. `ove mcp --project … --turn <chat turn>` offers only these, and the chat grants an agent's
+/// permission requests only for these.
+pub fn in_chat(t: &ToolSpec) -> bool {
+    t.on(Surface::Pinned) && !t.annotations.spends && !NOT_IN_CHAT.contains(&t.name)
+}
+
 fn distance(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
     let mut row: Vec<usize> = (0..=b.len()).collect();
@@ -102,7 +129,12 @@ pub fn call(ctx: &mut dyn ToolCtx, name: &str, args: &Map<String, Value>) -> Res
 
 /// The MCP `tools/list` entries for a surface.
 pub fn mcp_list(surface: Surface) -> Value {
-    let tools: Vec<Value> = tools_on(surface)
+    mcp_list_of(tools_on(surface))
+}
+
+/// The MCP `tools/list` entries for these tools.
+pub fn mcp_list_of(tools: impl Iterator<Item = &'static ToolSpec>) -> Value {
+    let tools: Vec<Value> = tools
         .map(|t| {
             json!({
                 "name": t.name,

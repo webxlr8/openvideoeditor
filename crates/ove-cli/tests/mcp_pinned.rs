@@ -152,3 +152,52 @@ fn use_project_sets_the_default_for_an_unbound_session() {
     assert_eq!(m.call("show_project", json!({"project": "P"}))["isError"], false);
     assert_eq!(m.call("use_project", json!({"project": "P"}))["isError"], false);
 }
+
+#[test]
+fn a_session_of_the_apps_chat_never_edits_the_project_on_disk() {
+    let (_d, lib) = setup();
+    let before = history(&lib, "P").len();
+    let turn = format!("{}0123", ove_control::CHAT_TURN_PREFIX);
+    let mut s = Mcp::start(&lib, &["--project", "P", "--turn", &turn]);
+    // Reading works without the app; editing goes through the app only, and there is none here.
+    assert_eq!(s.call("print_timeline", json!({}))["isError"], false);
+    let r = s.rename("Changed");
+    assert_eq!(r["structuredContent"]["error"]["code"], "app.noProject", "{r}");
+    assert_eq!(history(&lib, "P").len(), before, "nothing was written");
+}
+
+#[test]
+fn a_session_of_the_apps_chat_offers_only_what_stays_inside_the_project() {
+    let (d, lib) = setup();
+    let turn = format!("{}0123", ove_control::CHAT_TURN_PREFIX);
+    let mut s = Mcp::start(&lib, &["--project", "P", "--turn", &turn]);
+    let names: Vec<String> = s.request("tools/list", json!({}))["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap().to_string())
+        .collect();
+    assert!(names.contains(&"apply_timeline".to_string()) && names.contains(&"look".to_string()), "{names:?}");
+    for gone in ["add_media", "export_video", "open_in_app", "generate_image", "list_projects"] {
+        assert!(!names.contains(&gone.to_string()), "{gone}: {names:?}");
+    }
+    let outside = d.path().join("outside.txt");
+    std::fs::write(&outside, "x").unwrap();
+    for (tool, args, code) in [
+        ("add_media", json!({"paths": [outside]}), "tool.unavailable"),
+        ("export_video", json!({"output": "stolen.mp4"}), "tool.unavailable"),
+        ("list_projects", json!({}), "tool.unknown"),
+    ] {
+        let r = s.request("tools/call", json!({"name": tool, "arguments": args}));
+        assert_eq!(r["error"]["data"]["code"], code, "{tool}: {r}");
+    }
+    // Seeing works on the project's own media only, never a file by its path.
+    let r = s.call("probe_media", json!({"media": outside}));
+    assert_eq!(r["structuredContent"]["error"]["code"], "media.notInProject", "{r}");
+    let r = s.call("print_timeline", json!({"project": "Q"}));
+    assert_eq!(r["structuredContent"]["error"]["code"], "project.pinned", "{r}");
+    // The same tools on a pinned session that is not the chat's are unchanged.
+    let mut other = Mcp::start(&lib, &["--project", "P", "--turn", "my-turn"]);
+    let names = other.request("tools/list", json!({}))["result"]["tools"].to_string();
+    assert!(names.contains("\"add_media\""), "{names}");
+}

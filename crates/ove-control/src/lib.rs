@@ -32,6 +32,16 @@ pub struct Endpoint {
     pub version: String,
 }
 
+/// Turn ids that start with this are issued by the app's chat to an installed agent's session (`ove mcp --project
+/// <p> --turn <id>`). The app admits an edit carrying one only while that chat's turn runs, on its project, and such a
+/// session edits only through the app, never the project on disk.
+pub const CHAT_TURN_PREFIX: &str = "ove-chat-";
+
+/// A new turn id for the app's chat: [`CHAT_TURN_PREFIX`] and 48 random hex digits.
+pub fn new_chat_turn() -> String {
+    format!("{CHAT_TURN_PREFIX}{}", new_token())
+}
+
 pub fn endpoint_path(library: &Path) -> PathBuf {
     library.join(ENDPOINT_FILE)
 }

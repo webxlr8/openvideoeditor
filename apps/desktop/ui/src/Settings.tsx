@@ -692,12 +692,25 @@ export function Settings({
             <h3>Privacy</h3>
             <ul className="set-list" data-testid="privacy-list">
               <li>
-                The assistant sends the timeline as text (item names and
-                times, text and caption words, media file names), the chat,
-                what you mention and the results of its tools to Anthropic.
-                When it looks at the picture, that includes still frames of the
-                timeline, and a picture you mention is attached, downscaled. It
-                never sends your media files themselves.
+                The assistant you choose sends the timeline as text (item
+                names and times, text and caption words, media file names), the
+                chat, what you mention and the results of its tools to its
+                provider: Anthropic for the built-in assistant, or the provider
+                of an assistant installed on this computer (Anthropic for Claude
+                Code, OpenAI for Codex), under your own plan with it. When it
+                looks at the picture, that includes still frames of the
+                timeline; a picture you mention is attached, downscaled, for the
+                built-in assistant only. It never sends your media files
+                themselves.
+              </li>
+              <li>
+                An assistant installed on this computer runs as you, on your
+                plan with it (or on an API key set in your environment, which
+                the chat then names). In the chat it gets only this project's
+                tools: for Claude Code the app turns off its own tools, its
+                settings files and hooks, and your other MCP servers. Other
+                assistants follow their own settings; if those let a tool run
+                without asking, the app cannot refuse it.
               </li>
               <li>
                 Generation sends the prompt and any reference image you

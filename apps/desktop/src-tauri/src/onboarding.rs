@@ -188,7 +188,16 @@ pub async fn onboarding_state(app: AppHandle) -> AppResult<OnboardingState> {
 #[specta::specta]
 pub async fn onboarding_update(app: AppHandle, change: OnboardingChange) -> AppResult<OnboardingState> {
     worker::blocking("onboarding_update", move || {
-        Ok(app.try_state::<Onboarding>().map(|o| o.update(change)).unwrap_or_default())
+        let Some(o) = app.try_state::<Onboarding>() else { return Ok(OnboardingState::default()) };
+        let before = o.get().assistant;
+        let after = o.update(change);
+        // Another assistant answers from now on: the chat's idle agent sessions end.
+        if after.assistant != before
+            && let Some(agents) = app.try_state::<crate::local_agent::LocalAgents>()
+        {
+            agents.close_idle(std::time::Duration::ZERO);
+        }
+        Ok(after)
     })
     .await
 }
