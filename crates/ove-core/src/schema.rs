@@ -443,6 +443,11 @@ const MULTICAM: &[Field] = &[
     f("timeline", Kind::Str, "Id of the multicam group (a timeline of kind multicam)."),
     f("angle", Kind::Str, "Track id of the member whose picture is shown."),
     f("audio", Kind::Arr(&Kind::Str), "Track ids of the members whose sound plays; absent means the angle's."),
+    f(
+        "seam",
+        Kind::Str,
+        "Id of the program item an angle switch split this one from; a later switch joins them again when they match.",
+    ),
 ];
 
 fn build_item_fields(item_type: &str) -> Vec<&'static Field> {

@@ -18,6 +18,7 @@ mod mcp;
 mod media;
 mod model_worker;
 mod models;
+mod multicam;
 mod project;
 mod skills;
 mod timelines;
@@ -143,6 +144,11 @@ enum Cmd {
     Edit(Box<edit::EditArgs>),
     /// Report problems: overlaps, gaps, clips past their source, missing media, pending items.
     Verify { project: String },
+    /// Multicam groups: create (synced by sound), switch angles over a range, show the program cut.
+    Multicam {
+        #[command(subcommand)]
+        cmd: multicam::MulticamCmd,
+    },
     /// Timeline markers: list (by status and assignee), add, update, remove.
     Markers {
         #[command(subcommand)]
@@ -451,6 +457,7 @@ fn run(cli: &Cli, source: Source) -> Out {
         }
         Cmd::Edit(a) => edit::run(&ctx, a),
         Cmd::Markers { cmd } => markers::run(&ctx, cmd),
+        Cmd::Multicam { cmd } => multicam::run(&ctx, cmd),
         Cmd::Version { cmd } => versions::run(&ctx, cmd),
         Cmd::Verify { project } => ctx.tool("verify_timeline", json!({"project": project})),
         Cmd::History { project } => ctx.tool("timeline_history", json!({"project": project})),

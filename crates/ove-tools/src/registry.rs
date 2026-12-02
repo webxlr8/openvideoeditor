@@ -8,8 +8,8 @@ use crate::spec::{
 };
 use crate::tools::{
     analyze, app, audio, audio_intel, code, color, deadair, docs, edit, exchange, export, export_queue, export_range,
-    feedback, generate, geometry, keyframes, markers, media, models, organize, project, search, skills, tasks,
-    timeline, timelines, transcript, versions,
+    feedback, generate, geometry, keyframes, markers, media, models, multicam, organize, project, search, skills,
+    tasks, timeline, timelines, transcript, versions,
 };
 
 pub(crate) const PROJECT: Arg = arg(
@@ -1276,6 +1276,37 @@ pub static TOOLS: &[ToolSpec] = &[
         annotations: WRITE,
         surfaces: AGENTS,
         run: timelines::flatten_nest,
+        model: ModelText::Text,
+    },
+    // Multicam (change add-timelines-nesting-and-multicam, task 3.4).
+    ToolSpec {
+        name: "create_multicam",
+        aliases: &[],
+        about: multicam::CREATE_MULTICAM_ABOUT,
+        args: multicam::CREATE_MULTICAM_ARGS,
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: multicam::create_multicam,
+        model: ModelText::Text,
+    },
+    ToolSpec {
+        name: "switch_angle",
+        aliases: &[],
+        about: multicam::SWITCH_ANGLE_ABOUT,
+        args: multicam::SWITCH_ANGLE_ARGS,
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: multicam::switch_angle,
+        model: ModelText::Text,
+    },
+    ToolSpec {
+        name: "show_multicam",
+        aliases: &[],
+        about: multicam::SHOW_MULTICAM_ABOUT,
+        args: multicam::SHOW_MULTICAM_ARGS,
+        annotations: READ,
+        surfaces: AGENTS,
+        run: multicam::show_multicam,
         model: ModelText::Text,
     },
 ];

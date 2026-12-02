@@ -2303,5 +2303,113 @@
       "additionalProperties": false
     },
     "eager_input_streaming": true
+  },
+  {
+    "name": "create_multicam",
+    "description": "Make a multicam group from two or more camera and microphone files, as one revision: one member track per file (role angle, mic or both), synced by their sound to the first file, with a confidence per member; a file that shares no sound stays at 0 and is reported with low confidence. With program (default true), a program item showing the first camera is added at the end of the main timeline. Switch angles with switch_angle.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "media": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Media ids or names, first the reference"
+        },
+        "name": {
+          "type": "string",
+          "description": "Group name (default Multicam)"
+        },
+        "program": {
+          "type": "boolean",
+          "description": "Add a program item to the main timeline (default true)"
+        },
+        "sync": {
+          "type": "boolean",
+          "description": "Sync the members by sound (default true)"
+        }
+      },
+      "required": [
+        "media"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
+  },
+  {
+    "name": "switch_angle",
+    "description": "Switch the angle (or the audio members) of multicam program items from `from` to `to` seconds, as one revision: the items are split at the range edges and only the inside changes, so timing and sync stay. Without `to`, the switch runs to the end of the program item at `from`. Refused with multicam.noCoverage and the uncovered times when the angle has no footage in the range.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "from": {
+          "type": "number",
+          "description": "Start of the range, seconds"
+        },
+        "to": {
+          "type": "number",
+          "description": "End of the range, seconds (default: the end of the program item at `from`)"
+        },
+        "angle": {
+          "type": "string",
+          "description": "Angle member: track id, label, or its number in the group (1, 2, …)"
+        },
+        "audio": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Audio members (track ids or labels)"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Program items to switch (default every program item in the range)"
+        },
+        "timeline": {
+          "type": "string",
+          "description": "Timeline holding the program items (default the main timeline)"
+        }
+      },
+      "required": [
+        "from"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
+  },
+  {
+    "name": "show_multicam",
+    "description": "The program cut: every multicam program item in time order with its range and its angle and audio members (ids and labels), and the groups with their members.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "timeline": {
+          "type": "string",
+          "description": "Timeline holding the program items (default the main timeline)"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
   }
 ]

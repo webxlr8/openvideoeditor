@@ -21,6 +21,7 @@ pub mod keyframes;
 pub mod markers;
 pub mod media;
 pub mod models;
+pub mod multicam;
 pub mod organize;
 pub mod project;
 pub mod search;

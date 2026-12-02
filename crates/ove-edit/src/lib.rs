@@ -16,6 +16,7 @@
 
 pub mod keyframes;
 pub mod markers;
+pub mod multicam;
 pub mod retime;
 pub mod snap;
 pub mod timelines;

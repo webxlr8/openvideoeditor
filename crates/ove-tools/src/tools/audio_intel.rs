@@ -15,6 +15,8 @@ pub fn sync_items(_: &mut dyn ToolCtx, _: &Args) -> Result<Receipt, Fail> {
 }
 
 #[cfg(feature = "media")]
+pub(crate) use imp::bundle_audio;
+#[cfg(feature = "media")]
 pub use imp::sync_items;
 
 #[cfg(not(feature = "media"))]
