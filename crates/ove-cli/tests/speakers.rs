@@ -286,6 +286,7 @@ fn mcp(lib: &Path, models: &Path, calls: &[(&str, Value)]) -> Vec<Value> {
         replies.push(serde_json::from_str::<Value>(&reply).unwrap());
     }
     let _ = child.kill();
+    let _ = child.wait();
     replies.remove(0);
     replies
 }

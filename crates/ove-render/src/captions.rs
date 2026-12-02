@@ -255,6 +255,96 @@ fn hidden_without_matte(fields: &Map<String, Value>, preset: &CaptionPreset) -> 
         && fields.get("captionComposition").and_then(|c| c.get("fallback")).and_then(Value::as_str) == Some("hide")
 }
 
+/// The text style of one caption word at size `sz`.
+fn word_style(p: &CaptionPreset, sz: f32, c: [u8; 4]) -> TextStyle {
+    TextStyle {
+        size: sz,
+        color: c,
+        bold: p.weight >= 600,
+        align: TextAlign::Center,
+        line_height: p.line_height,
+        letter_spacing: p.letter_spacing * sz,
+        stroke: p.stroke.map(|(c, w)| (c, (w * sz).max(1.0))),
+        shadow: p.shadow.map(|(c, x, y)| (c, x * sz, y * sz)),
+        background: None,
+        max_width: 1e9,
+        highlight: None,
+        font: None,
+        spans: Vec::new(),
+    }
+}
+
+/// The padding a rasterised word carries around its ink (outline and shadow).
+fn pad_of(st: &TextStyle) -> f32 {
+    let sw = st.stroke.map(|s| s.1).unwrap_or(0.0);
+    let (sx, sy) = st.shadow.map(|s| (s.1, s.2)).unwrap_or((0.0, 0.0));
+    sw + sx.abs().max(sy.abs()) + 2.0
+}
+
+/// Lays words out in lines as the frame draws them: each word measured by rasterising it in the style, a new line
+/// when the next word would pass `max_w` (every word on its own line for stacked styles). `first` is the index of
+/// the first word in the caption. Returns the words' boxes and each line's (width, height).
+fn layout(
+    cache: &mut CaptionCache,
+    p: &CaptionPreset,
+    words: &[TimedWord],
+    first: usize,
+    size: f32,
+    max_w: f32,
+) -> (Vec<Laid>, Vec<(f32, f32)>) {
+    let stacked = p.anim == Anim::Stacked;
+    // Layout.
+    let longest = words.iter().map(|w| w.text.chars().count()).max().unwrap_or(0);
+    let mut laid: Vec<Laid> = Vec::new();
+    let mut lines: Vec<(f32, f32)> = Vec::new(); // (width, height)
+    let (mut x, mut y, mut line_h) = (0.0f32, 0.0f32, 0.0f32);
+    for (i, w) in words.iter().enumerate() {
+        let text = cased(&w.text, p.case);
+        let sz =
+            if stacked && p.emphasis > 1.0 && w.text.chars().count() == longest { size * p.emphasis } else { size };
+        let st = word_style(p, sz, p.color);
+        let img = cache.word(&text, &st);
+        let pad = pad_of(&st);
+        let (ww, wh) = ((img.w as f32 - 2.0 * pad).max(1.0), (img.h as f32 - 2.0 * pad).max(1.0));
+        let space = sz * 0.3 + p.letter_spacing * sz;
+        let new_line = !laid.is_empty() && (stacked || x + space + ww > max_w);
+        if new_line {
+            lines.push((x, line_h));
+            y += line_h;
+            x = 0.0;
+            line_h = 0.0;
+        }
+        let wx = if x > 0.0 { x + space } else { 0.0 };
+        laid.push(Laid { text, start: w.start, end: w.end, size: sz, x: wx, y, w: ww, h: wh, index: first + i });
+        x = wx + ww;
+        line_h = line_h.max(wh);
+    }
+    lines.push((x, line_h));
+    (laid, lines)
+}
+
+/// How many lines `words` take when drawn with the item's style on a canvas `fw` × `fh` pixels with `k` output
+/// pixels per reference pixel (the project's reference size is `k` = 1), at item scale 1: the same measurement and
+/// line breaking as the frame. The caption fit check (add-speakers-and-caption-tools D4) uses it, so a caption that
+/// fits here fits in the export.
+pub fn line_count(
+    cache: &mut CaptionCache,
+    fields: &Map<String, Value>,
+    words: &[String],
+    (fw, fh): (f32, f32),
+    k: f32,
+) -> usize {
+    if words.is_empty() {
+        return 0;
+    }
+    let p = resolve(fields);
+    let orient = if fw > fh { p.landscape_scale } else { 1.0 };
+    let size = p.size * k * orient;
+    let timed: Vec<TimedWord> =
+        words.iter().map(|w| TimedWord { text: w.clone(), start: Micros::MIN, end: Micros::MIN }).collect();
+    layout(cache, &p, &timed, 0, size, fw * p.max_width).1.len()
+}
+
 /// Draws an item's caption onto the canvas. `fallback` is the untimed text when the item has no timed segment.
 pub fn draw_caption(
     canvas: &mut Rgba,
@@ -287,57 +377,9 @@ pub fn draw_caption(
     }
     let range = if p.anim == Anim::Stacked && animated { group_at(&all, p.group, rel_us) } else { 0..all.len() };
     let words = &all[range.clone()];
-    let stacked = p.anim == Anim::Stacked;
 
-    let style = |sz: f32, c: [u8; 4]| TextStyle {
-        size: sz,
-        color: c,
-        bold: p.weight >= 600,
-        align: TextAlign::Center,
-        line_height: p.line_height,
-        letter_spacing: p.letter_spacing * sz,
-        stroke: p.stroke.map(|(c, w)| (c, (w * sz).max(1.0))),
-        shadow: p.shadow.map(|(c, x, y)| (c, x * sz, y * sz)),
-        background: None,
-        max_width: 1e9,
-        highlight: None,
-        font: None,
-        spans: Vec::new(),
-    };
-    let pad_of = |st: &TextStyle| {
-        let sw = st.stroke.map(|s| s.1).unwrap_or(0.0);
-        let (sx, sy) = st.shadow.map(|s| (s.1, s.2)).unwrap_or((0.0, 0.0));
-        sw + sx.abs().max(sy.abs()) + 2.0
-    };
-
-    // Layout.
-    let longest = words.iter().map(|w| w.text.chars().count()).max().unwrap_or(0);
-    let mut laid: Vec<Laid> = Vec::new();
     let max_w = fw * p.max_width / at.scale.max(0.01) as f32;
-    let mut lines: Vec<(f32, f32)> = Vec::new(); // (width, height)
-    let (mut x, mut y, mut line_h) = (0.0f32, 0.0f32, 0.0f32);
-    for (i, w) in words.iter().enumerate() {
-        let text = cased(&w.text, p.case);
-        let sz =
-            if stacked && p.emphasis > 1.0 && w.text.chars().count() == longest { size * p.emphasis } else { size };
-        let st = style(sz, p.color);
-        let img = cache.word(&text, &st);
-        let pad = pad_of(&st);
-        let (ww, wh) = ((img.w as f32 - 2.0 * pad).max(1.0), (img.h as f32 - 2.0 * pad).max(1.0));
-        let space = sz * 0.3 + p.letter_spacing * sz;
-        let new_line = !laid.is_empty() && (stacked || x + space + ww > max_w);
-        if new_line {
-            lines.push((x, line_h));
-            y += line_h;
-            x = 0.0;
-            line_h = 0.0;
-        }
-        let wx = if x > 0.0 { x + space } else { 0.0 };
-        laid.push(Laid { text, start: w.start, end: w.end, size: sz, x: wx, y, w: ww, h: wh, index: range.start + i });
-        x = wx + ww;
-        line_h = line_h.max(wh);
-    }
-    lines.push((x, line_h));
+    let (laid, lines) = layout(cache, &p, words, range.start, size, max_w);
     let block_w = lines.iter().map(|l| l.0).fold(0.0, f32::max);
     let block_h: f32 = lines.iter().map(|l| l.1).sum();
     // Line index of each word, to align lines.
@@ -490,7 +532,7 @@ pub fn draw_caption(
                 }
             }
         }
-        let mut st = style(l.size, text_color);
+        let mut st = word_style(&p, l.size, text_color);
         if let Some(sp) = span {
             st.bold = sp.bold.unwrap_or(st.bold);
             if sp.italic.is_some() {
