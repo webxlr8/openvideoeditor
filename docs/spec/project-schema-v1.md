@@ -36,6 +36,7 @@ Conventions:
 | `markers` | any |  |  | Timeline markers (see Marker). |
 | `timelines` | any |  |  | Timelines (see Timeline); omitted when the project has only the main timeline. |
 | `folders` | array of object {path, query, scope} |  |  | Media panel folders that hold no media yet, and smart folders (saved queries). |
+| `speakers` | array of object {id, name, color} |  |  | Project speakers (see Speaker): who speaks, matched across media files. |
 
 Other project fields (`cast`, `temp`, `mediaBaseDirectory`, …) are preserved and changed with `updateProject`.
 
@@ -67,6 +68,7 @@ Other project fields (`cast`, `temp`, `mediaBaseDirectory`, …) are preserved a
 | `folder` | string |  |  | Media panel folder, `/`-separated (`Interviews/Day 1`); absent means the top level. |
 | `tags` | array of string |  |  | Tags, in the order they were added. |
 | `subclips` | array of object {id, name, in, out} |  |  | Saved source ranges of this media, shown under it and dragged like media. |
+| `speakerMap` | object {, …} |  |  | Project speaker id of each local speaker cluster of this file (`c0`, or a split part `c0a`/`c0b`). |
 
 ## Registry entry (`media[]`)
 
@@ -95,6 +97,16 @@ Written in time order, then id; omitted when there are none.
 | `assignee` | string |  |  | Who should act on it: `user`, `agent` or a name. |
 | `note` | string |  |  | Free text, at most 4,000 characters. |
 
+## Speaker (`project.speakers[]`)
+
+Speaker ids are unique. Each media item's `speakerMap` names the speaker of each of its local speaker clusters.
+
+| field | type / range | default | required | meaning |
+|---|---|---|---|---|
+| `id` | string |  | yes | Speaker id (`S1`, `S2`, …); never changes. |
+| `name` | string |  | yes | Display name. |
+| `color` | string |  | yes | Tint colour, `#rrggbb`. |
+
 ## Timeline (`project.timelines[]`)
 
 Every project has the main timeline `tl_main`; tracks without a `timelineId` belong to it. Omitted when the project has only the main timeline with its default name. The main timeline's aspect ratio and frame rate are the project's.
@@ -107,6 +119,7 @@ Every project has the main timeline `tl_main`; tracks without a `timelineId` bel
 | `aspectRatio` | `16:9` \| `4:3` \| `3:4` \| `9:16` \| `1:1` \| `4:5` |  |  | Frame aspect ratio; absent means the project's. |
 | `fps` | number [1..240] |  |  | Frame rate; absent means the project's. |
 | `forkedFrom` | any |  |  | For a timeline forked from a named version: {timeline, rev, version, idMap} (the source timeline, the version's revision, the version name, and fork id → source id for items and tracks). |
+| `trackOrigins` | any |  |  | For a timeline made by nesting: {track id: parent track id}, the parent track each of its tracks took items from; flattening puts them back there. |
 
 ## Items
 
@@ -496,6 +509,7 @@ Fields in projection attribute order:
 | `timeline` | string |  |  | Id of the multicam group (a timeline of kind multicam). |
 | `angle` | string |  |  | Track id of the member whose picture is shown. |
 | `audio` | array of string |  |  | Track ids of the members whose sound plays; absent means the angle's. |
+| `seam` | string |  |  | Id of the program item an angle switch split this one from; a later switch joins them again when they match. |
 | `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |

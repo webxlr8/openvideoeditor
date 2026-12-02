@@ -389,6 +389,15 @@ pub fn check_global(doc: &Document, out: &mut Vec<Issue>) {
             schema::validate(&f.kind, v, &format!("project.{k}"), out);
         }
     }
+    // Speaker ids are unique (add-speakers-and-caption-tools D3).
+    let mut speaker_ids = HashSet::new();
+    for s in doc.project.extra.get("speakers").and_then(serde_json::Value::as_array).into_iter().flatten() {
+        if let Some(id) = s.get("id").and_then(serde_json::Value::as_str)
+            && !speaker_ids.insert(id)
+        {
+            out.push(err("speaker.id.unique", "project.speakers".into(), format!("duplicate speaker id {id}")));
+        }
+    }
     let mut ids = HashSet::new();
     for (i, t) in doc.project.tracks.iter().enumerate() {
         if !ids.insert(t.id.as_str()) {
@@ -428,7 +437,7 @@ pub fn check_global(doc: &Document, out: &mut Vec<Issue>) {
             }
         }
         // Organisation fields (add-semantic-media-search).
-        for key in ["name", "folder", "tags", "subclips"] {
+        for key in ["name", "folder", "tags", "subclips", "speakerMap"] {
             if let (Some(v), Some(f)) = (m.fields.get(key), schema::MEDIA_ITEM_FIELDS.iter().find(|f| f.name == key)) {
                 schema::validate(&f.kind, v, &format!("project.media[{id}].{key}"), out);
             }

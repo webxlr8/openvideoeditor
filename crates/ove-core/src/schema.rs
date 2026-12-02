@@ -553,7 +553,22 @@ pub const MEDIA_ITEM_FIELDS: &[Field] = &[
     f("folder", Kind::Str, "Media panel folder, `/`-separated (`Interviews/Day 1`); absent means the top level."),
     f("tags", Kind::Arr(&Kind::Str), "Tags, in the order they were added."),
     f("subclips", Kind::Arr(&SUBCLIP), "Saved source ranges of this media, shown under it and dragged like media."),
+    f(
+        "speakerMap",
+        Kind::Obj { fields: &[], open: true },
+        "Project speaker id of each local speaker cluster of this file (`c0`, or a split part `c0a`/`c0b`).",
+    ),
 ];
+
+/// A project speaker (`project.speakers`, add-speakers-and-caption-tools D3): an id the analysis assigns (`S1`), a
+/// name people and agents edit, and the colour of its waveform tint.
+pub const SPEAKER_FIELDS: &[Field] = &[
+    f("id", Kind::Str, "Speaker id (`S1`, `S2`, …); never changes."),
+    f("name", Kind::Str, "Display name."),
+    f("color", Kind::Str, "Tint colour, `#rrggbb`."),
+];
+
+const SPEAKER: Kind = Kind::Obj { fields: SPEAKER_FIELDS, open: false };
 
 /// A saved subclip: a named source range of one media item.
 pub const SUBCLIP_FIELDS: &[Field] = &[
@@ -602,6 +617,7 @@ pub const PROJECT_FIELDS: &[Field] = &[
     f("markers", Kind::Any, "Timeline markers (see Marker)."),
     f("timelines", Kind::Any, "Timelines (see Timeline); omitted when the project has only the main timeline."),
     f("folders", Kind::Arr(&FOLDER), "Media panel folders that hold no media yet, and smart folders (saved queries)."),
+    f("speakers", Kind::Arr(&SPEAKER), "Project speakers (see Speaker): who speaks, matched across media files."),
 ];
 
 // ---------------------------------------------------------------------------------------------------------------

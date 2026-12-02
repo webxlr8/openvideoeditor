@@ -26,6 +26,7 @@ pub mod organize;
 pub mod project;
 pub mod search;
 pub mod skills;
+pub mod speakers;
 pub mod tasks;
 pub mod timeline;
 pub mod timelines;

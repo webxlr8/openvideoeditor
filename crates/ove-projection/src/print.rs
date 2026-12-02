@@ -206,6 +206,10 @@ fn header(doc: &Document, ctx: &PrintContext, names: &BTreeMap<String, String>, 
         })
         .unwrap_or_default();
     line(&format!("cast: {}", if cast.is_empty() { "(none)".into() } else { cast.join(", ") }));
+    // Project speakers (add-speakers-and-caption-tools): names and colours here are applied.
+    if let Some(s) = crate::speakers::header_line(doc) {
+        line(&s);
+    }
     if ctx.diagnostics.is_empty() {
         line("diagnostics: (none)");
     } else {

@@ -168,8 +168,7 @@ impl Analyzer {
     fn flush<E>(&mut self, embed: &mut Embed<'_, E>, all: bool) -> Result<(), E> {
         let sizes: Vec<usize> = self.pending.keys().copied().collect();
         for t in sizes {
-            loop {
-                let Some(list) = self.pending.get_mut(&t) else { break };
+            while let Some(list) = self.pending.get_mut(&t) {
                 if list.is_empty() || (!all && list.len() < BATCH) {
                     break;
                 }

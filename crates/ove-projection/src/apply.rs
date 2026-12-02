@@ -50,6 +50,9 @@ pub struct Counts {
     /// Markers added, changed or removed.
     #[serde(skip_serializing_if = "is_zero")]
     pub markers: usize,
+    /// Speakers renamed or recoloured through the header.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub speakers: usize,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -106,6 +109,10 @@ impl Plan {
         if self.counts.markers > 0 {
             let n = self.counts.markers;
             parts.push(format!("changed {n} marker{}", if n == 1 { "" } else { "s" }));
+        }
+        if self.counts.speakers > 0 {
+            let n = self.counts.speakers;
+            parts.push(format!("changed {n} speaker{}", if n == 1 { "" } else { "s" }));
         }
         if parts.is_empty() && !self.ops.is_empty() {
             parts.push("updated tracks or settings".into());
@@ -251,11 +258,36 @@ pub fn plan_rebased(input: &ApplyInput, ripples_since: &dyn Fn(i64) -> Vec<Rippl
             message,
         });
     }
-    let target = if views.scoped {
+    let mut target = if views.scoped {
         crate::scope::splice(&views, &base, input.current, &model, &mut merged, input.prefer, input.now_ms)
     } else {
         std::mem::replace(&mut merged.target, Document::new("", "", 0))
     };
+    // Speaker names and colours from the header (add-speakers-and-caption-tools D3).
+    let mut speakers_changed = 0;
+    match crate::speakers::parse_header(input.text) {
+        Some(Ok(header)) => {
+            let o = crate::speakers::apply(&header, &base, input.current, &mut target);
+            speakers_changed = o.changed;
+            for message in o.warnings {
+                diags.push(Diagnostic {
+                    severity: Severity::Warning,
+                    line: 1,
+                    column: 1,
+                    code: "speakers.ignored".into(),
+                    message,
+                });
+            }
+        }
+        Some(Err(message)) => diags.push(Diagnostic {
+            severity: Severity::Warning,
+            line: 1,
+            column: 1,
+            code: "speakers.unreadable".into(),
+            message,
+        }),
+        None => {}
+    }
     let ops = ove_core::diff::diff_documents(input.current, &target);
     if !ops.is_empty()
         && let Err(e) = apply_batch(input.current, &ops)
@@ -279,10 +311,12 @@ pub fn plan_rebased(input: &ApplyInput, ripples_since: &dyn Fn(i64) -> Vec<Rippl
     }
     let warnings: Vec<Diagnostic> = diags.into_iter().filter(|d| !d.is_error()).collect();
     let orphaned_links = orphaned_links(input.current, &target);
+    let mut counts = counts(&ops);
+    counts.speakers = speakers_changed;
     Ok(Plan {
         orphaned_links,
         base_rev: rev,
-        counts: counts(&ops),
+        counts,
         ops,
         conflicts: merged.conflicts,
         removed: merged.removed,

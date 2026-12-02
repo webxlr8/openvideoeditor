@@ -9,7 +9,7 @@ use crate::spec::{
 use crate::tools::{
     analyze, app, audio, audio_intel, code, color, deadair, docs, edit, exchange, export, export_queue, export_range,
     feedback, generate, geometry, keyframes, markers, media, models, multicam, organize, project, search, skills,
-    tasks, timeline, timelines, transcript, versions,
+    speakers, tasks, timeline, timelines, transcript, versions,
 };
 
 pub(crate) const PROJECT: Arg = arg(
@@ -1328,6 +1328,57 @@ pub static TOOLS: &[ToolSpec] = &[
         annotations: WRITE,
         surfaces: AGENTS,
         run: timelines::port_version,
+        model: ModelText::Text,
+    },
+    // Speakers (change add-speakers-and-caption-tools, task 1.5).
+    ToolSpec {
+        name: "identify_speakers",
+        aliases: &[],
+        about: speakers::IDENTIFY_SPEAKERS_ABOUT,
+        args: speakers::IDENTIFY_SPEAKERS_ARGS,
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: speakers::identify_speakers,
+        model: ModelText::Text,
+    },
+    ToolSpec {
+        name: "list_speakers",
+        aliases: &[],
+        about: speakers::LIST_SPEAKERS_ABOUT,
+        args: speakers::LIST_SPEAKERS_ARGS,
+        annotations: READ,
+        surfaces: AGENTS,
+        run: speakers::list_speakers,
+        model: ModelText::Text,
+    },
+    ToolSpec {
+        name: "update_speaker",
+        aliases: &[],
+        about: speakers::UPDATE_SPEAKER_ABOUT,
+        args: speakers::UPDATE_SPEAKER_ARGS,
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: speakers::update_speaker,
+        model: ModelText::Text,
+    },
+    ToolSpec {
+        name: "merge_speakers",
+        aliases: &[],
+        about: speakers::MERGE_SPEAKERS_ABOUT,
+        args: speakers::MERGE_SPEAKERS_ARGS,
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: speakers::merge_speakers,
+        model: ModelText::Text,
+    },
+    ToolSpec {
+        name: "split_speaker",
+        aliases: &[],
+        about: speakers::SPLIT_SPEAKER_ABOUT,
+        args: speakers::SPLIT_SPEAKER_ARGS,
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: speakers::split_speaker,
         model: ModelText::Text,
     },
 ];

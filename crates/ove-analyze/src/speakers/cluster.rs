@@ -96,10 +96,7 @@ pub fn cluster(points: &[Vec<f32>], threshold: f32) -> Vec<usize> {
         let top = chain[chain.len() - 1];
         let prev = (chain.len() >= 2).then(|| chain[chain.len() - 2]);
         let mut best: Option<(usize, f32)> = None;
-        for j in 0..n {
-            if j == top || !active[j] {
-                continue;
-            }
+        for (j, _) in active.iter().enumerate().filter(|(j, a)| **a && *j != top) {
             let s = sim.get(top, j);
             // Prefer the previous chain element on ties, so the chain stops.
             let better = match best {
@@ -115,8 +112,8 @@ pub fn cluster(points: &[Vec<f32>], threshold: f32) -> Vec<usize> {
             chain.pop();
             chain.pop();
             let (keep, gone) = if top < nn { (top, nn) } else { (nn, top) };
-            for j in 0..n {
-                if active[j] && j != keep && j != gone {
+            for (j, _) in active.iter().enumerate().filter(|(j, a)| **a && *j != keep && *j != gone) {
+                {
                     let merged = (sim.get(keep, j) * size[keep] as f32 + sim.get(gone, j) * size[gone] as f32)
                         / (size[keep] + size[gone]) as f32;
                     sim.set(keep, j, merged);
