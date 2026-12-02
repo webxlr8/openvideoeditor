@@ -3437,6 +3437,170 @@
         "destructiveHint": false,
         "openWorldHint": false
       }
+    },
+    {
+      "name": "identify_speakers",
+      "description": "Find who speaks when in media files, on this computer (no network), and give the same person the same speaker in every file, as one revision: new speakers are added to the project's speaker list (S1, S2, … with a colour) and each file's speakers are recorded. Files already identified keep their speakers (and any corrections) unless `redo`. Matching does not depend on the order files were analysed. Analysis is cached per file. When the speaker model is not installed the result is `status: modelNotInstalled` with its size and how the person installs it; nothing is downloaded and nothing changes. Rename speakers with update_speaker or in the timeline.tsx header line `speakers:`.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Media ids or names (default: every media file with sound)"
+          },
+          "threshold": {
+            "type": "number",
+            "description": "How alike two stretches of one file must sound to be one speaker, 0.2–0.9 (default 0.45; higher finds more speakers)"
+          },
+          "match": {
+            "type": "number",
+            "description": "How alike speakers of two files must sound to be one person, 0.2–0.9 (default 0.5)"
+          },
+          "redo": {
+            "type": "boolean",
+            "description": "Identify again files that already have speakers (their corrections are replaced)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_speakers",
+      "description": "The project's speakers (id, name, colour) with how long each speaks in each media file, and the files not identified yet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_speaker",
+      "description": "Rename or recolour a project speaker, as one revision. Refused with speaker.unknown when the id does not exist.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "id": {
+            "type": "string",
+            "description": "Speaker id (S1, S2, … from list_speakers)"
+          },
+          "name": {
+            "type": "string",
+            "description": "New name"
+          },
+          "color": {
+            "type": "string",
+            "description": "New colour, #rrggbb"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "merge_speakers",
+      "description": "Merge speaker `from` into speaker `into`, as one revision: in one media file when `media` is given (other files are unchanged), else in every file, and then `from` leaves the speaker list. Refused with speaker.unknown naming the id when either does not exist.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "from": {
+            "type": "string",
+            "description": "Speaker id to merge away"
+          },
+          "into": {
+            "type": "string",
+            "description": "Speaker id that keeps the words"
+          },
+          "media": {
+            "type": "string",
+            "description": "Only in this media file"
+          }
+        },
+        "required": [
+          "from",
+          "into"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "split_speaker",
+      "description": "Split a speaker in one media file in two, as one revision: the speaker's largest stretch of voice in that file is divided by sound, and the second part becomes a new speaker. Refused with speaker.unknown when the id does not exist, and speaker.cannotSplit when the speaker has too little voice in that file.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "id": {
+            "type": "string",
+            "description": "Speaker id to split"
+          },
+          "media": {
+            "type": "string",
+            "description": "Media id or name"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the new speaker (default its id)"
+          }
+        },
+        "required": [
+          "id",
+          "media"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
     }
   ]
 }

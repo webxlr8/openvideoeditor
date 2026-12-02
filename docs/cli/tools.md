@@ -234,4 +234,9 @@ ove source print Nope                              # exit 1
 | `show_multicam` |  | in-app, mcp, pinned | read | `project`? `timeline`? |
 | `fork_version` |  | in-app, mcp, pinned | write | `project`? `name` `title`? `source`? |
 | `port_version` |  | in-app, mcp, pinned | write | `project`? `timeline` `prefer`? |
+| `identify_speakers` |  | in-app, mcp, pinned | write | `project`? `media`? `threshold`? `match`? `redo`? |
+| `list_speakers` |  | in-app, mcp, pinned | read | `project`? |
+| `update_speaker` |  | in-app, mcp, pinned | write | `project`? `id` `name`? `color`? |
+| `merge_speakers` |  | in-app, mcp, pinned | write | `project`? `from` `into` `media`? |
+| `split_speaker` |  | in-app, mcp, pinned | write | `project`? `id` `media` `name`? |
 <!-- tools:end -->
