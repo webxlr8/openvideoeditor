@@ -1000,6 +1000,87 @@ export const FLOWS = [
   },
 
   {
+    // Integration of the waves into dev: Lottie items render in preview and export; ThorVG renders are serialised
+    // (ove-graphics ENGINE), so the renders of an export cannot crash the app.
+    name: "lottie export: two Lottie files import as lottie items, preview, and export with both animations in the frames",
+    timeoutMs: 10 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const project = "Lottie Export E2E";
+      await newProject(app, project);
+      // Two 2-second animations at 320x180: a red square that slides on the left half, a blue one on the right half.
+      const animation = (x0, x1, [r, g, b]) =>
+        JSON.stringify({
+          v: "5.7.0", fr: 30, ip: 0, op: 60, w: 320, h: 180,
+          layers: [{
+            ty: 4, ind: 1, ip: 0, op: 60, st: 0,
+            ks: {
+              o: { a: 0, k: 100 }, r: { a: 0, k: 0 }, s: { a: 0, k: [100, 100] }, a: { a: 0, k: [0, 0] },
+              p: { a: 1, k: [{ t: 0, s: [x0, 90], i: { x: [1], y: [1] }, o: { x: [0], y: [0] } }, { t: 59, s: [x1, 90] }] },
+            },
+            shapes: [{ ty: "gr", it: [
+              { ty: "rc", p: { a: 0, k: [0, 0] }, s: { a: 0, k: [60, 60] }, r: { a: 0, k: 0 } },
+              { ty: "fl", c: { a: 0, k: [r, g, b, 1] }, o: { a: 0, k: 100 } },
+              { ty: "tr", p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 } },
+            ] }],
+          }],
+        });
+      const red = path.join(ctx.out, "lottie-red.json");
+      const blue = path.join(ctx.out, "lottie-blue.json");
+      fs.writeFileSync(red, animation(50, 110, [1, 0, 0]));
+      fs.writeFileSync(blue, animation(210, 270, [0, 0, 1]));
+      const view = await importWithButton(ctx, [red, blue]);
+      const lotties = view.items.filter((i) => i.kind === "lottie").sort((a, b) => a.start - b.start);
+      assert.equal(lotties.length, 2, `two lottie items: ${JSON.stringify(view.items.map((i) => i.kind))}`);
+      ctx.log(`    lottie items ${lotties.map((i) => `${i.start}–${i.end} s`).join(", ")}`);
+
+      // The preview draws them.
+      await expectViewerFrame(ctx, async () => clickClip(app, lotties[1].id, 0.5));
+
+      await openExportDialog(app);
+      await app.click("export-preset-social-720p");
+      await exportSummary(app);
+      await app.click("export-start");
+      const done = await app.find("export-done", 6 * 60 * 1000);
+      ctx.log(`    ${(await app.textOf(done)).split("\n")[0]}`);
+      await app.clickText("Done", "export-dialog");
+      await app.waitGone("export-dialog");
+      const written = path.join(ctx.dialogs, "save", `${project}.mp4`);
+      assert.ok(fs.existsSync(written), `${written} exists`);
+      const mp4 = path.join(ctx.out, "lottie-export.mp4");
+      moveFile(written, mp4);
+      const probe = probeFile(mp4);
+      if (probe) assert.ok(Math.abs(probe.duration - 4) < 0.5, `duration ${probe.duration}`);
+      const errors = decodeErrors(mp4);
+      if (errors !== null) assert.equal(errors, "", "the export decodes without errors");
+
+      // In the middle of each item the frame shows that item's square, and not the other's.
+      const ffmpeg = process.env.OVE_FIXTURE_FFMPEG || which("ffmpeg");
+      assert.ok(ffmpeg, "a full ffmpeg is needed to read the frames: set OVE_FIXTURE_FFMPEG");
+      const colours = (t) => {
+        const r = spawnSync(
+          ffmpeg,
+          ["-v", "error", "-ss", String(t), "-i", mp4, "-frames:v", "1", "-vf", "scale=160:90", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+          { maxBuffer: 1 << 24 },
+        );
+        assert.equal(r.status, 0, `frame at ${t} s: ${r.stderr}`);
+        const d = r.stdout;
+        let reds = 0;
+        let blues = 0;
+        for (let i = 0; i + 2 < d.length; i += 3) {
+          if (d[i] > 160 && d[i + 1] < 90 && d[i + 2] < 90) reds++;
+          if (d[i + 2] > 160 && d[i] < 90 && d[i + 1] < 90) blues++;
+        }
+        return { reds, blues };
+      };
+      const [a, b] = lotties.map((i) => colours((i.start + i.end) / 2));
+      ctx.log(`    frame pixels: first item red ${a.reds}, blue ${a.blues}; second item red ${b.reds}, blue ${b.blues}`);
+      assert.ok(a.reds > 50 && a.blues === 0, `the red animation in the first item's frame: ${JSON.stringify(a)}`);
+      assert.ok(b.blues > 50 && b.reds === 0, `the blue animation in the second item's frame: ${JSON.stringify(b)}`);
+    },
+  },
+
+  {
     // extend-export-formats-and-queue task 6.1 (Windows half) and the encode speeds of 6.2.
     name: "export formats: ProRes 422 HQ, ProRes 4444 with alpha, H.264 1080p and 24-bit WAV from presets probe and decode",
     timeoutMs: 25 * 60 * 1000,

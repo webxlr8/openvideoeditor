@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **326 done**, **268 open**.
+Tasks across all changes: **371 done**, **224 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -80,25 +80,25 @@ Tasks across all changes: **326 done**, **268 open**.
 | 🟡 | Effects and color | `add-effects-and-color` | 2 | 3 |
 | 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 15 | 7 |
 | 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 20 | 3 |
-| 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 18 | 1 |
+| 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 18 | 2 |
 | 🟡 | Model runtime | `add-model-runtime` | 14 | 5 |
-| 🟡 | Motion graphics | `add-motion-graphics` | 4 | 1 |
+| ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
 | ⬜ | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 0 | 27 |
 | 🟡 | Project document | `add-project-document` | 11 | 9 |
 | 🟡 | Semantic media search | `add-semantic-media-search` | 12 | 6 |
 | 🟡 | Settings and templates | `add-settings-and-templates` | 2 | 2 |
-| ⬜ | Speakers and caption tools | `add-speakers-and-caption-tools` | 0 | 16 |
+| 🟡 | Speakers and caption tools | `add-speakers-and-caption-tools` | 12 | 4 |
 | ✅ | Text animations and fonts | `add-text-animations-and-fonts` | 3 | 0 |
 | 🟡 | Timeline projection | `add-timeline-projection` | 13 | 8 |
-| ⬜ | Timelines nesting and multicam | `add-timelines-nesting-and-multicam` | 0 | 15 |
+| 🟡 | Timelines nesting and multicam | `add-timelines-nesting-and-multicam` | 13 | 2 |
 | 🟡 | Transcript editing | `add-transcript-editing` | 15 | 9 |
-| 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 6 | 14 |
+| 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 14 | 6 |
 | ⬜ | Workspace modes and background access | `add-workspace-modes-and-background-access` | 0 | 25 |
 | ⬜ | Extend AI generation actions | `extend-ai-generation-actions` | 0 | 20 |
 | 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 14 | 7 |
 | 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 11 | 5 |
 | 🟡 | Harden for alpha | `harden-for-alpha` | 30 | 2 |
-| ⬜ | Improve interchange and packaging | `improve-interchange-and-packaging` | 0 | 14 |
+| 🟡 | Improve interchange and packaging | `improve-interchange-and-packaging` | 11 | 3 |
 | 🟡 | Unify agent tool layer | `unify-agent-tool-layer` | 20 | 3 |
 
 Many open tasks are hands-on checks in the built app "on macOS and Windows": they wait for a Mac. Changes
@@ -232,6 +232,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Markers keyframe lanes and versions (`add-markers-keyframe-lanes-and-versions`)
 
+- [ ] 3.5 Render `gaussianBlur` (the item's blur radius and its keyframes) in the CPU and GPU compositors, then remove the `keyframe.notRendered` warning that `edit_keyframes`, `apply_timeline` and verify …
 - [ ] 5.1 In the built app on macOS and Windows: marker review round trip with an MCP agent, keyframe lane edits, save and restore a version, agent-only undo; verify each behaves as specified and each …
 
 #### Model runtime (`add-model-runtime`)
@@ -241,10 +242,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 5.1 Clean-profile run in the built app on macOS and Windows: install a small and a large model with consent, run inference, remove both; verify the flows work and record download and load times in …
 - [ ] 5.2 Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both machines; verify the editor grows ≤ 50 MB during use and the worker has exited after idle.
 - [ ] 5.3 Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
-
-#### Motion graphics (`add-motion-graphics`)
-
-- [ ] 1.5 Lottie import (not supported).
 
 #### Preferences i18n and keymaps (`add-preferences-i18n-and-keymaps`)
 
@@ -304,19 +301,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Speakers and caption tools (`add-speakers-and-caption-tools`)
 
-- [ ] 1.1 Review the licences of the candidate speaker-model weights and pin one model with its SHA-256 and size; verify the licence review is recorded in design.md and the model downloads through the …
 - [ ] 1.2 Implement window embeddings over speech cells, per-file clustering and per-word labels, cached by content identity; verify DER at most 15% on the 2-speaker 10-minute fixture and record the speed …
-- [ ] 1.3 Implement cross-file matching with optimal assignment and centroid updates; verify the same person in 3 files gets 1 speaker and two analysis orders give identical labels.
-- [ ] 1.4 Add the project speaker list and per-media speaker corrections to the document with migration, projection header printing and apply; verify round-trip, migration and merge tests and the …
-- [ ] 1.5 Add speaker runs to the timeline transcript; CLI `ove speakers` and MCP `identify_speakers`, documented in `docs/cli/`; verify CLI and MCP contract tests including the unknown-speaker refusal.
-- [ ] 1.6 Audio panel Speakers section (rename, recolour, merge, split, threshold) and speaker tint on waveforms; verify UI tests for each action and that each action is one revision.
-- [ ] 2.1 Add segmentation settings (words, characters, lines, gap, case) with the renderer-based fit check and the gap and overlap pass; verify golden tests at 9:16 and 16:9 and the impossible-limit …
-- [ ] 2.2 Expose the settings in the Captions panel, `ove audio captions` flags from docs/spec/cli.md and `caption_from_transcript` options; verify CLI and MCP tests and the docs examples.
-- [ ] 2.3 Implement the SRT and WebVTT parser with encoding detection, and import as one revision; verify a fixture corpus (CRLF, BOM, Windows-1252, styling tags, hours above 99, broken time line).
-- [ ] 2.4 Implement SRT and WebVTT export with optional WebVTT word timestamps; CLI `ove captions import|export`, MCP `import_subtitles` and `export_subtitles`, panel buttons; verify the round-trip and …
-- [ ] 3.1 Render gallery previews with `ove-render`, cached per preset and aspect, and remove CSS previews; verify a golden test that preview frames equal export frames.
-- [ ] 3.2 Add optional per-word styles (colour, scale, emphasis) to caption word timings, `timeline.d.ts`, the renderer and the Inspector; verify schema round-trip, the out-of-range warning and golden …
-- [ ] 3.3 Implement `translate_captions` through the connected agent with id validation, one retry and character-share word timing; CLI `ove captions translate`; verify mock-agent tests for success, wrong …
 - [ ] 4.1 In the built app on macOS and on Windows: analyse a 3-file podcast, check speakers match across files, rename and recolour a speaker, and see the waveform tint; verify each action appears in …
 - [ ] 4.2 In the built app on both OSes: build captions with a 2-line limit, import an SRT, translate a track through the assistant, export SRT and WebVTT; verify the exported files open in a common video …
 - [ ] 4.3 An external agent over MCP renames a speaker through `timeline.tsx`, styles a keyword and exports subtitles; verify the changes appear live in the open app.
@@ -334,19 +319,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Timelines nesting and multicam (`add-timelines-nesting-and-multicam`)
 
-- [ ] 1.1 Add the timeline entity, track `timelineId`, invariants and the migration to `tl_main`; verify a migration test opens every existing corpus bundle and renders identical golden frames.
-- [ ] 1.2 Per-timeline projection files and scoped apply in `ove-projection`, with `--timeline` on `ove source` and the MCP parameter; verify property: a scoped apply never changes another timeline (10,000 …
-- [ ] 1.3 Document the layout in `docs/spec/document-model.md` (Bundle layout) and `docs/spec/projection-format.md`; verify docs examples run in CLI integration tests.
-- [ ] 2.1 `nest` item type with `nest.timeline.exists` and `nest.acyclic` (depth ≤ 8) and refused timeline removal; verify invariant unit tests for each refusal.
-- [ ] 2.2 Recursive evaluation in `ove-render` with a cache per child timeline and subtree revision; verify golden frames for nested content and a benchmark with 3 levels recorded in Results.
-- [ ] 2.3 Nest and flatten planners in `ove-edit` that keep ids and warn on lost nest properties; verify property: flatten after nest is render-equivalent to the original.
-- [ ] 2.4 Tab bar, double-click to open a nest, per-timeline view state; verify UI tests that opening and switching tabs creates no revision.
-- [ ] 3.1 Multicam timeline kind, member roles and labels, `multicam` program item and `multicam.angle.exists` invariant; verify unit tests and golden round trip.
-- [ ] 3.2 Group creation using `sync_items` from `add-audio-intelligence`, with confidence report; verify a fixture with three synced cameras and one unrelated file.
-- [ ] 3.3 Angle-switch planner with coverage refusal and joins only at planner seams; verify property: switching keeps program timing, and switch then switch back restores the original items.
-- [ ] 3.4 Multicam viewer grid with click and number-key switching; `ove multicam create|switch|show` and MCP tools; verify UI tests, CLI integration tests and an MCP contract test.
-- [ ] 4.1 `ove version fork --as-timeline` and `ove version port` using the 3-way merge; verify properties: a port with no fork edits creates no revision; conflicts follow the chosen preference.
-- [ ] 4.2 Timeline action "save range as media" with optional replace, using the range render from `extend-export-formats-and-queue`; verify an SSIM check of the rendered clip against an export of the same …
 - [ ] 5.1 In the built app on macOS and Windows: create a second timeline, nest and flatten, a three-camera multicam edit with angle switches, fork and port, save range as media; verify each behaves as …
 - [ ] 5.2 Agent round trip: an MCP agent edits `timelines/<id>.tsx` while the user edits the main timeline for 10 minutes; verify zero lost edits and no cross-timeline changes.
 
@@ -364,19 +336,11 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Viewer interaction and text fills (`add-viewer-interaction-and-text-fills`)
 
-- [ ] 1.1 Implement `layer_geometry(doc, t)` in `ove-render::eval` from the compositor's layer data; verify the property test (quad contains point ⇔ rendered alpha > 0 for ≥ 99.5% of sampled points) on …
 - [ ] 2.1 SVG overlay layer over the viewer rectangle on every viewer backend; verify it lines up with the frame within 1 screen pixel on macOS and on the Windows stream backend. (Windows stream backend: …
-- [ ] 2.3 Tilt handles for text; verify a UI test that one tilt drag creates one revision. (Waits for `transform.rotationX/Y`, task 4.1.)
 - [ ] 3.3 Full-screen viewer with floating controls and Esc exit; verify a UI test on both operating systems. (UI suite and the built app on Windows pass; macOS open.)
-- [ ] 4.1 Add `textFill`, `footageMatteColor`, `transform.rotationX`, `transform.rotationY` and `textSpans` to the schema, projection and `timeline.d.ts`; verify projection round-trip tests and range …
-- [ ] 4.2 Footage fill (stencil pass) and inverted fill (difference blend) on CPU and GPU; verify golden frames for both fills and the nothing-below scenario.
-- [ ] 4.3 Projective draw on CPU and GPU and tilt rendering; verify corners within 0.5 px of the analytic result and quad-to-alpha IoU ≥ 0.98.
-- [ ] 4.4 Per-word spans combined with word animations, with out-of-range drop and `check` warning; verify golden frames and the shortened-text scenario.
-- [ ] 4.5 Document the new attributes in `docs/spec/projection-format.md`, `docs/spec/timeline.d.ts` and `ove docs`; verify the typings drift check passes.
 - [ ] 5.1 Spike: build ThorVG through dotlottie-rs on macOS arm64 and Windows x64 with cargo-deny passing; verify CI builds on both and record build time and binary size in Results. (Windows x64 built, …
 - [ ] 5.2 `lottie` item type in `ove-graphics` with direct frame rendering, cache by asset, frame and size, `speed`, `loop`, `holdLast` and colour slots; verify byte-identical repeat renders and ≤ 4 ms per …
-- [ ] 5.3 Lottie import and `check` diagnostics for unsupported features and corrupt files; verify the licence-checked corpus scores SSIM ≥ 0.98 against reference PNGs and the corrupt-file refusal.
-- [ ] 5.4 Mark add-motion-graphics task 1.5 as covered by this change; verify the task list references this change.
+- [ ] 5.3 Lottie import and `check` diagnostics for unsupported features and corrupt files; verify the licence-checked corpus scores SSIM ≥ 0.98 against reference PNGs and the corrupt-file refusal. …
 - [ ] 6.1 Built app on macOS and Windows: select by click, move, rotate, crop and tilt a title with handles, turn on guides, play full screen at 1.25×, import and play a Lottie file, export; verify one …
 
 #### Workspace modes and background access (`add-workspace-modes-and-background-access`)
@@ -455,18 +419,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Improve interchange and packaging (`improve-interchange-and-packaging`)
 
-- [ ] 1.1 Extend the interchange model with transform, crop, opacity, volume in dB, fades, keyframes, enabled and source timecode; add source timecode to the media probe if `add-audio-intelligence` has …
-- [ ] 1.2 Write the full item under `metadata.ove` in OTIO and prefer it on import, with native fallback and report; verify the round-trip and extra-data-stripped scenarios.
-- [ ] 2.1 Add target and version to the FCPXML writer with per-target conversion tables (position, scale, rotation, crop, compound references for one-sided use, retime maps, keyframe offsets, volume dB); …
-- [ ] 2.2 Add Basic Motion, Crop, Opacity and Audio Levels to the FCP7 XML writer; verify golden XML tests.
 - [ ] 2.3 Measure the conversion factors by round trips in DaVinci Resolve 19/20 and Final Cut Pro 11 and record them in `docs/cli/interchange.md` with a manual checklist per editor release; verify the …
-- [ ] 2.4 Read the extended properties back in the FCPXML, FCP7 XML and OTIO importers; verify round-trip tests within the stated tolerances for each format.
-- [ ] 3.1 Make the report aware of format, target and version, with counts and example names; verify the report-lists-effects and nothing-lost scenarios.
-- [ ] 3.2 Add `--target` and `--version` to `ove timeline export`, `target` and `version` to MCP `export_timeline` / `import_timeline`, and the pickers plus report to the export dialog; verify CLI, MCP …
-- [ ] 4.1 Implement the packaging job (space check, `.partial` staging, bundle copy, content deduplication with full-hash confirmation, one relink batch in the copy, rename); verify the opens-elsewhere (on …
-- [ ] 4.2 Implement trim to used with handles through the export pipeline, proxies and zip options; verify the trimmed package scenario.
-- [ ] 4.3 Implement the package report, missing-media handling and strict mode; verify the missing-file and strict scenarios.
-- [ ] 4.4 Add `ove project package`, MCP `package_project`, File → Package Project with progress in the Exports panel; verify CLI, MCP and UI tests including the destination-exists refusal; document in …
 - [ ] 5.1 In the built app on macOS and Windows: export the sample project for Resolve and open it in DaVinci Resolve; on macOS also export for Final Cut Pro and open it there; verify framing, levels and …
 - [ ] 5.2 On both OSes: package a project with external media, copy it to the other OS, open it; verify no offline media and record packaging speed (MB/s) in design.md Results.
 
