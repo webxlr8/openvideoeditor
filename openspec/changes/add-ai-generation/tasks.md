@@ -8,4 +8,4 @@
       `generation_status`, `cancel_generation`, with a person's approval of each quote).
 - [x] 1.3 Generate panel with key entry and confirmation.
 - [ ] 1.4 Verify against the live provider APIs with real keys (OpenAI request shape unverified against current docs).
-- [ ] 1.5 Voice cloning, audio clean-up, stock media search.
+- [x] 1.5 Voice cloning, audio clean-up, stock media search. Voice cloning (ElevenLabs, with a consent check) and stock photos and video (Pexels) are in, with the person's own keys (PR #6); verified against local stand-ins, live services pending under 1.4. Audio clean-up is tracked by add-audio-intelligence 4.2–4.4.

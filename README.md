@@ -3,6 +3,8 @@
 Agent-native desktop video editor (macOS Apple silicon + Windows 11 x64), built in Rust with a Tauri shell.
 v1 rebuilds a proven reference design feature for feature; later versions add production-house workflows.
 
+**Status:** what is done and what is still open is in [STATUS.md](STATUS.md).
+
 ## Using the app
 
 Install: `tools/package.sh` builds an unsigned installer for the machine it runs on (macOS `.dmg`, Windows `.msi` /
