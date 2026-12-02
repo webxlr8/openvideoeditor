@@ -50,6 +50,8 @@ export interface TimelineProps {
   range?: { in: number | null; out: number | null };
   /** The marked range's menu (right-click on it in the ruler): export it, save it as media, render it in place. */
   rangeMenu?: (start: number, end: number) => MenuItem[];
+  /** Opens a nested timeline in a tab (double-click on a nest or multicam item). */
+  onOpenTimeline?: (id: string) => void;
 }
 
 /** Beat and downbeat times of one music item, timeline seconds. */
@@ -371,6 +373,9 @@ export function Timeline(props: TimelineProps) {
       ...(sound ? [{ id: "mute", label: item.muted ? "Unmute" : "Mute", onSelect: () => onEdit(updateItem(item.id, { muted: !item.muted }, [], item.muted ? "unmute" : "mute")) }] : []),
       { id: "hide", label: item.hidden ? "Show" : "Hide", onSelect: () => onEdit(updateItem(item.id, { hidden: !item.hidden }, [], item.hidden ? "show" : "hide")) },
       { id: "delete", label: ids.length > 1 ? `Delete ${ids.length} items` : "Delete", hint: "⌫", danger: true, onSelect: () => onEdit(commands.removeItems(ids)) },
+      { id: "nest", label: ids.length > 1 ? `Nest ${ids.length} items` : "Nest", onSelect: () => onEdit(commands.timelineNest(ids, null)) },
+      ...(item.nested && props.onOpenTimeline ? [{ id: "open-nested", label: "Open timeline", onSelect: () => props.onOpenTimeline?.(item.nested!) }] : []),
+      ...(item.kind === "nest" ? [{ id: "flatten", label: "Flatten", onSelect: () => onEdit(commands.timelineFlatten(item.id)) }] : []),
       ...(syncable(item, ids).length > 0 ? [{ id: "sync", label: "Synchronise selection", onSelect: () => synchronise(item, ids) }] : []),
     ];
     setMenu({ at: { x: e.clientX, y: e.clientY }, items: list });
@@ -556,6 +561,8 @@ export function Timeline(props: TimelineProps) {
                           data-id={i.id}
                           onPointerDown={(e) => startMove(e, i)}
                           onContextMenu={(e) => clipMenu(e, i)}
+                          onDoubleClick={i.nested && props.onOpenTimeline ? () => props.onOpenTimeline?.(i.nested!) : undefined}
+                          data-nested={i.nested ?? undefined}
                         >
                           {i.audio && i.mediaId && !i.pending && <ClipAudioLayer item={i} width={g.width} height={ROW_H - 8} onEdit={onEdit} />}
                           {beatsOf.get(i.id)?.beats.map((t) => {
@@ -573,6 +580,7 @@ export function Timeline(props: TimelineProps) {
                           {(i.transitionOut ?? 0) > 0 && <span className="fade-out" style={{ width: x(i.transitionOut ?? 0) }} />}
                           <span className="clip-label">
                             {i.muted && <Icon name="mute" size={11} />} {i.kind === "text" || i.kind === "caption" ? (i.text ?? i.name) : i.name}
+                            {i.kind === "multicam" && i.angle && <em className="angle-tag"> {tracks.find((t) => t.id === i.angle)?.member?.label ?? project?.tracks.find((t) => t.id === i.angle)?.member?.label ?? i.angle}</em>}
                             {(i.speed ?? 1) !== 1 && <em className="speed-tag"> {i.speed}×</em>}
                           </span>
                           {i.link && (linkCount.get(i.link) ?? 0) > 1 && (

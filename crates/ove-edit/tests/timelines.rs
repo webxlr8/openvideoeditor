@@ -148,9 +148,12 @@ fn ripples_and_default_tracks_stay_inside_one_timeline() {
     let nested = &p.plan.result;
     // Grow the nested timeline with a second item after i_2, then ripple delete i_2 there: only tl_intro moves.
     let child_track = nested.item("i_2").unwrap().track_id.clone();
-    let grown = apply_batch(nested, &[Op::AddItem {
-        item: json!({"id": "i_9", "trackId": child_track, "type": "text", "startTime": 6, "endTime": 7}),
-    }])
+    let grown = apply_batch(
+        nested,
+        &[Op::AddItem {
+            item: json!({"id": "i_9", "trackId": child_track, "type": "text", "startTime": 6, "endTime": 7}),
+        }],
+    )
     .unwrap()
     .doc;
     let req: ove_edit::Request = serde_json::from_value(json!({"op": "rippleDelete", "items": ["i_2"]})).unwrap();

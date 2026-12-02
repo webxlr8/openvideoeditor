@@ -242,6 +242,17 @@ export const commands = {
 	markerUpdate: (id: string, setJson: string, unset: string[]) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("marker_update", { id, setJson, unset })),
 	/**  Removes markers. */
 	markerRemove: (ids: string[]) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("marker_remove", { ids })),
+	/**  Nests the items into a new timeline (one revision). */
+	timelineNest: (items: string[], name: string | null) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("timeline_nest", { items, name })),
+	/**  Flattens a nest item (one revision). */
+	timelineFlatten: (item: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("timeline_flatten", { item })),
+	/**  Adds an empty timeline (one revision). */
+	timelineNew: (name: string, aspect: string | null) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("timeline_new", { name, aspect })),
+	/**
+	 *  Switches the program items of `timeline` to an angle (track id, label or number) from `from` seconds to `to`
+	 *  (default: the end of the program item at `from`), as one revision.
+	 */
+	multicamSwitch: (angle: string, from: number | null, to: number | null, timeline: string | null) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("multicam_switch", { angle, from, to, timeline })),
 	/**
 	 *  Replaces the keyframes of one property of an item (`keys_json`: `[{time, value, easing?}]`, seconds from the
 	 *  item's start; an empty list removes the property's keyframes) as one revision.
@@ -1506,6 +1517,10 @@ export type ItemView_Deserialize = {
 	audio?: ItemAudio | null,
 	/**  Keyframe tracks other than volume (opacity, scale, crop, …), for the keyframe lanes (absent: none). */
 	keyframes?: KeyframeTrackView_Deserialize[] | null,
+	/**  The timeline a nest or multicam item shows (absent on other items). */
+	nested?: string | null,
+	/**  The angle member a multicam item shows. */
+	angle?: string | null,
 };
 
 export type ItemView_Serialize = {
@@ -1532,6 +1547,10 @@ export type ItemView_Serialize = {
 	audio?: ItemAudio,
 	/**  Keyframe tracks other than volume (opacity, scale, crop, …), for the keyframe lanes (absent: none). */
 	keyframes?: KeyframeTrackView_Serialize[],
+	/**  The timeline a nest or multicam item shows (absent on other items). */
+	nested?: string,
+	/**  The angle member a multicam item shows. */
+	angle?: string,
 };
 
 /**  The result of trying the saved key with a real (free) request. */
@@ -1841,6 +1860,23 @@ export type MediaView_Serialize = {
 	subclips: SubclipView[],
 };
 
+/**  A multicam member track: its role (angle, mic or both), its label and its number among the angles (1, 2, …). */
+export type MemberView = MemberView_Serialize | MemberView_Deserialize;
+
+/**  A multicam member track: its role (angle, mic or both), its label and its number among the angles (1, 2, …). */
+export type MemberView_Deserialize = {
+	role: string,
+	label: string,
+	angleNumber?: number | null,
+};
+
+/**  A multicam member track: its role (angle, mic or both), its label and its number among the angles (1, 2, …). */
+export type MemberView_Serialize = {
+	role: string,
+	label: string,
+	angleNumber?: number,
+};
+
 /**  A mention as the chat shows it under a message. */
 export type MentionChip = {
 	kind: string,
@@ -2094,13 +2130,15 @@ export type ProjectView_Deserialize = {
 	canUndo: boolean,
 	canRedo: boolean,
 	undoSummary?: string | null,
-	tracks: TrackView[],
+	tracks: TrackView_Deserialize[],
 	items: ItemView_Deserialize[],
 	media: MediaView_Deserialize[],
 	/**  The project's "Use proxies" setting (absent: off). */
 	useProxies?: boolean | null,
 	/**  Timeline markers in time order (absent: none). */
 	markers?: MarkerView_Deserialize[] | null,
+	/**  The project's timelines, main first (absent: only the main timeline). */
+	timelines?: TimelineView[] | null,
 };
 
 /**  Everything the editor shows about the open project. */
@@ -2116,13 +2154,15 @@ export type ProjectView_Serialize = {
 	canUndo: boolean,
 	canRedo: boolean,
 	undoSummary: string | null,
-	tracks: TrackView[],
+	tracks: TrackView_Serialize[],
 	items: ItemView_Serialize[],
 	media: MediaView_Serialize[],
 	/**  The project's "Use proxies" setting (absent: off). */
 	useProxies?: boolean,
 	/**  Timeline markers in time order (absent: none). */
 	markers?: MarkerView_Serialize[],
+	/**  The project's timelines, main first (absent: only the main timeline). */
+	timelines?: TimelineView[],
 };
 
 /**  A project was opened from the command line: the UI switches to the editor. */
@@ -2599,7 +2639,20 @@ export type TimelineImport_Serialize = {
 	missing: string[],
 };
 
-export type TrackView = {
+/**  A timeline as the tab bar shows it. */
+export type TimelineView = {
+	id: string,
+	name: string,
+	/**  edit or multicam. */
+	kind: string,
+	aspectRatio: string,
+	fps: number | null,
+	durationSeconds: number | null,
+};
+
+export type TrackView = TrackView_Serialize | TrackView_Deserialize;
+
+export type TrackView_Deserialize = {
 	id: string,
 	name: string,
 	kind: string,
@@ -2608,6 +2661,25 @@ export type TrackView = {
 	muted: boolean,
 	/**  Ripple edits on other tracks shift this track too. */
 	syncLock: boolean,
+	/**  The timeline the track belongs to (absent: the main timeline). */
+	timelineId?: string | null,
+	/**  Multicam member role and label (absent on ordinary tracks). */
+	member?: MemberView_Deserialize | null,
+};
+
+export type TrackView_Serialize = {
+	id: string,
+	name: string,
+	kind: string,
+	locked: boolean,
+	visible: boolean,
+	muted: boolean,
+	/**  Ripple edits on other tracks shift this track too. */
+	syncLock: boolean,
+	/**  The timeline the track belongs to (absent: the main timeline). */
+	timelineId?: string,
+	/**  Multicam member role and label (absent on ordinary tracks). */
+	member?: MemberView_Serialize,
 };
 
 /**  Transport commands sent by the UI (buttons and keys). */

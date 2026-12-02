@@ -2005,6 +2005,66 @@ function createMock(): {
         if (left.length) p.markers = left;
         else delete p.markers;
       }),
+    // Timelines and multicam (add-timelines-nesting-and-multicam): simplified mocks, one revision each.
+    timelineNew: (name: string, aspect: string | null) =>
+      editProject(`New timeline ${name}`, (p) => {
+        const list = p.timelines ?? [
+          { id: "tl_main", name: "Main", kind: "edit", aspectRatio: p.aspectRatio, fps: p.fps, durationSeconds: p.durationSeconds },
+        ];
+        const id = `tl_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_${++seq}`;
+        list.push({ id, name, kind: "edit", aspectRatio: aspect ?? p.aspectRatio, fps: p.fps, durationSeconds: 0 });
+        p.timelines = list;
+      }),
+    timelineNest: (items: string[], name: string | null) => {
+      const chosen = (project?.items ?? []).filter((i) => items.includes(i.id));
+      if (!chosen.length) return fail("invalid_argument", "Select the items to nest.");
+      return editProject(`Nest ${chosen.length} items`, (p) => {
+        const id = `tl_nest_${++seq}`;
+        const s0 = Math.min(...chosen.map((i) => i.start ?? 0));
+        const e0 = Math.max(...chosen.map((i) => i.end ?? 0));
+        p.timelines ??= [{ id: "tl_main", name: "Main", kind: "edit", aspectRatio: p.aspectRatio, fps: p.fps, durationSeconds: p.durationSeconds }];
+        p.timelines.push({ id, name: name ?? "Nest", kind: "edit", aspectRatio: p.aspectRatio, fps: p.fps, durationSeconds: e0 - s0 });
+        const host = chosen[0].trackId;
+        for (const t of [...new Set(chosen.map((i) => i.trackId))]) {
+          const src = p.tracks.find((x) => x.id === t)!;
+          p.tracks.push({ ...src, id: `${id}_${t}`, timelineId: id });
+        }
+        for (const i of p.items.filter((x) => items.includes(x.id))) {
+          i.trackId = `${id}_${i.trackId}`;
+          i.start = (i.start ?? 0) - s0;
+          i.end = (i.end ?? 0) - s0;
+        }
+        p.items.push({ ...chosen[0], id: `n_${seq}`, trackId: host, kind: "nest", name: name ?? "Nest", start: s0, end: e0, trimStart: 0, mediaId: null, nested: id });
+      });
+    },
+    timelineFlatten: (item: string) => {
+      const n = mock(item);
+      if (!n || n.kind !== "nest") return fail("invalid_argument", "That item is not a nest.");
+      return editProject("Flatten", (p) => {
+        const tl = n.nested;
+        const tracks = new Set(p.tracks.filter((t) => t.timelineId === tl).map((t) => t.id));
+        for (const i of p.items.filter((x) => tracks.has(x.trackId))) {
+          i.trackId = n.trackId;
+          i.start = (i.start ?? 0) + (n.start ?? 0);
+          i.end = (i.end ?? 0) + (n.start ?? 0);
+        }
+        p.items = p.items.filter((x) => x.id !== item);
+        p.tracks = p.tracks.filter((t) => !tracks.has(t.id));
+        p.timelines = p.timelines?.filter((t) => t.id !== tl);
+        if (p.timelines?.length === 1) delete p.timelines;
+      });
+    },
+    multicamSwitch: (angle: string, from: number | null, to: number | null, timeline: string | null) => {
+      void to;
+      void timeline;
+      const at = from ?? 0;
+      const prog = (project?.items ?? []).find((i) => i.kind === "multicam" && (i.start ?? 0) <= at && at < (i.end ?? 0));
+      if (!prog) return fail("invalid_argument", "No program item at the playhead.");
+      return editProject(`Switch to angle ${angle}`, () => {
+        const group = (project?.tracks ?? []).filter((t) => t.timelineId === prog.nested && t.member?.angleNumber);
+        prog.angle = group.find((t) => t.id === angle || String(t.member?.angleNumber) === angle)?.id ?? angle;
+      });
+    },
     // Keyframe lanes (add-markers-keyframe-lanes-and-versions 3.3): one revision per gesture.
     keyframesSet: (id: string, property: string, keysJson: string, summary: string | null) => {
       const i = mock(id);

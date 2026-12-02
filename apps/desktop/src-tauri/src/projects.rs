@@ -97,6 +97,14 @@ pub struct TrackView {
     pub muted: bool,
     /// Ripple edits on other tracks shift this track too.
     pub sync_lock: bool,
+    /// The timeline the track belongs to (absent: the main timeline).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub timeline_id: Option<String>,
+    /// Multicam member role and label (absent on ordinary tracks).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub member: Option<crate::timelines::MemberView>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -129,6 +137,14 @@ pub struct ItemView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub keyframes: Option<Vec<crate::keyframes::KeyframeTrackView>>,
+    /// The timeline a nest or multicam item shows (absent on other items).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub nested: Option<String>,
+    /// The angle member a multicam item shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub angle: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -229,6 +245,10 @@ pub struct ProjectView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub markers: Option<Vec<crate::markers::MarkerView>>,
+    /// The project's timelines, main first (absent: only the main timeline).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub timelines: Option<Vec<crate::timelines::TimelineView>>,
 }
 
 /// The open project changed (any source).
@@ -535,6 +555,8 @@ fn view_from(
                 visible: track_bool(t, "visible", true),
                 muted: track_bool(t, "muted", false),
                 sync_lock: track_bool(t, "syncLock", true),
+                timeline_id: t.fields.get("timelineId").and_then(Value::as_str).map(str::to_string),
+                member: crate::timelines::member_view(d, t),
             })
             .collect(),
         items: d
@@ -570,11 +592,16 @@ fn view_from(
                 link: i.fields.get("link").and_then(Value::as_str).map(str::to_string),
                 audio: crate::waveforms::item_audio(i),
                 keyframes: crate::keyframes::views(i),
+                nested: crate::timelines::nested_of(i),
+                angle: (i.kind == "multicam")
+                    .then(|| i.fields.get("angle").and_then(Value::as_str).map(str::to_string))
+                    .flatten(),
             })
             .collect(),
         media,
         use_proxies: ove_render::proxy::enabled(d).then_some(true),
         markers: crate::markers::views(d),
+        timelines: crate::timelines::views(d),
     }
 }
 

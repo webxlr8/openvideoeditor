@@ -2,6 +2,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -49,6 +50,9 @@ import { type HelpActions, HelpMenu } from "./onboarding/HelpMenu";
 import { Shortcuts } from "./Shortcuts";
 import { RateMenu } from "./overlay/RateMenu";
 import { type SelectMode, Timeline } from "./Timeline";
+import { TimelineTabs } from "./TimelineTabs";
+import { AngleGrid } from "./AngleGrid";
+import { INITIAL_TABS, MAIN_TIMELINE, closeTab, openTab, programAt, pruneTabs, scopeProject, type TabState } from "./timelines";
 
 export const RAIL: { id: string; label: string; icon: IconName }[] = [
   { id: "media", label: "Media", icon: "media" },
@@ -138,6 +142,21 @@ export function Editor({
 }) {
   const [panel, setPanel] = useState("media");
   const [zoom, setZoom] = useState<number | null>(null);
+  // Open timeline tabs and each tab's zoom: view state, never a revision (add-timelines-nesting-and-multicam).
+  const [tabs, setTabs] = useState<TabState>(INITIAL_TABS);
+  const liveTabs = pruneTabs(tabs, project);
+  const shownProject = useMemo(() => scopeProject(project, liveTabs.active), [project, liveTabs.active]);
+  const showTab = (id: string) => {
+    if (id === liveTabs.active) return;
+    const next = openTab({ ...liveTabs, zoom: { ...liveTabs.zoom, [liveTabs.active]: zoom } }, id);
+    setTabs(next);
+    setZoom(next.zoom[id] ?? null);
+  };
+  const hideTab = (id: string) => {
+    const next = closeTab(liveTabs, id);
+    setTabs(next);
+    if (next.active !== liveTabs.active) setZoom(next.zoom[next.active] ?? null);
+  };
   const [fitPps, setFitPps] = useState(50);
   const [snap, setSnap] = useState(true);
   const [tool, setTool] = useState<Tool>("select");
@@ -191,6 +210,7 @@ export function Editor({
       : item && !item.mediaId
         ? (item.start ?? 0)
         : scrubTime;
+  const switchAngle = (angle: string) => onEdit(commands.multicamSwitch(angle, snapToFrame(playhead), null, null));
   const inspecting = !!(
     item &&
     project &&
@@ -329,6 +349,9 @@ export function Editor({
           break;
         case "duplicate":
           if (selection.length) onEdit(commands.duplicateItems(selection));
+          break;
+        case "angle":
+          if (programAt(project, playhead)) onEdit(commands.multicamSwitch(String(a.n), at, null, null));
           break;
         case "copy":
           if (selection.length) fire(copy(selection), onError);
@@ -546,8 +569,19 @@ export function Editor({
         />
         {layout.timelineOpen ? (
           <ErrorBoundary region="The timeline" className="timeline">
+            {project?.timelines && (
+              <TimelineTabs
+                project={project}
+                tabs={liveTabs}
+                onActivate={showTab}
+                onClose={hideTab}
+                onNew={() => onEdit(commands.timelineNew("Timeline", null))}
+              />
+            )}
+            {liveTabs.active === MAIN_TIMELINE && <AngleGrid project={project} playhead={playhead} onSwitch={switchAngle} />}
             <Timeline
-              project={project}
+              project={shownProject}
+              onOpenTimeline={showTab}
               onDropClip={dropClip}
               selection={selection}
               playhead={playhead}

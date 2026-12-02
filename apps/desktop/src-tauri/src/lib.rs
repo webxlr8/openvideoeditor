@@ -44,6 +44,7 @@ pub mod storage;
 pub mod support;
 pub mod tasks;
 pub mod timeline;
+pub mod timelines;
 pub mod transcript;
 pub mod transport;
 pub mod versions;
@@ -232,6 +233,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             markers::marker_add,
             markers::marker_update,
             markers::marker_remove,
+            timelines::timeline_nest,
+            timelines::timeline_flatten,
+            timelines::timeline_new,
+            timelines::multicam_switch,
             keyframes::keyframes_set,
             versions::version_list,
             versions::version_save,
