@@ -560,6 +560,7 @@ pub fn run_turn_with(
                 time: ove_core::Clock::now_ms(&ove_core::SystemClock),
                 note: note.clone(),
                 plan: None,
+                api_key_env: None,
             },
         )
         .map_err(io)?;

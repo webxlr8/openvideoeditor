@@ -177,6 +177,8 @@ pub struct AgentStatus {
     pub agent_name: Option<String>,
     /// The chosen agent's last start failed because it needs its person to sign in.
     pub needs_sign_in: bool,
+    /// The chosen agent will bill the API key in this environment variable, not the person's plan.
+    pub agent_api_key_env: Option<String>,
 }
 
 /// The result of trying the saved key with a real (free) request.
@@ -236,6 +238,8 @@ pub struct TurnUsageView {
     pub cost_usd: f64,
     /// The turn ran on an installed agent, on the person's plan with it (its name).
     pub plan: Option<String>,
+    /// With `plan`: billed to the API key in this environment variable instead of the plan.
+    pub api_key_env: Option<String>,
 }
 
 /// What a turn changed on the timeline, for "Show" and "Undo this turn".
@@ -356,6 +360,12 @@ pub enum AgentUiEvent {
         note: Option<String>,
         /// The turn ran on an installed agent, on the person's plan with it (its name): no price is shown.
         plan: Option<String>,
+        /// With `plan`: billed to the API key in this environment variable instead of the plan.
+        api_key_env: Option<String>,
+    },
+    /// What the assistant is doing when it shows nothing else yet (an installed agent starting).
+    Status {
+        message: String,
     },
     Error {
         code: String,
@@ -387,6 +397,7 @@ impl From<AgentEvent> for AgentUiEvent {
                 cost_usd,
                 note,
                 plan: None,
+                api_key_env: None,
             },
             AgentEvent::Error { code, message } => AgentUiEvent::Error { code, message },
         }
@@ -602,6 +613,7 @@ fn status(a: &Assistant) -> AppResult<AgentStatus> {
         assistant: None,
         agent_name: None,
         needs_sign_in: false,
+        agent_api_key_env: None,
     })
 }
 
@@ -618,6 +630,7 @@ fn full_status(app: &AppHandle, a: &Assistant) -> AppResult<AgentStatus> {
     if let Some(spec) = chosen_agent(app) {
         s.agent_name = Some(spec.name.into());
         s.needs_sign_in = app.try_state::<crate::local_agent::LocalAgents>().is_some_and(|l| l.needs_sign_in(spec.id));
+        s.agent_api_key_env = crate::local_agent::api_key_env(spec);
     }
     Ok(s)
 }
@@ -861,7 +874,9 @@ pub fn chat_items(records: &[Record]) -> Vec<ChatItem> {
                     });
                 }
             }
-            Record::Result { is_error, text, note, cost_usd, duration_ms, thread_usage: u, plan, .. } => {
+            Record::Result {
+                is_error, text, note, cost_usd, duration_ms, thread_usage: u, plan, api_key_env, ..
+            } => {
                 flush(&mut out, &turn, &mut revs);
                 if *is_error {
                     out.push(item("note", text.clone()));
@@ -877,6 +892,7 @@ pub fn chat_items(records: &[Record]) -> Vec<ChatItem> {
                         cache_read_tokens: u.cache_read_input_tokens as f64,
                         cost_usd: *cost_usd,
                         plan: plan.clone(),
+                        api_key_env: api_key_env.clone(),
                     }),
                     ..item("usage", String::new())
                 });
@@ -1255,6 +1271,7 @@ fn send(app: AppHandle, chat_id: Option<String>, text: String, refs: Vec<Mention
                         cost_usd: 0.0,
                         note: None,
                         plan: None,
+                        api_key_env: None,
                     }
                     .emit(&app2);
                 }
@@ -1313,6 +1330,8 @@ fn send_local(
     std::thread::Builder::new()
         .name("assistant-local-turn".into())
         .spawn(move || {
+            // The assistant is free again however the turn ends, a panic included.
+            let _running = ClearRunning(app2.clone());
             let result =
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::local_agent::run_turn(&app2, input)));
             if result.is_err() {
@@ -1332,13 +1351,24 @@ fn send_local(
                     cost_usd: 0.0,
                     note: None,
                     plan: None,
+                    api_key_env: None,
                 }
                 .emit(&app2);
             }
-            *relock(&app2.state::<AppState>().assistant.running) = None;
         })
         .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;
     Ok(SendResult { chat_id, notices })
+}
+
+/// Marks the assistant free when dropped.
+struct ClearRunning(AppHandle);
+
+impl Drop for ClearRunning {
+    fn drop(&mut self) {
+        if let Some(state) = self.0.try_state::<AppState>() {
+            *relock(&state.assistant.running) = None;
+        }
+    }
 }
 
 #[tauri::command]
@@ -1477,6 +1507,7 @@ mod tests {
                 time: 1,
                 note: Some("Stopped: this turn reached its spend cap of $0.01".into()),
                 plan: None,
+                api_key_env: None,
             },
         ];
         let items = chat_items(&records);

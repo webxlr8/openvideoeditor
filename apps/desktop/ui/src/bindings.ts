@@ -635,6 +635,8 @@ export type AgentStatus_Deserialize = {
 	agentName?: string | null,
 	/**  The chosen agent's last start failed because it needs its person to sign in. */
 	needsSignIn: boolean,
+	/**  The chosen agent will bill the API key in this environment variable, not the person's plan. */
+	agentApiKeyEnv?: string | null,
 };
 
 export type AgentStatus_Serialize = {
@@ -651,6 +653,8 @@ export type AgentStatus_Serialize = {
 	agentName: string | null,
 	/**  The chosen agent's last start failed because it needs its person to sign in. */
 	needsSignIn: boolean,
+	/**  The chosen agent will bill the API key in this environment variable, not the person's plan. */
+	agentApiKeyEnv: string | null,
 };
 
 /**  Live assistant activity. */
@@ -659,14 +663,22 @@ export type AgentUiEvent = AgentUiEvent_Serialize | AgentUiEvent_Deserialize;
 /**  Live assistant activity. */
 export type AgentUiEvent_Deserialize = { kind: "turnStarted"; chatId: string } | { kind: "textDelta"; text: string } | { kind: "thinkingDelta"; text: string } | { kind: "toolCall"; id: string; name: string; label: string } | { kind: "toolResult"; id: string; ok: boolean; summary: string } | { kind: "question"; id: string; question: string; options: string[] } | { kind: "retrying"; message: string; seconds: number | null } | { kind: "turnDone"; chatId: string; stopped: boolean; durationMs: number | null; inputTokens: number | null; outputTokens: number | null; cacheReadTokens: number | null; costUsd: number | null; note?: string | null; 
 /**  The turn ran on an installed agent, on the person's plan with it (its name): no price is shown. */
-plan?: string | null } | { kind: "error"; code: string; message: string } | 
+plan?: string | null; 
+/**  With `plan`: billed to the API key in this environment variable instead of the plan. */
+apiKeyEnv?: string | null } | 
+/**  What the assistant is doing when it shows nothing else yet (an installed agent starting). */
+{ kind: "status"; message: string } | { kind: "error"; code: string; message: string } | 
 /**  The assistant asked to show a timeline time. */
 { kind: "seek"; seconds: number | null };
 
 /**  Live assistant activity. */
 export type AgentUiEvent_Serialize = { kind: "turnStarted"; chatId: string } | { kind: "textDelta"; text: string } | { kind: "thinkingDelta"; text: string } | { kind: "toolCall"; id: string; name: string; label: string } | { kind: "toolResult"; id: string; ok: boolean; summary: string } | { kind: "question"; id: string; question: string; options: string[] } | { kind: "retrying"; message: string; seconds: number | null } | { kind: "turnDone"; chatId: string; stopped: boolean; durationMs: number | null; inputTokens: number | null; outputTokens: number | null; cacheReadTokens: number | null; costUsd: number | null; note: string | null; 
 /**  The turn ran on an installed agent, on the person's plan with it (its name): no price is shown. */
-plan: string | null } | { kind: "error"; code: string; message: string } | 
+plan: string | null; 
+/**  With `plan`: billed to the API key in this environment variable instead of the plan. */
+apiKeyEnv: string | null } | 
+/**  What the assistant is doing when it shows nothing else yet (an installed agent starting). */
+{ kind: "status"; message: string } | { kind: "error"; code: string; message: string } | 
 /**  The assistant asked to show a timeline time. */
 { kind: "seek"; seconds: number | null };
 
@@ -2730,6 +2742,8 @@ export type TurnUsageView_Deserialize = {
 	costUsd: number | null,
 	/**  The turn ran on an installed agent, on the person's plan with it (its name). */
 	plan?: string | null,
+	/**  With `plan`: billed to the API key in this environment variable instead of the plan. */
+	apiKeyEnv?: string | null,
 };
 
 /**  Cost and tokens of one finished turn, shown under it. */
@@ -2741,6 +2755,8 @@ export type TurnUsageView_Serialize = {
 	costUsd: number | null,
 	/**  The turn ran on an installed agent, on the person's plan with it (its name). */
 	plan: string | null,
+	/**  With `plan`: billed to the API key in this environment variable instead of the plan. */
+	apiKeyEnv: string | null,
 };
 
 /**  What the UI shows that only it knows: the selection and the viewer mode. */

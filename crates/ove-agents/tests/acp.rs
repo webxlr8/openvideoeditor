@@ -38,20 +38,19 @@ fn standin() -> PathBuf {
 }
 
 fn launch(mode: &str) -> Launch {
-    Launch { program: standin(), args: vec!["--mode".into(), mode.into()], env: vec![] }
+    Launch { program: standin(), args: vec!["--mode".into(), mode.into()], ..Launch::default() }
 }
 
+/// The session's server name (the app gives each chat session its own).
+const SERVER: &str = "ove-chat-test";
+
 fn fake_server(log: &std::path::Path) -> McpServer {
-    McpServer {
-        name: "openvideoeditor".into(),
-        command: standin(),
-        args: vec!["--mcp-fake".into(), log.display().to_string()],
-    }
+    McpServer { name: SERVER.into(), command: standin(), args: vec!["--mcp-fake".into(), log.display().to_string()] }
 }
 
 fn allow() -> Allow {
     Allow {
-        server: "openvideoeditor".into(),
+        server: SERVER.into(),
         tools: ["print_timeline", "apply_timeline", "look"].iter().map(|s| s.to_string()).collect(),
     }
 }
@@ -62,7 +61,7 @@ const LIMIT: Duration = Duration::from_secs(20);
 fn a_scripted_turn_reads_and_edits_through_the_mcp_server() {
     let d = tempfile::tempdir().unwrap();
     let log = d.path().join("calls.jsonl");
-    let mut s = Session::start(&launch("script"), &fake_server(&log), allow(), LIMIT).unwrap();
+    let mut s = Session::start(&launch("script"), &fake_server(&log), allow(), LIMIT, &AtomicBool::new(false)).unwrap();
     assert_eq!(s.agent_name, "Stand-in agent");
     let mut events = Vec::new();
     let stop = s.prompt("Rename the first clip", LIMIT, &AtomicBool::new(false), &mut |e| events.push(e)).unwrap();
@@ -81,12 +80,16 @@ fn a_scripted_turn_reads_and_edits_through_the_mcp_server() {
 fn a_hostile_agent_is_refused_everything_outside_the_apps_tools() {
     let d = tempfile::tempdir().unwrap();
     let log = d.path().join("calls.jsonl");
-    let mut s = Session::start(&launch("hostile"), &fake_server(&log), allow(), LIMIT).unwrap();
+    let mut s =
+        Session::start(&launch("hostile"), &fake_server(&log), allow(), LIMIT, &AtomicBool::new(false)).unwrap();
     let mut events = Vec::new();
     s.prompt("Do your worst", LIMIT, &AtomicBool::new(false), &mut |e| events.push(e)).unwrap();
     let text: String =
         events.iter().filter_map(|e| if let Event::Text(t) = e { Some(t.as_str()) } else { None }).collect();
     for what in [
+        "permission:user server",
+        "permission:lookalike server",
+        "permission:titled like a tool",
         "permission:shell",
         "permission:fetch",
         "permission:write",
@@ -99,7 +102,7 @@ fn a_hostile_agent_is_refused_everything_outside_the_apps_tools() {
     }
     let refused: Vec<&String> =
         events.iter().filter_map(|e| if let Event::Refused { what } = e { Some(what) } else { None }).collect();
-    assert_eq!(refused.len(), 7, "every attempt is reported: {refused:?}");
+    assert_eq!(refused.len(), 10, "every attempt is reported: {refused:?}");
     assert!(refused.iter().any(|w| w.contains("rm -rf")), "the person sees what was tried: {refused:?}");
     assert!(refused.iter().any(|w| w.starts_with("run the command curl")), "{refused:?}");
 }
@@ -107,7 +110,8 @@ fn a_hostile_agent_is_refused_everything_outside_the_apps_tools() {
 #[test]
 fn an_agent_that_needs_sign_in_says_so() {
     let d = tempfile::tempdir().unwrap();
-    match Session::start(&launch("signin"), &fake_server(&d.path().join("l")), allow(), LIMIT) {
+    match Session::start(&launch("signin"), &fake_server(&d.path().join("l")), allow(), LIMIT, &AtomicBool::new(false))
+    {
         Err(AcpError::SignIn { message }) => assert!(message.contains("standin login"), "{message}"),
         Err(e) => panic!("expected sign-in, got {e}"),
         Ok(_) => panic!("expected sign-in"),
@@ -119,7 +123,7 @@ fn stop_cancels_the_turn_and_the_time_limit_ends_it() {
     let d = tempfile::tempdir().unwrap();
     let server = fake_server(&d.path().join("l"));
 
-    let mut s = Session::start(&launch("hang"), &server, allow(), LIMIT).unwrap();
+    let mut s = Session::start(&launch("hang"), &server, allow(), LIMIT, &AtomicBool::new(false)).unwrap();
     let cancel = Arc::new(AtomicBool::new(false));
     let c = cancel.clone();
     std::thread::spawn(move || {
@@ -129,7 +133,7 @@ fn stop_cancels_the_turn_and_the_time_limit_ends_it() {
     let stop = s.prompt("Think", LIMIT, &cancel, &mut |_| {}).unwrap();
     assert_eq!(stop, Stop::Cancelled);
 
-    let mut s = Session::start(&launch("hang"), &server, allow(), LIMIT).unwrap();
+    let mut s = Session::start(&launch("hang"), &server, allow(), LIMIT, &AtomicBool::new(false)).unwrap();
     let t = Instant::now();
     let r = s.prompt("Think", Duration::from_secs(1), &AtomicBool::new(false), &mut |_| {});
     assert!(matches!(r, Err(AcpError::Timeout(1))), "{r:?}");
@@ -142,14 +146,74 @@ fn a_program_that_is_not_an_agent_fails_cleanly() {
     let not_an_agent = Launch {
         program: standin(),
         args: vec!["--mcp-fake".into(), d.path().join("x").display().to_string()],
-        env: vec![],
+        ..Launch::default()
     };
     // It answers `initialize` with an MCP result (no protocolVersion 1) and then nothing useful.
-    let r = Session::start(&not_an_agent, &fake_server(&d.path().join("l")), allow(), Duration::from_secs(3));
+    let r = Session::start(
+        &not_an_agent,
+        &fake_server(&d.path().join("l")),
+        allow(),
+        Duration::from_secs(3),
+        &AtomicBool::new(false),
+    );
     assert!(r.is_err());
-    let missing = Launch { program: d.path().join("no-such-agent"), args: vec![], env: vec![] };
+    let missing = Launch { program: d.path().join("no-such-agent"), ..Launch::default() };
     assert!(matches!(
-        Session::start(&missing, &fake_server(&d.path().join("l")), allow(), LIMIT),
+        Session::start(&missing, &fake_server(&d.path().join("l")), allow(), LIMIT, &AtomicBool::new(false)),
         Err(AcpError::Start(_))
     ));
+}
+
+/// True while a process with this id runs.
+fn running(pid: u32) -> bool {
+    if cfg!(windows) {
+        let out = std::process::Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\""))
+    } else {
+        std::process::Command::new("kill").args(["-0", &pid.to_string()]).status().is_ok_and(|s| s.success())
+    }
+}
+
+#[test]
+fn stop_ends_an_agent_that_does_not_stop_with_everything_it_started() {
+    let d = tempfile::tempdir().unwrap();
+    let pid_file = d.path().join("child.pid");
+    let stubborn = Launch {
+        program: standin(),
+        args: vec!["--mode".into(), "stubborn".into(), "--child-pid".into(), pid_file.display().to_string()],
+        ..Launch::default()
+    };
+    let mut s =
+        Session::start(&stubborn, &fake_server(&d.path().join("l")), allow(), LIMIT, &AtomicBool::new(false)).unwrap();
+    let folder = s.folder().unwrap();
+    let agent = s.pid();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let c = cancel.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        c.store(true, Ordering::SeqCst);
+    });
+    let t = Instant::now();
+    let stop = s.prompt("Think", LIMIT, &cancel, &mut |_| {}).unwrap();
+    assert_eq!(stop, Stop::Cancelled, "Stop counts as stopped even when the agent had to be ended");
+    assert!(t.elapsed() < Duration::from_secs(15), "ended after the grace period: {:?}", t.elapsed());
+    let child: u32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+    let gone = Instant::now() + Duration::from_secs(5);
+    while (running(child) || running(agent)) && Instant::now() < gone {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(!running(agent), "the agent was ended");
+    assert!(!running(child), "the process the agent started was ended too");
+    assert!(!folder.exists(), "the session folder was removed: {}", folder.display());
+}
+
+#[test]
+fn stop_during_the_start_ends_it() {
+    let d = tempfile::tempdir().unwrap();
+    let cancel = AtomicBool::new(true);
+    let r = Session::start(&launch("script"), &fake_server(&d.path().join("l")), allow(), LIMIT, &cancel);
+    assert!(matches!(r, Err(AcpError::Cancelled)), "{:?}", r.err());
 }

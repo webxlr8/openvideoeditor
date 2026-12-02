@@ -3,12 +3,19 @@
 //! assistant; only who answers differs.
 //!
 //! - One agent session per chat, started on the chat's first turn. Its only MCP server is `ove mcp` pinned to the
-//!   open project with a chat turn id (`--turn`, made by [`ove_control::new_chat_turn`]). Such a session edits only
-//!   through the app; the control link admits an edit that carries the id only while that chat's turn runs, on its
-//!   own project, and attributes the revision to the turn (design D6 layer 3).
+//!   open project with a chat turn id (`--turn`, made by [`ove_control::new_chat_turn`]), under a name of its own
+//!   (`ove-chat-…`), so a server the person registered with the agent (Connect's `openvideoeditor`) is never one
+//!   the chat grants. Such a session edits only through the app; the control link admits an edit that carries the
+//!   id only while that chat's turn runs, on its own project, and attributes the revision to the turn, in one step
+//!   ([`LocalAgents::with_turn`]; design D6 layer 3).
+//! - A turn that does not end normally (Stop, a limit, an error) ends its session, so a tool call still in flight
+//!   can never be admitted into the next turn: the next turn starts a new session with a new id, and gets the
+//!   conversation so far as context. A session left idle for [`IDLE`], or when the person chooses another
+//!   assistant, ends too.
 //! - The harmless-agent rules of the client (no file system, no terminal, permissions only for the app's tools, an
-//!   empty working folder, a time limit, Stop) are in [`ove_agents::acp`].
-//! - Subscription agents report no cost: such a turn shows "uses your <agent> plan" where a price would be.
+//!   empty working folder, a time limit, Stop, the agent's own switches) are in [`ove_agents::acp`].
+//! - Subscription agents report no cost: such a turn shows "uses your <agent> plan" where a price would be, or, when
+//!   the agent finds an API key in its environment, says the turn is billed to that key.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -18,13 +25,15 @@ use std::time::{Duration, Instant};
 
 use ove_agent::{ChatStore, Mention, Record};
 use ove_agents::acp::{self, AcpError, Allow, Event, McpServer, Session, Stop};
-use ove_tools::Surface;
 use serde_json::json;
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event as _;
 
 use crate::assistant::AgentUiEvent;
 use crate::worker::relock;
+
+/// An agent session nobody chatted with for this long ends.
+pub const IDLE: Duration = Duration::from_secs(10 * 60);
 
 /// A turn's link to the edits that arrive from its MCP server (keyed by the session's turn id).
 struct TurnLink {
@@ -37,55 +46,129 @@ struct Live {
     agent_id: String,
     bundle: PathBuf,
     token: String,
+    allow: Allow,
     session: Session,
     turns: usize,
+    last_used: Instant,
 }
 
 /// The local-agent sessions of the app.
 #[derive(Default)]
 pub struct LocalAgents {
-    /// By chat id.
+    /// Idle sessions, by chat id.
     sessions: Mutex<HashMap<String, Live>>,
     links: Mutex<HashMap<String, TurnLink>>,
+    /// The sessions running turns hold (taken out of `sessions`), by chat id: ended on the app's exit.
+    running: Mutex<HashMap<String, ove_agents::Killer>>,
     /// Agents whose last start failed for sign-in (by id), until a session starts.
     needs_sign_in: Mutex<HashSet<String>>,
 }
 
 impl LocalAgents {
-    /// Checks an edit that carries `token` before it is applied: the token's turn must be running, on `bundle`.
-    pub fn admit(&self, token: &str, bundle: &Path) -> Result<(), ove_control::Refusal> {
-        let links = relock(&self.links);
-        match links.get(token) {
-            Some(l) if l.running && same_bundle(&l.bundle, bundle) => Ok(()),
+    /// Applies an edit that carries `token`, if the token's turn is running on `bundle`: `f` applies it and returns
+    /// its value and the revision it made, which is attributed to the turn. Checking, applying and attributing happen
+    /// under one lock, so the turn cannot end in between.
+    pub fn with_turn<T>(
+        &self,
+        token: &str,
+        bundle: &Path,
+        f: impl FnOnce() -> Result<(T, Option<i64>), ove_control::Refusal>,
+    ) -> Result<T, ove_control::Refusal> {
+        let mut links = relock(&self.links);
+        let link = match links.get_mut(token) {
+            Some(l) if l.running && same_bundle(&l.bundle, bundle) => l,
             Some(l) if l.running => {
-                Err(ove_control::Refusal::new("turn.otherProject", "this assistant session works on another project"))
+                return Err(ove_control::Refusal::new(
+                    "turn.otherProject",
+                    "this assistant session works on another project",
+                ));
             }
-            Some(_) => Err(ove_control::Refusal::new(
-                "turn.notRunning",
-                "the assistant's turn has ended; edits are made during a turn only",
-            )),
-            None => Err(ove_control::Refusal::new("turn.unknown", "not an assistant session of this app")),
+            Some(_) => {
+                return Err(ove_control::Refusal::new(
+                    "turn.notRunning",
+                    "the assistant's turn has ended; edits are made during a turn only",
+                ));
+            }
+            None => return Err(ove_control::Refusal::new("turn.unknown", "not an assistant session of this app")),
+        };
+        let (value, rev) = f()?;
+        if let Some(r) = rev {
+            link.revs.push(r);
         }
-    }
-
-    /// Notes a revision made for the turn of `token`.
-    pub fn record(&self, token: &str, rev: i64) {
-        if let Some(l) = relock(&self.links).get_mut(token) {
-            l.revs.push(rev);
-        }
+        Ok(value)
     }
 
     pub fn needs_sign_in(&self, agent_id: &str) -> bool {
         relock(&self.needs_sign_in).contains(agent_id)
     }
 
-    /// Ends every agent process (app exit).
+    /// Ends the sessions nobody chatted with for `idle` (all idle ones with zero).
+    pub fn close_idle(&self, idle: Duration) {
+        let ended: Vec<Live> = {
+            let mut s = relock(&self.sessions);
+            let old: Vec<String> =
+                s.iter().filter(|(_, l)| l.last_used.elapsed() >= idle).map(|(k, _)| k.clone()).collect();
+            old.iter().filter_map(|k| s.remove(k)).collect()
+        };
+        for mut live in ended {
+            relock(&self.links).remove(&live.token);
+            live.session.close();
+            tracing::info!(agent = %live.agent_id, "an idle local agent session ended");
+        }
+    }
+
+    /// Ends every agent process, those of running turns included (the app's exit).
     pub fn close_all(&self) {
-        let mut s = relock(&self.sessions);
-        for (_, mut live) in s.drain() {
+        for (_, k) in relock(&self.running).drain() {
+            k.kill();
+        }
+        let all: Vec<Live> = relock(&self.sessions).drain().map(|(_, l)| l).collect();
+        for mut live in all {
             live.session.close();
         }
         relock(&self.links).clear();
+    }
+}
+
+/// Ends idle sessions every minute (see [`IDLE`]).
+pub fn start_reaper(app: &AppHandle) {
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("local-agent-idle".into()).spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(60));
+            if let Some(agents) = app.try_state::<LocalAgents>() {
+                agents.close_idle(IDLE);
+            }
+        }
+    });
+}
+
+/// Ends a running turn's link when dropped, a panic included: no edit is admitted for it afterwards, and the app's
+/// exit no longer needs to end its session.
+struct TurnGuard<'a> {
+    agents: &'a LocalAgents,
+    chat: String,
+    token: Option<String>,
+}
+
+impl TurnGuard<'_> {
+    /// Ends the turn: no more edits for it. Returns the revisions it made.
+    fn end(&mut self) -> Vec<i64> {
+        relock(&self.agents.running).remove(&self.chat);
+        let Some(token) = self.token.take() else { return Vec::new() };
+        relock(&self.agents.links)
+            .get_mut(&token)
+            .map(|l| {
+                l.running = false;
+                std::mem::take(&mut l.revs)
+            })
+            .unwrap_or_default()
+    }
+}
+
+impl Drop for TurnGuard<'_> {
+    fn drop(&mut self) {
+        self.end();
     }
 }
 
@@ -109,7 +192,7 @@ pub fn override_launch(id: &str) -> Option<acp::Launch> {
             .as_array()
             .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
             .unwrap_or_default(),
-        env: vec![],
+        ..acp::Launch::default()
     })
 }
 
@@ -130,6 +213,12 @@ fn launch_for(spec: &ove_agents::AgentSpec) -> Result<acp::Launch, String> {
 /// ones a permission request is granted for.
 pub fn app_tools() -> Vec<String> {
     ove_tools::TOOLS.iter().filter(|t| ove_tools::in_chat(t)).map(|t| t.name.to_string()).collect()
+}
+
+/// The API key variable in the app's environment (which the agent inherits) that makes `spec` bill an API account
+/// instead of the person's plan, if any.
+pub fn api_key_env(spec: &ove_agents::AgentSpec) -> Option<String> {
+    ove_agents::api_key_in_env(spec, |k| std::env::var(k).ok()).map(str::to_string)
 }
 
 /// What a turn needs to know.
@@ -193,6 +282,16 @@ fn prompt_text(text: &str, mentions: &[Mention]) -> String {
     out
 }
 
+/// What the chat shows while an agent starts.
+fn starting(spec: &ove_agents::AgentSpec) -> String {
+    match spec.acp {
+        ove_agents::AcpStart::Adapter { .. } => {
+            format!("Starting {}… The first start downloads its adapter, which can take a minute.", spec.name)
+        }
+        ove_agents::AcpStart::Own(_) => format!("Starting {}…", spec.name),
+    }
+}
+
 /// Runs one turn in the chat's agent session (starting the session first when needed). Appends the turn to the
 /// chat log and reports it through `agentUiEvent`, like the built-in assistant.
 pub fn run_turn(app: &AppHandle, t: TurnInput) {
@@ -215,34 +314,43 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
     }
     store.touch(&t.chat_id, spec.name);
     emit(app, AgentUiEvent::TurnStarted { chat_id: t.chat_id.clone() });
+    let billing = api_key_env(spec);
+    let done = Done { app, store: &store, t: &t, spec, turn_id: &turn_id, started, api_key_env: billing };
 
     // The chat's session: reused while it is the same agent and project, else (re)started. It is taken out of the map
     // for the turn, so the map is never locked while the agent works.
     let previous = relock(&agents.sessions).remove(&t.chat_id);
     let mut live = match previous {
-        Some(l) if l.agent_id == t.agent_id && same_bundle(&l.bundle, &t.bundle) => l,
+        Some(l) if l.agent_id == t.agent_id && same_bundle(&l.bundle, &t.bundle) && l.last_used.elapsed() < IDLE => l,
         other => {
             if let Some(mut old) = other {
-                old.session.close();
                 relock(&agents.links).remove(&old.token);
+                old.session.close();
             }
-            match start_session(spec, &t.bundle) {
+            emit(app, AgentUiEvent::Status { message: starting(spec) });
+            match start_session(spec, &t.bundle, &t.cancel) {
                 Ok(live) => {
                     relock(&agents.needs_sign_in).remove(spec.id);
                     live
+                }
+                Err(AcpError::Cancelled) => {
+                    done.finish("", None, true);
+                    return;
                 }
                 Err(e) => {
                     if matches!(e, AcpError::SignIn { .. }) {
                         relock(&agents.needs_sign_in).insert(spec.id.to_string());
                     }
-                    finish(app, &store, &t, spec, &turn_id, started, "", Some(failure(spec, &e)), false);
+                    done.finish("", Some(failure(spec, &e)), false);
                     return;
                 }
             }
         }
     };
     let token = live.token.clone();
+    relock(&agents.running).insert(t.chat_id.clone(), live.session.killer());
     relock(&agents.links).insert(token.clone(), TurnLink { bundle: t.bundle.clone(), running: true, revs: Vec::new() });
+    let mut guard = TurnGuard { agents: &agents, chat: t.chat_id.clone(), token: Some(token.clone()) };
 
     let mut prompt = prompt_text(&t.text, &t.mentions);
     if live.turns == 0
@@ -256,6 +364,7 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
     let mut tools = 0usize;
     let mut over_limit = false;
     let cancel = t.cancel.clone();
+    let allow = live.allow.clone();
     let result = live.session.prompt(&prompt, t.max_duration, &cancel, &mut |e| match e {
         Event::Text(s) => {
             text.push_str(&s);
@@ -269,7 +378,7 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
                 over_limit = true;
                 cancel.store(true, Ordering::SeqCst);
             }
-            let label = tool_label(&title);
+            let label = tool_label(&allow, &title);
             let _ = store.append(&t.chat_id, &Record::AgentTool { id: id.clone(), title: label.clone(), ok: None });
             emit(app, AgentUiEvent::ToolCall { id, name: title, label });
         }
@@ -290,26 +399,27 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
     });
 
     // The turn is over: no more edits for it.
-    let revs = relock(&agents.links).get_mut(&token).map(|l| {
-        l.running = false;
-        std::mem::take(&mut l.revs)
-    });
+    let revs = guard.end();
+    // Only a turn that ended normally keeps its session: after Stop, a limit or an error a tool call may still be on
+    // its way, and with a new session (and turn id) it can never count for the next turn.
+    let keep = matches!(result, Ok(Stop::Reason(_))) && !over_limit;
     let failed = match &result {
         Err(e) => {
-            // The session is unusable after a failure; the next turn starts a new one.
-            live.session.close();
-            relock(&agents.links).remove(&token);
             if matches!(e, AcpError::SignIn { .. }) {
                 relock(&agents.needs_sign_in).insert(spec.id.to_string());
             }
             Some(failure(spec, e))
         }
-        Ok(_) => {
-            relock(&agents.sessions).insert(t.chat_id.clone(), live);
-            None
-        }
+        Ok(_) => None,
     };
-    if let Some(revs) = revs.filter(|r| !r.is_empty()) {
+    if keep {
+        live.last_used = Instant::now();
+        relock(&agents.sessions).insert(t.chat_id.clone(), live);
+    } else {
+        relock(&agents.links).remove(&token);
+        live.session.close();
+    }
+    if !revs.is_empty() {
         let _ = store.append(&t.chat_id, &Record::Revisions { turn: turn_id.clone(), revs });
     }
     let stopped = matches!(result, Ok(Stop::Cancelled));
@@ -318,20 +428,13 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
     } else {
         failed
     };
-    finish(app, &store, &t, spec, &turn_id, started, &text, note, stopped);
+    done.finish(&text, note, stopped);
 }
 
 /// The chip text for an agent's tool call: the app's own tools read as the built-in assistant words them.
-fn tool_label(title: &str) -> String {
-    // Agents name the app's tools `mcp__openvideoeditor__apply_timeline` (Claude Code), `openvideoeditor:
-    // apply_timeline` (Claude through its adapter), `openvideoeditor_apply_timeline` (OpenCode) or just the tool.
-    let after = match title.find(ove_agents::SERVER_NAME) {
-        Some(i) => &title[i + ove_agents::SERVER_NAME.len()..],
-        None => title,
-    };
-    let bare = after.trim_start_matches(|c: char| c == '_' || c == ':' || c == '/' || c == '.' || c.is_whitespace());
-    match ove_tools::find(bare).filter(|t| t.on(Surface::Pinned)) {
-        Some(t) => ove_agent::tools::label(t.name, &json!({})),
+fn tool_label(allow: &Allow, title: &str) -> String {
+    match allow.tool_in_title(title) {
+        Some(tool) => ove_agent::tools::label(tool, &json!({})),
         None => title.to_string(),
     }
 }
@@ -348,69 +451,77 @@ fn failure(spec: &ove_agents::AgentSpec, e: &AcpError) -> String {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn finish(
-    app: &AppHandle,
-    store: &ChatStore,
-    t: &TurnInput,
-    spec: &ove_agents::AgentSpec,
-    turn_id: &str,
+/// What every turn ends with: its records and `TurnDone`.
+struct Done<'a> {
+    app: &'a AppHandle,
+    store: &'a ChatStore,
+    t: &'a TurnInput,
+    spec: &'a ove_agents::AgentSpec,
+    turn_id: &'a str,
     started: Instant,
-    text: &str,
-    note: Option<String>,
-    stopped: bool,
-) {
-    let duration_ms = started.elapsed().as_millis() as u64;
-    if !text.trim().is_empty() {
+    api_key_env: Option<String>,
+}
+
+impl Done<'_> {
+    fn finish(&self, text: &str, note: Option<String>, stopped: bool) {
+        let (store, t, spec) = (self.store, self.t, self.spec);
+        let duration_ms = self.started.elapsed().as_millis() as u64;
+        if !text.trim().is_empty() {
+            let _ = store.append(
+                &t.chat_id,
+                &Record::Assistant {
+                    message_id: format!("{}_a", self.turn_id),
+                    model: spec.name.into(),
+                    blocks: vec![json!({"type": "text", "text": text})],
+                },
+            );
+        }
+        let is_error = note.is_some() && text.trim().is_empty() && !stopped;
         let _ = store.append(
             &t.chat_id,
-            &Record::Assistant {
-                message_id: format!("{turn_id}_a"),
-                model: spec.name.into(),
-                blocks: vec![json!({"type": "text", "text": text})],
+            &Record::Result {
+                is_error,
+                duration_ms,
+                cost_usd: 0.0,
+                text: if is_error { note.clone().unwrap_or_default() } else { String::new() },
+                thread_usage: ove_agent::Usage::default(),
+                time: ove_core::Clock::now_ms(&ove_core::SystemClock),
+                note: if is_error { None } else { note.clone() },
+                plan: Some(spec.name.into()),
+                api_key_env: self.api_key_env.clone(),
+            },
+        );
+        store.touch(&t.chat_id, spec.name);
+        if is_error && let Some(n) = &note {
+            emit(self.app, AgentUiEvent::Error { code: "agent.failed".into(), message: n.clone() });
+        }
+        emit(
+            self.app,
+            AgentUiEvent::TurnDone {
+                chat_id: t.chat_id.clone(),
+                stopped,
+                duration_ms: duration_ms as f64,
+                input_tokens: 0.0,
+                output_tokens: 0.0,
+                cache_read_tokens: 0.0,
+                cost_usd: 0.0,
+                note: if is_error { None } else { note },
+                plan: Some(spec.name.into()),
+                api_key_env: self.api_key_env.clone(),
             },
         );
     }
-    let is_error = note.is_some() && text.trim().is_empty() && !stopped;
-    let _ = store.append(
-        &t.chat_id,
-        &Record::Result {
-            is_error,
-            duration_ms,
-            cost_usd: 0.0,
-            text: if is_error { note.clone().unwrap_or_default() } else { String::new() },
-            thread_usage: ove_agent::Usage::default(),
-            time: ove_core::Clock::now_ms(&ove_core::SystemClock),
-            note: if is_error { None } else { note.clone() },
-            plan: Some(spec.name.into()),
-        },
-    );
-    store.touch(&t.chat_id, spec.name);
-    if is_error && let Some(n) = &note {
-        emit(app, AgentUiEvent::Error { code: "agent.failed".into(), message: n.clone() });
-    }
-    emit(
-        app,
-        AgentUiEvent::TurnDone {
-            chat_id: t.chat_id.clone(),
-            stopped,
-            duration_ms: duration_ms as f64,
-            input_tokens: 0.0,
-            output_tokens: 0.0,
-            cache_read_tokens: 0.0,
-            cost_usd: 0.0,
-            note: if is_error { None } else { note },
-            plan: Some(spec.name.into()),
-        },
-    );
 }
 
-fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path) -> Result<Live, AcpError> {
+fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBool) -> Result<Live, AcpError> {
     let launch = launch_for(spec).map_err(AcpError::Start)?;
     let library = ove_store::library::resolve_library(None).map_err(|e| AcpError::Start(e.to_string()))?;
     let token = ove_control::new_chat_turn();
+    // The session's own server name, never the one the person may have registered with the agent.
+    let name = ove_control::new_chat_turn();
+    let name = format!("ove-chat-{}", &name[ove_control::CHAT_TURN_PREFIX.len()..][..8]);
     let server = McpServer {
-        name: ove_agents::SERVER_NAME.into(),
+        name: name.clone(),
         command: crate::agents::ove_program(&ove_agents::Env::from_process()),
         args: vec![
             "--library".into(),
@@ -422,16 +533,28 @@ fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path) -> Result<Live, Ac
             token.clone(),
         ],
     };
-    let allow = Allow { server: ove_agents::SERVER_NAME.into(), tools: app_tools() };
+    let allow = Allow { server: name, tools: app_tools() };
     // Starting may download an adapter the first time (npx), so the start gets more time than a step.
-    let session = Session::start(&launch, &server, allow, Duration::from_secs(180))?;
-    tracing::info!(agent = spec.id, session = %session.session_id, name = %session.agent_name, "local agent session started");
-    Ok(Live { agent_id: spec.id.into(), bundle: bundle.to_path_buf(), token, session, turns: 0 })
+    let session = Session::start(&launch, &server, allow.clone(), Duration::from_secs(180), cancel)?;
+    tracing::info!(agent = spec.id, session = %session.session_id, name = %session.agent_name, mode = ?session.mode, "local agent session started");
+    Ok(Live {
+        agent_id: spec.id.into(),
+        bundle: bundle.to_path_buf(),
+        token,
+        allow,
+        session,
+        turns: 0,
+        last_used: Instant::now(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ok_edit(rev: i64) -> impl FnOnce() -> Result<((), Option<i64>), ove_control::Refusal> {
+        move || Ok(((), Some(rev)))
+    }
 
     #[test]
     fn edits_are_admitted_only_for_a_running_turn_on_its_project() {
@@ -440,30 +563,46 @@ mod tests {
         let (p, q) = (d.path().join("A.ove"), d.path().join("B.ove"));
         std::fs::create_dir_all(&p).unwrap();
         std::fs::create_dir_all(&q).unwrap();
-        assert_eq!(a.admit("t", &p).unwrap_err().code, "turn.unknown");
+        assert_eq!(a.with_turn("t", &p, ok_edit(1)).unwrap_err().code, "turn.unknown");
         relock(&a.links).insert("t".into(), TurnLink { bundle: p.clone(), running: true, revs: vec![] });
-        assert!(a.admit("t", &p).is_ok());
-        assert_eq!(a.admit("t", &q).unwrap_err().code, "turn.otherProject");
-        a.record("t", 7);
-        a.record("nope", 8);
-        assert_eq!(relock(&a.links)["t"].revs, vec![7]);
-        relock(&a.links).get_mut("t").unwrap().running = false;
-        assert_eq!(a.admit("t", &p).unwrap_err().code, "turn.notRunning");
+        a.with_turn("t", &p, ok_edit(7)).unwrap();
+        assert_eq!(a.with_turn("t", &q, ok_edit(8)).unwrap_err().code, "turn.otherProject");
+        // A refused edit is not attributed.
+        let refused = a.with_turn("t", &p, || Err::<((), Option<i64>), _>(ove_control::Refusal::new("x", "y")));
+        assert!(refused.is_err());
+        let mut g = TurnGuard { agents: &a, chat: "c".into(), token: Some("t".into()) };
+        assert_eq!(g.end(), vec![7]);
+        assert_eq!(a.with_turn("t", &p, ok_edit(9)).unwrap_err().code, "turn.notRunning");
+    }
+
+    #[test]
+    fn a_turn_that_panics_admits_no_more_edits() {
+        let a = LocalAgents::default();
+        let d = tempfile::tempdir().unwrap();
+        relock(&a.links).insert("t".into(), TurnLink { bundle: d.path().into(), running: true, revs: vec![] });
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _g = TurnGuard { agents: &a, chat: "c".into(), token: Some("t".into()) };
+            panic!("in the turn");
+        }));
+        assert!(r.is_err());
+        assert_eq!(a.with_turn("t", d.path(), ok_edit(1)).unwrap_err().code, "turn.notRunning");
     }
 
     #[test]
     fn tool_titles_read_like_the_built_in_assistants() {
+        let allow = Allow { server: "ove-chat-1a2b3c4d".into(), tools: app_tools() };
         for t in [
-            "mcp__openvideoeditor__print_timeline",
-            "openvideoeditor: print_timeline",
-            "openvideoeditor_print_timeline",
-            "print_timeline",
+            "mcp__ove-chat-1a2b3c4d__print_timeline",
+            "ove-chat-1a2b3c4d: print_timeline",
+            "ove-chat-1a2b3c4d_print_timeline",
+            "mcp.ove-chat-1a2b3c4d.print_timeline",
         ] {
-            assert_eq!(tool_label(t), "Reading the timeline", "{t}");
+            assert_eq!(tool_label(&allow, t), "Reading the timeline", "{t}");
         }
-        assert_eq!(tool_label("Something else"), "Something else");
-        // A tool the pinned server does not offer keeps the agent's own title.
-        assert_eq!(tool_label("mcp__openvideoeditor__list_projects"), "mcp__openvideoeditor__list_projects");
+        assert_eq!(tool_label(&allow, "Something else"), "Something else");
+        // Another server's tool, or one the chat's server does not offer, keeps the agent's own title.
+        assert_eq!(tool_label(&allow, "openvideoeditor: print_timeline"), "openvideoeditor: print_timeline");
+        assert_eq!(tool_label(&allow, "mcp__ove-chat-1a2b3c4d__add_media"), "mcp__ove-chat-1a2b3c4d__add_media");
     }
 
     #[test]
@@ -472,7 +611,7 @@ mod tests {
         for t in ["print_timeline", "apply_timeline", "look", "app_context"] {
             assert!(tools.iter().any(|x| x == t), "{t} is one of the app's tools: {tools:?}");
         }
-        for t in ["list_projects", "add_media", "export_video", "open_project"] {
+        for t in ["list_projects", "add_media", "export_video", "open_project", "save_version"] {
             assert!(!tools.iter().any(|x| x == t), "{t} is not offered to an agent in the chat");
         }
     }

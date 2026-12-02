@@ -50,6 +50,10 @@ pub enum Record {
         /// has no cost in money here.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         plan: Option<String>,
+        /// With `plan`: the agent found an API key in its environment (this variable), so the turn is billed to that
+        /// key's account, not to the person's plan.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        api_key_env: Option<String>,
     },
     /// A tool call of an agent installed on this computer (Agent Client Protocol), for the chat's tool chips. Not
     /// sent to the API: such a turn's own tools are the agent's business. `ok` is set when the call ended.
@@ -548,6 +552,7 @@ mod tests {
             time,
             note: None,
             plan: None,
+            api_key_env: None,
         };
         let a = store.create("a", "m").unwrap();
         store.append(&a.id, &result(0.5, 100)).unwrap();

@@ -1506,6 +1506,7 @@ function createMock(): {
     assistant: control.onboarding.assistant ?? null,
     agentName: localAgentName(),
     needsSignIn: false,
+    agentApiKeyEnv: null,
   });
   const agentEvent = (payload: AgentUiEvent_Serialize) =>
     emit("agent-ui-event", payload);
@@ -1673,6 +1674,7 @@ function createMock(): {
       cacheReadTokens: plan ? 0 : 4800,
       costUsd,
       plan,
+      apiKeyEnv: null,
     };
     chat.items.push({ ...item("usage", ""), usage });
     agentEvent({

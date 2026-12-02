@@ -92,6 +92,11 @@ function fromChat(items: ChatItem_Serialize[]): Item[] {
 /** The / menu's templates. */
 const TEMPLATE_ENTRIES: SlashEntry[] = PROJECT_TEMPLATES.map((t) => ({ kind: "template", id: t.id, label: t.name, hint: "Template" }));
 
+/** Who pays for a turn on an installed agent: the person's plan with it, or the API key in their environment. */
+export function billing(plan: string, apiKeyEnv?: string | null): string {
+  return apiKeyEnv ? `billed to the ${apiKeyEnv} in your environment` : `uses your ${plan} plan`;
+}
+
 /** Dollars: four decimals under a cent, two above. */
 export function usd(v: number | null | undefined): string {
   const c = v ?? 0;
@@ -200,6 +205,8 @@ export function ChatPanel({
   const [items, setItems] = useState<Item[]>([]);
   const [running, setRunning] = useState(false);
   const [thinking, setThinking] = useState(false);
+  // What an installed agent is doing before it says anything (starting).
+  const [starting, setStarting] = useState<string | null>(null);
   const [text, setText] = useState(() => draft ?? takeDraft());
   const [footer, setFooter] = useState<string | null>(null);
   const [totals, setTotals] = useState<UsageTotals_Serialize | null>(null);
@@ -326,7 +333,11 @@ export function ChatPanel({
     const un = events.agentUiEvent.listen((e) => {
       const ev = e.payload;
       if (ev.kind !== "thinkingDelta" && ev.kind !== "seek" && ev.kind !== "retrying") endReasoning();
+      if (ev.kind !== "status" && ev.kind !== "turnStarted" && ev.kind !== "seek") setStarting(null);
       switch (ev.kind) {
+        case "status":
+          setStarting(ev.message);
+          break;
         case "turnStarted":
           if (chatRef.current !== ev.chatId) {
             // A turn this panel did not start (e.g. the Home prompt): show what led to it.
@@ -385,7 +396,7 @@ export function ChatPanel({
               : ev.note
                 ? null
                 : ev.plan
-                  ? `${secs.toFixed(1)}s · uses your ${ev.plan} plan`
+                  ? `${secs.toFixed(1)}s · ${billing(ev.plan, ev.apiKeyEnv)}`
                   : `${secs.toFixed(1)}s · ≈${usd(cost)}`,
           );
           // A failed start (sign-in) changes what the chat shows about the agent.
@@ -626,9 +637,12 @@ export function ChatPanel({
           )}
           {local && (
             <p className="muted small" data-testid="chat-agent-note">
-              {status?.agentName} answers here, on your own {status?.agentName} plan. It sees this project's timeline,
-              frames and sound measurements and edits only this project; it gets no files and no terminal. Its changes
-              show up here and can be undone.
+              {status?.agentName} answers here,{" "}
+              {status?.agentApiKeyEnv
+                ? `billed to the ${status.agentApiKeyEnv} in your environment (not your ${status.agentName} plan)`
+                : `on your own ${status?.agentName} plan`}
+              . It sees this project's timeline, frames and sound measurements and edits only this project; it gets no
+              files and no terminal. Its changes show up here and can be undone.
             </p>
           )}
           <p>Ask for a cut, captions, or a fresh idea.</p>
@@ -653,6 +667,11 @@ export function ChatPanel({
               {n}
             </div>
           ))}
+          {running && starting && (
+            <div className="chat-thinking muted small" role="status" data-testid="chat-starting">
+              {starting}
+            </div>
+          )}
           {running && thinking && !items.some((x) => x.id === LIVE_REASONING) && (
             <div className="chat-thinking muted small">Thinking…</div>
           )}
@@ -869,7 +888,7 @@ function ChatLine({
         <div className="turn-usage muted small" data-testid="turn-usage">
           {u.plan ? (
             <>
-              {((u.durationMs ?? 0) / 1000).toFixed(1)}s · uses your {u.plan} plan
+              {((u.durationMs ?? 0) / 1000).toFixed(1)}s · {billing(u.plan, u.apiKeyEnv)}
             </>
           ) : (
             <>

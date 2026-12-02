@@ -16,6 +16,7 @@ pub mod acp;
 pub mod clients;
 mod detect;
 mod run;
+mod tree;
 
 use std::path::{Path, PathBuf};
 
@@ -23,6 +24,7 @@ use serde::Serialize;
 
 pub use detect::{Detected, Env, State, detect, detect_all, find_program};
 pub use run::Limits;
+pub use tree::Killer;
 
 /// The name the app's MCP server is registered under in every agent.
 pub const SERVER_NAME: &str = "openvideoeditor";
@@ -60,6 +62,9 @@ pub struct AgentSpec {
     pub programs: &'static [&'static str],
     pub version_args: &'static [&'static str],
     pub acp: AcpStart,
+    /// Environment variables that make the agent bill an API account instead of the person's plan with it, when
+    /// set (the chat says so instead of "uses your plan").
+    pub api_key_env: &'static [&'static str],
     pub mcp: McpSetup,
     /// The agent's skills folder under the home folder, when it reads skills in the `SKILL.md` layout.
     pub skills_dir: Option<&'static str>,
@@ -78,6 +83,7 @@ pub const AGENTS: &[AgentSpec] = &[
         version_args: &["--version"],
         // Checked on npm 2026-11-26 (the package Zed's adapter is published as).
         acp: AcpStart::Adapter { package: "@agentclientprotocol/claude-agent-acp", version: "0.112.0" },
+        api_key_env: &["ANTHROPIC_API_KEY"],
         // Checked against Claude Code 2.1.325: `claude mcp add [options] <name> <commandOrUrl> [args...]`, default
         // scope `local` (one folder), so `--scope user` makes the server available wherever the agent is started.
         mcp: McpSetup::Command {
@@ -96,6 +102,7 @@ pub const AGENTS: &[AgentSpec] = &[
         version_args: &["--version"],
         // Checked on npm 2026-11-26; `@zed-industries/codex-acp` is the old name (0.16).
         acp: AcpStart::Adapter { package: "@agentclientprotocol/codex-acp", version: "2.12.1" },
+        api_key_env: &["OPENAI_API_KEY", "CODEX_API_KEY"],
         // Checked against codex-cli 0.101.0 (2026-11-26): `codex mcp add <NAME> -- <COMMAND>...` adds a global server
         // without asking anything; `codex mcp get <NAME>` exits 0 when it is there and 1 when it is not.
         mcp: McpSetup::Command {
@@ -113,6 +120,7 @@ pub const AGENTS: &[AgentSpec] = &[
         programs: &["opencode"],
         version_args: &["--version"],
         acp: AcpStart::Own(&["acp"]),
+        api_key_env: &[],
         mcp: McpSetup::Manual { docs: "https://opencode.ai/docs/mcp-servers/" },
         skills_dir: None,
         get_it: "https://opencode.ai",
@@ -124,6 +132,7 @@ pub const AGENTS: &[AgentSpec] = &[
         programs: &["hermes"],
         version_args: &["--version"],
         acp: AcpStart::Own(&["acp"]),
+        api_key_env: &[],
         mcp: McpSetup::Manual { docs: "https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp" },
         skills_dir: None,
         get_it: "https://hermes-agent.nousresearch.com",
@@ -135,6 +144,7 @@ pub const AGENTS: &[AgentSpec] = &[
         programs: &["kimi"],
         version_args: &["--version"],
         acp: AcpStart::Own(&["acp"]),
+        api_key_env: &[],
         mcp: McpSetup::Manual { docs: "https://github.com/MoonshotAI/kimi-code" },
         skills_dir: None,
         get_it: "https://github.com/MoonshotAI/kimi-code",
@@ -146,6 +156,7 @@ pub const AGENTS: &[AgentSpec] = &[
         programs: &["grok"],
         version_args: &["--version"],
         acp: AcpStart::Own(&["agent", "stdio"]),
+        api_key_env: &[],
         mcp: McpSetup::Manual { docs: "https://docs.x.ai/build/overview" },
         skills_dir: None,
         get_it: "https://docs.x.ai/build/overview",
@@ -181,6 +192,30 @@ pub fn agent(id: &str) -> Option<&'static AgentSpec> {
     AGENTS.iter().find(|a| a.id == id)
 }
 
+/// The agent's own switches for an in-app chat session, where it takes them through the protocol (design D6 layer 1).
+///
+/// Claude's adapter (@agentclientprotocol/claude-agent-acp 0.112.0, `NewSessionMeta.claudeCode.options`, passed to
+/// the Claude Agent SDK): no built-in tools but tool search (no shell, files, web or subagents; the app's MCP tools
+/// stay reachable), no settings files (so the person's hooks, permission rules and other settings do not apply to
+/// this session), only the MCP servers the session is given (not the person's own or their claude.ai connectors),
+/// and no mode that skips asking.
+pub fn session_meta(spec: &AgentSpec) -> Option<serde_json::Value> {
+    match spec.id {
+        "claude" => Some(serde_json::json!({"claudeCode": {"options": {
+            "tools": ["ToolSearch"],
+            "settingSources": [],
+            "strictMcpConfig": true,
+            "allowDangerouslySkipPermissions": false,
+        }}})),
+        _ => None,
+    }
+}
+
+/// The first of `spec`'s API key variables that is set (non-empty) in `vars`.
+pub fn api_key_in_env(spec: &AgentSpec, vars: impl Fn(&str) -> Option<String>) -> Option<&'static str> {
+    spec.api_key_env.iter().copied().find(|k| vars(k).is_some_and(|v| !v.trim().is_empty()))
+}
+
 /// How to start `spec` as an Agent Client Protocol agent: its own program (found by [`detect`]) with its arguments,
 /// or `npx` running its adapter at the pinned version. `None` when the program (or `npx`) is not there.
 pub fn launch(spec: &AgentSpec, program: Option<&Path>, env: &Env) -> Option<acp::Launch> {
@@ -189,6 +224,7 @@ pub fn launch(spec: &AgentSpec, program: Option<&Path>, env: &Env) -> Option<acp
             program: program?.to_path_buf(),
             args: args.iter().map(|a| a.to_string()).collect(),
             env: Vec::new(),
+            session_meta: session_meta(spec),
         }),
         AcpStart::Adapter { package, version } => {
             // The adapter drives the installed agent, so the agent itself must be there too.
@@ -197,6 +233,7 @@ pub fn launch(spec: &AgentSpec, program: Option<&Path>, env: &Env) -> Option<acp
                 program: find_program(&["npx"], env)?,
                 args: vec!["-y".into(), format!("{package}@{version}")],
                 env: Vec::new(),
+                session_meta: session_meta(spec),
             })
         }
     }

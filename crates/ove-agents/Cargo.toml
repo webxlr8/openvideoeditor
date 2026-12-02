@@ -14,5 +14,9 @@ tempfile = "3"
 thiserror = "2"
 tracing = "0.1"
 
+# The agent and everything it starts in one job object, ended together.
+[target.'cfg(windows)'.dependencies]
+win32job = "2"
+
 [lints]
 workspace = true

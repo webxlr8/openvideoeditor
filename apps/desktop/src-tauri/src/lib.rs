@@ -709,6 +709,7 @@ pub fn run() -> ExitCode {
             app.manage(generation::Generation::default());
             app.manage(onboarding::Onboarding::new(app.path().app_config_dir().ok()));
             app.manage(local_agent::LocalAgents::default());
+            local_agent::start_reaper(&handle);
 
             create_main_window(app)?;
             if let Some(window) = app.get_webview_window("main") {

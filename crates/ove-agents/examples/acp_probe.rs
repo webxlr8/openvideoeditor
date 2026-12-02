@@ -12,6 +12,9 @@ use std::time::{Duration, Instant};
 
 use ove_agents::acp::{Allow, Event, McpServer, Session};
 
+/// The session's server name, as the app gives one to each chat session.
+const PROBE_SERVER: &str = "ove-chat-probe";
+
 const PROBE_TOOLS: &[&str] = &[
     "app_context",
     "show_project",
@@ -45,7 +48,7 @@ fn main() {
     // this program; the agent's edits are written to that project.
     let server = match std::env::var("OVE_PROBE_PROJECT") {
         Ok(bundle) => McpServer {
-            name: ove_agents::SERVER_NAME.into(),
+            name: PROBE_SERVER.into(),
             command: exe.parent().unwrap().parent().unwrap().join(format!("ove{}", std::env::consts::EXE_SUFFIX)),
             args: vec![
                 "--library".into(),
@@ -56,24 +59,29 @@ fn main() {
             ],
         },
         Err(_) => McpServer {
-            name: ove_agents::SERVER_NAME.into(),
+            name: PROBE_SERVER.into(),
             command: standin,
             args: vec!["--mcp-fake".into(), log.display().to_string()],
         },
     };
     // The pinned server's main tools (the app takes the full list from the tool registry, which this package does not
     // depend on).
-    let allow =
-        Allow { server: ove_agents::SERVER_NAME.into(), tools: PROBE_TOOLS.iter().map(|s| s.to_string()).collect() };
+    let allow = Allow { server: PROBE_SERVER.into(), tools: PROBE_TOOLS.iter().map(|s| s.to_string()).collect() };
     let t = Instant::now();
-    let mut s = match Session::start(&launch, &server, allow, Duration::from_secs(180)) {
+    let mut s = match Session::start(&launch, &server, allow, Duration::from_secs(180), &AtomicBool::new(false)) {
         Ok(s) => s,
         Err(e) => {
             println!("start failed after {:.1} s: {e}", t.elapsed().as_secs_f64());
             return;
         }
     };
-    println!("session {} with {:?} after {:.1} s", s.session_id, s.agent_name, t.elapsed().as_secs_f64());
+    println!(
+        "session {} with {:?} in mode {:?} after {:.1} s",
+        s.session_id,
+        s.agent_name,
+        s.mode,
+        t.elapsed().as_secs_f64()
+    );
     let t = Instant::now();
     let mut text = String::new();
     let r = s.prompt(&prompt, Duration::from_secs(180), &AtomicBool::new(false), &mut |e| match e {
