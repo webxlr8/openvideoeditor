@@ -8,16 +8,16 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use ove_core::Document;
 use ove_core::ops::Op;
-use ove_core::time::{Micros, micros_to_json};
-use ove_transcribe::{Model, SegmentOptions, Transcript, Word, models};
+
+use ove_transcribe::{Model, Transcript, Word, models};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use specta::Type;
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
 use crate::AppState;
-use crate::edits::new_item_id;
+
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::projects::{ProjectView, edit, lock, serial};
 use crate::worker::{self, relock};
@@ -68,6 +68,36 @@ pub struct AutoCaptionRequest {
     pub preset_id: Option<String>,
     /// Replace captions already on the Captions track in the captioned range.
     pub replace: bool,
+    /// Caption building limits (add-speakers-and-caption-tools D4); the defaults when absent.
+    #[serde(default)]
+    pub limits: Option<CaptionLimits>,
+}
+
+/// Caption building limits from the Captions panel.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionLimits {
+    pub max_words: Option<u32>,
+    pub max_chars: Option<u32>,
+    pub max_lines: Option<u32>,
+    /// Seconds, 0–2.
+    pub max_gap: Option<f64>,
+    /// asWritten | upper | lower | sentence
+    pub case: Option<String>,
+}
+
+impl CaptionLimits {
+    pub fn options(&self) -> ove_transcribe::captions::CaptionOptions {
+        let d = ove_transcribe::captions::CaptionOptions::default();
+        ove_transcribe::captions::CaptionOptions {
+            max_words: self.max_words.filter(|n| *n > 0).map(|n| n as usize),
+            max_chars: self.max_chars.filter(|n| *n > 0).map_or(d.max_chars, |n| n as usize),
+            max_lines: self.max_lines.filter(|n| *n > 0).map(|n| n as usize),
+            max_gap_us: self.max_gap.map_or(d.max_gap_us, |g| (g.clamp(0.0, 2.0) * 1e6).round() as i64),
+            case: self.case.as_deref().and_then(ove_transcribe::captions::TextCase::parse).unwrap_or(d.case),
+            ..d
+        }
+    }
 }
 
 fn data_dir(app: &AppHandle) -> PathBuf {
@@ -236,67 +266,18 @@ pub fn source_clips(doc: &Document, bundle: &Path, ids: &[String]) -> AppResult<
         })
 }
 
-/// Ops that put one caption item per caption segment on the Captions track. Returns the ops and the item count.
-pub fn caption_ops(doc: &Document, words: &[Word], preset_id: Option<&str>, replace: bool) -> (Vec<Op>, usize) {
-    let segments = ove_transcribe::segment(words, &SegmentOptions::default());
-    if segments.is_empty() {
-        return (Vec::new(), 0);
-    }
-    let (lo, hi) = (segments[0].start_us, segments[segments.len() - 1].end_us);
-    let mut ops = Vec::new();
-    let caption_track = doc.project.tracks.iter().filter(|t| t.kind == "caption").min_by_key(|t| t.order);
-    let overlapping = |track: &str| -> Vec<String> {
-        doc.items_on_track(track).iter().filter(|i| i.start < hi && i.end > lo).map(|i| i.id.clone()).collect()
-    };
-    let track_id = match caption_track {
-        Some(t) => {
-            let clash = overlapping(&t.id);
-            if clash.is_empty() {
-                t.id.clone()
-            } else if replace {
-                ops.push(Op::RemoveItems { ids: clash });
-                t.id.clone()
-            } else {
-                let id = format!("t_{}", new_item_id().trim_start_matches("i_"));
-                ops.push(Op::AddTrack {
-                    track: json!({"id": id, "name": "Captions 2", "order": 0, "type": "caption"}),
-                });
-                id
-            }
-        }
-        None => {
-            let id = "t_captions".to_string();
-            let id =
-                if doc.track(&id).is_some() { format!("t_{}", new_item_id().trim_start_matches("i_")) } else { id };
-            ops.push(Op::AddTrack { track: json!({"id": id, "name": "Captions", "order": 0, "type": "caption"}) });
-            id
-        }
-    };
-    let n = segments.len();
-    for (i, s) in segments.iter().enumerate() {
-        // Hold a caption until the next one (up to half a second) so short gaps do not flash.
-        let next = segments.get(i + 1).map(|x| x.start_us).unwrap_or(Micros::MAX);
-        let end = (s.end_us + 500_000).min(next).max(s.start_us + 200_000);
-        let start = s.start_us;
-        let rel = |t: Micros| micros_to_json(t - start);
-        let timings: Vec<Value> =
-            s.words.iter().map(|w| json!({"word": w.text, "start": rel(w.start_us), "end": rel(w.end_us)})).collect();
-        let mut item = json!({
-            "id": new_item_id(),
-            "trackId": track_id,
-            "type": "caption",
-            "startTime": micros_to_json(start),
-            "endTime": micros_to_json(end),
-            "name": "Caption",
-            "captionText": s.text,
-            "captionSegments": [{"id": "s1", "text": s.text, "startTime": 0, "endTime": rel(end), "wordTimings": timings}],
-        });
-        if let Some(p) = preset_id {
-            item["captionPresetId"] = p.into();
-        }
-        ops.push(Op::AddItem { item });
-    }
-    (ops, n)
+/// Ops that put the captions built from `words` (timeline times) with `limits` on the Captions track (the shared
+/// caption builder and placement of the `caption_from_transcript` tool). Returns the ops and the caption count.
+pub fn caption_ops(
+    doc: &Document,
+    words: &[Word],
+    preset_id: Option<&str>,
+    replace: bool,
+    limits: &ove_transcribe::captions::CaptionOptions,
+) -> (Vec<Op>, usize) {
+    let built = ove_tools::tools::captions::build_for(doc, words, limits, preset_id);
+    let n = built.captions.len();
+    (ove_tools::tools::captions::caption_ops(doc, &built.captions, preset_id, replace, None), n)
 }
 
 /// Transcribes one media file (or takes the bundle's cached transcript).
@@ -430,7 +411,8 @@ pub async fn auto_caption(app: AppHandle, request: AutoCaptionRequest) -> AppRes
                         _ => return Err(ove_transcribe::TranscribeError::Io("The project was closed.".into())),
                     }
                 };
-                let (ops, n) = caption_ops(&doc, &words, request.preset_id.as_deref(), request.replace);
+                let limits = request.limits.clone().unwrap_or_default().options();
+                let (ops, n) = caption_ops(&doc, &words, request.preset_id.as_deref(), request.replace, &limits);
                 if n > 0 {
                     edit(&app, &state, ops, "auto captions")
                         .map_err(|e| ove_transcribe::TranscribeError::Io(e.message))?;
@@ -499,6 +481,90 @@ pub async fn apply_caption_style(app: AppHandle, preset_id: String, item_ids: Ve
     .await
 }
 
+/// Imports an SRT or WebVTT file as a new caption track (one revision). `path: None` asks with an open dialog;
+/// `None` when cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_subtitles_file(app: AppHandle, path: Option<String>) -> AppResult<Option<ProjectView>> {
+    use tauri_plugin_dialog::DialogExt;
+    let path = match path {
+        Some(p) => PathBuf::from(p),
+        None => {
+            let a = app.clone();
+            let picked = worker::blocking("pick_subtitles", move || {
+                Ok(match crate::scripted_dialogs::open() {
+                    Some(paths) => paths.into_iter().next(),
+                    None => a
+                        .dialog()
+                        .file()
+                        .add_filter("Subtitles", &["srt", "vtt"])
+                        .blocking_pick_file()
+                        .and_then(|p| p.into_path().ok()),
+                })
+            })
+            .await?;
+            match picked {
+                Some(p) => p,
+                None => return Ok(None),
+            }
+        }
+    };
+    serial(&app, "import_subtitles_file", move |app, state| {
+        let mut a = serde_json::Map::new();
+        a.insert("file".into(), json!(path.display().to_string()));
+        let (_, view) = crate::transcript::run(app, state, "import_subtitles", &a)?;
+        Ok(view)
+    })
+    .await
+}
+
+/// Writes the first caption track as SRT or WebVTT (`format` srt | vtt), with WebVTT word timestamps when asked.
+/// `path: None` asks with a save dialog. Returns the path written, or `None` when cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn export_subtitles_file(
+    app: AppHandle,
+    format: String,
+    path: Option<String>,
+    word_timestamps: bool,
+) -> AppResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let ext = if format == "vtt" { "vtt" } else { "srt" };
+    let path = match path {
+        Some(p) => PathBuf::from(p),
+        None => {
+            let a = app.clone();
+            let name = format!("captions.{ext}");
+            let picked = worker::blocking("pick_subtitles_out", move || {
+                Ok(match crate::scripted_dialogs::save(&name) {
+                    Some(scripted) => scripted,
+                    None => a
+                        .dialog()
+                        .file()
+                        .add_filter(if ext == "vtt" { "WebVTT" } else { "SubRip" }, &[ext])
+                        .set_file_name(&name)
+                        .blocking_save_file()
+                        .and_then(|p| p.into_path().ok()),
+                })
+            })
+            .await?;
+            match picked {
+                Some(p) => p,
+                None => return Ok(None),
+            }
+        }
+    };
+    serial(&app, "export_subtitles_file", move |app, state| {
+        let mut a = serde_json::Map::new();
+        a.insert("out".into(), json!(path.display().to_string()));
+        a.insert("format".into(), json!(ext));
+        a.insert("wordTimestamps".into(), json!(word_timestamps));
+        crate::transcript::run(app, state, "export_subtitles", &a)?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+}
+
 pub fn style_ops(ids: &[String], preset_id: &str) -> Vec<Op> {
     let overrides = ["captionFontSize", "captionTextColor", "captionHighlightColor", "captionPosition"];
     ids.iter()
@@ -563,7 +629,7 @@ mod tests {
         let d = doc();
         let clips = source_clips(&d, Path::new("/bundle"), &["v".into()]).unwrap();
         let words = timeline_words(&clips[0], &transcript());
-        let (ops, n) = caption_ops(&d, &words, Some("word-pop"), true);
+        let (ops, n) = caption_ops(&d, &words, Some("word-pop"), true, &Default::default());
         assert_eq!(n, 2, "a sentence break makes two captions");
         let after = apply_batch(&d, &ops).unwrap().doc;
         let caps = after.items_on_track("t_captions");
@@ -575,7 +641,7 @@ mod tests {
         assert_eq!(timings[0]["word"], "Second");
         assert_eq!(timings[0]["start"], 0.0, "word times are relative to the item");
         // Without replace, the new captions go on a new track and the old one stays.
-        let (ops, _) = caption_ops(&d, &words, None, false);
+        let (ops, _) = caption_ops(&d, &words, None, false, &Default::default());
         let after = apply_batch(&d, &ops).unwrap().doc;
         assert_eq!(after.items_on_track("t_captions").len(), 1);
         assert_eq!(after.project.tracks.iter().filter(|t| t.kind == "caption").count(), 2);
