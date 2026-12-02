@@ -73,7 +73,7 @@ describe("What's new", () => {
     expect(dialog.textContent).toContain("still frames of the timeline");
     const limits = screen.getByTestId("whats-new-limitations").textContent;
     expect(limits).toContain("macOS");
-    expect(limits).toContain("Chat through installed agents");
+    expect(limits).toContain("Chat through an installed assistant");
     expect(limits).toContain("250 MB");
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByTestId("whats-new")).toBeNull();

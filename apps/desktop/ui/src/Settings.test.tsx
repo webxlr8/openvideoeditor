@@ -123,6 +123,8 @@ describe("settings", () => {
     const list = (await screen.findByTestId("privacy-list")).textContent ?? "";
     expect(list).toContain("still frames of the timeline");
     expect(list).toContain("never sends your media files themselves");
+    expect(list).toContain("the provider of an assistant installed on this computer");
+    expect(list).toContain("under your own plan with it");
     expect(list).toContain("prompt and any reference image you attach to the provider you pick");
     expect(list).toContain("no telemetry");
     expect(list).toContain("only the words you type to Pexels");

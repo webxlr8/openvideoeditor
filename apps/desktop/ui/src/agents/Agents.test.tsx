@@ -62,14 +62,16 @@ describe("AssistantPicker", () => {
 
 describe("AgentsSection", () => {
   it("connects with a button where the command is checked, and shows the command to copy elsewhere", async () => {
-    window.__oveMock!.localAgents = ["claude", "codex"];
+    window.__oveMock!.localAgents = ["claude", "codex", "opencode"];
     render(<AgentsSection onError={() => undefined} />);
     fireEvent.click(await screen.findByTestId("agent-connect-claude"));
     await waitFor(() => expect(screen.getByTestId("agent-result-claude").textContent).toContain("Claude now has the editing tools"));
     expect(window.__oveMock!.calls).toContain("connectAgent:claude");
-    // Codex is installed, but its command has not been checked: no button, the command to copy.
-    expect(screen.queryByTestId("agent-connect-codex")).toBeNull();
-    expect(screen.getByTestId("agent-instructions-codex").textContent).toBe("codex mcp add openvideoeditor -- ove mcp");
+    // Codex's command was checked against a real install too: a button.
+    expect(screen.getByTestId("agent-connect-codex")).toBeTruthy();
+    // OpenCode is installed, but it is set up in its own settings: no button, what to do.
+    expect(screen.queryByTestId("agent-connect-opencode")).toBeNull();
+    expect(screen.getByTestId("agent-instructions-opencode").textContent).toContain("add an MCP server named openvideoeditor");
     // Not installed: where to get it.
     expect(screen.getByTestId("agent-get-grok")).toBeTruthy();
     expect(screen.queryByTestId("agent-connect-grok")).toBeNull();

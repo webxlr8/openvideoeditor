@@ -98,3 +98,13 @@
 .agent-line .note.bad {
   color: #f08a8a;
 }
+/* "Chat here with …": one button per installed assistant, above the Connect list. */
+.chat-here {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.chat-here p {
+  margin: 0;
+}

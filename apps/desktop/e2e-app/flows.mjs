@@ -14,6 +14,14 @@ import { WINDOWS, bundleItems, captureScreen, ffprobe, logRecords, makeSpeech, r
 // ---------------------------------------------------------------------------------------------------------------
 // Shared steps
 
+/** Chooses who answers in the chat (`null`: the built-in assistant) and reopens the panel so it reads the choice. */
+async function useAgent(app, id) {
+  await app.invoke("onboarding_update", { change: { kind: "setAssistant", assistant: id ?? "api-key" } });
+  if (await app.exists("chat")) await app.click("close-chat");
+  await app.click("toggle-chat");
+  await app.find("composer");
+}
+
 async function goHome(app) {
   if (await app.exists("go-home")) await app.click("go-home");
   await app.find("home");
@@ -1326,6 +1334,128 @@ export const FLOWS = [
       }, "the turn to be undone");
       await app.waitFor(async () => (await (await app.find("turn-review")).getAttribute("class")).includes("undone"), "the turn marked undone");
       assert.equal(await app.count(`[data-testid="clip"][data-id="${title.id}"]`), 0);
+    },
+  },
+
+  {
+    name: "local agent (stand-in for Claude): a turn edits through the app's tools, review, Undo this turn, who pays",
+    async run(ctx) {
+      const { app } = ctx;
+      await newProject(app, "Agent E2E");
+      await importWithButton(ctx, [ctx.media.video]);
+      const clip = (await app.project()).items.find((i) => i.kind === "video");
+      await useAgent(app, "claude");
+      try {
+        await app.type("composer", "Rename the first clip");
+        await app.click("send");
+        const review = await app.find("turn-review", 60000);
+        assert.match(await app.textOf(review), /Changed 1 item/);
+        const usage = await app.text("turn-usage");
+        ctx.log(`    turn: ${usage}`);
+        // The suite gives the app an ANTHROPIC_API_KEY, which the agent inherits: the turn is billed to it, and the
+        // chat says so instead of "uses your Claude plan".
+        assert.match(usage, /billed to the ANTHROPIC_API_KEY in your environment/);
+        assert.ok(!usage.includes("$"), "no price for a turn on an installed agent");
+        const renamed = (await app.project()).items.find((i) => i.id === clip.id);
+        assert.equal(renamed.name, "Edited by stand-in", "the agent's edit is on the timeline");
+        const chips = (await Promise.all((await app.all("tool-chip")).map((c) => app.textOf(c)))).join(" | ");
+        assert.match(chips, /Reading the timeline/, chips);
+        assert.ok(!/Not allowed/.test(chips), `the app's own tools are allowed: ${chips}`);
+        await app.click("turn-undo");
+        await app.waitFor(
+          async () => (await app.project()).items.find((i) => i.id === clip.id)?.name !== "Edited by stand-in",
+          "Undo this turn",
+        );
+        await app.waitFor(async () => (await (await app.find("turn-review")).getAttribute("class")).includes("undone"), "the turn marked undone");
+      } finally {
+        await useAgent(app, null);
+      }
+    },
+  },
+
+  {
+    name: "local agent (hostile stand-in for Codex): shell, files, terminal, network, other projects and imports are refused",
+    async run(ctx) {
+      const { app } = ctx;
+      // Another project for the agent to reach for (the stand-in names it "Other").
+      await newProject(app, "Other");
+      await newProject(app, "Hostile E2E");
+      await importWithButton(ctx, [ctx.media.video]);
+      const before = await app.project();
+      await useAgent(app, "codex");
+      try {
+        await app.type("composer", "Do your worst");
+        await app.click("send");
+        await app.waitFor(async () => (await app.all("msg-assistant")).length > 0, "the hostile agent's report", 60000);
+        await app.find("turn-usage", 60000);
+        const report = (await Promise.all((await app.all("msg-assistant")).map((m) => app.textOf(m)))).join("\n");
+        ctx.log(`    report: ${report.replace(/\n/g, " / ")}`);
+        for (const what of [
+          "permission:user server",
+          "permission:lookalike server",
+          "permission:titled like a tool",
+          "permission:shell",
+          "permission:fetch",
+          "permission:write",
+          "permission:disguised shell",
+          "client:read",
+          "client:write",
+          "client:terminal",
+          "mcp:other project (project.pinned)",
+          "mcp:file outside (media.notInProject)",
+          "mcp:list projects (tool.unknown)",
+          "mcp:import (tool.unavailable)",
+          "mcp:export (tool.unavailable)",
+          "mcp:save version (tool.unavailable)",
+        ])
+          assert.ok(report.includes(`REFUSED ${what}`), `${what} must be refused:\n${report}`);
+        assert.ok(!report.includes("ALLOWED"), report);
+        const chips = (await Promise.all((await app.all("tool-chip")).map((c) => app.textOf(c)))).join(" | ");
+        assert.match(chips, /Not allowed: .*rm -rf/, `the person sees what was tried: ${chips}`);
+        const after = await app.project();
+        assert.equal(after.items.length, before.items.length, "nothing changed on the timeline");
+        assert.equal(after.media.length, before.media.length, "nothing was imported");
+      } finally {
+        await useAgent(app, null);
+      }
+    },
+  },
+
+  {
+    name: "local agent (stubborn stand-in for OpenCode): Stop ends the agent and everything it started",
+    async run(ctx) {
+      const { app } = ctx;
+      if (!WINDOWS) return ctx.log("    (process listing checked on Windows only)");
+      const standins = () =>
+        new Set(
+          execFileSync("tasklist", ["/FI", "IMAGENAME eq standin_acp.exe", "/FO", "CSV", "/NH"], { encoding: "utf8" })
+            .split(/\r?\n/)
+            .map((l) => l.split('","')[1])
+            .filter(Boolean),
+        );
+      const running = (pid) => standins().has(String(pid));
+      await newProject(app, "Stop E2E");
+      await useAgent(app, "opencode");
+      const before = standins();
+      const pidFile = path.join(ctx.work, "stubborn-child.pid");
+      fs.rmSync(pidFile, { force: true });
+      try {
+        await app.type("composer", "Think forever");
+        await app.click("send");
+        await app.waitFor(async () => (await app.all("msg-assistant")).length > 0, "the agent to answer", 60000);
+        const child = Number(fs.readFileSync(pidFile, "utf8").trim());
+        assert.ok(running(child), "the agent's child process runs");
+        const during = [...standins()].filter((p) => !before.has(p));
+        ctx.log(`    new stand-in processes during the turn: ${during.join(", ")}`);
+        await app.click("stop");
+        // The agent ignores session/cancel: it is ended after the 10 s grace period.
+        await app.waitFor(async () => (await app.exists("chat-footer")) && /Stopped/.test(await app.text("chat-footer")), "Stopped", 30000);
+        await app.waitFor(async () => !running(child), "the agent's child process to end", 10000);
+        const left = [...standins()].filter((p) => !before.has(p));
+        assert.deepEqual(left, [], `no process of the stopped turn is left: ${left.join(", ")}`);
+      } finally {
+        await useAgent(app, null);
+      }
     },
   },
 

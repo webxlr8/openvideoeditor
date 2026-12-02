@@ -99,6 +99,11 @@ pub trait ToolCtx {
     }
     /// The client's name, from MCP `initialize`.
     fn set_client(&mut self, _name: &str) {}
+    /// True when the session sees only the project's own media: a file named by its path is refused (the app's
+    /// chat with an installed agent, design D6 layer 3 of add-local-agents-and-onboarding).
+    fn project_only(&self) -> bool {
+        false
+    }
     /// Makes `bundle` the session's project for calls that name none (`use_project`).
     fn use_project(&mut self, _bundle: &Path) -> Result<(), Fail> {
         Err(Fail::new("tool.unavailable", "this session's project is the one open in the app"))

@@ -4,6 +4,8 @@
 // Prerequisites
 //   - the debug app:          cd apps/desktop && pnpm tauri build --debug --no-bundle
 //   - the mock Messages API:  cargo build -p ove-agent --example mock_server
+//   - the stand-in agent:     cargo build -p ove-agents --example standin_acp
+//   - the command line:       cargo build -p ove-cli --features media (the chat's MCP server, next to the app)
 //   - tauri-driver:           cargo install tauri-driver --locked
 //   - the native driver:      Linux: WebKitWebDriver (apt install webkit2gtk-driver);
 //                             Windows: msedgedriver matching the installed WebView2 (msedgedriver-tool)
@@ -15,6 +17,7 @@
 // Environment
 //   OVE_E2E_APP            the app binary (default: $CARGO_TARGET_DIR or <repo>/target, debug/ove-desktop)
 //   OVE_E2E_MOCK_SERVER    the mock_server example binary (default next to the app, debug/examples/mock_server)
+//   OVE_E2E_STANDIN        the stand-in agent (default next to the app, debug/examples/standin_acp)
 //   OVE_E2E_OVE            the `ove` command line (default next to the app, debug/ove; `cargo build -p ove-cli`), for
 //                          the flows that drive the app from an MCP session
 //   OVE_E2E_TAURI_DRIVER   tauri-driver (default: on PATH, else ~/.cargo/bin)
@@ -61,6 +64,7 @@ const APP = path.resolve(process.env.OVE_E2E_APP ?? path.join(targetDir, "debug"
 const APP_EXE = path.basename(APP);
 const OVE = path.resolve(process.env.OVE_E2E_OVE ?? path.join(targetDir, "debug", exe("ove")));
 const MOCK = path.resolve(process.env.OVE_E2E_MOCK_SERVER ?? path.join(targetDir, "debug", "examples", exe("mock_server")));
+const STANDIN = path.resolve(process.env.OVE_E2E_STANDIN ?? path.join(targetDir, "debug", "examples", exe("standin_acp")));
 const TAURI_DRIVER =
   process.env.OVE_E2E_TAURI_DRIVER ?? which("tauri-driver") ?? path.join(os.homedir(), ".cargo", "bin", exe("tauri-driver"));
 const MEDIA = path.resolve(process.env.OVE_E2E_MEDIA ?? path.join(repo, "tests", "media", "files"));
@@ -112,6 +116,13 @@ const env = {
   OVE_E2E_DIALOGS: dialogs,
   OVE_WHISPER_MODEL_DIR: models,
   OVE_ANTHROPIC_BASE_URL: mock.url,
+  // Installed assistants in the chat: the stand-in takes Claude's place (a scripted turn), Codex's (a hostile one)
+  // and OpenCode's (one that ignores Stop and has started a child process).
+  OVE_AGENT_OVERRIDE: JSON.stringify([
+    { id: "claude", program: STANDIN, args: ["--mode", "script"] },
+    { id: "codex", program: STANDIN, args: ["--mode", "hostile"] },
+    { id: "opencode", program: STANDIN, args: ["--mode", "stubborn", "--child-pid", path.join(work, "stubborn-child.pid")] },
+  ]),
   OVE_FAL_QUEUE_URL: fal.url,
   OVE_PEXELS_URL: pexels.url,
   OVE_GENERATE_POLL_MS: "200",

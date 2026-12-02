@@ -74,6 +74,10 @@ pub fn serve(library: Option<&Path>, project: Option<&str>, turn: Option<&str>) 
     let session = format!("mcp-{:x}-{:x}", ove_tools::fail::now_ms(), std::process::id());
     ctx.inner.actor =
         Some(Actor { kind: ActorKind::Mcp, session: Some(session), turn: turn.map(str::to_string), client: None });
+    // A session the app's chat started edits only through the app, which admits each edit to the running turn, and
+    // offers only the tools the chat allows.
+    ctx.app_only = turn.is_some_and(|t| t.starts_with(ove_control::CHAT_TURN_PREFIX));
+    CHAT.store(ctx.app_only, Ordering::SeqCst);
     let hold = hold();
     ctx.inner.hold = (!hold.is_zero()).then_some(hold);
     // Lines arrive on a reader thread, so the held project can be closed while the client is quiet, and a tool
@@ -141,6 +145,9 @@ fn send(v: &Value) -> std::io::Result<()> {
 
 /// Whether the client said in `initialize` that it can show confirmation prompts (MCP elicitation).
 static ELICITATION: AtomicBool = AtomicBool::new(false);
+
+/// The session belongs to the app's chat: it offers only the tools the chat allows ([`ove_tools::in_chat`]).
+static CHAT: AtomicBool = AtomicBool::new(false);
 
 /// Asks the client to show the person a priced request (MCP `elicitation/create`) and waits for the answer. Only an
 /// explicit accept with `approve: true` approves; declining, cancelling or an error does not. Messages that arrive
@@ -224,11 +231,21 @@ pub fn handle(msg: &Value, ctx: &mut dyn ToolCtx) -> Option<Value> {
             }))
         }
         "ping" => Ok(json!({})),
+        "tools/list" if CHAT.load(Ordering::SeqCst) => {
+            Ok(ove_tools::mcp_list_of(ove_tools::tools_on(surface).filter(|t| ove_tools::in_chat(t))))
+        }
         "tools/list" => Ok(ove_tools::mcp_list(surface)),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").and_then(Value::as_object).cloned().unwrap_or_default();
             match ove_tools::find(name).filter(|t| t.on(surface)) {
+                Some(t) if CHAT.load(Ordering::SeqCst) && !ove_tools::in_chat(t) => Err((
+                    -32602,
+                    format!(
+                        "{name} is not available to an assistant in the app's chat; the person does this in the app"
+                    ),
+                    Some(json!({"code": "tool.unavailable"})),
+                )),
                 None => {
                     let f = ove_tools::unknown(name, surface);
                     Err((
