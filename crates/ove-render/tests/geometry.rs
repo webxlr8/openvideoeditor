@@ -1,5 +1,5 @@
 //! Layer geometry against the rendered frame (add-viewer-interaction-and-text-fills task 1.1): for random transforms,
-//! rotations and crops of a video, an image and a boxed title, a layer's crop quad holds a sampled point exactly when
+//! rotations and crops of a video, an image and a boxed (and mostly tilted) title, a layer's crop quad holds a sampled point exactly when
 //! the layer's own rendered alpha there is above zero, for at least 99.5 % of the points. Hit testing picks the layer
 //! under a click by its pixels, not its box. Needs the ffmpeg CLI to make the media (see `render.rs`).
 #![allow(
@@ -87,6 +87,15 @@ fn transform(g: &mut Gen) -> Value {
     })
 }
 
+/// A title transform with a perspective tilt on most cases (task 1.1: tilted fixtures).
+fn tilted(mut t: Value, g: &mut Gen) -> Value {
+    if g.next() < 0.75 {
+        t["rotationX"] = json!(g.range(-80.0, 80.0).round());
+        t["rotationY"] = json!(g.range(-80.0, 80.0).round());
+    }
+    t
+}
+
 fn crop(g: &mut Gen) -> Value {
     let mut c = || if g.next() < 0.5 { 0.0 } else { g.range(0.0, 40.0).round() };
     json!({"top": c(), "right": c(), "bottom": c(), "left": c()})
@@ -119,7 +128,7 @@ fn geometry_matches_the_rendered_alpha() {
                     "mediaItemId": "still", "transform": transform(&mut g), "crop": crop(&mut g)}),
                 json!({"id": "t", "trackId": "t1", "type": "text", "startTime": 0, "endTime": 2,
                     "textContent": "Title", "fontSize": 90, "backgroundColor": "#202020",
-                    "transform": transform(&mut g)}),
+                    "transform": tilted(transform(&mut g), &mut g)}),
             ],
         );
         let geo = layer_geometry_with(&doc, 500_000, 270, &mut |l| renderer.source_size(&doc, l));

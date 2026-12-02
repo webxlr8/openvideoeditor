@@ -1165,6 +1165,38 @@ struct Probed {
     video: bool,
     /// The file has sound as well as picture.
     audio: bool,
+    /// A Lottie animation (placed as a `lottie` item).
+    lottie: bool,
+}
+
+/// A Lottie file's records (add-viewer-interaction-and-text-fills 5.3), or why it is refused.
+fn lottie_record(canonical: &Path, id: &str, now: i64) -> Result<Probed, String> {
+    let (_, info, unsupported) = ove_graphics::lottie::read_file(canonical)?;
+    let name = canonical.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let data = ove_graphics::lottie::media_data(&name, &info, &unsupported);
+    let mut entry = json!({"mediaId": id, "nativePath": canonical.display().to_string(), "ownedByBundle": false,
+        "probeStatus": "probed"});
+    if let Some(e) = entry.as_object_mut() {
+        e.extend(ove_store::media::identity_fields(canonical));
+    }
+    Ok(Probed {
+        media: json!({"id": id, "createdAt": now, "addedAt": now, "data": Value::Object(data)}),
+        entry,
+        id: id.to_string(),
+        name,
+        path: canonical.to_path_buf(),
+        duration_us: ((info.duration as f64 * 1e6).round() as i64).max(40_000),
+        video: false,
+        audio: false,
+        lottie: true,
+    })
+}
+
+fn is_lottie_path(p: &str) -> bool {
+    Path::new(p)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .is_some_and(|e| ove_graphics::lottie::EXTENSIONS.contains(&e.as_str()))
 }
 
 /// Probes files (as interactive background tasks, several at once) and builds their records. Thumbnails come later,
@@ -1178,7 +1210,18 @@ fn probe_paths(state: &AppState, paths: &[String], now: i64) -> AppResult<(PathB
         p.bundle().to_path_buf()
     };
     let project = crate::tasks::project_key(&bundle);
-    let (probed, errors) = probed_records(crate::tasks::probe_all(&state.tasks, &project, paths), now);
+    // Lottie files are read here (no media decoder involved); the rest are probed as tasks.
+    let (lottie, media): (Vec<&String>, Vec<&String>) = paths.iter().partition(|p| is_lottie_path(p));
+    let media: Vec<String> = media.into_iter().cloned().collect();
+    let (mut probed, mut errors) = probed_records(crate::tasks::probe_all(&state.tasks, &project, &media), now);
+    for (n, p) in lottie.into_iter().enumerate() {
+        let pb = PathBuf::from(p);
+        let canonical = dunce::canonicalize(&pb).unwrap_or(pb);
+        match lottie_record(&canonical, &format!("m_{now:x}_l{n}"), now) {
+            Ok(r) => probed.push(r),
+            Err(e) => errors.push(e),
+        }
+    }
     for f in probed.iter().filter(|f| !f.video) {
         relock(&state.projects.media).put_thumbnail(&bundle, &f.id, None);
     }
@@ -1204,7 +1247,7 @@ fn probed_records(
         let id = format!("m_{:x}_{n}", now);
         let (media, entry, duration_us) = media_records(&canonical, &info, &id, now);
         let (video, audio) = (info.video.is_some(), info.audio.is_some());
-        probed.push(Probed { media, entry, id, name, path: canonical, duration_us, video, audio });
+        probed.push(Probed { media, entry, id, name, path: canonical, duration_us, video, audio, lottie: false });
     }
     (probed, errors)
 }
@@ -1273,6 +1316,15 @@ fn import_ops(doc: &ove_core::Document, probed: Vec<Probed>, now: i64) -> Vec<Op
     for (n, f) in probed.into_iter().enumerate() {
         ops.push(Op::AddMedia { media: f.media, entry: Some(f.entry) });
         let id = format!("i_{:x}_{n}", now);
+        if f.lottie {
+            let at = main_end;
+            main_end += f.duration_us;
+            ops.push(Op::AddItem {
+                item: json!({"id": id, "trackId": "t_main", "type": "lottie", "startTime": t(at),
+                    "endTime": t(main_end), "name": f.name, "mediaItemId": f.id}),
+            });
+            continue;
+        }
         if !f.video {
             audio_end += f.duration_us;
             let at = audio_end - f.duration_us;
@@ -1365,6 +1417,8 @@ pub(crate) async fn import_paths(app: AppHandle, paths: Vec<String>, source: Sou
 pub async fn import_media_dialog(app: AppHandle) -> AppResult<Option<ProjectView>> {
     let mut exts: Vec<&str> = crate::media::VIDEO_EXTENSIONS.to_vec();
     exts.extend_from_slice(crate::media::AUDIO_EXTENSIONS);
+    // Lottie animations (JSON or .lottie).
+    exts.extend_from_slice(&ove_graphics::lottie::EXTENSIONS);
     let a = app.clone();
     let files = worker::blocking("import_media_dialog", move || {
         if let Some(paths) = crate::scripted_dialogs::open() {
@@ -1745,6 +1799,36 @@ mod tests {
     }
 
     #[test]
+    fn importing_a_lottie_file_adds_a_lottie_item_and_a_corrupt_one_is_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let good = d.path().join("badge.json");
+        std::fs::write(
+            &good,
+            r#"{"v":"5.7.0","fr":30,"ip":0,"op":45,"w":200,"h":100,"layers":[{"ty":4,"ind":1,"ip":0,"op":45,"st":0,
+                "ks":{"o":{"a":0,"k":100},"p":{"a":0,"k":[100,50]}},"shapes":[{"ty":"gr","it":[
+                {"ty":"rc","p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[40,40]},"r":{"a":0,"k":0}},
+                {"ty":"fl","c":{"a":0,"k":[1,0,0,1]},"o":{"a":0,"k":100}},{"ty":"tr"}]}]}]}"#,
+        )
+        .unwrap();
+        let r = lottie_record(&good, "m1", 7).unwrap();
+        assert!(r.lottie && !r.video && !r.audio);
+        assert_eq!(r.duration_us, 1_500_000);
+        assert_eq!(r.media["data"]["type"], "lottie");
+        assert_eq!((r.media["data"]["width"].as_u64(), r.media["data"]["height"].as_u64()), (Some(200), Some(100)));
+        let bad = d.path().join("broken.json");
+        std::fs::write(&bad, "{\"v\": \"5.7\"").unwrap();
+        let e = lottie_record(&bad, "m2", 7).err().unwrap();
+        assert!(e.contains("broken.json") && e.contains("can't be imported"), "{e}");
+        assert!(is_lottie_path("a/b/Intro.LOTTIE") && is_lottie_path("x.json") && !is_lottie_path("x.mp4"));
+        let empty = ove_core::Document::new("p", "Import", 1);
+        let doc = ove_core::ops::apply_batch(&empty, &default_tracks()).unwrap().doc;
+        let ops = import_ops(&doc, vec![r], 1);
+        let after = ove_core::ops::apply_batch(&doc, &ops).unwrap().doc;
+        let items = after.items_on_track("t_main");
+        assert_eq!((items.len(), items[0].kind.as_str(), items[0].end), (1, "lottie", 1_500_000));
+    }
+
+    #[test]
     fn importing_a_camera_clip_makes_a_linked_pair() {
         let d = tempfile::tempdir().unwrap();
         let lib = Library::open(d.path(), clock()).unwrap();
@@ -1760,6 +1844,7 @@ mod tests {
             duration_us: 4_000_000,
             video,
             audio,
+            lottie: false,
         };
         let ops = import_ops(p.doc(), vec![probed("cam", true, true), probed("silent", true, false)], 7);
         p.apply(ops, Source::Gui, None).unwrap();

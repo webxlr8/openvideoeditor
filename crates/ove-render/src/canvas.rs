@@ -207,6 +207,94 @@ fn sample(src: &Rgba, u: f64, v: f64) -> [f32; 4] {
     o
 }
 
+/// A projective map from the unit square to a quad (add-viewer-interaction-and-text-fills design D7): `(s, t)` in
+/// 0..1 goes to `((a s + b t + c) / w, (d s + e t + f) / w)` with `w = g s + h t + 1`. Corner order: (0,0), (1,0),
+/// (1,1), (0,1) go to `q[0]` … `q[3]`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Homography {
+    m: [f64; 9],
+}
+
+impl Homography {
+    /// The map from the unit square onto `q`; `None` when the quad is degenerate.
+    pub fn square_to(q: [[f64; 2]; 4]) -> Option<Homography> {
+        let [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+        let (dx1, dx2, dx3) = (x1 - x2, x3 - x2, x0 - x1 + x2 - x3);
+        let (dy1, dy2, dy3) = (y1 - y2, y3 - y2, y0 - y1 + y2 - y3);
+        let (g, h) = if dx3.abs() < 1e-12 && dy3.abs() < 1e-12 {
+            (0.0, 0.0)
+        } else {
+            let den = dx1 * dy2 - dx2 * dy1;
+            if den.abs() < 1e-12 {
+                return None;
+            }
+            ((dx3 * dy2 - dx2 * dy3) / den, (dx1 * dy3 - dx3 * dy1) / den)
+        };
+        let m = [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h, 1.0];
+        let hom = Homography { m };
+        (hom.det().abs() > 1e-12).then_some(hom)
+    }
+
+    fn det(&self) -> f64 {
+        let m = &self.m;
+        m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6])
+    }
+
+    /// The point of the quad at unit-square coordinates `(s, t)`.
+    pub fn apply(&self, s: f64, t: f64) -> [f64; 2] {
+        let m = &self.m;
+        let w = m[6] * s + m[7] * t + m[8];
+        [(m[0] * s + m[1] * t + m[2]) / w, (m[3] * s + m[4] * t + m[5]) / w]
+    }
+
+    /// The unit-square coordinates of the quad point `(x, y)` (the inverse map).
+    pub fn invert(&self, x: f64, y: f64) -> [f64; 2] {
+        let m = &self.m;
+        // Adjugate times (x, y, 1); the determinant cancels.
+        let s = (m[4] * m[8] - m[5] * m[7]) * x + (m[2] * m[7] - m[1] * m[8]) * y + (m[1] * m[5] - m[2] * m[4]);
+        let t = (m[5] * m[6] - m[3] * m[8]) * x + (m[0] * m[8] - m[2] * m[6]) * y + (m[2] * m[3] - m[0] * m[5]);
+        let w = (m[3] * m[7] - m[4] * m[6]) * x + (m[1] * m[6] - m[0] * m[7]) * y + (m[0] * m[4] - m[1] * m[3]);
+        [s / w, t / w]
+    }
+}
+
+/// Draws all of `src` into the quad `q` of `dst` (its top-left, top-right, bottom-right and bottom-left corners):
+/// inverse homography with bilinear sampling, opacity and blend mode (perspective tilt; crop and corner radius are not
+/// used). A degenerate quad draws nothing.
+pub fn draw_quad(dst: &mut Rgba, src: &Rgba, q: [[f64; 2]; 4], p: &DrawParams) {
+    if src.w == 0 || src.h == 0 || p.opacity <= 0.0 {
+        return;
+    }
+    let Some(hom) = Homography::square_to(q) else { return };
+    let (sw, sh) = (src.w as f64, src.h as f64);
+    let xs = q.map(|c| c[0]);
+    let ys = q.map(|c| c[1]);
+    let min = |v: [f64; 4]| v.iter().copied().fold(f64::MAX, f64::min);
+    let max = |v: [f64; 4]| v.iter().copied().fold(f64::MIN, f64::max);
+    let x0 = min(xs).floor().max(0.0) as u32;
+    let y0 = min(ys).floor().max(0.0) as u32;
+    let x1 = (max(xs).ceil().max(0.0) as u32).min(dst.w);
+    let y1 = (max(ys).ceil().max(0.0) as u32).min(dst.h);
+    if x1 <= x0 || y1 <= y0 {
+        return;
+    }
+    let (opacity, blend) = (p.opacity, p.blend);
+    let dw = dst.w as usize;
+    dst.data.par_chunks_exact_mut(dw * 4).enumerate().skip(y0 as usize).take((y1 - y0) as usize).for_each(
+        |(y, row)| {
+            for x in x0..x1 {
+                let [s, t] = hom.invert(x as f64 + 0.5, y as f64 + 0.5);
+                if !(0.0..1.0).contains(&s) || !(0.0..1.0).contains(&t) {
+                    continue;
+                }
+                let px = sample(src, s * sw, t * sh);
+                let i = x as usize * 4;
+                put(&mut row[i..i + 4], [px[0], px[1], px[2]], px[3] * opacity, blend);
+            }
+        },
+    );
+}
+
 /// Draws `src` onto `dst`.
 pub fn draw(dst: &mut Rgba, src: &Rgba, place: Place, p: &DrawParams) {
     if src.w == 0 || src.h == 0 || p.opacity <= 0.0 || place.sx == 0.0 || place.sy == 0.0 {

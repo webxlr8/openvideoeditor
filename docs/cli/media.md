@@ -25,7 +25,10 @@ ove audio beats <project> <item|media> [--from <s>] [--to <s>]
 
 - **add** probes every file first, then adds media and clips in one revision: video and images on Main, audio-only
   files on Audio (or `--track`), one after another from the end of the track (or from `--at`). A file already in the
-  project is reused. Images get `--image-duration` (5 s).
+  project is reused. Images get `--image-duration` (5 s). Lottie animations (`.json`, `.lottie`) become `lottie` items
+  as long as the animation; a file that is not a Lottie animation is refused (`media.unsupported`) and nothing is
+  added. Features the renderer does not draw (such as expressions) are listed in the media record, and `verify` and
+  `source check` warn `lottie.unsupported`.
 - **probe** prints container, streams, duration and frame rate. When the file carries a start timecode (a QuickTime
   timecode track, MXF, Broadcast WAV `time_reference` or iXML), it also prints `sourceTimecode`: `frames` since
   midnight, the exact rate as `rateNum`/`rateDen`, `dropFrame`, and for Broadcast WAV the exact start in `samples`

@@ -59,6 +59,13 @@ pub trait Backend: Send {
         self.cpu(dst, &mut |d| canvas::draw(d, &s, place, p));
     }
 
+    /// Draws all of `src` into the quad `q` of `dst` with a perspective map (text tilt). No backend draws it natively
+    /// yet: this default runs the CPU draw (on the GPU backend: read back, draw, upload).
+    fn draw_quad(&mut self, dst: Tex, src: Tex, q: [[f64; 2]; 4], p: &DrawParams) {
+        let s = self.read(src);
+        self.cpu(dst, &mut |d| canvas::draw_quad(d, &s, q, p));
+    }
+
     /// The basic adjustments (`colorGrading`).
     fn grade(&mut self, t: Tex, g: &Grade) {
         self.cpu(t, &mut |img| canvas::grade(img, g));

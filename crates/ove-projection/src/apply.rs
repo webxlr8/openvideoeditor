@@ -229,6 +229,17 @@ pub fn plan_rebased(input: &ApplyInput, ripples_since: &dyn Fn(i64) -> Vec<Rippl
             message: d.message(),
         });
     }
+    // Lottie animations with features the renderer does not draw (task 5.3).
+    for (id, message) in crate::lottie::unsupported(&merged.target) {
+        let p = merged.positions.get(&id).copied().unwrap_or_default();
+        diags.push(Diagnostic {
+            severity: Severity::Warning,
+            line: p.line.max(1),
+            column: p.column.max(1),
+            code: "lottie.unsupported".into(),
+            message,
+        });
+    }
     let ops = ove_core::diff::diff_documents(input.current, &merged.target);
     if !ops.is_empty()
         && let Err(e) = apply_batch(input.current, &ops)

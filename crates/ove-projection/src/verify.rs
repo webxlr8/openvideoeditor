@@ -341,6 +341,19 @@ impl Lint for LinkOffset {
     }
 }
 
+/// Lottie items whose animation uses features the renderer does not draw.
+struct LottieUnsupported;
+impl Lint for LottieUnsupported {
+    fn code(&self) -> &'static str {
+        "lottie.unsupported"
+    }
+    fn run(&self, ctx: &Context, out: &mut Vec<Finding>) {
+        for (id, message) in crate::lottie::unsupported(ctx.doc) {
+            out.push(Finding { lint: "lottie.unsupported", severity: Level::Warning, item_ids: vec![id], message });
+        }
+    }
+}
+
 pub struct Registry {
     lints: Vec<Box<dyn Lint>>,
 }
@@ -358,6 +371,7 @@ impl Default for Registry {
                 Box::new(OffFrame),
                 Box::new(LinkSingle),
                 Box::new(LinkOffset),
+                Box::new(LottieUnsupported),
                 Box::new(KeyframeNotRendered),
             ],
         }

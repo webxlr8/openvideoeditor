@@ -19,6 +19,9 @@ use crate::text::{Align, TextStyle, parse_color, render_words, render_words_part
 use crate::text_anim::{AnimState, TextAnimation, blur, glitch};
 use crate::{effects, layouts};
 
+/// A Lottie file's bytes and info.
+type LottieSource = (Arc<Vec<u8>>, ove_graphics::lottie::LottieInfo);
+
 /// Renders timeline frames. Keeps decoders and rasterised text between frames.
 pub struct Renderer {
     bundle: Option<PathBuf>,
@@ -43,6 +46,42 @@ pub struct Renderer {
     use_proxies: bool,
     /// The proxy found for each media id (`None`: none, the original is read), looked up once per renderer.
     proxies: HashMap<String, Option<PathBuf>>,
+    /// Lottie animations by file: their bytes and info (`None`: unreadable).
+    lottie: HashMap<PathBuf, Option<LottieSource>>,
+}
+
+/// The animation frame a `lottie` item shows `rel_s` seconds after its start (design D9): its `speed`, then `loop`
+/// (start again) or `holdLast` (keep the last frame, the default) once the animation ends; `None` when it shows
+/// nothing then (ended, without loop or hold).
+pub fn lottie_frame(fields: &Map<String, Value>, rel_s: f64, info: &ove_graphics::lottie::LottieInfo) -> Option<f32> {
+    let speed = num(fields, "speed").unwrap_or(1.0).clamp(0.01, 100.0);
+    let total = info.total_frames.max(1.0) as f64;
+    let t = (rel_s.max(0.0) * speed * info.fps() as f64).max(0.0);
+    if t < total {
+        return Some(t as f32);
+    }
+    if fields.get("loop").and_then(Value::as_bool) == Some(true) {
+        return Some((t % total) as f32);
+    }
+    (fields.get("holdLast").and_then(Value::as_bool) != Some(false)).then_some((total - 1.0) as f32)
+}
+
+/// A `lottie` item's colour slot overrides (`colorSlots`: slot id → colour).
+pub fn lottie_slots(fields: &Map<String, Value>) -> Vec<(String, [u8; 3])> {
+    let mut out: Vec<(String, [u8; 3])> = fields
+        .get("colorSlots")
+        .and_then(Value::as_object)
+        .map(|o| {
+            o.iter()
+                .filter_map(|(k, v)| {
+                    let c = v.as_str().and_then(parse_color)?;
+                    Some((k.clone(), [c[0], c[1], c[2]]))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    out
 }
 
 fn num(f: &Map<String, Value>, k: &str) -> Option<f64> {
@@ -88,6 +127,7 @@ pub fn text_style(f: &Map<String, Value>, k: f32, frame_w: f32) -> TextStyle {
         max_width: frame_w * 0.9,
         highlight: None,
         font: crate::fonts::spec_of(f, "fontFamily"),
+        spans: crate::spans::parse(f),
     }
 }
 
@@ -108,6 +148,7 @@ pub fn caption_style(f: &Map<String, Value>, k: f32, frame_w: f32, active: Optio
         max_width: frame_w * 0.86,
         highlight: active.map(|i| (i, color(f, "captionHighlightColor").unwrap_or([255, 212, 0, 255]))),
         font: None,
+        spans: Vec::new(),
     }
 }
 
@@ -121,6 +162,88 @@ pub struct TextFrame {
     /// Characters drawn (`usize::MAX`: all).
     pub reveal: usize,
     pub anim: AnimState,
+    pub fill: TextFill,
+    /// Perspective tilt in degrees about the horizontal and vertical axes (`transform.rotationX`, `rotationY`).
+    pub tilt: (f64, f64),
+}
+
+/// A layer's perspective tilt (`transform.rotationX`, `rotationY`), clamped to ±80°.
+pub fn tilt_of(fields: &Map<String, Value>) -> (f64, f64) {
+    let t = fields.get("transform").and_then(Value::as_object);
+    let deg = |k: &str| {
+        let v = t.and_then(|t| t.get(k)).and_then(Value::as_f64).unwrap_or(0.0);
+        v.clamp(-ove_core::schema::MAX_TILT, ove_core::schema::MAX_TILT)
+    };
+    (deg("rotationX"), deg("rotationY"))
+}
+
+/// Where the corners of a `sw`×`sh` image placed by `place` land with a perspective tilt of `(rx, ry)` degrees on a
+/// `w`×`h` canvas (design D7): the image is tilted about its centre (positive `rx` takes the top edge away, positive
+/// `ry` the right edge), projected with a focal length of twice the canvas's long edge, then turned by the layer's
+/// rotation. Corner order: top-left, top-right, bottom-right, bottom-left of the image.
+pub fn tilt_quad(place: &Place, sw: f64, sh: f64, (rx, ry): (f64, f64), (w, h): (u32, u32)) -> [[f64; 2]; 4] {
+    let focal = 2.0 * w.max(h) as f64;
+    let (sa, ca) = rx.to_radians().sin_cos();
+    let (sb, cb) = ry.to_radians().sin_cos();
+    let (sr, cr) = place.rotation.to_radians().sin_cos();
+    [(0.0, 0.0), (sw, 0.0), (sw, sh), (0.0, sh)].map(|(u, v)| {
+        let (x, y) = ((u - sw / 2.0) * place.sx, (v - sh / 2.0) * place.sy);
+        // About the horizontal axis, then the vertical one; z grows away from the viewer.
+        let (y1, z1) = (y * ca, -y * sa);
+        let (x2, z2) = (x * cb - z1 * sb, x * sb + z1 * cb);
+        let k = focal / (focal + z2);
+        let (px, py) = (x2 * k, y1 * k);
+        [px * cr - py * sr + place.cx, px * sr + py * cr + place.cy]
+    })
+}
+
+/// How a text layer's letters are filled (`textFill`, add-viewer-interaction-and-text-fills design D6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TextFill {
+    /// The text colour (and outline, shadow and background as styled).
+    Color,
+    /// The composite below shows through the letters; the rest of the box is this matte colour (straight RGBA).
+    Footage([u8; 4]),
+    /// White letters drawn with the difference blend: the inverse of the composite below.
+    Inverted,
+}
+
+impl TextFill {
+    pub fn of(fields: &Map<String, Value>) -> TextFill {
+        match fields.get("textFill").and_then(Value::as_str) {
+            Some("footage") => TextFill::Footage(color(fields, "footageMatteColor").unwrap_or([0, 0, 0, 255])),
+            Some("inverted") => TextFill::Inverted,
+            _ => TextFill::Color,
+        }
+    }
+
+    /// The blend a layer with this fill draws with (`blend`: the layer's own).
+    pub fn blend(self, blend: Blend) -> Blend {
+        if self == TextFill::Inverted { Blend::Difference } else { blend }
+    }
+}
+
+/// The letters alone as a stencil: white glyphs, no outline, shadow or background colour (its padding kept, so the
+/// box of a footage fill is the box the text would have).
+fn stencil(mut st: TextStyle) -> TextStyle {
+    st.color = [255, 255, 255, 255];
+    st.stroke = None;
+    st.shadow = None;
+    st.highlight = None;
+    st.background = st.background.map(|(_, pad)| ([0, 0, 0, 0], pad));
+    st
+}
+
+/// A footage fill's image from the stencil: the matte colour where there is no glyph, transparent in the glyphs.
+fn footage_matte(mut img: Rgba, matte: [u8; 4]) -> Rgba {
+    for p in img.data.chunks_exact_mut(4) {
+        let glyph = p[3] as u32;
+        p[0] = matte[0];
+        p[1] = matte[1];
+        p[2] = matte[2];
+        p[3] = ((255 - glyph) * matte[3] as u32 / 255) as u8;
+    }
+    img
 }
 
 impl TextFrame {
@@ -137,7 +260,9 @@ impl TextFrame {
         if anim.opacity <= 0.0 || anim.reveal <= 0.0 {
             return None;
         }
+        let fill = TextFill::of(&layer.fields);
         let style = text_style(&layer.fields, k as f32, area_w as f32);
+        let style = if fill == TextFill::Color { style } else { stencil(style) };
         let words = words_of(&content);
         let reveal = if anim.reveal < 1.0 {
             let total: usize = words.iter().map(|w| w.chars().count() + 1).sum();
@@ -145,7 +270,7 @@ impl TextFrame {
         } else {
             usize::MAX
         };
-        Some(TextFrame { content, words, style, reveal, anim })
+        Some(TextFrame { content, words, style, reveal, anim, fill, tilt: tilt_of(&layer.fields) })
     }
 
     /// Cache key of the rasterised text (before blur and glitch).
@@ -154,15 +279,20 @@ impl TextFrame {
         self.content.hash(&mut hasher);
         format!("{:?}", self.style).hash(&mut hasher);
         self.reveal.hash(&mut hasher);
+        self.fill.hash(&mut hasher);
         hasher.finish()
     }
 
     /// The rasterised text, before blur and glitch.
     pub fn raster(&self) -> Rgba {
-        if self.reveal == usize::MAX {
+        let img = if self.reveal == usize::MAX {
             render_words(&self.words, &self.style)
         } else {
             render_words_partial(&self.words, &self.style, self.reveal)
+        };
+        match self.fill {
+            TextFill::Footage(matte) => footage_matte(img, matte),
+            TextFill::Color | TextFill::Inverted => img,
         }
     }
 
@@ -297,6 +427,7 @@ impl Renderer {
             fallback: None,
             use_proxies: false,
             proxies: HashMap::new(),
+            lottie: HashMap::new(),
         }
     }
 
@@ -417,6 +548,24 @@ impl Renderer {
         lut
     }
 
+    /// The bytes and info of a Lottie media file, read once per renderer.
+    fn lottie_source(&mut self, doc: &Document, media_id: &str) -> Option<LottieSource> {
+        let path = media_path(doc, self.bundle.as_deref(), media_id)?;
+        self.lottie
+            .entry(path.clone())
+            .or_insert_with(|| {
+                let bytes = std::fs::read(&path).ok()?;
+                match ove_graphics::lottie::probe(&bytes) {
+                    Ok(info) => Some((Arc::new(bytes), info)),
+                    Err(e) => {
+                        tracing::warn!(path = %path.display(), "the Lottie file cannot be drawn: {e}");
+                        None
+                    }
+                }
+            })
+            .clone()
+    }
+
     /// Draws one layer into `target` with the given opacity and blend (the caller handles transitions).
     #[allow(clippy::too_many_arguments)]
     fn draw_layer(&mut self, doc: &Document, target: Tex, layer: &Layer, k: f64, opacity: f32, blend: Blend) {
@@ -476,8 +625,20 @@ impl Renderer {
                 let img = animate_text(img, &text.anim, text.style.size);
                 let place = text.place(layer, centre);
                 let tex = self.backend.upload(&img);
-                let params = DrawParams { opacity: opacity * text.anim.opacity as f32, blend, ..Default::default() };
-                self.backend.draw(target, tex, place, &params);
+                let tilted = text.tilt != (0.0, 0.0);
+                // A footage fill is its matte drawn normally (the composite stays in the letters); an inverted fill
+                // is white letters drawn with the difference blend. Both are native on every backend.
+                let params = DrawParams {
+                    opacity: opacity * text.anim.opacity as f32,
+                    blend: text.fill.blend(blend),
+                    ..Default::default()
+                };
+                if tilted {
+                    let q = tilt_quad(&place, img.w as f64, img.h as f64, text.tilt, (w, h));
+                    self.backend.draw_quad(target, tex, q, &params);
+                } else {
+                    self.backend.draw(target, tex, place, &params);
+                }
                 self.backend.release(tex);
             }
             LayerKind::Code => {
@@ -494,6 +655,35 @@ impl Renderer {
                     radius: (layer.border_radius as f64 * k / s.abs().max(1e-6)) as f32,
                 };
                 let tex = self.backend.upload(&Arc::new(img));
+                self.backend.draw(target, tex, place, &params);
+                self.backend.release(tex);
+            }
+            LayerKind::Lottie { media_id } => {
+                let Some((bytes, info)) = self.lottie_source(doc, media_id) else { return };
+                let Some(frame) = lottie_frame(&layer.fields, layer.rel_s as f64, &info) else { return };
+                let size = (info.width.max(1.0).round() as u32, info.height.max(1.0).round() as u32);
+                let mut place = code_place(layer, area_w, area_h, centre, size);
+                // Drawn from the vectors at the size it is shown (at most 4096 pixels a side), so it is sharp at any
+                // scale.
+                let shown = |n: u32| ((n as f64 * place.sy.abs()).round() as u32).clamp(1, 4096);
+                let (iw, ih) = (shown(size.0), shown(size.1));
+                let slots = lottie_slots(&layer.fields);
+                let rgba = match ove_graphics::lottie::render_frame(&bytes, frame, iw, ih, &slots) {
+                    Ok((rgba, _)) => rgba,
+                    Err(e) => {
+                        tracing::warn!(item = %layer.item_id, "a Lottie frame failed: {e}");
+                        return;
+                    }
+                };
+                place.sx *= size.0 as f64 / iw as f64;
+                place.sy *= size.1 as f64 / ih as f64;
+                let params = DrawParams {
+                    opacity,
+                    blend,
+                    crop: layer.crop,
+                    radius: (layer.border_radius as f64 * k / place.sy.abs().max(1e-6)) as f32,
+                };
+                let tex = self.backend.upload(&Arc::new(Rgba { w: iw, h: ih, data: rgba }));
                 self.backend.draw(target, tex, place, &params);
                 self.backend.release(tex);
             }

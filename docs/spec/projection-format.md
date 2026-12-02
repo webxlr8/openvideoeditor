@@ -54,7 +54,7 @@ revision the file was printed from (the merge base). Lines, in order: format mar
 | `<timeline>` | `<marker>` and `<track>` elements | `aspect` (16:9, 4:3, 3:4, 9:16, 1:1, 4:5), `fps` (frame rate, 1–240, default 30); others warn `attr.unknown` and are ignored |
 | `<track>` | items only | `id` (omit for a new track), `name`, `kind` (= document `type`: video, audio, caption, adjustment, layout), `locked`, `visible`, `muted`, `syncLock` (default `true`), unknown fields |
 | `<marker>` | nothing (self-closing) | `id` (omit for a new marker), `at` (seconds), `dur` (seconds, default 0: a point marker), `name`, `color` (a named colour or `#rrggbb`), `status` (`open`, `review`, `resolved`; default `open`), `assignee`, `note` (at most 4,000 characters), unknown fields |
-| `<clip>` (video), `<image>`, `<audio>`, `<text>`, `<caption>`, `<code>`, `<adjustment>`, `<shader>` | nothing (self-closing) | see below |
+| `<clip>` (video), `<image>`, `<audio>`, `<text>`, `<caption>`, `<code>`, `<adjustment>`, `<shader>`, `<lottie>` | nothing (self-closing) | see below |
 
 Track order is element order (first = top layer); the document's `order` is never written. An item's track is the
 `<track>` it is inside; its type is its tag. Within a track, items print by start time, then id.
@@ -81,6 +81,28 @@ move, trim, slip and delete together in the editor and in edit commands. Example
     <audio id="i_m" start={0} end={8} in={2.04} src="camera" />
   </track>
 </timeline>
+```
+
+**Text fills, tilt and per-word styles.** `textFill` on `<text>` is `color` (the default, not printed), `footage`
+(the composite below shows through the letters and the rest of the box is `footageMatteColor`, black by default) or
+`inverted` (the inverse of the composite below). `transform` takes `rotationX` and `rotationY`, a perspective tilt of
+-80 to 80 degrees (text items; positive takes the top or the right edge away); a value outside the range is
+`value.range`. `textSpans` on `<text>` and `<caption>` lists per-word styles by word index (0-based; line breaks are
+not words; on captions the words of the caption text, across its segments): `from`, `to` (inclusive), and any of
+`color`, `fontWeight`, `fontStyle`, `backgroundColor`, `scale`. When an apply changes an item's text or spans,
+spans that no longer fit its words are dropped and reported as the warning `textSpans.dropped`.
+
+```tsx
+<text id="i_t" start={0} end={4} textContent="Big sale today" textFill="footage"
+  transform={{rotationY: 25}} textSpans={[{from: 1, to: 1, color: "#ffdd00", scale: 1.4}]} />
+```
+
+**Lottie.** `<lottie>` places a Lottie animation (`src`: its media, a JSON or `.lottie` file) with `speed` (default 1),
+`loop` (default `false`), `holdLast` (default `true`: the last frame stays when the animation ends before the item)
+and `colorSlots` (colour overrides by the animation's slot id), plus the usual look fields.
+
+```tsx
+<lottie id="i_l" start={2} end={5} src="badge" loop={true} colorSlots={{accent: "#ff3366"}} />
 ```
 
 **Markers.** Markers print inside `<timeline>`, before the tracks, ordered by `at`, then id, with attributes in the
@@ -182,6 +204,7 @@ Text-edit apply takes `{oldText, newText}` edits against the projection printed 
 | `attr.unknown` | warning | Unknown `<timeline>` attribute (ignored) |
 | `enum.known`, `value.type`, `value.range`, `value.nonNegative`, `value.finite` | error | Value invalid for a known field (field registry) |
 | `object.key.unknown` | warning | Unknown key inside a known object (kept) |
+| `textSpans.dropped` | warning | An apply changed an item's text or spans and dropped spans past its last word (named in the message) |
 | `src.unresolved` | error | `src` is not a media name or id and no file exists at the path |
 | `item.id.unique`, `track.id.unique`, `marker.id.unique` | error | An id appears twice in the file |
 | `marker.note.length` | error | A marker note is longer than 4,000 characters |

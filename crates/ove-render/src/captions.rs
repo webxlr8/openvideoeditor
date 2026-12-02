@@ -302,6 +302,7 @@ pub fn draw_caption(
         max_width: 1e9,
         highlight: None,
         font: None,
+        spans: Vec::new(),
     };
     let pad_of = |st: &TextStyle| {
         let sw = st.stroke.map(|s| s.1).unwrap_or(0.0);
@@ -394,7 +395,11 @@ pub fn draw_caption(
         rect(canvas, (cx as f64, cy as f64, w as f64, h as f64), panel.radius * size, 0.0, panel.fill, at.opacity);
     }
 
+    // Per-word styles (`textSpans`) count the words of the caption text, across its segments.
+    let spans = crate::spans::parse(fields);
+    let offset = crate::spans::segment_offset(fields, rel_us);
     for (n, l) in laid.iter().enumerate() {
+        let span = crate::spans::style_of(&spans, offset + l.index);
         let line_w = lines[line_of[n]].0;
         let lx = match p.align {
             Align::Center => (block_w - line_w) / 2.0,
@@ -430,10 +435,14 @@ pub fn draw_caption(
             continue;
         }
         let opacity = alpha * at.opacity;
-        let wscale = (s * scale) as f64;
+        let wscale = (s * scale * span.and_then(|sp| sp.scale).unwrap_or(1.0)) as f64;
         // Cut-out styles: each word on its own tilted paper box.
         let mut rotation = 0.0;
-        let mut text_color = p.color;
+        let mut text_color = span.and_then(|sp| sp.color).unwrap_or(p.color);
+        if let Some(bg) = span.and_then(|sp| sp.background) {
+            let (bw, bh) = ((l.w + l.size * 0.3) as f64 * wscale, (l.h * 0.95) as f64 * wscale);
+            rect(canvas, (wx as f64, wy as f64, bw, bh), l.size * 0.12, 0.0, bg, opacity);
+        }
         if let Some(panel) = p.panel.filter(|pn| pn.per_word) {
             rotation = if l.index % 2 == 0 { -2.5 } else { 2.0 };
             let fill = if active {
@@ -482,6 +491,14 @@ pub fn draw_caption(
             }
         }
         let mut st = style(l.size, text_color);
+        if let Some(sp) = span {
+            st.bold = sp.bold.unwrap_or(st.bold);
+            if sp.italic.is_some() {
+                // The word is rasterised alone: its own span at index 0 slants it.
+                st.spans =
+                    vec![crate::spans::WordSpan { from: 0, to: 0, color: None, scale: None, background: None, ..sp }];
+            }
+        }
         if active && matches!(p.mark, Mark::Box(..)) {
             // Text on a box needs no outline or shadow.
             st.shadow = None;

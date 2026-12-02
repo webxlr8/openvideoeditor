@@ -5,6 +5,7 @@
 
 pub mod apply;
 pub mod format;
+pub mod lottie;
 pub mod merge;
 pub mod normal;
 pub mod parse;
