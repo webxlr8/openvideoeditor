@@ -27,5 +27,6 @@ pub mod search;
 pub mod skills;
 pub mod tasks;
 pub mod timeline;
+pub mod timelines;
 pub mod transcript;
 pub mod versions;

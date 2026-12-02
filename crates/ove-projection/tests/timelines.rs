@@ -134,8 +134,7 @@ fn existing_callers_edit_the_main_timeline_as_before() {
     let doc = load();
     let text = print(&doc, &Default::default());
     assert!(!text.contains("i_title"), "the main file holds only main items");
-    let edited =
-        text.replace("endTime", "endTime").replace("end={4} timeline=\"tl_intro\"", "end={5} timeline=\"tl_intro\"");
+    let edited = text.replace("end={4} timeline=\"tl_intro\"", "end={5} timeline=\"tl_intro\"");
     let (p, after) = apply(&edited, &doc, &doc, Prefer::File).unwrap();
     assert_eq!(p.counts.updated, 1, "{}", edited);
     assert_eq!(after.item("i_nest").unwrap().end, 5_000_000);

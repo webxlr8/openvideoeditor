@@ -15,9 +15,9 @@ While another process has the project open for writing, `source apply` and `undo
 
 | Command | Does |
 |---|---|
-| `ove source print <project> [--from <line>] [--lines <n>]` | Print the projection of the current revision (`timeline.tsx` content). |
-| `ove source check <project> [file] [--prefer file\|editor]` | Parse, validate and plan an apply without changing anything. `file` defaults to the bundle's `timeline.tsx`; `-` reads stdin. |
-| `ove source apply <project> [file] [--prefer file\|editor]` | Merge the file onto the current document as one revision (none if nothing changed). |
+| `ove source print <project> [--from <line>] [--lines <n>] [--timeline <id>]` | Print the projection of the current revision (`timeline.tsx` content, or `timelines/<id>.tsx` with `--timeline`). |
+| `ove source check <project> [file] [--prefer file\|editor] [--timeline <id>]` | Parse, validate and plan an apply without changing anything. `file` defaults to the bundle's `timeline.tsx` (`timelines/<id>.tsx` with `--timeline`); `-` reads stdin. |
+| `ove source apply <project> [file] [--prefer file\|editor] [--timeline <id>]` | Merge the file onto the current document as one revision (none if nothing changed). A file changes only the timeline its root `<timeline id>` names (the main timeline without one); `--timeline` must agree with it (`timeline.mismatch`). |
 | `ove verify <project>` | Lints: overlaps, gaps on the main track, clips past their source, missing/offline media, pending items, and (warning `text.outsideTitleSafe`) text or captions outside the title-safe area (5 % in from each edge) at a sampled time, naming the item and the time. Exit 1 when any finding is an error. |
 | `ove history <project>` | Revisions, oldest first: rev, source, summary, and who made it (actor kind and client name) when recorded. |
 | `ove undo <project> [rev]` | Revert the latest revision, whoever made it, or return to revision `rev`, as a new revision (source `undo`). |

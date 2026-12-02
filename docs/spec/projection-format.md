@@ -34,6 +34,11 @@ export default (
 ```
 
 - LF line endings, UTF-8, two-space indentation, a trailing newline. Same document → byte-identical file on every OS.
+- **One file per timeline.** `timeline.tsx` is the main timeline (`tl_main`); every other timeline prints to
+  `timelines/<id>.tsx` with root `<timeline id="<id>" name="…" aspect="…" fps={…} kind="multicam">` (`kind` only
+  when not `edit`). A project with more than one timeline gets two more header lines before `aspect`:
+  `timeline: <id> "<name>" · file: <path>` and `timelines: <id> "<name>" (<kind>), …`. The header `rev` is the
+  project's revision in every file. Only the main file holds `<marker>` elements.
 - Exactly one statement: `export default ( <timeline> … </timeline> );`. Anything else is `structure.root`.
 
 ## 2. Header
@@ -51,10 +56,10 @@ revision the file was printed from (the merge base). Lines, in order: format mar
 
 | Element | Contains | Attributes |
 |---|---|---|
-| `<timeline>` | `<marker>` and `<track>` elements | `aspect` (16:9, 4:3, 3:4, 9:16, 1:1, 4:5), `fps` (frame rate, 1–240, default 30); others warn `attr.unknown` and are ignored |
-| `<track>` | items only | `id` (omit for a new track), `name`, `kind` (= document `type`: video, audio, caption, adjustment, layout), `locked`, `visible`, `muted`, `syncLock` (default `true`), unknown fields |
+| `<timeline>` | `<marker>` (main file only) and `<track>` elements | `id` (the timeline the file edits; absent means `tl_main`), `name`, `aspect` (16:9, 4:3, 3:4, 9:16, 1:1, 4:5), `fps` (frame rate, 1–240, default 30), `kind` (`edit` or `multicam`); others warn `attr.unknown` and are ignored |
+| `<track>` | items only | `id` (omit for a new track), `name`, `kind` (= document `type`: video, audio, caption, adjustment, layout), `locked`, `visible`, `muted`, `syncLock` (default `true`), `role` and `label` (multicam members), unknown fields |
 | `<marker>` | nothing (self-closing) | `id` (omit for a new marker), `at` (seconds), `dur` (seconds, default 0: a point marker), `name`, `color` (a named colour or `#rrggbb`), `status` (`open`, `review`, `resolved`; default `open`), `assignee`, `note` (at most 4,000 characters), unknown fields |
-| `<clip>` (video), `<image>`, `<audio>`, `<text>`, `<caption>`, `<code>`, `<adjustment>`, `<shader>`, `<lottie>` | nothing (self-closing) | see below |
+| `<clip>` (video), `<image>`, `<audio>`, `<text>`, `<caption>`, `<code>`, `<adjustment>`, `<shader>`, `<lottie>`, `<nest>`, `<multicam>` | nothing (self-closing) | see below; `<nest timeline="tl_intro" in={2} …/>` shows another timeline, `<multicam timeline="tl_cams" angle="cam_b" audio={["lav1"]} …/>` one angle of a multicam group |
 
 Track order is element order (first = top layer); the document's `order` is never written. An item's track is the
 `<track>` it is inside; its type is its tag. Within a track, items print by start time, then id.
@@ -183,6 +188,11 @@ verify (error). Filling = setting `src` and removing `pending`: the id, position
    and items the file adds, are not mapped. Conflicts on items a ripple touched carry `group: "ripple <rev>"`.
 6. The result is one batch through the document pipeline (invariants enforced, one revision, one undo step); an empty
    change set creates no revision.
+7. **Scoped apply.** A file changes only its own timeline: the merge runs on that timeline's tracks and items (base
+   and current alike), and the result replaces only them, so content of other timelines can never change, even by
+   omission. A new item or track whose id belongs to another timeline gets a new id; an item or track the editor
+   moved to another timeline since the base stays there (a conflict says so). An unknown root `id` refuses the apply
+   (`timeline.missing`); `<marker>` in another timeline's file is `structure.element`.
 
 Text-edit apply takes `{oldText, newText}` edits against the projection printed at the current revision: each
 `oldText` must occur exactly once (`edit.ambiguous` lists every match), edits must not overlap (`edit.overlap`),
@@ -209,6 +219,7 @@ Text-edit apply takes `{oldText, newText}` edits against the projection printed 
 | `item.id.unique`, `track.id.unique`, `marker.id.unique` | error | An id appears twice in the file |
 | `marker.note.length` | error | A marker note is longer than 4,000 characters |
 | `item.time.order` | error | `end` is not after `start` |
+| `timeline.missing` | refusal | The root `id` names no timeline of the project |
 | any document invariant code | error | The merged result would violate a document invariant (reported at the item) |
 
 ## 9. Verify lints (this change)

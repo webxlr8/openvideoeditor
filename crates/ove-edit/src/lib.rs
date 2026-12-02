@@ -18,6 +18,7 @@ pub mod keyframes;
 pub mod markers;
 pub mod retime;
 pub mod snap;
+pub mod timelines;
 mod verbs;
 mod work;
 

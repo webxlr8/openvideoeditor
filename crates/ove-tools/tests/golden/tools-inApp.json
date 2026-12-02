@@ -16,6 +16,10 @@
         "lines": {
           "type": "integer",
           "description": "Number of lines"
+        },
+        "timeline": {
+          "type": "string",
+          "description": "Timeline id; leave it out for the main timeline (timeline.tsx). Other timelines print as timelines/<id>.tsx and their text names the timeline in its root <timeline id>"
         }
       },
       "required": [],
@@ -60,6 +64,10 @@
         "source": {
           "type": "string",
           "description": "Complete replacement projection text (instead of edits)"
+        },
+        "timeline": {
+          "type": "string",
+          "description": "Timeline id; leave it out for the main timeline (timeline.tsx). Other timelines print as timelines/<id>.tsx and their text names the timeline in its root <timeline id>"
         },
         "prefer": {
           "type": "string",
@@ -2144,6 +2152,153 @@
       },
       "required": [
         "name"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
+  },
+  {
+    "name": "list_timelines",
+    "description": "List the project's timelines: id, name, kind (edit or multicam), aspect ratio, frame rate, duration, tracks and items, its projection file (timeline.tsx for the main timeline tl_main, timelines/<id>.tsx for the others) and the nest or multicam items that show it.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
+  },
+  {
+    "name": "new_timeline",
+    "description": "Add an empty timeline as one revision. Aspect ratio and frame rate default to the project's. Edit it with print_timeline and apply_timeline and their `timeline` argument.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "name": {
+          "type": "string",
+          "description": "Timeline name"
+        },
+        "aspect": {
+          "type": "string",
+          "description": "16:9, 4:3, 3:4, 9:16, 1:1 or 4:5 (default the project's)"
+        },
+        "fps": {
+          "type": "number",
+          "description": "Frame rate (default the project's)"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
+  },
+  {
+    "name": "rename_timeline",
+    "description": "Rename a timeline as one revision.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "timeline": {
+          "type": "string",
+          "description": "Timeline id"
+        },
+        "name": {
+          "type": "string",
+          "description": "New name"
+        }
+      },
+      "required": [
+        "timeline",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
+  },
+  {
+    "name": "remove_timeline",
+    "description": "Remove a timeline with its tracks and items as one revision. Refused for the main timeline and for a timeline a nest or multicam item shows (timeline.inUse lists them).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "timeline": {
+          "type": "string",
+          "description": "Timeline id"
+        }
+      },
+      "required": [
+        "timeline"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
+  },
+  {
+    "name": "nest_items",
+    "description": "Nest items: move them (with their link partners) into a new timeline and put one nest item in their place, as one revision. Item ids do not change, so markers and references stay valid. Refused (nest.overlap) when other items overlap the selection's range on every one of its tracks.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Ids of the items to nest (all in one timeline)"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the new timeline (default Nest N)"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
+  },
+  {
+    "name": "flatten_nest",
+    "description": "Flatten a nest: put its timeline's items back in place of the nest item, with times mapped and clipped to the nest's range, as one revision. Item ids are kept when no other nest shows that timeline (it is then removed); otherwise copies are made. Warnings name the nest's looks (grade, effects, transform, …) that were not kept.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "item": {
+          "type": "string",
+          "description": "Id of the nest item"
+        }
+      },
+      "required": [
+        "item"
       ],
       "additionalProperties": false
     },

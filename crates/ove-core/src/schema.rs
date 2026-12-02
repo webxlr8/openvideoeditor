@@ -896,6 +896,12 @@ pub const TIMELINE_FIELDS: &[Field] = &[
         "For a timeline forked from a named version: {timeline, rev, version, idMap} (the source timeline, the \
          version's revision, the version name, and fork id → source id for items and tracks).",
     ),
+    f(
+        "trackOrigins",
+        Kind::Any,
+        "For a timeline made by nesting: {track id: parent track id}, the parent track each of its tracks took items \
+         from; flattening puts them back there.",
+    ),
 ];
 
 /// Looks up a known timeline field.

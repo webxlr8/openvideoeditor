@@ -20,6 +20,7 @@ mod model_worker;
 mod models;
 mod project;
 mod skills;
+mod timelines;
 mod versions;
 
 use std::io::Read;
@@ -177,7 +178,8 @@ enum Cmd {
     /// `ove docs export`). With --json, progress is printed as JSON lines. `ove render` is the same command.
     #[command(alias = "render")]
     Export(export::ExportCmd),
-    /// Exchange the timeline with other editors (FCPXML, Premiere/FCP7 XML, EDL, OpenTimelineIO).
+    /// Timelines: list, new, rename, rm, nest, flatten; and exchange the timeline with other editors (FCPXML,
+    /// Premiere/FCP7 XML, EDL, OpenTimelineIO).
     Timeline {
         #[command(subcommand)]
         cmd: TimelineCmd,
@@ -310,6 +312,8 @@ enum TimelineCmd {
         #[arg(long, default_value_t = 30.0)]
         fps: f64,
     },
+    #[command(flatten)]
+    Timelines(timelines::TimelineCmd),
 }
 
 #[derive(Subcommand)]
@@ -475,6 +479,7 @@ fn run(cli: &Cli, source: Source) -> Out {
             ctx.tool("wait_tasks", json!({"project": project, "kind": kind, "timeoutSeconds": timeout}))
         }
         Cmd::Tasks { cmd: TasksCmd::Cancel { id } } => ctx.tool("cancel_task", json!({"id": id})),
+        Cmd::Timeline { cmd: TimelineCmd::Timelines(cmd) } => timelines::run(&ctx, cmd),
         Cmd::Timeline { cmd: TimelineCmd::Export { project, file, format, fps } } => {
             ctx.tool("export_timeline_file", json!({"project": project, "file": file, "format": format, "fps": fps}))
         }
