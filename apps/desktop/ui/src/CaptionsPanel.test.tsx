@@ -13,6 +13,40 @@ async function captionsPanel() {
 }
 
 describe("captions panel", () => {
+  it("shows each style as frames drawn by the renderer, at the project's aspect", async () => {
+    await captionsPanel();
+    const img = await screen.findByTestId<HTMLImageElement>("caption-sample-word-pop");
+    await waitFor(() => expect(screen.getByTestId<HTMLImageElement>("caption-sample-word-pop").tagName).toBe("IMG"));
+    expect(img).toBeTruthy();
+    expect(window.__oveMock!.calls).toContain("captionPreview:word-pop:16:9");
+  });
+
+  it("sends the caption limits with the request", async () => {
+    window.__oveMock!.captions = { installed: ["base"], stepMs: 5 };
+    await captionsPanel();
+    fireEvent.change(screen.getByTestId("caption-limit-words"), { target: { value: "5" } });
+    fireEvent.change(screen.getByTestId("caption-limit-lines"), { target: { value: "1" } });
+    fireEvent.change(screen.getByTestId("caption-limit-gap"), { target: { value: "0.3" } });
+    fireEvent.change(screen.getByTestId("caption-case"), { target: { value: "upper" } });
+    fireEvent.click(screen.getByTestId("caption-generate"));
+    await waitFor(() =>
+      expect(window.__oveMock!.calls).toContain('autoCaptionLimits:{"maxWords":5,"maxChars":42,"maxLines":1,"maxGap":0.3,"case":"upper"}'),
+    );
+    await waitFor(() => expect(screen.getByTestId("caption-result").textContent).toContain("Added"), { timeout: 3000 });
+  });
+
+  it("imports a subtitle file as one undo step and exports only with captions", async () => {
+    await captionsPanel();
+    expect(screen.getByTestId<HTMLButtonElement>("caption-export-srt").disabled).toBe(true);
+    fireEvent.click(screen.getByTestId("caption-import"));
+    await waitFor(() => expect(screen.getAllByTestId("caption-line").length).toBe(2));
+    fireEvent.click(screen.getByTestId("caption-export-vtt"));
+    await waitFor(() => expect(screen.getByTestId("caption-result").textContent).toContain("captions.vtt"));
+    expect(window.__oveMock!.calls).toContain("exportSubtitlesFile:vtt:true");
+    fireEvent.click(screen.getByTestId("undo"));
+    await waitFor(() => expect(screen.queryAllByTestId("caption-line").length).toBe(0));
+  });
+
   it("generates captions from the Main track, downloading the model first, as one undo step", async () => {
     window.__oveMock!.captions = { installed: [], stepMs: 5 };
     await captionsPanel();
@@ -51,7 +85,10 @@ describe("captions panel", () => {
     await waitFor(() => expect(screen.getAllByTestId("caption-line").length).toBe(3), { timeout: 3000 });
     fireEvent.click(screen.getByTestId("caption-style-neo-brutal"));
     await waitFor(() => expect(window.__oveMock!.calls).toContain("applyCaptionStyle:neo-brutal:0"));
-    expect(within(screen.getByTestId("caption-style-neo-brutal")).getByTestId("caption-sample-neo-brutal").textContent).toContain("video");
+    // The card shows the style's frames drawn by the renderer (no CSS imitation).
+    await waitFor(() =>
+      expect(within(screen.getByTestId("caption-style-neo-brutal")).getByTestId("caption-sample-neo-brutal").tagName).toBe("IMG"),
+    );
     // Behind-subject styles say they draw in front until subject masks arrive; front styles don't.
     expect(within(screen.getByTestId("caption-style-landmark")).getByTestId("cap-style-caveat").textContent).toBe(
       "draws in front until subject masks arrive",

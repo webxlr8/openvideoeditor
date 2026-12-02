@@ -3199,6 +3199,11 @@ function createMock(): {
         })),
       ),
     captionPresets: () => Promise.resolve(JSON.stringify(MOCK_CAPTION_PRESETS)),
+    // Gallery previews: the native side renders frames with the export renderer; the mock returns two tiny frames.
+    captionPreview: (presetId: string, aspect: string) => {
+      track(`captionPreview:${presetId}:${aspect}`);
+      return ok(["data:image/png;base64,iVBORw0KGgo=", "data:image/png;base64,iVBORw0KGgp="]);
+    },
     // Settings → Storage: the speech models as local models in the model store.
     localModels: () =>
       ok({
@@ -3295,6 +3300,22 @@ function createMock(): {
         return ok(JSON.stringify({ rev, dryRun: true, speechFound: true, changed: false, summary: `remove dead air (${t.pauses.length} cuts, ${total.toFixed(1)} s)`, ranges: t.pauses.map((p) => ({ clipId: "", start: p.start, end: p.end, wordIds: [] })), diff: t.pauses.length ? "--- timeline.tsx\n+++ timeline.tsx\n@@ -1,1 +1,1 @@\n-gap\n+" : "" }));
       }
       return fail("invalid_argument", `${tool} is not a transcript tool`);
+    },
+    // Subtitle files: import adds one caption per line of `control.subtitles` on a new track (one revision);
+    // export needs captions.
+    importSubtitlesFile: (path: string | null) => {
+      track(`importSubtitlesFile:${path ?? "dialog"}`);
+      return editProject("import subtitles", (p) => {
+        const id = `t_sub${++seq}`;
+        p.tracks.push({ id, name: "Subtitles", kind: "caption", order: p.tracks.length, locked: false, visible: true, muted: false } as unknown as (typeof p.tracks)[number]);
+        for (const [k, line] of ["First imported line", "Second imported line"].entries())
+          p.items.push(fromDetail({ id: `i${++seq}`, trackId: id, type: "caption", name: "Caption", startTime: k * 2, endTime: k * 2 + 1.5, captionText: line, captionSegments: [{ id: "s1", text: line, startTime: 0, endTime: 1.5 }] }));
+      });
+    },
+    exportSubtitlesFile: (format: string, path: string | null, words: boolean) => {
+      track(`exportSubtitlesFile:${format}:${words}`);
+      if (!project?.items.some((i) => i.kind === "caption")) return fail("invalid_argument", "there are no captions to export");
+      return ok(path ?? `/mock/captions.${format}`);
     },
     // The Speakers section: the speaker tools over `control.speakers`; the state lives in the project, so undo
     // restores it.
@@ -3481,6 +3502,7 @@ function createMock(): {
       track(
         `autoCaption:${request.model}:${request.language ?? "auto"}:${request.itemIds.length}`,
       );
+      if (request.limits) track(`autoCaptionLimits:${JSON.stringify(request.limits)}`);
       if (!project) return fail("invalid_argument", "Open a project first.");
       if (captionJob)
         return fail(

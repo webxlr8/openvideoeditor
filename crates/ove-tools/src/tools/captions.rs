@@ -686,4 +686,40 @@ mod tests {
         assert_eq!((w[0].start_us, w[0].end_us, w[1].start_us, w[1].end_us), (0, 200_000, 200_000, 600_000));
         assert!(spread_words("", 0, 1).is_empty());
     }
+
+    /// Segmentation of a 1-hour transcript with the renderer-based line check (design Results).
+    #[cfg(feature = "media")]
+    #[test]
+    fn a_one_hour_transcript_builds_in_seconds() {
+        let vocab =
+            ["the", "editor", "keeps", "every", "interview", "short,", "clear", "and", "honest.", "Today", "we", "cut"];
+        let words: Vec<Word> = (0..10_800)
+            .map(|i| {
+                let s = i as i64 * 333_000;
+                // About 3,000 different words, as a real hour of speech has: every new word is measured once.
+                let k = (i * 7919) % 3000;
+                let stem: String =
+                    (0..3 + k % 7).map(|j| (b'a' + ((k / (j + 1) + j * 5) % 26) as u8) as char).collect();
+                let text = if i % 9 == 8 {
+                    format!("{stem}.")
+                } else if k % 5 == 0 {
+                    vocab[k % vocab.len()].to_string()
+                } else {
+                    stem
+                };
+                Word { text, start_us: s, end_us: s + 280_000, confidence: 1.0 }
+            })
+            .collect();
+        let mut doc = Document::new("p", "p", 1);
+        for aspect in ["9:16", "16:9"] {
+            doc.project.aspect_ratio = aspect.into();
+            let opts = CaptionOptions { max_lines: Some(2), max_chars: 200, ..CaptionOptions::default() };
+            let t0 = std::time::Instant::now();
+            let built = build_for(&doc, &words, &opts, Some("word-pop"));
+            let took = t0.elapsed().as_secs_f64();
+            println!("{aspect}: {} words to {} captions in {took:.2} s", words.len(), built.captions.len());
+            assert!(took < 60.0, "{took} s");
+            assert_eq!(built.captions.iter().map(|c| c.words.len()).sum::<usize>(), words.len());
+        }
+    }
 }

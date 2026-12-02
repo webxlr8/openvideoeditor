@@ -565,6 +565,46 @@ pub async fn export_subtitles_file(
     .await
 }
 
+fn preview_cache() -> &'static Mutex<std::collections::HashMap<String, Vec<String>>> {
+    static C: OnceLock<Mutex<std::collections::HashMap<String, Vec<String>>>> = OnceLock::new();
+    C.get_or_init(Default::default)
+}
+
+fn png_data_url(img: &ove_render::Rgba) -> Option<String> {
+    use base64::Engine;
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, img.w, img.h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().ok()?.write_image_data(&img.data).ok()?;
+    }
+    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out)))
+}
+
+/// A caption style's gallery preview (add-speakers-and-caption-tools D6): the frames of a short sample caption drawn
+/// by the export renderer at the project's aspect, as PNG data URLs for the gallery to loop. Cached per style and
+/// aspect.
+#[tauri::command]
+#[specta::specta]
+pub async fn caption_preview(preset_id: String, aspect: String) -> AppResult<Vec<String>> {
+    worker::blocking("caption_preview", move || {
+        if ove_render::captions_presets::preset(&preset_id).is_none() {
+            return Err(bad(format!("Unknown caption style {preset_id:?}.")));
+        }
+        let aspect = if ove_core::schema::ASPECT_RATIOS.contains(&aspect.as_str()) { aspect } else { "16:9".into() };
+        let key = format!("{preset_id}@{aspect}");
+        if let Some(v) = relock(preview_cache()).get(&key) {
+            return Ok(v.clone());
+        }
+        let frames: Vec<String> =
+            ove_render::caption_preview::frames(&preset_id, &aspect, 180).iter().filter_map(png_data_url).collect();
+        relock(preview_cache()).insert(key, frames.clone());
+        Ok(frames)
+    })
+    .await
+}
+
 pub fn style_ops(ids: &[String], preset_id: &str) -> Vec<Op> {
     let overrides = ["captionFontSize", "captionTextColor", "captionHighlightColor", "captionPosition"];
     ids.iter()

@@ -13,8 +13,9 @@
 )]
 #![cfg(feature = "media")]
 
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -340,4 +341,74 @@ fn translation_needs_an_agent_and_matching_ids() {
         assert_eq!(timings.len(), 3);
         assert_eq!(timings[0]["start"], 0);
     }
+}
+
+/// MCP requests in order over `ove mcp` (after initialize).
+fn mcp(lib: &Path, calls: &[(&str, Value)]) -> Vec<Value> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ove"))
+        .arg("--library")
+        .arg(lib)
+        .arg("mcp")
+        .env_remove("OVE_LIBRARY")
+        .env("OVE_MCP_HOLD_MS", "0")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let init = ("initialize", json!({"protocolVersion": "2025-06-18", "clientInfo": {"name": "contract"}}));
+    let mut replies = Vec::new();
+    for (i, (method, params)) in std::iter::once(&init).chain(calls.iter()).enumerate() {
+        let stdin = child.stdin.as_mut().unwrap();
+        writeln!(stdin, "{}", json!({"jsonrpc": "2.0", "id": i + 1, "method": method, "params": params})).unwrap();
+        stdin.flush().unwrap();
+        let mut reply = String::new();
+        out.read_line(&mut reply).unwrap();
+        replies.push(serde_json::from_str::<Value>(&reply).unwrap());
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    replies.remove(0);
+    replies
+}
+
+#[test]
+fn the_caption_tools_answer_their_contract_over_mcp() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = setup(d.path(), "9:16");
+    let call = |name: &str, args: Value| ("tools/call", json!({"name": name, "arguments": args}));
+    let out = d.path().join("x.vtt");
+    let r = mcp(
+        &lib,
+        &[
+            ("tools/list", json!({})),
+            call("export_subtitles", json!({"project": "Talk", "out": out})),
+            call(
+                "caption_from_transcript",
+                json!({"project": "Talk", "maxLines": 2, "wordsPerCaption": 6, "case": "upper", "apply": true}),
+            ),
+            call("translate_captions", json!({"project": "Talk", "language": "es"})),
+            call("export_subtitles", json!({"project": "Talk", "out": out, "wordTimestamps": true})),
+        ],
+    );
+    let tools = r[0]["result"]["tools"].as_array().unwrap();
+    for name in ["caption_from_transcript", "import_subtitles", "export_subtitles", "translate_captions"] {
+        assert!(tools.iter().any(|t| t["name"] == name), "{name} is listed");
+    }
+    let props = &tools.iter().find(|t| t["name"] == "caption_from_transcript").unwrap()["inputSchema"]["properties"];
+    for k in ["wordsPerCaption", "preset", "language", "trackName", "apply", "maxChars", "maxLines", "maxGap", "case"] {
+        assert!(props.get(k).is_some(), "caption_from_transcript takes {k}");
+    }
+    assert_eq!(r[1]["result"]["structuredContent"]["error"]["code"], "captions.none");
+    let built = &r[2]["result"]["structuredContent"];
+    assert_eq!(r[2]["result"]["isError"], false, "{built}");
+    assert!(built["captions"].as_array().unwrap().iter().all(|c| c["words"].as_u64().unwrap() <= 6));
+    assert_eq!(built["captions"][0]["text"], "GOOD MORNING EVERYONE,");
+    // An agent asking to translate gets the captions to translate; nothing changes.
+    let ask = &r[3]["result"]["structuredContent"];
+    assert_eq!(ask["status"], "needsTranslation");
+    assert_eq!(ask["captions"].as_array().unwrap().len(), built["count"].as_u64().unwrap() as usize);
+    assert_eq!(r[4]["result"]["isError"], false);
+    assert!(std::fs::read_to_string(&out).unwrap().starts_with("WEBVTT"));
 }

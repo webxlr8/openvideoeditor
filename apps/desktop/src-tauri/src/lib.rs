@@ -299,6 +299,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             // The Transcript panel (add-transcript-editing).
             transcript::transcript_query,
             captions::import_subtitles_file,
+            captions::caption_preview,
             captions::export_subtitles_file,
             speakers::speakers_view,
             speakers::speakers_edit,

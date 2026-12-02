@@ -17,22 +17,22 @@
 
 ## 2. Caption building and subtitle files
 
-- [ ] 2.1 Add segmentation settings (words, characters, lines, gap, case) with the renderer-based fit check and the gap
+- [x] 2.1 Add segmentation settings (words, characters, lines, gap, case) with the renderer-based fit check and the gap
       and overlap pass; verify golden tests at 9:16 and 16:9 and the impossible-limit warning.
-- [ ] 2.2 Expose the settings in the Captions panel, `ove audio captions` flags from docs/spec/cli.md and
+- [x] 2.2 Expose the settings in the Captions panel, `ove audio captions` flags from docs/spec/cli.md and
       `caption_from_transcript` options; verify CLI and MCP tests and the docs examples.
-- [ ] 2.3 Implement the SRT and WebVTT parser with encoding detection, and import as one revision; verify a fixture
+- [x] 2.3 Implement the SRT and WebVTT parser with encoding detection, and import as one revision; verify a fixture
       corpus (CRLF, BOM, Windows-1252, styling tags, hours above 99, broken time line).
-- [ ] 2.4 Implement SRT and WebVTT export with optional WebVTT word timestamps; CLI `ove captions import|export`, MCP
+- [x] 2.4 Implement SRT and WebVTT export with optional WebVTT word timestamps; CLI `ove captions import|export`, MCP
       `import_subtitles` and `export_subtitles`, panel buttons; verify the round-trip and no-caption-track scenarios.
 
 ## 3. Styles and translation
 
-- [ ] 3.1 Render gallery previews with `ove-render`, cached per preset and aspect, and remove CSS previews; verify a
+- [x] 3.1 Render gallery previews with `ove-render`, cached per preset and aspect, and remove CSS previews; verify a
       golden test that preview frames equal export frames.
-- [ ] 3.2 Add optional per-word styles (colour, scale, emphasis) to caption word timings, `timeline.d.ts`, the
+- [x] 3.2 Add optional per-word styles (colour, scale, emphasis) to caption word timings, `timeline.d.ts`, the
       renderer and the Inspector; verify schema round-trip, the out-of-range warning and golden frames.
-- [ ] 3.3 Implement `translate_captions` through the connected agent with id validation, one retry and character-share
+- [x] 3.3 Implement `translate_captions` through the connected agent with id validation, one retry and character-share
       word timing; CLI `ove captions translate`; verify mock-agent tests for success, wrong ids and no agent.
 
 ## 4. Integration checks

@@ -72,14 +72,35 @@ pub fn timed_words(fields: &Map<String, Value>, rel_us: Micros) -> Option<Vec<Ti
 #[derive(Default)]
 pub struct CaptionCache {
     words: HashMap<u64, Arc<Rgba>>,
+    /// Sizes of rasterised words, kept longer than the images: layout needs only these (the caption fit check
+    /// measures thousands of different words).
+    sizes: HashMap<u64, (u32, u32)>,
+}
+
+fn word_key(text: &str, st: &TextStyle) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    format!("{st:?}").hash(&mut h);
+    h.finish()
 }
 
 impl CaptionCache {
+    /// Width and height of a word's image in this style.
+    fn size_of(&mut self, text: &str, st: &TextStyle) -> (u32, u32) {
+        let key = word_key(text, st);
+        if let Some(s) = self.sizes.get(&key) {
+            return *s;
+        }
+        let img = self.word(text, st);
+        if self.sizes.len() > 50_000 {
+            self.sizes.clear();
+        }
+        self.sizes.insert(key, (img.w, img.h));
+        (img.w, img.h)
+    }
+
     fn word(&mut self, text: &str, st: &TextStyle) -> Arc<Rgba> {
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        text.hash(&mut h);
-        format!("{st:?}").hash(&mut h);
-        let key = h.finish();
+        let key = word_key(text, st);
         if let Some(img) = self.words.get(&key) {
             return img.clone();
         }
@@ -303,9 +324,9 @@ fn layout(
         let sz =
             if stacked && p.emphasis > 1.0 && w.text.chars().count() == longest { size * p.emphasis } else { size };
         let st = word_style(p, sz, p.color);
-        let img = cache.word(&text, &st);
+        let (iw, ih) = cache.size_of(&text, &st);
         let pad = pad_of(&st);
-        let (ww, wh) = ((img.w as f32 - 2.0 * pad).max(1.0), (img.h as f32 - 2.0 * pad).max(1.0));
+        let (ww, wh) = ((iw as f32 - 2.0 * pad).max(1.0), (ih as f32 - 2.0 * pad).max(1.0));
         let space = sz * 0.3 + p.letter_spacing * sz;
         let new_line = !laid.is_empty() && (stacked || x + space + ww > max_w);
         if new_line {

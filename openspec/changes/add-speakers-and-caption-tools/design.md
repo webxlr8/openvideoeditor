@@ -63,9 +63,15 @@ canvas aspect. CSS previews are removed.
 Alternative: keep CSS previews (they drift from the export).
 
 ### D7. Per-word styles
-Caption word timings gain an optional `style` with `color`, `scale` and `emphasis`. It prints in `timeline.tsx` and is
-typed in `timeline.d.ts`. Word animations still apply on top. The Inspector lets the person click a word to style it.
-Alternative: split a caption into several text items per styled word (breaks timing and editing).
+Per-word styles use the item's `textSpans` list, which add-viewer-interaction-and-text-fills added for text and caption
+items: a word index range with `color`, `scale` and `fontWeight` (emphasis is bold, weight 700), plus `fontStyle` and
+`backgroundColor`. It is in the schema, prints in `timeline.tsx`, is typed in `timeline.d.ts`, merges like any field,
+and apply drops spans past the last word with a warning naming the item (`textSpans.dropped`). The caption renderer
+already draws it, and word animations still apply on top. This change adds the Inspector part: click a word of the
+caption, then set its colour, size and emphasis; each change is one revision.
+Alternatives: a `style` inside each word timing (a second way to say the same thing, which print, merge and the
+renderer would all have to learn); split a caption into several text items per styled word (breaks timing and
+editing).
 
 ### D8. Translation through the agent
 `translate_captions {track, language}` asks the connected agent (in-app or external) for the text of each caption id
@@ -148,3 +154,16 @@ downloaded or committed). The reference marks each sentence where the voice is a
 
 Limits of these numbers: synthetic voices are easier to tell apart than real people, and the real-voice sample is
 short. A labelled real interview is on the owner checklist, with the macOS speed.
+
+### Captions (tasks 2.1, 3.1), Windows 11 x64, 2026-12-02
+
+| Measure | Result |
+| --- | --- |
+| Segmentation of a 1-hour transcript (10,800 words, about 3,000 different words), 2-line limit measured with the renderer's caption layout, release build, cold measurement cache | 9:16: 3.98 s (2,609 captions); 16:9: 2.83 s (1,380 captions) |
+| Same, debug build | 9:16: 4.77 s; 16:9: 3.33 s |
+| 2-line limit at 9:16 and 16:9 (`crates/ove-cli/tests/captions.rs`) | no caption above 2 lines at the reference size or at twice it; texts pinned in `tests/golden/captions-*.txt` |
+| Gallery previews (`crates/ove-render/tests/caption_preview.rs`) | all 21 styles: every preview frame equals the export frame at the same caption time, at 9:16 and 16:9 |
+
+The measurement cache keeps the size of every word it has drawn (layout needs only sizes), so each different word is
+rasterised once. Before that change the same 1-hour run took 13.1 s (debug), because the 600-image cache was cleared
+over and over.

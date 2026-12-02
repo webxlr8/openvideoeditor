@@ -44,6 +44,15 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
   const [job, setJob] = useState<Job>(null);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [styleScope, setStyleScope] = useState<"auto" | "all">("auto");
+  // Caption building limits (add-speakers-and-caption-tools D4); empty means no limit (characters: 42).
+  const [limits, setLimits] = useState<{ words: string; chars: string; lines: string; gap: string; case: string }>({
+    words: "",
+    chars: "42",
+    lines: "2",
+    gap: "0.5",
+    case: "asWritten",
+  });
+  const num = (s: string) => (s.trim() === "" || !Number.isFinite(Number(s)) ? null : Number(s));
 
   const refreshModels = useCallback(() => runCommand(commands.captionModels(), setModels, onError), [onError]);
   useEffect(refreshModels, [refreshModels]);
@@ -89,6 +98,13 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
       model,
       presetId: style,
       replace,
+      limits: {
+        maxWords: num(limits.words),
+        maxChars: num(limits.chars),
+        maxLines: num(limits.lines),
+        maxGap: num(limits.gap),
+        case: limits.case,
+      },
     });
     if (r.status === "error") setResult({ ok: false, text: r.error.message });
     else setJob({ stage: "start", fraction: 0, message: "Starting…" });
@@ -156,6 +172,40 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
             ))}
           </select>
         </label>
+        <div className="cap-limits" data-testid="caption-limits">
+          {(
+            [
+              ["words", "Words", "1"],
+              ["chars", "Characters", "1"],
+              ["lines", "Lines", "1"],
+              ["gap", "Close gaps (s)", "0.1"],
+            ] as const
+          ).map(([k, label, step]) => (
+            <label key={k} className="cap-limit">
+              {label}
+              <input
+                type="number"
+                min={k === "gap" ? 0 : 1}
+                max={k === "gap" ? 2 : undefined}
+                step={step}
+                value={limits[k]}
+                placeholder="no limit"
+                disabled={busy}
+                data-testid={`caption-limit-${k}`}
+                onChange={(e) => setLimits((l) => ({ ...l, [k]: e.target.value }))}
+              />
+            </label>
+          ))}
+          <label className="cap-limit">
+            Case
+            <select data-testid="caption-case" value={limits.case} disabled={busy} onChange={(e) => setLimits((l) => ({ ...l, case: e.target.value }))}>
+              <option value="asWritten">As spoken</option>
+              <option value="sentence">Sentence case</option>
+              <option value="upper">UPPER CASE</option>
+              <option value="lower">lower case</option>
+            </select>
+          </label>
+        </div>
         <button className={`toggle-row${replace ? " on" : ""}`} onClick={() => setReplace(!replace)} disabled={busy} data-testid="caption-replace">
           Replace captions already there <span className="switch" />
         </button>
@@ -218,7 +268,7 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
               }}
             >
               <span className="preset-preview cap-preview" data-pos={p.position}>
-                <CaptionSample preset={p} />
+                <CaptionSample preset={p} aspect={project.aspectRatio} />
               </span>
               <span className="preset-label">
                 {p.label}
@@ -235,6 +285,45 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
       </section>
 
       <section>
+        <div className="cap-head">
+          <h5 className="panel-sub">Subtitle files</h5>
+          <div className="chips-row">
+            <button
+              className="chip-sm"
+              data-testid="caption-import"
+              onClick={() => {
+                commands
+                  .importSubtitlesFile(null)
+                  .then((r) => {
+                    if (r.status === "error") onError?.(r.error);
+                    else if (r.data) onEdit(Promise.resolve({ status: "ok", data: r.data }));
+                  })
+                  .catch(() => undefined);
+              }}
+            >
+              Import SRT/VTT…
+            </button>
+            {(["srt", "vtt"] as const).map((f) => (
+              <button
+                key={f}
+                className="chip-sm"
+                data-testid={`caption-export-${f}`}
+                disabled={captions.length === 0}
+                onClick={() => {
+                  commands
+                    .exportSubtitlesFile(f, null, f === "vtt")
+                    .then((r) => {
+                      if (r.status === "error") onError?.(r.error);
+                      else if (r.data) setResult({ ok: true, text: `Saved ${r.data}.` });
+                    })
+                    .catch(() => undefined);
+                }}
+              >
+                Export {f.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="cap-head">
           <h5 className="panel-sub">Transcript</h5>
           <button

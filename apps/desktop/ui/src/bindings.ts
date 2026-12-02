@@ -406,6 +406,12 @@ export const commands = {
 	 */
 	importSubtitlesFile: (path: string | null) => typedError<ProjectView_Serialize | null, AppError>(__TAURI_INVOKE("import_subtitles_file", { path })),
 	/**
+	 *  A caption style's gallery preview (add-speakers-and-caption-tools D6): the frames of a short sample caption drawn
+	 *  by the export renderer at the project's aspect, as PNG data URLs for the gallery to loop. Cached per style and
+	 *  aspect.
+	 */
+	captionPreview: (presetId: string, aspect: string) => typedError<string[], AppError>(__TAURI_INVOKE("caption_preview", { presetId, aspect })),
+	/**
 	 *  Writes the first caption track as SRT or WebVTT (`format` srt | vtt), with WebVTT word timestamps when asked.
 	 *  `path: None` asks with a save dialog. Returns the path written, or `None` when cancelled.
 	 */
