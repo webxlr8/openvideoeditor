@@ -70,7 +70,7 @@ fn reject(doc: &Document, ops: Vec<Op>) -> ove_core::BatchError {
 
 #[test]
 fn fixtures_round_trip_byte_identical() {
-    for name in ["all-types.json", "unknown-fields.json"] {
+    for name in ["all-types.json", "unknown-fields.json", "timelines.json"] {
         let text = fixture(name);
         let doc = open(&text);
         assert_eq!(doc.to_string_pretty(), text, "{name}");
@@ -79,9 +79,10 @@ fn fixtures_round_trip_byte_identical() {
 
 #[test]
 fn fixture_covers_every_item_type() {
-    let doc = open(&fixture("all-types.json"));
+    // Nest and multicam items need more timelines; they are in timelines.json.
+    let docs = [open(&fixture("all-types.json")), open(&fixture("timelines.json"))];
     for t in ove_core::schema::ITEM_TYPES {
-        assert!(doc.project.items.values().any(|i| i.kind == *t), "missing {t}");
+        assert!(docs.iter().any(|d| d.project.items.values().any(|i| i.kind == *t)), "missing {t}");
     }
 }
 

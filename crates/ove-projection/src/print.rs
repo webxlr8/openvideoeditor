@@ -109,7 +109,37 @@ fn media_row(m: &MediaItem, doc: &Document, ctx: &PrintContext, name: &str) -> V
     vec![name.to_string(), m.id.clone(), kind, duration, res, status]
 }
 
-fn header(doc: &Document, ctx: &PrintContext, names: &BTreeMap<String, String>) -> String {
+/// The projection file of a timeline, relative to the bundle: `timeline.tsx` for the main timeline and
+/// `timelines/<id>.tsx` for the others (add-timelines-nesting-and-multicam D2).
+pub fn file_for(timeline: &str) -> String {
+    if timeline == schema::MAIN_TIMELINE { "timeline.tsx".into() } else { format!("timelines/{timeline}.tsx") }
+}
+
+/// The timeline a projection file path names (`timeline.tsx`, `timelines/<id>.tsx`), if any.
+pub fn timeline_for_file(path: &std::path::Path) -> Option<String> {
+    let name = path.file_name()?.to_str()?;
+    if name == "timeline.tsx" {
+        return Some(schema::MAIN_TIMELINE.into());
+    }
+    let parent = path.parent()?.file_name()?.to_str()?;
+    (parent == "timelines").then(|| name.strip_suffix(".tsx").map(str::to_string)).flatten()
+}
+
+/// Header lines naming the printed timeline and the project's timelines; none for a project with one timeline.
+fn timeline_lines(full: &Document, id: &str) -> Vec<String> {
+    if full.has_one_timeline() && id == schema::MAIN_TIMELINE {
+        return Vec::new();
+    }
+    let label = |t: &ove_core::model::Timeline| {
+        let kind = if t.kind == "edit" { String::new() } else { format!(" ({})", t.kind) };
+        format!("{} \"{}\"{kind}", t.id, full.timeline_name(&t.id))
+    };
+    let this = full.timeline(id).map(label).unwrap_or_else(|| id.to_string());
+    let all: Vec<String> = full.timelines_in_order().into_iter().map(label).collect();
+    vec![format!("timeline: {this} · file: {}", file_for(id)), format!("timelines: {}", all.join(", "))]
+}
+
+fn header(doc: &Document, ctx: &PrintContext, names: &BTreeMap<String, String>, timelines: &[String]) -> String {
     let mut h = String::new();
     let mut line = |s: &str| {
         if s.is_empty() {
@@ -124,6 +154,9 @@ fn header(doc: &Document, ctx: &PrintContext, names: &BTreeMap<String, String>) 
     line("Edit the elements below and apply with `ove source apply`. This header is informational:");
     line("edits to it are ignored, except `rev`, which names the revision this file was printed from.");
     line("");
+    for t in timelines {
+        line(t);
+    }
     line(&format!("aspect: {}", doc.project.aspect_ratio));
     line(&format!("duration: {}s", micros(doc.duration())));
     line(&format!("tracks: {} · items: {}", doc.project.tracks.len(), doc.project.items.len()));
@@ -173,6 +206,10 @@ fn header(doc: &Document, ctx: &PrintContext, names: &BTreeMap<String, String>) 
         })
         .unwrap_or_default();
     line(&format!("cast: {}", if cast.is_empty() { "(none)".into() } else { cast.join(", ") }));
+    // Project speakers (add-speakers-and-caption-tools): names and colours here are applied.
+    if let Some(s) = crate::speakers::header_line(doc) {
+        line(&s);
+    }
     if ctx.diagnostics.is_empty() {
         line("diagnostics: (none)");
     } else {
@@ -318,16 +355,35 @@ fn element(out: &mut String, indent: &str, tag: &str, attrs: &[(String, String)]
     }
 }
 
-/// Prints the projection of a document.
+/// Prints the projection of a document's main timeline (`timeline.tsx`).
 pub fn print(doc: &Document, ctx: &PrintContext) -> String {
+    print_timeline(doc, schema::MAIN_TIMELINE, ctx)
+}
+
+/// Prints the projection of one timeline of a document (see [`file_for`]). The header `rev` is the project's.
+pub fn print_timeline(full: &Document, id: &str, ctx: &PrintContext) -> String {
+    let view = if id == schema::MAIN_TIMELINE && full.has_one_timeline() {
+        std::borrow::Cow::Borrowed(full)
+    } else {
+        std::borrow::Cow::Owned(full.timeline_view(id))
+    };
+    let doc: &Document = &view;
     let names = media_names(doc);
-    let mut out = header(doc, ctx, &names);
+    let mut out = header(doc, ctx, &names, &timeline_lines(full, id));
     out.push_str("export default (\n");
-    let mut timeline_attrs = vec![("aspect".to_string(), attr_value(&Value::String(doc.project.aspect_ratio.clone())))];
+    let mut timeline_attrs = Vec::new();
+    if id != schema::MAIN_TIMELINE {
+        timeline_attrs.push(("id".to_string(), attr_value(&Value::String(id.to_string()))));
+        timeline_attrs.push(("name".to_string(), attr_value(&Value::String(full.timeline_name(id)))));
+    }
+    timeline_attrs.push(("aspect".to_string(), attr_value(&Value::String(doc.project.aspect_ratio.clone()))));
     if let Some(fps) = doc.project.extra.get("fps").map(normal::canon)
         && schema::project_field("fps").is_some_and(|f| !schema::is_default(f, &fps))
     {
         timeline_attrs.push(("fps".into(), attr_value(&fps)));
+    }
+    if let Some(t) = full.timeline(id).filter(|t| t.kind != "edit") {
+        timeline_attrs.push(("kind".into(), attr_value(&Value::String(t.kind.clone()))));
     }
     element(&mut out, "  ", "timeline", &timeline_attrs, false);
     for m in doc.markers_in_order() {

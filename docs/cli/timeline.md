@@ -15,9 +15,9 @@ While another process has the project open for writing, `source apply` and `undo
 
 | Command | Does |
 |---|---|
-| `ove source print <project> [--from <line>] [--lines <n>]` | Print the projection of the current revision (`timeline.tsx` content). |
-| `ove source check <project> [file] [--prefer file\|editor]` | Parse, validate and plan an apply without changing anything. `file` defaults to the bundle's `timeline.tsx`; `-` reads stdin. |
-| `ove source apply <project> [file] [--prefer file\|editor]` | Merge the file onto the current document as one revision (none if nothing changed). |
+| `ove source print <project> [--from <line>] [--lines <n>] [--timeline <id>]` | Print the projection of the current revision (`timeline.tsx` content, or `timelines/<id>.tsx` with `--timeline`). |
+| `ove source check <project> [file] [--prefer file\|editor] [--timeline <id>]` | Parse, validate and plan an apply without changing anything. `file` defaults to the bundle's `timeline.tsx` (`timelines/<id>.tsx` with `--timeline`); `-` reads stdin. |
+| `ove source apply <project> [file] [--prefer file\|editor] [--timeline <id>]` | Merge the file onto the current document as one revision (none if nothing changed). A file changes only the timeline its root `<timeline id>` names (the main timeline without one); `--timeline` must agree with it (`timeline.mismatch`). |
 | `ove verify <project>` | Lints: overlaps, gaps on the main track, clips past their source, missing/offline media, pending items, and (warning `text.outsideTitleSafe`) text or captions outside the title-safe area (5 % in from each edge) at a sampled time, naming the item and the time. Exit 1 when any finding is an error. |
 | `ove history <project>` | Revisions, oldest first: rev, source, summary, and who made it (actor kind and client name) when recorded. |
 | `ove undo <project> [rev]` | Revert the latest revision, whoever made it, or return to revision `rev`, as a new revision (source `undo`). |
@@ -110,4 +110,31 @@ is refused (`keyframe.effect.exists` / `keyframe.effect.param`), naming the effe
 ```tsx
 <video id="i_clip" start={0} end={4} src="clip" effects={[{id: "b", type: "zoom-blur", intensity: 0}]}
   keyframeTracks={[{property: "effects.b.intensity", keyframes: [{time: 0, value: 0}, {time: 1, value: 20}]}]} />
+```
+
+## Text fills, tilt and per-word styles
+
+- `textFill` on a title: `color` (default), `footage` (the picture below shows through the letters; the rest of the
+  box is `footageMatteColor`, black by default) or `inverted` (the inverse of the picture below).
+- `transform.rotationX` / `rotationY` tilt a title in perspective, -80 to 80 degrees (positive takes the top or the
+  right edge away). `ove geometry` reports the tilted corners.
+- `textSpans` on titles and captions style words by index (0-based; captions count the words of the caption text):
+  `{from, to, color, fontWeight, fontStyle, backgroundColor, scale}`. Text and caption animations still apply. When an
+  edit changes the words, spans past the last word are dropped and `source check` / `apply` warn
+  `textSpans.dropped`, naming the item.
+
+```tsx
+<text id="i_t" start={0} end={4} textContent="Big sale today" textFill="footage" footageMatteColor="#101820"
+  transform={{rotationY: 25}} textSpans={[{from: 1, to: 1, color: "#ffdd00", scale: 1.4}]} />
+```
+
+## Lottie items
+
+`<lottie>` plays a Lottie animation (a `.json` or `.lottie` file added as media) drawn from its vectors at the output
+size: `speed` (default 1), `loop` (default false), `holdLast` (default true: the last frame stays when the animation
+ends before the item) and `colorSlots` (colour overrides by the animation's slot id). `ove source check` warns about
+features the renderer does not support (such as expressions); the rest of the animation still plays.
+
+```tsx
+<lottie id="i_l" start={2} end={5} src="badge" loop={true} colorSlots={{accent: "#ff3366"}} />
 ```

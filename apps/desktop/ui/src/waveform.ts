@@ -133,10 +133,13 @@ export function drawWaveform(
   height: number,
   gainOf: (x: number) => number,
   color = "rgba(190, 220, 255, 0.75)",
+  /** A column's own colour (the speaker tint), when it has one. */
+  colorOf?: (x: number) => string | null,
 ): number {
   ctx.clearRect(0, 0, width, height);
   if (peaks.status !== "ready" || !peaks.bins || !peaks.channels) return 0;
   ctx.fillStyle = color;
+  let fill = color;
   const mid = height / 2;
   let drawn = 0;
   for (let x = 0; x < width; x++) {
@@ -152,6 +155,11 @@ export function drawWaveform(
     const top = Math.max(0, mid - hi * g * mid);
     const bottom = Math.min(height, mid - lo * g * mid);
     if (bottom - top >= 0.5) {
+      const want = colorOf?.(x) ?? color;
+      if (want !== fill) {
+        fill = want;
+        ctx.fillStyle = want;
+      }
       ctx.fillRect(x, top, 1, bottom - top);
       drawn++;
     }

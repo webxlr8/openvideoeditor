@@ -104,7 +104,7 @@ fn color_examples() {
 #[test]
 fn project_examples() {
     let (d, lib) = setup();
-    assert_eq!(run_examples("project.md", &lib, d.path()), 7);
+    assert_eq!(run_examples("project.md", &lib, d.path()), 8);
     let out = ove(&lib, d.path(), &["project", "show", "PromoV2", "--json"]);
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["aspectRatio"], "9:16");
@@ -177,11 +177,24 @@ fn skills_examples() {
 #[test]
 fn interchange_examples_and_round_trip() {
     let (d, lib) = setup();
-    assert_eq!(run_examples("interchange.md", &lib, d.path()), 7);
-    // The import above added the exported tracks again: the title now exists twice, the pending clip too.
+    assert_eq!(run_examples("interchange.md", &lib, d.path()), 10);
+    let fcp = std::fs::read_to_string(d.path().join("cut-fcp.fcpxml")).unwrap();
+    assert!(fcp.contains("<fcpxml version=\"1.13\">") && fcp.contains("ove-target: fcp;"), "{fcp}");
+    assert!(!d.path().join("cut-resolve.fcpxml").exists(), "a refused export writes nothing");
+    let out = ove(
+        &lib,
+        d.path(),
+        &["timeline", "export", "Demo", "r.fcpxml", "--target", "resolve", "--version", "1.14", "--json"],
+    );
+    let e: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(e["error"]["code"], "format.unsupported");
+    assert_eq!(e["error"]["message"], "DaVinci Resolve does not open FCPXML 1.14; use 1.10, 1.11, 1.12");
+    // The OTIO import above added the exported track again, whole (lossless OTIO keeps its name): the title and the
+    // pending clip now exist twice.
     let v: Value = serde_json::from_slice(&ove(&lib, d.path(), &["source", "print", "Demo", "--json"]).stdout).unwrap();
     let text = v["text"].as_str().unwrap();
-    assert_eq!(text.matches("Imported").count(), 1, "{text}");
+    assert_eq!(text.matches("Imported").count(), 0, "{text}");
+    assert_eq!(text.matches("wide shot").count(), 2, "{text}");
     assert_eq!(text.matches("textContent=\"Hi\"").count(), 2, "{text}");
     let fcpxml = std::fs::read_to_string(d.path().join("cut.fcpxml")).unwrap();
     assert!(fcpxml.contains("1001/30000s"), "{fcpxml}");

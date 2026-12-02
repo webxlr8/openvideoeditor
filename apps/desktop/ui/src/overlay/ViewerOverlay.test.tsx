@@ -191,6 +191,34 @@ describe("viewer overlay", () => {
     expect(screen.getByTestId("viewer-overlay").getAttribute("data-playing")).toBe("true");
   });
 
+  it("tilts a title with one revision per drag; other layers have no tilt handles", async () => {
+    const p = await project([TITLE, { ...CLIP, transform: { scale: 0.5 } }]);
+    render(<Harness start={p} selected={["title"]} />);
+    const side = await screen.findByTestId("handle-tilt-y");
+    expect(screen.getByTestId("handle-tilt-x")).toBeTruthy();
+    const before = await rev();
+    const [x, y] = [Number(side.getAttribute("x")) + 5, Number(side.getAttribute("y")) + 5];
+    // 50 px right is 20° about the vertical axis.
+    drag(side, x, y, x + 50, y);
+    await waitFor(async () => expect(((await detail("title")).transform as Fields).rotationY).toBe(20));
+    expect(await rev()).toBe(before + 1);
+    expect(calls().some((c) => c.startsWith("viewerPreview:title:") && c.includes("rotationY"))).toBe(true);
+    // Up 30 px on the bottom handle tilts about the horizontal axis; Shift snaps to 15° steps.
+    const bottom = screen.getByTestId("handle-tilt-x");
+    const [bx, by] = [Number(bottom.getAttribute("x")) + 5, Number(bottom.getAttribute("y")) + 5];
+    drag(bottom, bx, by, bx, by - 30, { shift: true });
+    await waitFor(async () => expect(((await detail("title")).transform as Fields).rotationX).toBe(15));
+    expect(((await detail("title")).transform as Fields).rotationY).toBe(20);
+    expect(await rev()).toBe(before + 2);
+  });
+
+  it("clips get no tilt handles", async () => {
+    const p = await project([{ ...CLIP, transform: { scale: 0.5 } }]);
+    render(<Harness start={p} selected={["clip"]} />);
+    await screen.findByTestId("overlay-handles");
+    expect(screen.queryByTestId("handle-tilt-y")).toBeNull();
+  });
+
   it("a plain update still works through the edit helper", async () => {
     // Guards the test project: the mock applies transform edits the way the overlay sends them.
     await project([CLIP]);

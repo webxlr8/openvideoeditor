@@ -37,6 +37,7 @@ export function shortcutGroups(): { group: string; keys: [string, string][] }[] 
         [`${k("insert")} / ${k("overwrite")}`, "Insert / overwrite with the source clip at the playhead"],
         [`${k("markIn")} / ${k("markOut")} / ${k("markClip")}`, "Mark in / out / the selected clip"],
         [k("addMarker"), "Add a marker at the playhead"],
+        ["1 – 9", "Multicam: switch the program to that angle at the playhead"],
         [`${MOD} C / ${MOD} V`, "Copy / paste at the playhead"],
         [`${MOD} A`, "Select all on the track"],
         [`${MOD} Z / ⇧${MOD} Z`, "Undo / redo"],

@@ -2756,3 +2756,84 @@ pre.set-code {
 .timecode-input:focus-visible {
   border-color: var(--accent);
 }
+
+/* Timeline tabs and the multicam angle grid (add-timelines-nesting-and-multicam). */
+.timeline-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px 6px 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border, #333);
+}
+.timeline-tab {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+}
+.timeline-tab > button,
+button.timeline-tab {
+  background: none;
+  border: none;
+  color: inherit;
+  padding: 4px 10px;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.timeline-tab.active > button {
+  opacity: 1;
+  border-bottom: 2px solid var(--accent, #4c8bf5);
+}
+.timeline-tab.closed {
+  font-style: italic;
+}
+.timeline-tab .tab-close {
+  padding: 2px 6px;
+}
+.tab-kind,
+.angle-tag {
+  opacity: 0.7;
+  font-size: 11px;
+}
+.angle-grid {
+  display: flex;
+  gap: 6px;
+  padding: 4px 6px;
+}
+.angle-grid .angle {
+  position: relative;
+  width: 96px;
+  height: 54px;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: #222 center / cover no-repeat;
+  color: #fff;
+  cursor: pointer;
+  text-shadow: 0 1px 2px #000;
+}
+.angle-grid .angle.live {
+  border-color: var(--danger, #e5484d);
+}
+.angle-grid .angle-number {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-weight: 600;
+}
+.angle-grid .angle-label {
+  position: absolute;
+  bottom: 2px;
+  left: 4px;
+  font-size: 11px;
+}
+
+/* Per-word caption styles in the Inspector (add-speakers-and-caption-tools D7). */
+.word-styles .chip-sm.styled {
+  text-decoration: underline;
+}
+.word-styles .word-style-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}

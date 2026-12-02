@@ -63,6 +63,10 @@
           "lines": {
             "type": "integer",
             "description": "Number of lines"
+          },
+          "timeline": {
+            "type": "string",
+            "description": "Timeline id; leave it out for the main timeline (timeline.tsx). Other timelines print as timelines/<id>.tsx and their text names the timeline in its root <timeline id>"
           }
         },
         "required": [],
@@ -87,6 +91,10 @@
           "source": {
             "type": "string",
             "description": "The full edited timeline.tsx text"
+          },
+          "timeline": {
+            "type": "string",
+            "description": "Timeline id; leave it out for the main timeline (timeline.tsx). Other timelines print as timelines/<id>.tsx and their text names the timeline in its root <timeline id>"
           },
           "prefer": {
             "type": "string",
@@ -145,6 +153,10 @@
           "source": {
             "type": "string",
             "description": "Complete replacement projection text (instead of edits)"
+          },
+          "timeline": {
+            "type": "string",
+            "description": "Timeline id; leave it out for the main timeline (timeline.tsx). Other timelines print as timelines/<id>.tsx and their text names the timeline in its root <timeline id>"
           },
           "prefer": {
             "type": "string",
@@ -847,7 +859,7 @@
     },
     {
       "name": "export_timeline_file",
-      "description": "Write the timeline for another editor: FCPXML (Final Cut, Resolve), XML (Premiere), EDL or OTIO — chosen by the file extension.",
+      "description": "Write the timeline for another editor: FCPXML (Final Cut, Resolve), XML (Premiere), EDL or OTIO — chosen by the file extension. Returns what the file will not carry.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -862,6 +874,14 @@
           "fps": {
             "type": "number",
             "description": "Frame rate (default 30; 29.97 and 23.976 allowed)"
+          },
+          "target": {
+            "type": "string",
+            "description": "FCPXML only: the editor it is for, resolve (default) or fcp"
+          },
+          "version": {
+            "type": "string",
+            "description": "FCPXML only: format version 1.10 (default) to 1.14; resolve opens 1.10 to 1.12"
           }
         },
         "required": [
@@ -892,10 +912,68 @@
           "fps": {
             "type": "number",
             "description": "Frame rate of an EDL (default 30)"
+          },
+          "target": {
+            "type": "string",
+            "description": "FCPXML only: read it as written for resolve or fcp (default: as the file says)"
+          },
+          "version": {
+            "type": "string",
+            "description": "FCPXML only: refuse the file unless it is this version (1.10 to 1.14)"
           }
         },
         "required": [
           "file"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "package_project",
+      "description": "Copy a project and every media file it uses into one folder that opens on another computer (media deduplicated by content; offline files listed). Runs in the export queue: returns a job id (follow it with job_status), or with `wait` the package path and report.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "dest": {
+            "type": "string",
+            "description": "The package folder to create (must not exist)"
+          },
+          "trim_to_used": {
+            "type": "boolean",
+            "description": "Copy only the used ranges of video and audio files, plus handles"
+          },
+          "handles": {
+            "type": "number",
+            "description": "Seconds kept each side of a used range when trimming (default 2)"
+          },
+          "include_proxies": {
+            "type": "boolean",
+            "description": "Copy the project's proxies too"
+          },
+          "zip": {
+            "type": "boolean",
+            "description": "Write <dest>.zip instead of a folder"
+          },
+          "strict": {
+            "type": "boolean",
+            "description": "Fail when any media file is offline"
+          },
+          "wait": {
+            "type": "boolean",
+            "description": "Return when the package is done, with its report"
+          }
+        },
+        "required": [
+          "dest"
         ],
         "additionalProperties": false
       },
@@ -2768,7 +2846,7 @@
     },
     {
       "name": "edit_keyframes",
-      "description": "Set, add or remove the keyframes of one property of one item, as one revision. Properties: x, y, scale, rotation, opacity, gaussianBlur, borderRadius, volume (sound items, 0-200), crop.top, crop.right, crop.bottom, crop.left (percent). Times are seconds from the item's start and must lie inside the item (`keyframe.outOfRange` otherwise). Each keyframe may set `easing` for the segment that starts at it (linear, ease-in, ease-out, ease-in-out, hold: keep the value until the next keyframe). `set` replaces the list (empty removes it), `add` adds or replaces keyframes at their times, `remove` takes times.",
+      "description": "Set, add or remove the keyframes of one property of one item, as one revision. Properties: x, y, scale, rotation, opacity, gaussianBlur, borderRadius, volume (sound items, 0-200), crop.top, crop.right, crop.bottom, crop.left (percent). Times are seconds from the item's start and must lie inside the item (`keyframe.outOfRange` otherwise). Each keyframe may set `easing` for the segment that starts at it (linear, ease-in, ease-out, ease-in-out, hold: keep the value until the next keyframe). `set` replaces the list (empty removes it), `add` adds or replaces keyframes at their times, `remove` takes times. gaussianBlur keyframes are saved but not rendered yet: the receipt lists a `keyframe.notRendered` finding.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3012,6 +3090,706 @@
         },
         "required": [
           "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_timelines",
+      "description": "List the project's timelines: id, name, kind (edit or multicam), aspect ratio, frame rate, duration, tracks and items, its projection file (timeline.tsx for the main timeline tl_main, timelines/<id>.tsx for the others) and the nest or multicam items that show it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "new_timeline",
+      "description": "Add an empty timeline as one revision. Aspect ratio and frame rate default to the project's. Edit it with print_timeline and apply_timeline and their `timeline` argument.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Timeline name"
+          },
+          "aspect": {
+            "type": "string",
+            "description": "16:9, 4:3, 3:4, 9:16, 1:1 or 4:5 (default the project's)"
+          },
+          "fps": {
+            "type": "number",
+            "description": "Frame rate (default the project's)"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rename_timeline",
+      "description": "Rename a timeline as one revision.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "timeline": {
+            "type": "string",
+            "description": "Timeline id"
+          },
+          "name": {
+            "type": "string",
+            "description": "New name"
+          }
+        },
+        "required": [
+          "timeline",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "remove_timeline",
+      "description": "Remove a timeline with its tracks and items as one revision. Refused for the main timeline and for a timeline a nest or multicam item shows (timeline.inUse lists them).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "timeline": {
+            "type": "string",
+            "description": "Timeline id"
+          }
+        },
+        "required": [
+          "timeline"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "nest_items",
+      "description": "Nest items: move them (with their link partners) into a new timeline and put one nest item in their place, as one revision. Item ids do not change, so markers and references stay valid. Refused (nest.overlap) when other items overlap the selection's range on every one of its tracks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Ids of the items to nest (all in one timeline)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the new timeline (default Nest N)"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "flatten_nest",
+      "description": "Flatten a nest: put its timeline's items back in place of the nest item, with times mapped and clipped to the nest's range, as one revision. Item ids are kept when no other nest shows that timeline (it is then removed); otherwise copies are made. Warnings name the nest's looks (grade, effects, transform, …) that were not kept.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "item": {
+            "type": "string",
+            "description": "Id of the nest item"
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_multicam",
+      "description": "Make a multicam group from two or more camera and microphone files, as one revision: one member track per file (role angle, mic or both), synced by their sound to the first file, with a confidence per member; a file that shares no sound stays at 0 and is reported with low confidence. With program (default true), a program item showing the first camera is added at the end of the main timeline. Switch angles with switch_angle.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Media ids or names, first the reference"
+          },
+          "name": {
+            "type": "string",
+            "description": "Group name (default Multicam)"
+          },
+          "program": {
+            "type": "boolean",
+            "description": "Add a program item to the main timeline (default true)"
+          },
+          "sync": {
+            "type": "boolean",
+            "description": "Sync the members by sound (default true)"
+          }
+        },
+        "required": [
+          "media"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "switch_angle",
+      "description": "Switch the angle (or the audio members) of multicam program items from `from` to `to` seconds, as one revision: the items are split at the range edges and only the inside changes, so timing and sync stay. Without `to`, the switch runs to the end of the program item at `from`. Refused with multicam.noCoverage and the uncovered times when the angle has no footage in the range.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "from": {
+            "type": "number",
+            "description": "Start of the range, seconds"
+          },
+          "to": {
+            "type": "number",
+            "description": "End of the range, seconds (default: the end of the program item at `from`)"
+          },
+          "angle": {
+            "type": "string",
+            "description": "Angle member: track id, label, or its number in the group (1, 2, …)"
+          },
+          "audio": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Audio members (track ids or labels)"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Program items to switch (default every program item in the range)"
+          },
+          "timeline": {
+            "type": "string",
+            "description": "Timeline holding the program items (default the main timeline)"
+          }
+        },
+        "required": [
+          "from"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "show_multicam",
+      "description": "The program cut: every multicam program item in time order with its range and its angle and audio members (ids and labels), and the groups with their members.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "timeline": {
+            "type": "string",
+            "description": "Timeline holding the program items (default the main timeline)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "fork_version",
+      "description": "Fork a named version into a new timeline, as one revision: the version's main timeline (or `source`) is copied with new ids, remembering where each came from. Edit the fork like any timeline, then bring its changes back with port_version.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Version name"
+          },
+          "title": {
+            "type": "string",
+            "description": "Name of the new timeline (default: the version name)"
+          },
+          "source": {
+            "type": "string",
+            "description": "Timeline of the version to fork (default the main timeline)"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "port_version",
+      "description": "Port a fork's changes back onto the timeline it was forked from, as one revision, with the three-way merge (base: the version it was forked from). Edits made to the source since then are kept; conflicts follow `prefer` (file: the fork wins, the default; editor: the source wins) and are listed. A fork with no edits changes nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "timeline": {
+            "type": "string",
+            "description": "The fork's timeline id"
+          },
+          "prefer": {
+            "type": "string",
+            "description": "file (the fork wins conflicts, default) or editor (the source wins)"
+          }
+        },
+        "required": [
+          "timeline"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "identify_speakers",
+      "description": "Find who speaks when in media files, on this computer (no network), and give the same person the same speaker in every file, as one revision: new speakers are added to the project's speaker list (S1, S2, … with a colour) and each file's speakers are recorded. Files already identified keep their speakers (and any corrections) unless `redo`. Matching does not depend on the order files were analysed. Analysis is cached per file. When the speaker model is not installed the result is `status: modelNotInstalled` with its size and how the person installs it; nothing is downloaded and nothing changes. Rename speakers with update_speaker or in the timeline.tsx header line `speakers:`.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Media ids or names (default: every media file with sound)"
+          },
+          "threshold": {
+            "type": "number",
+            "description": "How alike two stretches of one file must sound to be one speaker, 0.2–0.9 (default 0.45; higher finds more speakers)"
+          },
+          "match": {
+            "type": "number",
+            "description": "How alike speakers of two files must sound to be one person, 0.2–0.9 (default 0.5)"
+          },
+          "redo": {
+            "type": "boolean",
+            "description": "Identify again files that already have speakers (their corrections are replaced)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_speakers",
+      "description": "The project's speakers (id, name, colour) with how long each speaks in each media file, and the files not identified yet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_speaker",
+      "description": "Rename or recolour a project speaker, as one revision. Refused with speaker.unknown when the id does not exist.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "id": {
+            "type": "string",
+            "description": "Speaker id (S1, S2, … from list_speakers)"
+          },
+          "name": {
+            "type": "string",
+            "description": "New name"
+          },
+          "color": {
+            "type": "string",
+            "description": "New colour, #rrggbb"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "merge_speakers",
+      "description": "Merge speaker `from` into speaker `into`, as one revision: in one media file when `media` is given (other files are unchanged), else in every file, and then `from` leaves the speaker list. Refused with speaker.unknown naming the id when either does not exist.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "from": {
+            "type": "string",
+            "description": "Speaker id to merge away"
+          },
+          "into": {
+            "type": "string",
+            "description": "Speaker id that keeps the words"
+          },
+          "media": {
+            "type": "string",
+            "description": "Only in this media file"
+          }
+        },
+        "required": [
+          "from",
+          "into"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "split_speaker",
+      "description": "Split a speaker in one media file in two, as one revision: the speaker's largest stretch of voice in that file is divided by sound, and the second part becomes a new speaker. Refused with speaker.unknown when the id does not exist, and speaker.cannotSplit when the speaker has too little voice in that file.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "id": {
+            "type": "string",
+            "description": "Speaker id to split"
+          },
+          "media": {
+            "type": "string",
+            "description": "Media id or name"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the new speaker (default its id)"
+          }
+        },
+        "required": [
+          "id",
+          "media"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "caption_from_transcript",
+      "description": "Build caption items from the timeline transcript (transcribe_media first), as one revision with apply, else a dry run listing the captions. Captions break at sentence ends and long pauses; a caption over a limit splits at a clause boundary, else near its middle. Limits: wordsPerCaption, maxChars (default 42), maxLines (measured with the caption style's real text layout at the project's canvas size, so it matches the export), and maxGap (0–2 s, default 0.5: shorter gaps between captions are closed). case: asWritten (default), upper, lower or sentence. A word longer than a limit gets its own caption and a warning naming it. The captions go on the caption track, replacing captions they overlap when replace is true, else on a new caption track.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "wordsPerCaption": {
+            "type": "integer",
+            "description": "Most words per caption"
+          },
+          "maxChars": {
+            "type": "integer",
+            "description": "Most characters per caption, spaces included (default 42)"
+          },
+          "maxLines": {
+            "type": "integer",
+            "description": "Most lines a caption may draw on with its style"
+          },
+          "maxGap": {
+            "type": "number",
+            "description": "Close gaps between captions up to this many seconds, 0–2 (default 0.5)"
+          },
+          "case": {
+            "type": "string",
+            "description": "asWritten (default), upper, lower or sentence"
+          },
+          "preset": {
+            "type": "string",
+            "description": "Caption style id (default the default style)"
+          },
+          "language": {
+            "type": "string",
+            "description": "Use the transcripts in this language (ISO 639-1)"
+          },
+          "trackName": {
+            "type": "string",
+            "description": "Name of a new caption track"
+          },
+          "clips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Only the words of these clips (default every clip with a transcript)"
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Replace captions the new ones overlap on the caption track (default false: a new track)"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "Add the captions (default false: a dry run)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "import_subtitles",
+      "description": "Import an SRT or WebVTT file as caption items on a new caption track, keeping the file's timing, as one revision. Markup tags are removed and HTML entities decoded; UTF-8 with or without a byte-order mark, UTF-16 and Windows-1252 files read correctly. A cue with an unreadable time line fails the import with its line number, and nothing changes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "file": {
+            "type": "string",
+            "description": "Path of the .srt or .vtt file"
+          },
+          "trackName": {
+            "type": "string",
+            "description": "Name of the new caption track (default the file name)"
+          },
+          "offset": {
+            "type": "number",
+            "description": "Seconds added to every cue (default 0)"
+          },
+          "preset": {
+            "type": "string",
+            "description": "Caption style id for the new items"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "export_subtitles",
+      "description": "Write a caption track as an SRT or WebVTT file (format from `format` or the file extension). wordTimestamps adds WebVTT word timestamps from the captions' word timings. Refused with captions.none when the project has no caption track with captions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "out": {
+            "type": "string",
+            "description": "Path of the file to write (.srt or .vtt)"
+          },
+          "format": {
+            "type": "string",
+            "description": "srt or vtt (default from the extension)"
+          },
+          "track": {
+            "type": "string",
+            "description": "Caption track id or name (default the first caption track with captions)"
+          },
+          "wordTimestamps": {
+            "type": "boolean",
+            "description": "WebVTT only: add word timestamps"
+          }
+        },
+        "required": [
+          "out"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "translate_captions",
+      "description": "Translate a caption track into another language as a new caption track with the same timings and `language` set, as one revision; word highlights move through the translated words (word times spread by character share). You are the translator: call first without `translations` to get each caption's id and text (nothing changes), then again with `translations`, an object of caption id to translated text covering every id exactly. Missing or unknown ids are refused with captions.translationIds naming them, and nothing changes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "language": {
+            "type": "string",
+            "description": "Target language (ISO 639-1, for example es)"
+          },
+          "track": {
+            "type": "string",
+            "description": "Caption track id or name (default the first caption track with captions)"
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Caption id to translated text, for every caption of the track (leave out to get the captions)"
+          }
+        },
+        "required": [
+          "language"
         ],
         "additionalProperties": false
       },

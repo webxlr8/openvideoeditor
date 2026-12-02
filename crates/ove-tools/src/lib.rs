@@ -86,14 +86,16 @@ fn distance(a: &str, b: &str) -> usize {
 /// Up to three tool names on `surface` closest to `name` (shared words count, then edit distance).
 pub fn suggest(name: &str, surface: Surface) -> Vec<&'static str> {
     let words: Vec<&str> = name.split('_').filter(|w| !w.is_empty()).collect();
-    let mut scored: Vec<(usize, &'static str)> = tools_on(surface)
+    // Ties go to the smaller edit distance, then the name.
+    let mut scored: Vec<(usize, usize, &'static str)> = tools_on(surface)
         .map(|t| {
             let shared = t.name.split('_').filter(|w| words.contains(w)).count();
-            (distance(name, t.name).saturating_sub(shared * 4), t.name)
+            let d = distance(name, t.name);
+            (d.saturating_sub(shared * 4), d, t.name)
         })
         .collect();
     scored.sort();
-    scored.into_iter().take(3).map(|(_, n)| n).collect()
+    scored.into_iter().take(3).map(|(_, _, n)| n).collect()
 }
 
 /// The refusal for a tool name that does not exist on `surface`.

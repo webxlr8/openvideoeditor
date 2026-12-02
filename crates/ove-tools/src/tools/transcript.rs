@@ -68,7 +68,17 @@ pub fn words_of(bundle: &Path, doc: &Document, a: &Args) -> Result<TimelineWords
         timeline::source_clips(doc, &ids, &resolve).map_err(|e| Fail::new("transcript.noClips", e.to_string()))?
     };
     let transcripts = cached(bundle, doc, &clips, a.str("model"), a.str("language"));
-    let (words, untranscribed) = timeline::words(&clips, &transcripts);
+    let (mut words, untranscribed) = timeline::words(&clips, &transcripts);
+    // Speakers of identified media (add-speakers-and-caption-tools).
+    if doc.project.extra.contains_key("speakers") {
+        let spans: Vec<(String, i64, i64)> = words
+            .iter()
+            .map(|w| (w.media_id.clone(), (w.source_start * 1e6).round() as i64, (w.source_end * 1e6).round() as i64))
+            .collect();
+        for (w, s) in words.iter_mut().zip(crate::tools::speakers::label_words(bundle, doc, &spans)) {
+            w.speaker = s;
+        }
+    }
     Ok((words, untranscribed, clips))
 }
 
@@ -308,6 +318,17 @@ pub fn get_transcript(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> 
                 format!(" · not transcribed yet: {}", page.untranscribed.join(", "))
             }
         );
+        let names: std::collections::HashMap<String, String> =
+            crate::tools::speakers::speakers(p.doc()).into_iter().map(|s| (s.id, s.name)).collect();
+        let runs = timeline::speaker_runs(&page.words, &|id| names.get(id).cloned().unwrap_or_else(|| id.to_string()));
+        if !runs.is_empty() {
+            for r in &runs {
+                text.push_str(&format!("\n[{} {}] {:.2}\t{:.2}\t{} words", r.speaker, r.name, r.start, r.end, r.words));
+            }
+            if let Value::Object(m) = &mut v {
+                m.insert("speakerRuns".into(), json!(runs));
+            }
+        }
         if segments_mode {
             let segs = timeline::segments(&page.words);
             for s in &segs {

@@ -8,9 +8,15 @@ type Aspect = "16:9" | "4:3" | "3:4" | "9:16" | "1:1" | "4:5";
 type TrackKind = "video" | "audio" | "caption" | "adjustment" | "layout";
 
 interface TimelineProps {
+  /** Timeline id: absent in timeline.tsx (the main timeline); the file's timeline in timelines/<id>.tsx. */
+  id?: string;
+  /** Timeline name. */
+  name?: string;
   aspect?: Aspect;
   /** Timeline frame rate; edits snap to its frame grid. */
   fps?: number;
+  /** edit, or multicam for a multicam group. */
+  kind?: "edit" | "multicam";
   children?: unknown;
 }
 
@@ -47,6 +53,10 @@ interface TrackProps {
   muted?: boolean;
   /** Ripple edits on other tracks shift this track's items too. */
   syncLock?: boolean;
+  /** Multicam member role: angle (picture), mic (sound) or both. */
+  role?: "angle" | "mic" | "both";
+  /** Multicam member label shown in the angle grid. */
+  label?: string;
   children?: unknown;
   [attribute: string]: unknown;
 }
@@ -77,7 +87,7 @@ interface ClipProps extends ItemBase {
   /** Link group: items with the same value move, trim, slip and delete together. */
   link?: string;
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -140,7 +150,7 @@ interface ImageProps extends ItemBase {
   /** Link group: items with the same value move, trim, slip and delete together. */
   link?: string;
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -189,7 +199,7 @@ interface AudioProps extends ItemBase {
   /** Link group: items with the same value move, trim, slip and delete together. */
   link?: string;
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -285,8 +295,14 @@ interface TextProps extends ItemBase {
   backgroundPadding?: number;
   /** Text animation preset and parameters. */
   textAnimation?: { preset?: string; [key: string]: unknown };
+  /** How the letters are filled: color (the text colour), footage (the composite below shows through the letters; the rest of the box is footageMatteColor) or inverted (the inverse of the composite below). */
+  textFill?: "color" | "footage" | "inverted";
+  /** Colour around the letters of a footage fill (default black). */
+  footageMatteColor?: string;
+  /** Per-word styles by word index; spans past the last word are dropped on apply. */
+  textSpans?: { from?: number; to?: number; color?: string; fontWeight?: unknown; fontStyle?: "normal" | "italic"; backgroundColor?: string; scale?: number; [key: string]: unknown }[];
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -346,8 +362,10 @@ interface CaptionProps extends ItemBase {
   captionTextColor?: string;
   /** Active-word highlight colour. */
   captionHighlightColor?: string;
+  /** Per-word styles by word index of the caption text; spans past the last word are dropped on apply. */
+  textSpans?: { from?: number; to?: number; color?: string; fontWeight?: unknown; fontStyle?: "normal" | "italic"; backgroundColor?: string; scale?: number; [key: string]: unknown }[];
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -394,7 +412,7 @@ interface CodeProps extends ItemBase {
   /** Motion-graphics composition (pure JSX of {time, width, height, assets}). */
   codeComposition?: { source?: string; template?: string; props?: unknown; width?: number; height?: number; assets?: unknown; [key: string]: unknown };
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -445,7 +463,7 @@ interface AdjustmentProps extends ItemBase {
   /** LUT blend amount. */
   lutIntensity?: number;
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -496,7 +514,7 @@ interface ShaderProps extends ItemBase {
   /** Shader layer definition. */
   shaderComposition?: { source?: string; template?: string; params?: unknown; controls?: unknown; amount?: number; fadeIn?: Seconds; fadeOut?: Seconds; region?: "all" | "subject" | "background"; defaults?: unknown; [key: string]: unknown };
   /** Position, scale, rotation, flip. */
-  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; [key: string]: unknown };
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
   crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
   /** Opacity. */
@@ -527,6 +545,193 @@ interface ShaderProps extends ItemBase {
   autoReframe?: boolean;
 }
 
+interface LottieProps extends ItemBase {
+  /** Display name. */
+  name?: string;
+  /** Seconds trimmed from the start of the source. */
+  in?: Seconds;
+  /** Seconds trimmed from the end of the source. */
+  out?: Seconds;
+  /** Placeholder awaiting generated or supplied media. */
+  pending?: boolean;
+  /** What the pending placeholder should become. */
+  pendingDescription?: string;
+  /** Link group: items with the same value move, trim, slip and delete together. */
+  link?: string;
+  /** Animation speed factor. */
+  speed?: number;
+  /** Play the animation again from its start when it ends. */
+  loop?: boolean;
+  /** When the animation ends before the item does (and does not loop), show its last frame; false shows nothing. */
+  holdLast?: boolean;
+  /** Colour overrides by the animation's colour slot id: {"slotId": "#rrggbb"}. */
+  colorSlots?: unknown;
+  /** Position, scale, rotation, flip. */
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
+  /** Crop in percent per edge. */
+  crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
+  /** Opacity. */
+  opacity?: number;
+  /** Hidden items render nothing. */
+  hidden?: boolean;
+  /** Stacking order within the track. */
+  zIndex?: number;
+  /** Blend mode. */
+  blendMode?: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity";
+  /** Corner radius in pixels. */
+  borderRadius?: number;
+  /** Blur radius in pixels. */
+  gaussianBlur?: number;
+  /** Animated properties. */
+  keyframeTracks?: { property?: "x" | "y" | "scale" | "rotation" | "opacity" | "gaussianBlur" | "borderRadius" | "volume" | "crop.top" | "crop.right" | "crop.bottom" | "crop.left" | `effects.${string}.${string}`; keyframes?: { time?: Seconds; value?: number; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out" | "hold"; [key: string]: unknown }[]; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out" | "hold"; [key: string]: unknown }[];
+  /** Transition at the start. */
+  transitionIn?: { type?: string; presetId?: string; duration?: Seconds; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out"; direction?: "left" | "right" | "up" | "down"; [key: string]: unknown };
+  /** Transition at the end. */
+  transitionOut?: { type?: string; presetId?: string; duration?: Seconds; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out"; direction?: "left" | "right" | "up" | "down"; [key: string]: unknown };
+  /** Effect stack. */
+  effects?: { id?: string; type?: string; [key: string]: unknown }[];
+  /** Layout slot the item fills (x, y, w, h from the preset). */
+  layout?: { preset?: "split-horizontal" | "split-vertical" | "3up-horizontal" | "3up-vertical" | "4up-horizontal" | "4up-vertical" | "grid-2x2" | "pip-bottom-right" | "pip-bottom-left" | "pip-top-right" | "pip-top-left" | "hero-top" | "hero-bottom" | "hero-left" | "hero-right"; slot?: number; [key: string]: unknown };
+  /** Caption depth compositing. */
+  captionComposition?: { mode?: "front" | "behind-subject"; fallback?: "front" | "hide"; [key: string]: unknown };
+  /** Fill the frame height with a centred crop when not transformed. */
+  autoReframe?: boolean;
+}
+
+interface NestProps extends ItemBase {
+  /** Display name. */
+  name?: string;
+  /** Seconds trimmed from the start of the source. */
+  in?: Seconds;
+  /** Seconds trimmed from the end of the source. */
+  out?: Seconds;
+  /** Placeholder awaiting generated or supplied media. */
+  pending?: boolean;
+  /** What the pending placeholder should become. */
+  pendingDescription?: string;
+  /** Link group: items with the same value move, trim, slip and delete together. */
+  link?: string;
+  /** Id of the nested timeline. */
+  timeline?: string;
+  /** Position, scale, rotation, flip. */
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
+  /** Crop in percent per edge. */
+  crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
+  /** Opacity. */
+  opacity?: number;
+  /** Hidden items render nothing. */
+  hidden?: boolean;
+  /** Stacking order within the track. */
+  zIndex?: number;
+  /** Blend mode. */
+  blendMode?: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity";
+  /** Corner radius in pixels. */
+  borderRadius?: number;
+  /** Blur radius in pixels. */
+  gaussianBlur?: number;
+  /** Animated properties. */
+  keyframeTracks?: { property?: "x" | "y" | "scale" | "rotation" | "opacity" | "gaussianBlur" | "borderRadius" | "volume" | "crop.top" | "crop.right" | "crop.bottom" | "crop.left" | `effects.${string}.${string}`; keyframes?: { time?: Seconds; value?: number; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out" | "hold"; [key: string]: unknown }[]; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out" | "hold"; [key: string]: unknown }[];
+  /** Transition at the start. */
+  transitionIn?: { type?: string; presetId?: string; duration?: Seconds; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out"; direction?: "left" | "right" | "up" | "down"; [key: string]: unknown };
+  /** Transition at the end. */
+  transitionOut?: { type?: string; presetId?: string; duration?: Seconds; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out"; direction?: "left" | "right" | "up" | "down"; [key: string]: unknown };
+  /** Effect stack. */
+  effects?: { id?: string; type?: string; [key: string]: unknown }[];
+  /** Layout slot the item fills (x, y, w, h from the preset). */
+  layout?: { preset?: "split-horizontal" | "split-vertical" | "3up-horizontal" | "3up-vertical" | "4up-horizontal" | "4up-vertical" | "grid-2x2" | "pip-bottom-right" | "pip-bottom-left" | "pip-top-right" | "pip-top-left" | "hero-top" | "hero-bottom" | "hero-left" | "hero-right"; slot?: number; [key: string]: unknown };
+  /** Caption depth compositing. */
+  captionComposition?: { mode?: "front" | "behind-subject"; fallback?: "front" | "hide"; [key: string]: unknown };
+  /** Fill the frame height with a centred crop when not transformed. */
+  autoReframe?: boolean;
+  /** Basic colour adjustments. */
+  colorGrading?: { exposure?: number; brightness?: number; contrast?: number; highlights?: number; shadows?: number; temperature?: number; tint?: number; saturation?: number; vibrance?: number; gamma?: number; [key: string]: unknown };
+  /** Wheels, curves, LUT and match. */
+  colorGrade?: { wheels?: unknown; curves?: unknown; saturation?: number; lut?: { preset?: string; file?: string; intensity?: number; stage?: "input" | "look"; [key: string]: unknown }; match?: unknown; [key: string]: unknown };
+  /** Volume in percent. */
+  volume?: number;
+  /** Muted. */
+  muted?: boolean;
+  /** Audio fade at the start. */
+  audioFadeIn?: { duration?: Seconds; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out"; [key: string]: unknown };
+  /** Audio fade at the end. */
+  audioFadeOut?: { duration?: Seconds; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out"; [key: string]: unknown };
+  /** Playback speed factor. */
+  playbackSpeed?: number;
+  /** Playback direction. */
+  playbackDirection?: "forward" | "reverse";
+  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. */
+  denoise?: number;
+}
+
+interface MulticamProps extends ItemBase {
+  /** Display name. */
+  name?: string;
+  /** Seconds trimmed from the start of the source. */
+  in?: Seconds;
+  /** Seconds trimmed from the end of the source. */
+  out?: Seconds;
+  /** Placeholder awaiting generated or supplied media. */
+  pending?: boolean;
+  /** What the pending placeholder should become. */
+  pendingDescription?: string;
+  /** Link group: items with the same value move, trim, slip and delete together. */
+  link?: string;
+  /** Id of the multicam group (a timeline of kind multicam). */
+  timeline?: string;
+  /** Track id of the member whose picture is shown. */
+  angle?: string;
+  /** Track ids of the members whose sound plays; absent means the angle's. */
+  audio?: string[];
+  /** Position, scale, rotation, flip. */
+  transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
+  /** Crop in percent per edge. */
+  crop?: { top?: number; right?: number; bottom?: number; left?: number; [key: string]: unknown };
+  /** Opacity. */
+  opacity?: number;
+  /** Hidden items render nothing. */
+  hidden?: boolean;
+  /** Stacking order within the track. */
+  zIndex?: number;
+  /** Blend mode. */
+  blendMode?: "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity";
+  /** Corner radius in pixels. */
+  borderRadius?: number;
+  /** Blur radius in pixels. */
+  gaussianBlur?: number;
+  /** Animated properties. */
+  keyframeTracks?: { property?: "x" | "y" | "scale" | "rotation" | "opacity" | "gaussianBlur" | "borderRadius" | "volume" | "crop.top" | "crop.right" | "crop.bottom" | "crop.left" | `effects.${string}.${string}`; keyframes?: { time?: Seconds; value?: number; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out" | "hold"; [key: string]: unknown }[]; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out" | "hold"; [key: string]: unknown }[];
+  /** Transition at the start. */
+  transitionIn?: { type?: string; presetId?: string; duration?: Seconds; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out"; direction?: "left" | "right" | "up" | "down"; [key: string]: unknown };
+  /** Transition at the end. */
+  transitionOut?: { type?: string; presetId?: string; duration?: Seconds; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out"; direction?: "left" | "right" | "up" | "down"; [key: string]: unknown };
+  /** Effect stack. */
+  effects?: { id?: string; type?: string; [key: string]: unknown }[];
+  /** Layout slot the item fills (x, y, w, h from the preset). */
+  layout?: { preset?: "split-horizontal" | "split-vertical" | "3up-horizontal" | "3up-vertical" | "4up-horizontal" | "4up-vertical" | "grid-2x2" | "pip-bottom-right" | "pip-bottom-left" | "pip-top-right" | "pip-top-left" | "hero-top" | "hero-bottom" | "hero-left" | "hero-right"; slot?: number; [key: string]: unknown };
+  /** Caption depth compositing. */
+  captionComposition?: { mode?: "front" | "behind-subject"; fallback?: "front" | "hide"; [key: string]: unknown };
+  /** Fill the frame height with a centred crop when not transformed. */
+  autoReframe?: boolean;
+  /** Basic colour adjustments. */
+  colorGrading?: { exposure?: number; brightness?: number; contrast?: number; highlights?: number; shadows?: number; temperature?: number; tint?: number; saturation?: number; vibrance?: number; gamma?: number; [key: string]: unknown };
+  /** Wheels, curves, LUT and match. */
+  colorGrade?: { wheels?: unknown; curves?: unknown; saturation?: number; lut?: { preset?: string; file?: string; intensity?: number; stage?: "input" | "look"; [key: string]: unknown }; match?: unknown; [key: string]: unknown };
+  /** Volume in percent. */
+  volume?: number;
+  /** Muted. */
+  muted?: boolean;
+  /** Audio fade at the start. */
+  audioFadeIn?: { duration?: Seconds; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out"; [key: string]: unknown };
+  /** Audio fade at the end. */
+  audioFadeOut?: { duration?: Seconds; easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out"; [key: string]: unknown };
+  /** Playback speed factor. */
+  playbackSpeed?: number;
+  /** Playback direction. */
+  playbackDirection?: "forward" | "reverse";
+  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. */
+  denoise?: number;
+}
+
 declare global {
   namespace JSX {
     interface Element {}
@@ -542,6 +747,9 @@ declare global {
       code: CodeProps;
       adjustment: AdjustmentProps;
       shader: ShaderProps;
+      lottie: LottieProps;
+      nest: NestProps;
+      multicam: MulticamProps;
     }
   }
 }

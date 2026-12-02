@@ -69,7 +69,8 @@ const NONNEG: Kind = Kind::Num { min: Some(0.0), max: None };
 // ---------------------------------------------------------------------------------------------------------------
 
 pub const TRACK_TYPES: &[&str] = &["video", "audio", "caption", "adjustment", "layout"];
-pub const ITEM_TYPES: &[&str] = &["video", "image", "audio", "text", "caption", "code", "adjustment", "shader"];
+pub const ITEM_TYPES: &[&str] =
+    &["video", "image", "audio", "text", "caption", "code", "adjustment", "shader", "lottie", "nest", "multicam"];
 pub const ASPECT_RATIOS: &[&str] = &["16:9", "4:3", "3:4", "9:16", "1:1", "4:5"];
 pub const BLEND_MODES: &[&str] = &[
     "normal",
@@ -117,6 +118,10 @@ pub const KEYFRAME_VALUE_RANGES: &[(&str, f64, f64)] = &[
 pub const PLAYBACK_DIRECTIONS: &[&str] = &["forward", "reverse"];
 pub const TEXT_ALIGNS: &[&str] = &["left", "center", "right", "justify"];
 pub const FONT_STYLES: &[&str] = &["normal", "italic"];
+/// How a text item's letters are filled.
+pub const TEXT_FILLS: &[&str] = &["color", "footage", "inverted"];
+/// The largest perspective tilt, in degrees, on each axis (the quad never folds over).
+pub const MAX_TILT: f64 = 80.0;
 pub const CAPTION_MODES: &[&str] = &["front", "behind-subject"];
 pub const CAPTION_FALLBACKS: &[&str] = &["front", "hide"];
 pub const PROBE_STATUSES: &[&str] = &["awaiting-probe", "probed", "failed"];
@@ -151,6 +156,18 @@ const TRANSFORM: &[Field] = &[
     fd("scale", Kind::Num { min: Some(0.0), max: None }, Def::Num(1.0), "Uniform scale factor."),
     fd("rotation", NUM, Def::Num(0.0), "Rotation in degrees, clockwise."),
     fd("flipX", Kind::Bool, Def::Bool(false), "Mirror horizontally."),
+    fd(
+        "rotationX",
+        num(-MAX_TILT, MAX_TILT),
+        Def::Num(0.0),
+        "Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive).",
+    ),
+    fd(
+        "rotationY",
+        num(-MAX_TILT, MAX_TILT),
+        Def::Num(0.0),
+        "Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive).",
+    ),
 ];
 
 const CROP: &[Field] = &[
@@ -226,6 +243,18 @@ const COLOR_GRADE: &[Field] = &[
     f("lut", Kind::Obj { fields: LUT, open: false }, "LUT applied in the grade."),
     f("match", Kind::Any, "Reference match; fitted on apply and replaced by concrete values."),
 ];
+
+/// A per-word style: words `from` to `to` (0-based word indexes, inclusive) of a text or caption item.
+const TEXT_SPAN: &[Field] = &[
+    f("from", Kind::Int { min: Some(0), max: None }, "First word index (0-based)."),
+    f("to", Kind::Int { min: Some(0), max: None }, "Last word index, inclusive."),
+    f("color", Kind::Str, "Text colour of these words."),
+    f("fontWeight", Kind::Any, "Font weight of these words (number or keyword)."),
+    f("fontStyle", Kind::Enum(FONT_STYLES), "Font style of these words."),
+    f("backgroundColor", Kind::Str, "Background colour behind these words."),
+    f("scale", num(0.1, 10.0), "Size of these words relative to the item's font size."),
+];
+const TEXT_SPAN_KIND: Kind = Kind::Obj { fields: TEXT_SPAN, open: false };
 
 const TEXT_ANIMATION: &[Field] = &[f("preset", Kind::Str, "Text animation preset id.")];
 
@@ -347,6 +376,18 @@ const TEXT: &[Field] = &[
     f("backgroundOpacity", num(0.0, 1.0), "Background box opacity."),
     f("backgroundPadding", NONNEG, "Background box padding in pixels."),
     f("textAnimation", Kind::Obj { fields: TEXT_ANIMATION, open: true }, "Text animation preset and parameters."),
+    fd(
+        "textFill",
+        Kind::Enum(TEXT_FILLS),
+        Def::Str("color"),
+        "How the letters are filled: color (the text colour), footage (the composite below shows through the letters; the rest of the box is footageMatteColor) or inverted (the inverse of the composite below).",
+    ),
+    f("footageMatteColor", Kind::Str, "Colour around the letters of a footage fill (default black)."),
+    f(
+        "textSpans",
+        Kind::Arr(&TEXT_SPAN_KIND),
+        "Per-word styles by word index; spans past the last word are dropped on apply.",
+    ),
 ];
 
 const CAPTION: &[Field] = &[
@@ -358,6 +399,11 @@ const CAPTION: &[Field] = &[
     f("captionFontFamily", Kind::Str, "Font family."),
     f("captionTextColor", Kind::Str, "Text colour."),
     f("captionHighlightColor", Kind::Str, "Active-word highlight colour."),
+    f(
+        "textSpans",
+        Kind::Arr(&TEXT_SPAN_KIND),
+        "Per-word styles by word index of the caption text; spans past the last word are dropped on apply.",
+    ),
 ];
 
 const CODE: &[Field] = &[f(
@@ -372,8 +418,37 @@ const ADJUSTMENT: &[Field] = &[
     fd("lutIntensity", num(0.0, 1.0), Def::Num(1.0), "LUT blend amount."),
 ];
 
+/// A Lottie animation (JSON or .lottie media), rendered from its vector source at the output size.
+const LOTTIE: &[Field] = &[
+    fd("speed", num(0.01, 100.0), Def::Num(1.0), "Animation speed factor."),
+    fd("loop", Kind::Bool, Def::Bool(false), "Play the animation again from its start when it ends."),
+    fd(
+        "holdLast",
+        Kind::Bool,
+        Def::Bool(true),
+        "When the animation ends before the item does (and does not loop), show its last frame; false shows nothing.",
+    ),
+    f("colorSlots", Kind::Any, "Colour overrides by the animation's colour slot id: {\"slotId\": \"#rrggbb\"}."),
+];
+
 const SHADER: &[Field] =
     &[f("shaderComposition", Kind::Obj { fields: SHADER_COMPOSITION, open: false }, "Shader layer definition.")];
+
+/// A nest: another timeline of the project placed at the item's time range; `in` (trimStart) is the time in the
+/// nested timeline at the item's start.
+const NEST: &[Field] = &[f("timeline", Kind::Str, "Id of the nested timeline.")];
+
+/// A multicam program item: shows the `angle` member and plays the `audio` members of a multicam group.
+const MULTICAM: &[Field] = &[
+    f("timeline", Kind::Str, "Id of the multicam group (a timeline of kind multicam)."),
+    f("angle", Kind::Str, "Track id of the member whose picture is shown."),
+    f("audio", Kind::Arr(&Kind::Str), "Track ids of the members whose sound plays; absent means the angle's."),
+    f(
+        "seam",
+        Kind::Str,
+        "Id of the program item an angle switch split this one from; a later switch joins them again when they match.",
+    ),
+];
 
 fn build_item_fields(item_type: &str) -> Vec<&'static Field> {
     let mut groups: Vec<&'static [Field]> = vec![IDENTITY, TIMING, MEDIA];
@@ -386,6 +461,9 @@ fn build_item_fields(item_type: &str) -> Vec<&'static Field> {
         "code" => groups.extend([CODE, LOOK]),
         "adjustment" => groups.extend([ADJUSTMENT, LOOK, GRADE]),
         "shader" => groups.extend([SHADER, LOOK]),
+        "lottie" => groups.extend([LOTTIE, LOOK]),
+        "nest" => groups.extend([NEST, LOOK, GRADE, SOUND]),
+        "multicam" => groups.extend([MULTICAM, LOOK, GRADE, SOUND]),
         _ => groups.push(LOOK),
     }
     groups.into_iter().flat_map(|g| g.iter()).collect()
@@ -445,6 +523,10 @@ pub const TRACK_FIELDS: &[Field] = &[
     fd("visible", Kind::Bool, Def::Bool(true), "Hidden tracks render nothing."),
     fd("muted", Kind::Bool, Def::Bool(false), "Muted tracks play no audio."),
     fd("syncLock", Kind::Bool, Def::Bool(true), "Ripple edits on other tracks shift this track's items too."),
+    fd("timelineId", Kind::Str, Def::Str(MAIN_TIMELINE), "Id of the timeline the track belongs to."),
+    f("role", Kind::Enum(MEMBER_ROLES), "Multicam member role: angle (picture), mic (sound) or both."),
+    f("label", Kind::Str, "Multicam member label shown in the angle grid."),
+    f("language", Kind::Str, "Caption track language (ISO 639-1), set on translated caption tracks."),
 ];
 
 pub fn track_field(name: &str) -> Option<&'static Field> {
@@ -472,7 +554,22 @@ pub const MEDIA_ITEM_FIELDS: &[Field] = &[
     f("folder", Kind::Str, "Media panel folder, `/`-separated (`Interviews/Day 1`); absent means the top level."),
     f("tags", Kind::Arr(&Kind::Str), "Tags, in the order they were added."),
     f("subclips", Kind::Arr(&SUBCLIP), "Saved source ranges of this media, shown under it and dragged like media."),
+    f(
+        "speakerMap",
+        Kind::Obj { fields: &[], open: true },
+        "Project speaker id of each local speaker cluster of this file (`c0`, or a split part `c0a`/`c0b`).",
+    ),
 ];
+
+/// A project speaker (`project.speakers`, add-speakers-and-caption-tools D3): an id the analysis assigns (`S1`), a
+/// name people and agents edit, and the colour of its waveform tint.
+pub const SPEAKER_FIELDS: &[Field] = &[
+    f("id", Kind::Str, "Speaker id (`S1`, `S2`, …); never changes."),
+    f("name", Kind::Str, "Display name."),
+    f("color", Kind::Str, "Tint colour, `#rrggbb`."),
+];
+
+const SPEAKER: Kind = Kind::Obj { fields: SPEAKER_FIELDS, open: false };
 
 /// A saved subclip: a named source range of one media item.
 pub const SUBCLIP_FIELDS: &[Field] = &[
@@ -519,7 +616,9 @@ pub const PROJECT_FIELDS: &[Field] = &[
     f("timelineItems", Kind::Any, "Items."),
     f("tracks", Kind::Any, "Tracks."),
     f("markers", Kind::Any, "Timeline markers (see Marker)."),
+    f("timelines", Kind::Any, "Timelines (see Timeline); omitted when the project has only the main timeline."),
     f("folders", Kind::Arr(&FOLDER), "Media panel folders that hold no media yet, and smart folders (saved queries)."),
+    f("speakers", Kind::Arr(&SPEAKER), "Project speakers (see Speaker): who speaks, matched across media files."),
 ];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -787,6 +886,49 @@ pub const MARKER_FIELDS: &[Field] = &[
 /// Looks up a known marker field.
 pub fn marker_field(name: &str) -> Option<&'static Field> {
     MARKER_FIELDS.iter().find(|f| f.name == name)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Timelines (add-timelines-nesting-and-multicam D1, D5)
+// ---------------------------------------------------------------------------------------------------------------
+
+/// The id of the main timeline: every project has it, `timeline.tsx` prints it, and tracks without a `timelineId`
+/// belong to it.
+pub const MAIN_TIMELINE: &str = "tl_main";
+/// The name of the main timeline when it has none of its own.
+pub const MAIN_TIMELINE_NAME: &str = "Main";
+/// Kinds of timeline: an ordinary edit, or a multicam group whose tracks are members.
+pub const TIMELINE_KINDS: &[&str] = &["edit", "multicam"];
+/// Roles of a multicam member track: a picture source, a sound source, or both.
+pub const MEMBER_ROLES: &[&str] = &["angle", "mic", "both"];
+/// Deepest allowed chain of nest items (a timeline nesting a timeline nesting …).
+pub const MAX_NEST_DEPTH: usize = 8;
+
+/// Timeline fields (`project.timelines[]`) in projection attribute order (head fields first). The main timeline's
+/// aspect ratio and frame rate are the project's `aspectRatio` and `fps`.
+pub const TIMELINE_FIELDS: &[Field] = &[
+    f("id", Kind::Str, "Timeline id; `tl_main` is the main timeline."),
+    f("name", Kind::Str, "Display name."),
+    fd("kind", Kind::Enum(TIMELINE_KINDS), Def::Str("edit"), "edit, or multicam for a multicam group."),
+    f("aspectRatio", Kind::Enum(ASPECT_RATIOS), "Frame aspect ratio; absent means the project's."),
+    f("fps", FPS_KIND, "Frame rate; absent means the project's."),
+    f(
+        "forkedFrom",
+        Kind::Any,
+        "For a timeline forked from a named version: {timeline, rev, version, idMap} (the source timeline, the \
+         version's revision, the version name, and fork id → source id for items and tracks).",
+    ),
+    f(
+        "trackOrigins",
+        Kind::Any,
+        "For a timeline made by nesting: {track id: parent track id}, the parent track each of its tracks took items \
+         from; flattening puts them back there.",
+    ),
+];
+
+/// Looks up a known timeline field.
+pub fn timeline_field(name: &str) -> Option<&'static Field> {
+    TIMELINE_FIELDS.iter().find(|f| f.name == name)
 }
 
 #[cfg(test)]

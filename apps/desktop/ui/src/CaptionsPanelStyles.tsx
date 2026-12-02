@@ -1,7 +1,7 @@
-// Caption styles in the UI: the style list from the core (the same presets the renderer draws), a live CSS preview
-// of each, and transcript helpers shared by the Captions panel and the inspector.
+// Caption styles in the UI: the style list from the core (the same presets the renderer draws), a preview of each
+// drawn by the export renderer, and transcript helpers shared by the Captions panel and the inspector.
 
-import { type CSSProperties, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { commands } from "./bridge";
 import { fire, reportError } from "./notify";
 
@@ -86,68 +86,56 @@ export const behindSubject = (p: CaptionPreset) => p.composition === "behind-sub
 /** A style's name for pickers, with the behind-subject caveat when it applies. */
 export const presetLabel = (p: CaptionPreset) => (behindSubject(p) ? `${p.label} (${BEHIND_SUBJECT_NOTE})` : p.label);
 
-const FAMILY: Record<string, string> = {
-  serif: "Georgia, 'Times New Roman', serif",
-  script: "'Brush Script MT', 'Segoe Script', cursive",
-  condensed: "'Arial Narrow', 'Roboto Condensed', Inter, sans-serif",
-  display: "Inter, system-ui, sans-serif",
-  sans: "Inter, system-ui, sans-serif",
-};
+/** Loaded preview frames per style and aspect (PNG data URLs). */
+const previews = new Map<string, Promise<string[]>>();
 
-/** A sample of the style: "Make every video" with the third word marked as the spoken one. */
-export function CaptionSample({ preset, words = ["Make", "every", "video"], active = 2 }: { preset: CaptionPreset; words?: string[]; active?: number }) {
-  const p = preset;
-  const em = Math.max(11, Math.min(22, p.fontSize / 4.6));
-  const shadows: string[] = [];
-  if (p.stroke) {
-    const w = Math.max(1, p.stroke.width * em);
-    for (const [x, y] of [[w, 0], [-w, 0], [0, w], [0, -w], [w, w], [-w, -w], [w, -w], [-w, w]]) shadows.push(`${x}px ${y}px 0 ${p.stroke.color}`);
+function previewFrames(presetId: string, aspect: string): Promise<string[]> {
+  const key = `${presetId}@${aspect}`;
+  let p = previews.get(key);
+  if (!p) {
+    p = commands.captionPreview(presetId, aspect).then(
+      (r) => (r.status === "ok" ? r.data : []),
+      () => [],
+    );
+    previews.set(key, p);
   }
-  if (p.shadow) shadows.push(`${p.shadow.x * em}px ${Math.max(1, p.shadow.y * em)}px ${em * 0.15}px ${p.shadow.color}`);
-  const line: CSSProperties = {
-    fontFamily: FAMILY[p.family] ?? FAMILY.sans,
-    fontSize: em,
-    fontWeight: p.fontWeight,
-    color: p.textColor,
-    letterSpacing: `${p.letterSpacing}em`,
-    textTransform: p.uppercase ? "uppercase" : p.lowercase ? "lowercase" : "none",
-    textShadow: shadows.join(", ") || undefined,
-    lineHeight: 1.1,
-    textAlign: p.align,
-    fontStyle: p.id.includes("italic") ? "italic" : undefined,
-    display: "flex",
-    flexWrap: "wrap",
-    flexDirection: p.animation === "stacked" ? "column" : "row",
-    alignItems: p.align === "left" ? "flex-start" : "center",
-    justifyContent: "center",
-    gap: p.animation === "stacked" ? 0 : "0.28em",
-    padding: p.panel && !p.panel.perWord ? "0.15em 0.4em" : undefined,
-    background: p.panel && !p.panel.perWord ? p.panel.color : undefined,
-    boxShadow: p.id === "neo-brutal" ? "0.12em 0.12em 0 #111" : undefined,
-  };
+  return p;
+}
+
+/** Milliseconds per preview frame (8 frames: a 2.4 s loop). */
+const FRAME_MS = 300;
+
+/**
+ * A style's preview (add-speakers-and-caption-tools D6): a short sample caption drawn by the export renderer at the
+ * project's aspect, looped frame by frame. Nothing is drawn in CSS, so the preview matches the export.
+ */
+export function CaptionSample({ preset, aspect = "16:9" }: { preset: CaptionPreset; aspect?: string }) {
+  const [frames, setFrames] = useState<string[]>([]);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let live = true;
+    previewFrames(preset.id, aspect)
+      .then((f) => {
+        if (live) setFrames(f);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [preset.id, aspect]);
+  useEffect(() => {
+    if (frames.length < 2) return;
+    const t = window.setInterval(() => setN((k) => (k + 1) % frames.length), FRAME_MS);
+    return () => window.clearInterval(t);
+  }, [frames]);
+  if (!frames.length) return <span className="caption-sample-line" data-testid={`caption-sample-${preset.id}`} />;
   return (
-    <span className="caption-sample-line" style={line} data-testid={`caption-sample-${p.id}`}>
-      {words.map((w, i) => {
-        const on = i === active;
-        const st: CSSProperties = {};
-        if (p.panel?.perWord) {
-          Object.assign(st, { background: on && p.mark.color ? p.mark.color : i % 3 === 1 ? "#e8c9a0" : p.panel.color, padding: "0 0.18em", transform: `rotate(${i % 2 ? 2 : -2.5}deg)`, margin: "0.04em 0" });
-          if (on && p.mark.text) st.color = p.mark.text;
-        } else if (on) {
-          if (p.mark.kind === "color") st.color = p.mark.color;
-          if (p.mark.kind === "box") Object.assign(st, { background: p.mark.color, color: p.mark.text, padding: "0 0.18em", borderRadius: "0.18em", textShadow: "none" });
-          if (p.mark.kind === "ring") Object.assign(st, { outline: `0.08em solid ${p.mark.color}`, borderRadius: "50%", padding: "0 0.3em" });
-          if (p.mark.kind === "underline") Object.assign(st, { textDecoration: `underline ${p.mark.color}`, textUnderlineOffset: "0.2em" });
-          if (p.animation === "word-pop" || p.animation === "pulse") st.transform = "scale(1.12)";
-        } else if (p.animation === "spotlight" || p.id === "minimal-modern") st.opacity = p.animation === "spotlight" ? 0.4 : 0.72;
-        if (p.animation === "stacked" && p.id === "poster-stack" && w.length === Math.max(...words.map((x) => x.length))) st.fontSize = "1.3em";
-        return (
-          <span key={i} style={st}>
-            {w}
-          </span>
-        );
-      })}
-    </span>
+    <img
+      className="caption-sample-img"
+      src={frames[n % frames.length]}
+      alt={`${preset.label} caption style`}
+      data-testid={`caption-sample-${preset.id}`}
+    />
   );
 }
 

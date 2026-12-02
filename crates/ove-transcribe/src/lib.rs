@@ -4,6 +4,7 @@
 //! recognition library: turn off the default `recognize` feature for tools that only read transcripts.
 
 pub mod cache;
+pub mod captions;
 pub mod cuts;
 pub mod deadair;
 pub mod error;
@@ -14,6 +15,7 @@ pub mod models;
 pub mod recognize;
 pub mod search;
 pub mod segment;
+pub mod subtitles;
 pub mod timeline;
 pub mod transcript;
 pub mod vad;

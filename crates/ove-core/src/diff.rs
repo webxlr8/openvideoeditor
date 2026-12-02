@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::model::{Document, Fields, Item, Marker, Track};
+use crate::model::{Document, Fields, Item, Marker, Timeline, Track};
 use crate::ops::Op;
 
 fn diff_fields(a: &Fields, b: &Fields) -> (Map<String, Value>, Vec<String>) {
@@ -50,6 +50,20 @@ fn marker_ops(a: &Marker, b: &Marker, out: &mut Vec<Op>) {
     }
     if !set.is_empty() || !unset.is_empty() {
         out.push(Op::UpdateMarker { id: a.id.clone(), set, unset });
+    }
+}
+
+fn timeline_ops(a: &Timeline, b: &Timeline, out: &mut Vec<Op>) {
+    let (mut set, unset) = diff_fields(&a.fields, &b.fields);
+    for k in ["name", "kind"] {
+        if let Some(vb) = b.get(k)
+            && a.get(k).as_ref() != Some(&vb)
+        {
+            set.insert(k.into(), vb);
+        }
+    }
+    if !set.is_empty() || !unset.is_empty() {
+        out.push(Op::UpdateTimeline { id: a.id.clone(), set, unset });
     }
 }
 
@@ -120,6 +134,15 @@ pub fn diff_documents(from: &Document, to: &Document) -> Vec<Op> {
         }
     }
 
+    // Timelines added or changed before tracks so tracks can name them.
+    for (id, tb) in &pb.timelines {
+        match pa.timelines.get(id) {
+            None => ops.push(Op::AddTimeline { timeline: tb.to_json() }),
+            Some(ta) if ta != tb => timeline_ops(ta, tb, &mut ops),
+            _ => {}
+        }
+    }
+
     // Tracks: remove, add (at their target order), update, then reorder if needed.
     for t in &pa.tracks {
         if !pb.tracks.iter().any(|u| u.id == t.id) {
@@ -168,6 +191,13 @@ pub fn diff_documents(from: &Document, to: &Document) -> Vec<Op> {
             None => ops.push(Op::AddMarker { marker: mb.to_json() }),
             Some(ma) if ma != mb => marker_ops(ma, mb, &mut ops),
             _ => {}
+        }
+    }
+
+    // Timelines removed after their tracks and the items that nested them.
+    for id in pa.timelines.keys() {
+        if !pb.timelines.contains_key(id) {
+            ops.push(Op::RemoveTimeline { id: id.clone() });
         }
     }
 

@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use ove_core::revision::{Actor, ActorKind, RevisionRecord, Source};
+use ove_core::schema::MAIN_TIMELINE;
 use ove_projection::textedit::TextEdit;
 use ove_projection::verify::{Context, Level, Registry, has_errors};
 use ove_projection::{ApplyInput, BaseError, Plan, Prefer, Refusal};
@@ -18,11 +19,22 @@ use crate::spec::Args;
 
 /// The printed projection, or a line range of it.
 pub fn print_receipt(p: &Project, from: Option<usize>, lines: Option<usize>) -> Receipt {
-    let full = p.projection();
-    crate::edits::remember(p.bundle(), p.rev(), &full);
+    print_receipt_of(p, MAIN_TIMELINE, from, lines)
+}
+
+/// The printed projection of one timeline, or a line range of it.
+pub fn print_receipt_of(p: &Project, timeline: &str, from: Option<usize>, lines: Option<usize>) -> Receipt {
+    let full = p.projection_of(timeline);
+    if timeline == MAIN_TIMELINE {
+        crate::edits::remember(p.bundle(), p.rev(), &full);
+    }
     crate::edits::remember_doc(p.bundle(), p.rev(), p.doc());
     let text = ove_projection::print::slice_lines(&full, from.unwrap_or(1), lines);
     let mut v = json!({"rev": p.rev(), "text": text});
+    if timeline != MAIN_TIMELINE || !p.doc().has_one_timeline() {
+        v["timeline"] = json!(timeline);
+        v["file"] = json!(ove_projection::file_for(timeline));
+    }
     if from.is_some() || lines.is_some() {
         let start = from.unwrap_or(1);
         v["range"] = json!({
@@ -53,8 +65,39 @@ pub fn print_timeline(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> 
         }
     };
     let (from, lines) = (positive("from")?, positive("lines")?);
+    let timeline = a.str("timeline").unwrap_or(MAIN_TIMELINE).to_string();
     let bundle = ctx.bundle(a.project())?;
-    read(ctx, &bundle, |p| Ok(print_receipt(p, from, lines)))
+    read(ctx, &bundle, |p| {
+        known_timeline(p, &timeline)?;
+        Ok(print_receipt_of(p, &timeline, from, lines))
+    })
+}
+
+/// Refuses a timeline the project does not have.
+pub fn known_timeline(p: &Project, timeline: &str) -> Result<(), Fail> {
+    if p.doc().timeline(timeline).is_some() {
+        return Ok(());
+    }
+    let ids: Vec<&str> = p.doc().timelines_in_order().iter().map(|t| t.id.as_str()).collect();
+    Err(Fail::new("timeline.missing", format!("the project has no timeline {timeline}; it has {}", ids.join(", "))))
+}
+
+/// The timeline a projection text edits (its root `id`, else the main timeline), checked against the `timeline`
+/// argument when one is given.
+fn text_timeline(a: &Args, text: &str) -> Result<(), Fail> {
+    let Some(want) = a.str("timeline") else { return Ok(()) };
+    let Some(root) = ove_projection::parse::parse(text).root else { return Ok(()) };
+    let got = ove_projection::scope::timeline_of(&root);
+    if got == want {
+        Ok(())
+    } else {
+        Err(Fail::new(
+            "timeline.mismatch",
+            format!(
+                "the text is the file of timeline {got}, not {want}; its root <timeline> names the timeline it edits"
+            ),
+        ))
+    }
 }
 
 /// Plans applying a projection text onto the project (3-way merge with the text's base revision).
@@ -121,6 +164,7 @@ pub fn check_timeline(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> 
     let prefer = prefer(a)?;
     let explicit = a.str("prefer").is_some();
     let bundle = ctx.bundle(a.project())?;
+    text_timeline(a, &text)?;
     read(ctx, &bundle, |p| {
         let plan = plan_for(p, &text, prefer)?;
         // The same refusal as `apply_timeline`, so the dry run never says ok to an apply that would be refused.
@@ -207,11 +251,15 @@ pub fn apply_timeline(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> 
         Surface::InApp => "assistant",
         _ => "source apply",
     };
+    let timeline = a.str("timeline").unwrap_or(MAIN_TIMELINE).to_string();
     let bundle = ctx.bundle(a.project())?;
     edit(ctx, &bundle, |w| {
         let text = match (&edits, &source) {
-            (Some(e), _) => crate::edits::edited_text(w.project(), rev, e)?,
-            (None, Some(s)) => s.clone(),
+            (Some(e), _) => crate::edits::edited_text_of(w.project(), &timeline, rev, e)?,
+            (None, Some(s)) => {
+                text_timeline(a, s)?;
+                s.clone()
+            }
             (None, None) => return Err(Fail::new("argument.invalid", "give `edits` or `source`")),
         };
         let plan = plan_for(w.project(), &text, prefer)?;
@@ -238,11 +286,12 @@ pub fn apply_timeline(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> 
         v["changed"] = json!(changed);
         v["viaApp"] = json!(w.via_app());
         v["summary"] = json!(plan.summary());
-        let text = if changed {
+        let mut text = if changed {
             format!("rev {}: {}{}", w.rev(), plan_text(&plan), via(w))
         } else {
             format!("no changes (rev {})", w.rev())
         };
+        crate::tools::keyframes::note_unrendered(&before, w.doc(), &mut v, &mut text);
         Ok(Receipt::new(v, text))
     })
 }

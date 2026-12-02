@@ -6,7 +6,16 @@ export type Pt = [number, number];
 export type Quad = [Pt, Pt, Pt, Pt];
 
 /** The item fields a handle changes, as the document stores them. */
-export type Transform = { x: number; y: number; scale: number; rotation: number; flipX?: boolean };
+export type Transform = {
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  flipX?: boolean;
+  /** Perspective tilt in degrees (text items), -80 to 80. */
+  rotationX?: number;
+  rotationY?: number;
+};
 export type Crop = { top: number; right: number; bottom: number; left: number };
 
 export const NO_TRANSFORM: Transform = { x: 0, y: 0, scale: 1, rotation: 0 };
@@ -196,4 +205,29 @@ export function cropQuad(q: Quad, c: Crop): Quad {
   ];
   const [l, r, t, b] = [c.left / 100, 1 - c.right / 100, c.top / 100, 1 - c.bottom / 100];
   return [at(l, t), at(r, t), at(r, b), at(l, b)];
+}
+
+/** The largest tilt, degrees (the core's range). */
+export const MAX_TILT = 80;
+/** Degrees of tilt per screen pixel of drag. */
+export const TILT_PER_PX = 0.4;
+
+/**
+ * The transform after dragging a tilt handle by `delta` screen pixels: the side handle (`y`) tilts about the vertical
+ * axis (dragging right takes the right edge away), the bottom handle (`x`) about the horizontal axis (dragging up
+ * takes the top edge away). Shift snaps to 15° steps. Clamped to ±80°.
+ */
+export function tilted(t: Transform, axis: "x" | "y", delta: Pt, shift: boolean): Transform {
+  const from = axis === "x" ? (t.rotationX ?? 0) : (t.rotationY ?? 0);
+  let deg = axis === "x" ? from - delta[1] * TILT_PER_PX : from + delta[0] * TILT_PER_PX;
+  deg = shift ? Math.round(deg / ROTATE_STEP) * ROTATE_STEP : Math.round(deg * 2) / 2;
+  deg = Math.max(-MAX_TILT, Math.min(MAX_TILT, deg));
+  return axis === "x" ? { ...t, rotationX: deg } : { ...t, rotationY: deg };
+}
+
+/** A point `gap` pixels outside the quad, beyond `edge` (a point on its edge), away from its centre. */
+export function beyond(cq: Quad, edge: Pt, gap: number): Pt {
+  const out = sub(edge, centre(cq));
+  const l = len(out);
+  return l < 1e-6 ? edge : add(edge, [(out[0] / l) * gap, (out[1] / l) * gap]);
 }

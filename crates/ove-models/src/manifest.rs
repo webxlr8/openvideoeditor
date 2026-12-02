@@ -461,17 +461,58 @@ pub fn siglip2_manifest() -> Manifest {
 /// Whether visual (semantic) media search may be offered. Its model's weights licence is still under review, so
 /// release builds leave it out (0.1.0-alpha.2): it is on in debug builds (tests) and with `OVE_VISUAL_SEARCH=1`.
 pub fn visual_search_cleared() -> bool {
-    cfg!(debug_assertions) || std::env::var("OVE_VISUAL_SEARCH").is_ok_and(|v| v.trim() == "1")
+    visual_search_cleared_in(cfg!(debug_assertions), std::env::var("OVE_VISUAL_SEARCH").ok().as_deref())
 }
 
+/// [`visual_search_cleared`] for a build that is a debug build or not, with `OVE_VISUAL_SEARCH` set to `flag`.
+fn visual_search_cleared_in(debug_build: bool, flag: Option<&str>) -> bool {
+    debug_build || flag.is_some_and(|v| v.trim() == "1")
+}
+
+/// The speaker model's id (add-speakers-and-caption-tools: speaker detection).
+pub const SPEAKER_ID: &str = "campplus-voxceleb";
+/// Its one file: 80-band filter-bank frames (`x`, shape `[1, T, 80]`) to a 512-value embedding (`embedding`).
+pub const SPEAKER_FILE: &str = "campplus_voxceleb.onnx";
+
+/// CAM++ trained on VoxCeleb2, the speaker embedding model behind speaker detection. The file is the sherpa-onnx
+/// project's ONNX conversion of the ModelScope checkpoint `iic/speech_campplus_sv_en_voxceleb_16k`; it matches the
+/// checkpoint to a cosine of 1.000000 (tools/notices/campplus.md). Weights licence Apache-2.0 (the model card).
+/// 29.6 MB: it runs in the model worker, and it downloads only after the person agrees, whatever its size
+/// ([`ALWAYS_ASK`]).
+pub fn speaker_manifest() -> Manifest {
+    Manifest {
+        id: SPEAKER_ID.into(),
+        version: "en-16k-98daf9b".into(),
+        purpose: "Speaker detection: who speaks when, matched across the files of a project".into(),
+        licence: "Apache-2.0".into(),
+        files: vec![ModelFile::new(
+            SPEAKER_FILE,
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+            "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5",
+            29_596_979,
+        )],
+        runtime: RuntimeKind::Onnx,
+        in_process: false,
+    }
+}
+
+/// Models whose download always needs the person's consent, whatever their size.
+pub const ALWAYS_ASK: [&str; 1] = [SPEAKER_ID];
+
 /// Every model this build knows: the speech models, voice activity, visual search (when cleared, see
-/// [`visual_search_cleared`]), and the inference runtime for this platform.
+/// [`visual_search_cleared`]), speakers, and the inference runtime for this platform.
 pub fn catalog() -> Vec<Manifest> {
+    catalog_with(visual_search_cleared())
+}
+
+/// [`catalog`], with visual search in it or not.
+fn catalog_with(visual_search: bool) -> Vec<Manifest> {
     let mut all: Vec<Manifest> = WHISPER.iter().map(WhisperPin::manifest).collect();
     all.push(vad_manifest());
-    if visual_search_cleared() {
+    if visual_search {
         all.push(siglip2_manifest());
     }
+    all.push(speaker_manifest());
     all.extend(RuntimePlatform::current().map(runtime_manifest));
     all
 }
@@ -500,6 +541,22 @@ mod tests {
             runtime: RuntimeKind::Onnx,
             in_process: true,
         }
+    }
+
+    #[test]
+    fn a_release_build_leaves_visual_search_out_and_asks_before_the_speaker_download() {
+        // A release build without OVE_VISUAL_SEARCH=1.
+        let cleared = visual_search_cleared_in(false, None);
+        assert!(!cleared);
+        assert!(!visual_search_cleared_in(false, Some("0")));
+        assert!(visual_search_cleared_in(false, Some("1")) && visual_search_cleared_in(true, None));
+        let release = catalog_with(cleared);
+        assert!(release.iter().all(|m| m.id != SIGLIP2_ID), "a release catalog has no visual search model");
+        let speaker = release.iter().find(|m| m.id == SPEAKER_ID).expect("the speaker model is in the catalog");
+        assert!(speaker.total_bytes() <= crate::store::CONSENT_ABOVE_BYTES, "small enough that only ALWAYS_ASK asks");
+        assert!(crate::store::needs_consent(speaker), "the speaker download asks first");
+        // A debug build (tests) offers visual search.
+        assert!(catalog().iter().any(|m| m.id == SIGLIP2_ID));
     }
 
     #[test]

@@ -50,7 +50,16 @@ pub fn plan_with(doc: &Document, req: &Request, ids: &mut dyn FnMut() -> String)
 
 fn target_tracks(w: &Work, tracks: &[String]) -> Result<BTreeSet<String>, Refusal> {
     if tracks.is_empty() {
-        return Ok(w.doc.project.tracks.iter().filter(|t| !w.locked(&t.id)).map(|t| t.id.clone()).collect());
+        // Every unlocked track of the main timeline (add-timelines-nesting-and-multicam: other timelines are only
+        // edited by naming their tracks or items).
+        return Ok(w
+            .doc
+            .project
+            .tracks
+            .iter()
+            .filter(|t| t.timeline_id() == ove_core::schema::MAIN_TIMELINE && !w.locked(&t.id))
+            .map(|t| t.id.clone())
+            .collect());
     }
     for t in tracks {
         w.track(t)?;

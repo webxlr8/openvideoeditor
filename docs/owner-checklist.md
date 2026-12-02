@@ -48,6 +48,7 @@ hands-on work is needed after that.
 | add-audio-mixing-and-monitoring | 7.1, 7.2 (macOS half) |
 | extend-export-formats-and-queue | 6.1, 6.2, 6.3 (macOS half; re-measure ProRes with `prores_videotoolbox`, design D6a) |
 | add-background-tasks-and-media-derivatives | 7.1, 7.2, 7.3 (macOS half) |
+| add-speakers-and-caption-tools | 1.2 (speaker detection speed on macOS: run `crates/ove-cli/tests/speakers_model.rs`), 4.1, 4.2 (macOS half) |
 
 ## 4. GPU and reference hardware
 
@@ -64,6 +65,7 @@ hands-on work is needed after that.
 | add-ai-generation | 1.4 (live provider APIs with real keys) |
 | add-semantic-media-search | 3.1 (recall@5/@10 on a labelled set of the owner's footage) |
 | add-transcript-editing | 3.1 (precision and recall on a labelled 10-minute interview: supply the recording) |
+| add-speakers-and-caption-tools | 1.2 (DER on a labelled real 2-person interview; the measured 0% is on synthetic voices and 5% on a 25 s real sample) |
 
 ## Decisions only the owner can make
 

@@ -174,7 +174,12 @@ impl<'a> Work<'a> {
     /// holds a link partner of an item the ripple affects, until no track is added.
     pub fn ripple_tracks(&self, targets: &BTreeSet<String>, point: Micros, linked: bool) -> BTreeSet<String> {
         let mut set: BTreeSet<String> = targets.clone();
-        set.extend(self.doc.project.tracks.iter().filter(|t| self.sync_locked(&t.id)).map(|t| t.id.clone()));
+        // A ripple stays inside the timelines of its targets (add-timelines-nesting-and-multicam).
+        let timelines: BTreeSet<&str> = targets.iter().filter_map(|t| self.doc.track_timeline(t)).collect();
+        let inside = |track: &str| self.doc.track_timeline(track).is_some_and(|tl| timelines.contains(tl));
+        set.extend(
+            self.doc.project.tracks.iter().filter(|t| inside(&t.id) && self.sync_locked(&t.id)).map(|t| t.id.clone()),
+        );
         if !linked {
             return set;
         }
@@ -192,7 +197,7 @@ impl<'a> Work<'a> {
                 .project
                 .items
                 .values()
-                .filter(|i| !set.contains(&i.track_id))
+                .filter(|i| !set.contains(&i.track_id) && inside(&i.track_id))
                 .filter(|i| i.fields.get("link").and_then(Value::as_str).is_some_and(|l| links.contains(l)))
                 .map(|i| i.track_id.clone())
                 .collect();

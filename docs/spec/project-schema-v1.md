@@ -34,7 +34,9 @@ Conventions:
 | `timelineItems` | any |  |  | Items. |
 | `tracks` | any |  |  | Tracks. |
 | `markers` | any |  |  | Timeline markers (see Marker). |
+| `timelines` | any |  |  | Timelines (see Timeline); omitted when the project has only the main timeline. |
 | `folders` | array of object {path, query, scope} |  |  | Media panel folders that hold no media yet, and smart folders (saved queries). |
+| `speakers` | array of object {id, name, color} |  |  | Project speakers (see Speaker): who speaks, matched across media files. |
 
 Other project fields (`cast`, `temp`, `mediaBaseDirectory`, …) are preserved and changed with `updateProject`.
 
@@ -50,6 +52,10 @@ Other project fields (`cast`, `temp`, `mediaBaseDirectory`, …) are preserved a
 | `visible` | boolean | `true` |  | Hidden tracks render nothing. |
 | `muted` | boolean | `false` |  | Muted tracks play no audio. |
 | `syncLock` | boolean | `true` |  | Ripple edits on other tracks shift this track's items too. |
+| `timelineId` | string | `"tl_main"` |  | Id of the timeline the track belongs to. |
+| `role` | `angle` \| `mic` \| `both` |  |  | Multicam member role: angle (picture), mic (sound) or both. |
+| `label` | string |  |  | Multicam member label shown in the angle grid. |
+| `language` | string |  |  | Caption track language (ISO 639-1), set on translated caption tracks. |
 
 ## Media item (`project.media[]`)
 
@@ -63,6 +69,7 @@ Other project fields (`cast`, `temp`, `mediaBaseDirectory`, …) are preserved a
 | `folder` | string |  |  | Media panel folder, `/`-separated (`Interviews/Day 1`); absent means the top level. |
 | `tags` | array of string |  |  | Tags, in the order they were added. |
 | `subclips` | array of object {id, name, in, out} |  |  | Saved source ranges of this media, shown under it and dragged like media. |
+| `speakerMap` | object {, …} |  |  | Project speaker id of each local speaker cluster of this file (`c0`, or a split part `c0a`/`c0b`). |
 
 ## Registry entry (`media[]`)
 
@@ -91,6 +98,30 @@ Written in time order, then id; omitted when there are none.
 | `assignee` | string |  |  | Who should act on it: `user`, `agent` or a name. |
 | `note` | string |  |  | Free text, at most 4,000 characters. |
 
+## Speaker (`project.speakers[]`)
+
+Speaker ids are unique. Each media item's `speakerMap` names the speaker of each of its local speaker clusters.
+
+| field | type / range | default | required | meaning |
+|---|---|---|---|---|
+| `id` | string |  | yes | Speaker id (`S1`, `S2`, …); never changes. |
+| `name` | string |  | yes | Display name. |
+| `color` | string |  | yes | Tint colour, `#rrggbb`. |
+
+## Timeline (`project.timelines[]`)
+
+Every project has the main timeline `tl_main`; tracks without a `timelineId` belong to it. Omitted when the project has only the main timeline with its default name. The main timeline's aspect ratio and frame rate are the project's.
+
+| field | type / range | default | required | meaning |
+|---|---|---|---|---|
+| `id` | string |  | yes | Timeline id; `tl_main` is the main timeline. |
+| `name` | string |  |  | Display name. |
+| `kind` | `edit` \| `multicam` | `"edit"` |  | edit, or multicam for a multicam group. |
+| `aspectRatio` | `16:9` \| `4:3` \| `3:4` \| `9:16` \| `1:1` \| `4:5` |  |  | Frame aspect ratio; absent means the project's. |
+| `fps` | number [1..240] |  |  | Frame rate; absent means the project's. |
+| `forkedFrom` | any |  |  | For a timeline forked from a named version: {timeline, rev, version, idMap} (the source timeline, the version's revision, the version name, and fork id → source id for items and tracks). |
+| `trackOrigins` | any |  |  | For a timeline made by nesting: {track id: parent track id}, the parent track each of its tracks took items from; flattening puts them back there. |
+
 ## Items
 
 Every item has these head fields:
@@ -99,7 +130,7 @@ Every item has these head fields:
 |---|---|---|---|---|
 | `id` | string |  | yes | Unique item id. |
 | `trackId` | string |  | yes | Id of the track the item is on. |
-| `type` | `video` \| `image` \| `audio` \| `text` \| `caption` \| `code` \| `adjustment` \| `shader` |  | yes | Item type. |
+| `type` | `video` \| `image` \| `audio` \| `text` \| `caption` \| `code` \| `adjustment` \| `shader` \| `lottie` \| `nest` \| `multicam` |  | yes | Item type. |
 | `startTime` | seconds ≥ 0 |  | yes | Timeline start, seconds. |
 | `endTime` | seconds ≥ 0 |  | yes | Timeline end, seconds (greater than startTime). |
 
@@ -116,7 +147,7 @@ Fields in projection attribute order:
 | `pending` | boolean | `false` |  | Placeholder awaiting generated or supplied media. |
 | `pendingDescription` | string |  |  | What the pending placeholder should become. |
 | `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -154,7 +185,7 @@ Fields in projection attribute order:
 | `pending` | boolean | `false` |  | Placeholder awaiting generated or supplied media. |
 | `pendingDescription` | string |  |  | What the pending placeholder should become. |
 | `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -185,7 +216,7 @@ Fields in projection attribute order:
 | `pending` | boolean | `false` |  | Placeholder awaiting generated or supplied media. |
 | `pendingDescription` | string |  |  | What the pending placeholder should become. |
 | `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -240,7 +271,10 @@ Fields in projection attribute order:
 | `backgroundOpacity` | number [0..1] |  |  | Background box opacity. |
 | `backgroundPadding` | number [0..] |  |  | Background box padding in pixels. |
 | `textAnimation` | object {preset, …} |  |  | Text animation preset and parameters. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `textFill` | `color` \| `footage` \| `inverted` | `"color"` |  | How the letters are filled: color (the text colour), footage (the composite below shows through the letters; the rest of the box is footageMatteColor) or inverted (the inverse of the composite below). |
+| `footageMatteColor` | string |  |  | Colour around the letters of a footage fill (default black). |
+| `textSpans` | array of object {from, to, color, fontWeight, fontStyle, backgroundColor, scale} |  |  | Per-word styles by word index; spans past the last word are dropped on apply. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -277,7 +311,8 @@ Fields in projection attribute order:
 | `captionFontFamily` | string |  |  | Font family. |
 | `captionTextColor` | string |  |  | Text colour. |
 | `captionHighlightColor` | string |  |  | Active-word highlight colour. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `textSpans` | array of object {from, to, color, fontWeight, fontStyle, backgroundColor, scale} |  |  | Per-word styles by word index of the caption text; spans past the last word are dropped on apply. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -307,7 +342,7 @@ Fields in projection attribute order:
 | `pendingDescription` | string |  |  | What the pending placeholder should become. |
 | `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
 | `codeComposition` | object {source, template, props, width, height, assets} |  |  | Motion-graphics composition (pure JSX of {time, width, height, assets}). |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -339,7 +374,7 @@ Fields in projection attribute order:
 | `adjustmentKind` | string |  |  | Kind of adjustment layer. |
 | `lutPresetId` | string |  |  | LUT preset id. |
 | `lutIntensity` | number [0..1] | `1` |  | LUT blend amount. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -371,7 +406,7 @@ Fields in projection attribute order:
 | `pendingDescription` | string |  |  | What the pending placeholder should become. |
 | `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
 | `shaderComposition` | object {source, template, params, controls, amount, fadeIn, fadeOut, region, defaults} |  |  | Shader layer definition. |
-| `transform` | object {x, y, scale, rotation, flipX} |  |  | Position, scale, rotation, flip. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
 | `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
 | `opacity` | number [0..1] | `1` |  | Opacity. |
 | `hidden` | boolean | `false` |  | Hidden items render nothing. |
@@ -387,6 +422,120 @@ Fields in projection attribute order:
 | `captionComposition` | object {mode, fallback} |  |  | Caption depth compositing. |
 | `autoReframe` | boolean | `true` |  | Fill the frame height with a centred crop when not transformed. |
 
+### `lottie`
+
+Fields in projection attribute order:
+
+| field | type / range | default | required | meaning |
+|---|---|---|---|---|
+| `name` | string | `""` |  | Display name. |
+| `trimStart` | seconds ≥ 0 | `0` |  | Seconds trimmed from the start of the source. |
+| `trimEnd` | seconds ≥ 0 | `0` |  | Seconds trimmed from the end of the source. |
+| `mediaItemId` | string |  |  | Id of the media item the item plays. |
+| `pending` | boolean | `false` |  | Placeholder awaiting generated or supplied media. |
+| `pendingDescription` | string |  |  | What the pending placeholder should become. |
+| `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
+| `speed` | number [0.01..100] | `1` |  | Animation speed factor. |
+| `loop` | boolean | `false` |  | Play the animation again from its start when it ends. |
+| `holdLast` | boolean | `true` |  | When the animation ends before the item does (and does not loop), show its last frame; false shows nothing. |
+| `colorSlots` | any |  |  | Colour overrides by the animation's colour slot id: {"slotId": "#rrggbb"}. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
+| `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
+| `opacity` | number [0..1] | `1` |  | Opacity. |
+| `hidden` | boolean | `false` |  | Hidden items render nothing. |
+| `zIndex` | number | `0` |  | Stacking order within the track. |
+| `blendMode` | `normal` \| `multiply` \| `screen` \| `overlay` \| `darken` \| `lighten` \| `color-dodge` \| `color-burn` \| `hard-light` \| `soft-light` \| `difference` \| `exclusion` \| `hue` \| `saturation` \| `color` \| `luminosity` | `"normal"` |  | Blend mode. |
+| `borderRadius` | number [0..] | `0` |  | Corner radius in pixels. |
+| `gaussianBlur` | number [0..] | `0` |  | Blur radius in pixels. |
+| `keyframeTracks` | array of object {property, keyframes, easing} |  |  | Animated properties. |
+| `transitionIn` | object {type, presetId, duration, easing, direction, …} |  |  | Transition at the start. |
+| `transitionOut` | object {type, presetId, duration, easing, direction, …} |  |  | Transition at the end. |
+| `effects` | array of object {id, type, …} |  |  | Effect stack. |
+| `layout` | object {preset, slot} |  |  | Layout slot the item fills (x, y, w, h from the preset). |
+| `captionComposition` | object {mode, fallback} |  |  | Caption depth compositing. |
+| `autoReframe` | boolean | `true` |  | Fill the frame height with a centred crop when not transformed. |
+
+### `nest`
+
+Fields in projection attribute order:
+
+| field | type / range | default | required | meaning |
+|---|---|---|---|---|
+| `name` | string | `""` |  | Display name. |
+| `trimStart` | seconds ≥ 0 | `0` |  | Seconds trimmed from the start of the source. |
+| `trimEnd` | seconds ≥ 0 | `0` |  | Seconds trimmed from the end of the source. |
+| `mediaItemId` | string |  |  | Id of the media item the item plays. |
+| `pending` | boolean | `false` |  | Placeholder awaiting generated or supplied media. |
+| `pendingDescription` | string |  |  | What the pending placeholder should become. |
+| `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
+| `timeline` | string |  |  | Id of the nested timeline. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
+| `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
+| `opacity` | number [0..1] | `1` |  | Opacity. |
+| `hidden` | boolean | `false` |  | Hidden items render nothing. |
+| `zIndex` | number | `0` |  | Stacking order within the track. |
+| `blendMode` | `normal` \| `multiply` \| `screen` \| `overlay` \| `darken` \| `lighten` \| `color-dodge` \| `color-burn` \| `hard-light` \| `soft-light` \| `difference` \| `exclusion` \| `hue` \| `saturation` \| `color` \| `luminosity` | `"normal"` |  | Blend mode. |
+| `borderRadius` | number [0..] | `0` |  | Corner radius in pixels. |
+| `gaussianBlur` | number [0..] | `0` |  | Blur radius in pixels. |
+| `keyframeTracks` | array of object {property, keyframes, easing} |  |  | Animated properties. |
+| `transitionIn` | object {type, presetId, duration, easing, direction, …} |  |  | Transition at the start. |
+| `transitionOut` | object {type, presetId, duration, easing, direction, …} |  |  | Transition at the end. |
+| `effects` | array of object {id, type, …} |  |  | Effect stack. |
+| `layout` | object {preset, slot} |  |  | Layout slot the item fills (x, y, w, h from the preset). |
+| `captionComposition` | object {mode, fallback} |  |  | Caption depth compositing. |
+| `autoReframe` | boolean | `true` |  | Fill the frame height with a centred crop when not transformed. |
+| `colorGrading` | object {exposure, brightness, contrast, highlights, shadows, temperature, tint, saturation, vibrance, gamma} |  |  | Basic colour adjustments. |
+| `colorGrade` | object {wheels, curves, saturation, lut, match} |  |  | Wheels, curves, LUT and match. |
+| `volume` | number [0..200] | `100` |  | Volume in percent. |
+| `muted` | boolean | `false` |  | Muted. |
+| `audioFadeIn` | object {duration, easing} |  |  | Audio fade at the start. |
+| `audioFadeOut` | object {duration, easing} |  |  | Audio fade at the end. |
+| `playbackSpeed` | number [0.01..100] | `1` |  | Playback speed factor. |
+| `playbackDirection` | `forward` \| `reverse` | `"forward"` |  | Playback direction. |
+| `denoise` | number [0..100] | `0` |  | Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. |
+
+### `multicam`
+
+Fields in projection attribute order:
+
+| field | type / range | default | required | meaning |
+|---|---|---|---|---|
+| `name` | string | `""` |  | Display name. |
+| `trimStart` | seconds ≥ 0 | `0` |  | Seconds trimmed from the start of the source. |
+| `trimEnd` | seconds ≥ 0 | `0` |  | Seconds trimmed from the end of the source. |
+| `mediaItemId` | string |  |  | Id of the media item the item plays. |
+| `pending` | boolean | `false` |  | Placeholder awaiting generated or supplied media. |
+| `pendingDescription` | string |  |  | What the pending placeholder should become. |
+| `link` | string |  |  | Link group: items with the same value move, trim, slip and delete together. |
+| `timeline` | string |  |  | Id of the multicam group (a timeline of kind multicam). |
+| `angle` | string |  |  | Track id of the member whose picture is shown. |
+| `audio` | array of string |  |  | Track ids of the members whose sound plays; absent means the angle's. |
+| `seam` | string |  |  | Id of the program item an angle switch split this one from; a later switch joins them again when they match. |
+| `transform` | object {x, y, scale, rotation, flipX, rotationX, rotationY} |  |  | Position, scale, rotation, flip. |
+| `crop` | object {top, right, bottom, left} |  |  | Crop in percent per edge. |
+| `opacity` | number [0..1] | `1` |  | Opacity. |
+| `hidden` | boolean | `false` |  | Hidden items render nothing. |
+| `zIndex` | number | `0` |  | Stacking order within the track. |
+| `blendMode` | `normal` \| `multiply` \| `screen` \| `overlay` \| `darken` \| `lighten` \| `color-dodge` \| `color-burn` \| `hard-light` \| `soft-light` \| `difference` \| `exclusion` \| `hue` \| `saturation` \| `color` \| `luminosity` | `"normal"` |  | Blend mode. |
+| `borderRadius` | number [0..] | `0` |  | Corner radius in pixels. |
+| `gaussianBlur` | number [0..] | `0` |  | Blur radius in pixels. |
+| `keyframeTracks` | array of object {property, keyframes, easing} |  |  | Animated properties. |
+| `transitionIn` | object {type, presetId, duration, easing, direction, …} |  |  | Transition at the start. |
+| `transitionOut` | object {type, presetId, duration, easing, direction, …} |  |  | Transition at the end. |
+| `effects` | array of object {id, type, …} |  |  | Effect stack. |
+| `layout` | object {preset, slot} |  |  | Layout slot the item fills (x, y, w, h from the preset). |
+| `captionComposition` | object {mode, fallback} |  |  | Caption depth compositing. |
+| `autoReframe` | boolean | `true` |  | Fill the frame height with a centred crop when not transformed. |
+| `colorGrading` | object {exposure, brightness, contrast, highlights, shadows, temperature, tint, saturation, vibrance, gamma} |  |  | Basic colour adjustments. |
+| `colorGrade` | object {wheels, curves, saturation, lut, match} |  |  | Wheels, curves, LUT and match. |
+| `volume` | number [0..200] | `100` |  | Volume in percent. |
+| `muted` | boolean | `false` |  | Muted. |
+| `audioFadeIn` | object {duration, easing} |  |  | Audio fade at the start. |
+| `audioFadeOut` | object {duration, easing} |  |  | Audio fade at the end. |
+| `playbackSpeed` | number [0.01..100] | `1` |  | Playback speed factor. |
+| `playbackDirection` | `forward` \| `reverse` | `"forward"` |  | Playback direction. |
+| `denoise` | number [0..100] | `0` |  | Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. |
+
 ### Nested objects
 
 #### `transform`
@@ -398,6 +547,8 @@ Fields in projection attribute order:
 | `scale` | number [0..] | `1` |  | Uniform scale factor. |
 | `rotation` | number | `0` |  | Rotation in degrees, clockwise. |
 | `flipX` | boolean | `false` |  | Mirror horizontally. |
+| `rotationX` | number [-80..80] | `0` |  | Perspective tilt about the horizontal axis in degrees, -80 to 80 (text items; top edge away when positive). |
+| `rotationY` | number [-80..80] | `0` |  | Perspective tilt about the vertical axis in degrees, -80 to 80 (text items; right edge away when positive). |
 
 #### `crop`
 
@@ -518,6 +669,18 @@ Fields in projection attribute order:
 | field | type / range | default | required | meaning |
 |---|---|---|---|---|
 | `preset` | string |  |  | Text animation preset id. |
+
+#### `textSpans`
+
+| field | type / range | default | required | meaning |
+|---|---|---|---|---|
+| `from` | integer ≥ 0 |  |  | First word index (0-based). |
+| `to` | integer ≥ 0 |  |  | Last word index, inclusive. |
+| `color` | string |  |  | Text colour of these words. |
+| `fontWeight` | any |  |  | Font weight of these words (number or keyword). |
+| `fontStyle` | `normal` \| `italic` |  |  | Font style of these words. |
+| `backgroundColor` | string |  |  | Background colour behind these words. |
+| `scale` | number [0.1..10] |  |  | Size of these words relative to the item's font size. |
 
 #### `captionSegments`
 

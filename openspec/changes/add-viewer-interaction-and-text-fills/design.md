@@ -196,3 +196,31 @@ Measured on Windows 11 x64 (32 cores, `CARGO_BUILD_JOBS=8`), unless a line says 
 - Other flows: "first run" and "timeline: select…" time out waiting for a clicked clip to be selected or for split to
   be enabled on this busy machine, with and without this change (3 of 3 failures on b2b1a36); the "log" check fails on
   log records from earlier days in the shared artefacts folder.
+
+### Group 4: text fills, tilt and spans
+
+- Schema (task 4.1, commit 1f8fc8d): `textFill` (color, footage, inverted), `footageMatteColor`, `transform.rotationX`
+  and `rotationY` (-80 to 80), `textSpans` on text and caption items. Apply drops spans past the last word of an item
+  whose text or spans it changes and reports `textSpans.dropped` (crates/ove-projection/tests/text_fills.rs).
+- Footage fill: the stencil (white letters, no outline, shadow or background colour) becomes a matte image (matte
+  colour where there is no glyph, transparent in the glyphs) drawn with the normal blend. Inverted fill: white
+  letters with the difference blend. Pixel checks against the frame without the title hold at every letter, matte and
+  outside pixel; three golden frames; GPU frames equal the CPU frames (max difference 0), so no CPU fallback is used.
+- Tilt: corners within 0.5 px of an analytic projection (focal length 2 × the canvas long edge) for five tilts up to
+  ±80°; quad-to-alpha IoU 1.0000 at four tilts. The projective draw is CPU code; the GPU backend runs it through the
+  CPU (read back, draw, upload) and matches the CPU frames exactly.
+- Spans: per-word colour, weight, synthetic oblique (0.2 shear), background box and scale on titles; on captions the
+  word images take their span and the caption animations still run. Golden frame text-spans-320x180.pam.
+
+### Group 5: Lottie items
+
+- Rendering (`ove-render` turns on `ove-graphics`'s `lottie` feature): the animation is fitted like a code item
+  and drawn from its vectors at the size it is shown (at most 4096 px a side). A loaded animation stays per thread,
+  keyed by content, colour slots and size. Speed, loop and holdLast (default on) follow design D9.
+- Measured (Windows, test build): 2.39 ms per 1080×1080 frame on a kept player. Edge width across the square at 100 %
+  and 300 % in a 4K frame: at most 1 px both (no upscaling blur). Repeat renders are byte-identical.
+- Import (`add_media`, `ove media add` and the app's Import): `.json` and `.lottie` files are read and checked; a
+  file that is not a Lottie animation is refused with its name ("can't be imported") and adds no media. Features the
+  renderer does not draw (expressions, 3D layers, cameras, external images) are kept in the media's
+  `data.unsupported`; `source check` warns `lottie.unsupported` at the item and verify reports the same lint.
+- Open: the M1 timing (≤ 4 ms per 1080p frame), the licence-checked corpus SSIM, and the macOS build of task 5.1.

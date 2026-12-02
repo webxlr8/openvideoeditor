@@ -72,14 +72,35 @@ pub fn timed_words(fields: &Map<String, Value>, rel_us: Micros) -> Option<Vec<Ti
 #[derive(Default)]
 pub struct CaptionCache {
     words: HashMap<u64, Arc<Rgba>>,
+    /// Sizes of rasterised words, kept longer than the images: layout needs only these (the caption fit check
+    /// measures thousands of different words).
+    sizes: HashMap<u64, (u32, u32)>,
+}
+
+fn word_key(text: &str, st: &TextStyle) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    format!("{st:?}").hash(&mut h);
+    h.finish()
 }
 
 impl CaptionCache {
+    /// Width and height of a word's image in this style.
+    fn size_of(&mut self, text: &str, st: &TextStyle) -> (u32, u32) {
+        let key = word_key(text, st);
+        if let Some(s) = self.sizes.get(&key) {
+            return *s;
+        }
+        let img = self.word(text, st);
+        if self.sizes.len() > 50_000 {
+            self.sizes.clear();
+        }
+        self.sizes.insert(key, (img.w, img.h));
+        (img.w, img.h)
+    }
+
     fn word(&mut self, text: &str, st: &TextStyle) -> Arc<Rgba> {
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        text.hash(&mut h);
-        format!("{st:?}").hash(&mut h);
-        let key = h.finish();
+        let key = word_key(text, st);
         if let Some(img) = self.words.get(&key) {
             return img.clone();
         }
@@ -255,6 +276,110 @@ fn hidden_without_matte(fields: &Map<String, Value>, preset: &CaptionPreset) -> 
         && fields.get("captionComposition").and_then(|c| c.get("fallback")).and_then(Value::as_str) == Some("hide")
 }
 
+/// The font that draws an item's caption words: the item's own font from the library (`captionFontFamily`), else
+/// the family that draws its style, at the style's weight.
+fn caption_font(fields: &Map<String, Value>, p: &CaptionPreset) -> crate::fonts::FontSpec {
+    let family = fields
+        .get("captionFontFamily")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|f| !f.is_empty())
+        .unwrap_or(p.font_family())
+        .to_string();
+    crate::fonts::FontSpec { family, weight: p.weight, italic: false }
+}
+
+/// The text style of one caption word at size `sz`, drawn in `font`.
+fn word_style(p: &CaptionPreset, font: &crate::fonts::FontSpec, sz: f32, c: [u8; 4]) -> TextStyle {
+    TextStyle {
+        size: sz,
+        color: c,
+        bold: p.weight >= 600,
+        align: TextAlign::Center,
+        line_height: p.line_height,
+        letter_spacing: p.letter_spacing * sz,
+        stroke: p.stroke.map(|(c, w)| (c, (w * sz).max(1.0))),
+        shadow: p.shadow.map(|(c, x, y)| (c, x * sz, y * sz)),
+        background: None,
+        max_width: 1e9,
+        highlight: None,
+        font: Some(font.clone()),
+        spans: Vec::new(),
+    }
+}
+
+/// The padding a rasterised word carries around its ink (outline and shadow).
+fn pad_of(st: &TextStyle) -> f32 {
+    let sw = st.stroke.map(|s| s.1).unwrap_or(0.0);
+    let (sx, sy) = st.shadow.map(|s| (s.1, s.2)).unwrap_or((0.0, 0.0));
+    sw + sx.abs().max(sy.abs()) + 2.0
+}
+
+/// Lays words out in lines as the frame draws them: each word measured by rasterising it in the style, a new line
+/// when the next word would pass `max_w` (every word on its own line for stacked styles). `first` is the index of
+/// the first word in the caption. Returns the words' boxes and each line's (width, height).
+fn layout(
+    cache: &mut CaptionCache,
+    p: &CaptionPreset,
+    font: &crate::fonts::FontSpec,
+    words: &[TimedWord],
+    first: usize,
+    size: f32,
+    max_w: f32,
+) -> (Vec<Laid>, Vec<(f32, f32)>) {
+    let stacked = p.anim == Anim::Stacked;
+    // Layout.
+    let longest = words.iter().map(|w| w.text.chars().count()).max().unwrap_or(0);
+    let mut laid: Vec<Laid> = Vec::new();
+    let mut lines: Vec<(f32, f32)> = Vec::new(); // (width, height)
+    let (mut x, mut y, mut line_h) = (0.0f32, 0.0f32, 0.0f32);
+    for (i, w) in words.iter().enumerate() {
+        let text = cased(&w.text, p.case);
+        let sz =
+            if stacked && p.emphasis > 1.0 && w.text.chars().count() == longest { size * p.emphasis } else { size };
+        let st = word_style(p, font, sz, p.color);
+        let (iw, ih) = cache.size_of(&text, &st);
+        let pad = pad_of(&st);
+        let (ww, wh) = ((iw as f32 - 2.0 * pad).max(1.0), (ih as f32 - 2.0 * pad).max(1.0));
+        let space = sz * 0.3 + p.letter_spacing * sz;
+        let new_line = !laid.is_empty() && (stacked || x + space + ww > max_w);
+        if new_line {
+            lines.push((x, line_h));
+            y += line_h;
+            x = 0.0;
+            line_h = 0.0;
+        }
+        let wx = if x > 0.0 { x + space } else { 0.0 };
+        laid.push(Laid { text, start: w.start, end: w.end, size: sz, x: wx, y, w: ww, h: wh, index: first + i });
+        x = wx + ww;
+        line_h = line_h.max(wh);
+    }
+    lines.push((x, line_h));
+    (laid, lines)
+}
+
+/// How many lines `words` take when drawn with the item's style on a canvas `fw` × `fh` pixels with `k` output
+/// pixels per reference pixel (the project's reference size is `k` = 1), at item scale 1: the same measurement and
+/// line breaking as the frame. The caption fit check (add-speakers-and-caption-tools D4) uses it, so a caption that
+/// fits here fits in the export.
+pub fn line_count(
+    cache: &mut CaptionCache,
+    fields: &Map<String, Value>,
+    words: &[String],
+    (fw, fh): (f32, f32),
+    k: f32,
+) -> usize {
+    if words.is_empty() {
+        return 0;
+    }
+    let p = resolve(fields);
+    let orient = if fw > fh { p.landscape_scale } else { 1.0 };
+    let size = p.size * k * orient;
+    let timed: Vec<TimedWord> =
+        words.iter().map(|w| TimedWord { text: w.clone(), start: Micros::MIN, end: Micros::MIN }).collect();
+    layout(cache, &p, &caption_font(fields, &p), &timed, 0, size, fw * p.max_width).1.len()
+}
+
 /// Draws an item's caption onto the canvas. `fallback` is the untimed text when the item has no timed segment.
 pub fn draw_caption(
     canvas: &mut Rgba,
@@ -287,65 +412,10 @@ pub fn draw_caption(
     }
     let range = if p.anim == Anim::Stacked && animated { group_at(&all, p.group, rel_us) } else { 0..all.len() };
     let words = &all[range.clone()];
-    let stacked = p.anim == Anim::Stacked;
 
-    // The item's own font from the library (`captionFontFamily`), else the family that draws its style.
-    let family = fields
-        .get("captionFontFamily")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|f| !f.is_empty())
-        .unwrap_or(p.font_family())
-        .to_string();
-    let font = Some(crate::fonts::FontSpec { family, weight: p.weight, italic: false });
-    let style = |sz: f32, c: [u8; 4]| TextStyle {
-        size: sz,
-        color: c,
-        bold: p.weight >= 600,
-        align: TextAlign::Center,
-        line_height: p.line_height,
-        letter_spacing: p.letter_spacing * sz,
-        stroke: p.stroke.map(|(c, w)| (c, (w * sz).max(1.0))),
-        shadow: p.shadow.map(|(c, x, y)| (c, x * sz, y * sz)),
-        background: None,
-        max_width: 1e9,
-        highlight: None,
-        font: font.clone(),
-    };
-    let pad_of = |st: &TextStyle| {
-        let sw = st.stroke.map(|s| s.1).unwrap_or(0.0);
-        let (sx, sy) = st.shadow.map(|s| (s.1, s.2)).unwrap_or((0.0, 0.0));
-        sw + sx.abs().max(sy.abs()) + 2.0
-    };
-
-    // Layout.
-    let longest = words.iter().map(|w| w.text.chars().count()).max().unwrap_or(0);
-    let mut laid: Vec<Laid> = Vec::new();
+    let font = caption_font(fields, &p);
     let max_w = fw * p.max_width / at.scale.max(0.01) as f32;
-    let mut lines: Vec<(f32, f32)> = Vec::new(); // (width, height)
-    let (mut x, mut y, mut line_h) = (0.0f32, 0.0f32, 0.0f32);
-    for (i, w) in words.iter().enumerate() {
-        let text = cased(&w.text, p.case);
-        let sz =
-            if stacked && p.emphasis > 1.0 && w.text.chars().count() == longest { size * p.emphasis } else { size };
-        let st = style(sz, p.color);
-        let img = cache.word(&text, &st);
-        let pad = pad_of(&st);
-        let (ww, wh) = ((img.w as f32 - 2.0 * pad).max(1.0), (img.h as f32 - 2.0 * pad).max(1.0));
-        let space = sz * 0.3 + p.letter_spacing * sz;
-        let new_line = !laid.is_empty() && (stacked || x + space + ww > max_w);
-        if new_line {
-            lines.push((x, line_h));
-            y += line_h;
-            x = 0.0;
-            line_h = 0.0;
-        }
-        let wx = if x > 0.0 { x + space } else { 0.0 };
-        laid.push(Laid { text, start: w.start, end: w.end, size: sz, x: wx, y, w: ww, h: wh, index: range.start + i });
-        x = wx + ww;
-        line_h = line_h.max(wh);
-    }
-    lines.push((x, line_h));
+    let (laid, lines) = layout(cache, &p, &font, words, range.start, size, max_w);
     let block_w = lines.iter().map(|l| l.0).fold(0.0, f32::max);
     let block_h: f32 = lines.iter().map(|l| l.1).sum();
     // Line index of each word, to align lines.
@@ -403,7 +473,11 @@ pub fn draw_caption(
         rect(canvas, (cx as f64, cy as f64, w as f64, h as f64), panel.radius * size, 0.0, panel.fill, at.opacity);
     }
 
+    // Per-word styles (`textSpans`) count the words of the caption text, across its segments.
+    let spans = crate::spans::parse(fields);
+    let offset = crate::spans::segment_offset(fields, rel_us);
     for (n, l) in laid.iter().enumerate() {
+        let span = crate::spans::style_of(&spans, offset + l.index);
         let line_w = lines[line_of[n]].0;
         let lx = match p.align {
             Align::Center => (block_w - line_w) / 2.0,
@@ -439,10 +513,14 @@ pub fn draw_caption(
             continue;
         }
         let opacity = alpha * at.opacity;
-        let wscale = (s * scale) as f64;
+        let wscale = (s * scale * span.and_then(|sp| sp.scale).unwrap_or(1.0)) as f64;
         // Cut-out styles: each word on its own tilted paper box.
         let mut rotation = 0.0;
-        let mut text_color = p.color;
+        let mut text_color = span.and_then(|sp| sp.color).unwrap_or(p.color);
+        if let Some(bg) = span.and_then(|sp| sp.background) {
+            let (bw, bh) = ((l.w + l.size * 0.3) as f64 * wscale, (l.h * 0.95) as f64 * wscale);
+            rect(canvas, (wx as f64, wy as f64, bw, bh), l.size * 0.12, 0.0, bg, opacity);
+        }
         if let Some(panel) = p.panel.filter(|pn| pn.per_word) {
             rotation = if l.index % 2 == 0 { -2.5 } else { 2.0 };
             let fill = if active {
@@ -490,7 +568,21 @@ pub fn draw_caption(
                 }
             }
         }
-        let mut st = style(l.size, text_color);
+        let mut st = word_style(&p, &font, l.size, text_color);
+        if let Some(sp) = span {
+            if let Some(bold) = sp.bold {
+                st.bold = bold;
+                // A chosen font draws at its own weight, so a bold span changes the weight.
+                if let Some(f) = st.font.as_mut() {
+                    f.weight = if bold { f.weight.max(700) } else { f.weight.min(400) };
+                }
+            }
+            if sp.italic.is_some() {
+                // The word is rasterised alone: its own span at index 0 slants it.
+                st.spans =
+                    vec![crate::spans::WordSpan { from: 0, to: 0, color: None, scale: None, background: None, ..sp }];
+            }
+        }
         if active && matches!(p.mark, Mark::Box(..)) {
             // Text on a box needs no outline or shadow.
             st.shadow = None;

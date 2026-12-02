@@ -8,8 +8,9 @@ changes through one pipeline: print → edit → check → apply.
 ```
 <Name>.<bundle>/
   project.json        canonical document (only the app writes it)
-  timeline.tsx        literal TSX projection, regenerated on every save; parsed, never executed
-  timeline.d.ts       typings for the projection (written by the app)
+  timeline.tsx        literal TSX projection of the main timeline, regenerated on every save; parsed, never executed
+  timelines/<id>.tsx  projection of every other timeline (one file each; removed with the timeline)
+  timeline.d.ts       typings for the projections (written by the app)
   AGENTS.md           house rules for agents working in this bundle
   media/              media owned by the bundle (others are referenced in place)
   cache/              derived data per media hash: thumbnails, waveforms, peaks, album-art, audio, meta,
@@ -32,7 +33,8 @@ fallback "Untitled Project") and never change on rename.
 { format, version,
   project: { id, name, createdAt, updatedAt, stateUpdatedAt(ms, = rev), aspectRatio, fps? (default 30), temp?,
              mediaBaseDirectory?,
-             media: [MediaItem], timelineItems: [Item], tracks (field name inferred), cast?: [CastMember] },
+             media: [MediaItem], timelineItems: [Item], tracks (field name inferred), cast?: [CastMember],
+             timelines?: [Timeline] },
   media:   [{ mediaId, nativePath, ownedByBundle }] }
 ```
 
@@ -41,7 +43,16 @@ frameRate, hasAudio, thumbnailIds, waveformId, albumArtId, *GenerationStatus, co
 transcriptLanguage, generation?, presetId?, content?, code? } }`.
 
 Track `{ id, name, order, type: video|audio|caption|adjustment|layout, locked, visible, muted, syncLock (default
-true) }`. First track = top layer. `fps` is the timeline frame rate: edit commands snap times to its grid; times off
+true), timelineId (default tl_main), role?, label? }`. First track = top layer (within its timeline).
+
+Timeline `{ id, name, kind: edit|multicam (default edit), aspectRatio?, fps?, forkedFrom?, trackOrigins? }`. Every
+project has the main timeline `tl_main`, which takes its aspect ratio and frame rate from the project; a project
+written before timelines existed opens with `tl_main` holding every track, and `timelines` is written only when the
+project has more than the plain main timeline. Items belong to a timeline through their track. A `nest` item
+(`timeline`, `in` = `trimStart`) shows another timeline at its range; a `multicam` item (`timeline`, `angle`,
+`audio`) shows one angle member of a multicam group (a timeline of kind multicam, whose tracks are members with a
+`role` of angle, mic or both, and a `label`) and plays its audio members. A nest never loops back to a timeline that
+contains it, at most 8 levels deep; a timeline a nest or multicam item uses cannot be removed. `fps` is the timeline frame rate: edit commands snap times to its grid; times off
 the grid are allowed and reported by verify.
 
 ## Items
@@ -108,8 +119,9 @@ non-overlapping; `newText: ""` deletes; anchor + new JSX inserts.
 ## Verify (lint)
 
 Overlaps, gaps, off-screen text, clips past their source (holds last frame), missing media, pending items, invalid
-compositions, item edges off the frame grid (`time.offFrame`), single-member link groups (`link.single`) and link
-groups whose members drifted apart (`link.offset`, in frames).
+compositions, item edges off the frame grid (`time.offFrame`), single-member link groups (`link.single`), link
+groups whose members drifted apart (`link.offset`, in frames), and keyframes for a property that is not rendered yet
+(`keyframe.notRendered`: `gaussianBlur`).
 
 ## Chat log records (`agent/chats/<id>.jsonl`)
 

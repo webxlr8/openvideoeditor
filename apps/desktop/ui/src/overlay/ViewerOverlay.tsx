@@ -16,6 +16,7 @@ import {
   type Transform,
   NO_CROP,
   NO_TRANSFORM,
+  beyond,
   centre,
   contains,
   cropHandles,
@@ -27,6 +28,7 @@ import {
   rotated,
   scaled,
   snapMove,
+  tilted,
   sub,
   toBox,
   translate,
@@ -36,7 +38,12 @@ import {
 /** Pointer travel (screen pixels) under which a press is a click, not a drag. */
 const CLICK_PX = 3;
 
-type Handle = { kind: "move" } | { kind: "scale"; corner: number } | { kind: "rotate" } | { kind: "crop"; side: Side };
+type Handle =
+  | { kind: "move" }
+  | { kind: "scale"; corner: number }
+  | { kind: "rotate" }
+  | { kind: "crop"; side: Side }
+  | { kind: "tilt"; axis: "x" | "y" };
 
 type Drag = {
   handle: Handle;
@@ -79,9 +86,10 @@ function readFields(detail: Record<string, unknown>): { transform: Transform; cr
 }
 
 /** Which handles a layer of this item type gets: the renderer draws text without a crop, captions upright. */
-export function handlesFor(itemType: string): { crop: boolean; rotate: boolean } {
+export function handlesFor(itemType: string): { crop: boolean; rotate: boolean; tilt: boolean } {
   return {
-    crop: itemType === "video" || itemType === "image" || itemType === "code",
+    crop: itemType === "video" || itemType === "image" || itemType === "code" || itemType === "lottie",
+    tilt: itemType === "text",
     rotate: itemType !== "caption",
   };
 }
@@ -124,6 +132,11 @@ export function dragChange(d: Drag, w: number, h: number, refW: number): Change 
         cropQuad: turnScale(d.cropQuad, c, turn, 1),
         lines: { x: [], y: [] },
       };
+    }
+    case "tilt": {
+      // The perspective outline comes back with the next geometry; the preview frame shows the tilt meanwhile.
+      const t = tilted(d.transform, d.handle.axis, delta, d.shift);
+      return { set: { transform: t }, summary: "tilt", quad: d.quad, cropQuad: d.cropQuad, lines: { x: [], y: [] } };
     }
     case "crop": {
       const next = cropped(d.crop, d.quad, d.handle.side, delta);
@@ -420,6 +433,25 @@ export function ViewerOverlay({
                 />
               </>
             )}
+            {can.tilt &&
+              (["y", "x"] as const).map((axis) => {
+                const edge = axis === "y" ? cropHandles(showCrop).right : cropHandles(showCrop).bottom;
+                const [hx, hy] = beyond(showCrop, edge, 22);
+                return (
+                  <rect
+                    key={`tilt-${axis}`}
+                    className="overlay-handle overlay-tilt"
+                    data-testid={`handle-tilt-${axis}`}
+                    x={hx - 5}
+                    y={hy - 5}
+                    width={10}
+                    height={10}
+                    transform={`rotate(45 ${hx} ${hy})`}
+                    style={{ cursor: axis === "y" ? "ew-resize" : "ns-resize" }}
+                    data-handle={`tilt:${axis}`}
+                  />
+                );
+              })}
             {can.crop &&
               (Object.entries(cropHandles(showCrop)) as [Side, Pt][]).map(([side, p]) => (
                 <circle
@@ -444,6 +476,7 @@ export function ViewerOverlay({
 function handleName(h: Handle): string {
   if (h.kind === "scale") return `scale:${h.corner}`;
   if (h.kind === "crop") return `crop:${h.side}`;
+  if (h.kind === "tilt") return `tilt:${h.axis}`;
   return h.kind;
 }
 
@@ -451,6 +484,7 @@ function parseHandle(name: string | null | undefined): Handle | null {
   if (!name) return null;
   const [kind, arg] = name.split(":");
   if (kind === "rotate") return { kind: "rotate" };
+  if (kind === "tilt" && (arg === "x" || arg === "y")) return { kind: "tilt", axis: arg };
   if (kind === "scale") return { kind: "scale", corner: Number(arg) || 0 };
   if (kind === "crop" && (arg === "top" || arg === "right" || arg === "bottom" || arg === "left")) return { kind: "crop", side: arg };
   return null;

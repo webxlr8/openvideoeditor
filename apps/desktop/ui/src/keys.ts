@@ -31,7 +31,8 @@ export type KeyAction =
   | { type: "rippleDelete" }
   | { type: "insert" }
   | { type: "overwrite" }
-  | { type: "addMarker" };
+  | { type: "addMarker" }
+  | { type: "angle"; n: number };
 
 /** Timeline tool modes: select (move and trim), blade (click to cut), trim (slip, slide and roll). */
 export type Tool = "select" | "blade" | "trim";
@@ -59,6 +60,7 @@ export const EDIT_ACTIONS = new Set([
   "insert",
   "overwrite",
   "addMarker",
+  "angle",
 ]);
 
 export interface KeyLike {
@@ -325,6 +327,8 @@ function defaultKeyToAction(e: KeyLike): KeyAction | null {
     case "Escape":
       return { type: "escape" };
     default:
+      // 1–9 switch a multicam program to that angle at the playhead.
+      if (/^[1-9]$/.test(e.key)) return { type: "angle", n: Number(e.key) };
       return null;
   }
 }

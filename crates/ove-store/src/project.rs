@@ -657,6 +657,12 @@ impl Project {
         ove_projection::print(self.doc(), &self.print_context())
     }
 
+    /// The projection text of one timeline at the current revision (`timeline.tsx` for the main timeline,
+    /// `timelines/<id>.tsx` for the others).
+    pub fn projection_of(&self, timeline: &str) -> String {
+        ove_projection::print_timeline(self.doc(), timeline, &self.print_context())
+    }
+
     /// Records the warnings listed in the next printed header (empty clears them).
     pub fn set_diagnostics(&mut self, lines: Vec<String>) -> Result<()> {
         let path = self.bundle.join(DIAGNOSTICS_FILE);
@@ -708,17 +714,45 @@ fn write_projection_files(bundle: &Path, doc: &Document) {
         .filter(|m| m.state == crate::media::MediaState::Offline)
         .map(|m| m.media_id)
         .collect();
-    let text = ove_projection::print(doc, &ove_projection::PrintContext { diagnostics, offline });
+    let ctx = ove_projection::PrintContext { diagnostics, offline };
+    let text = ove_projection::print(doc, &ctx);
     let tsx = bundle.join(PROJECTION_FILE);
     if let Err(e) = fsio::write_derived(&tsx, text.as_bytes()) {
         tracing::error!(error = %e, "could not write the timeline projection");
     }
+    write_other_timelines(bundle, doc, &ctx);
     let dts = bundle.join(TYPINGS_FILE);
     let want = ove_projection::typings::typings();
     if std::fs::read_to_string(&dts).ok().as_deref() != Some(want.as_str())
         && let Err(e) = fsio::write_derived(&dts, want.as_bytes())
     {
         tracing::error!(error = %e, "could not write the timeline typings");
+    }
+}
+
+/// Folder of the projection files of timelines other than the main one (add-timelines-nesting-and-multicam D2).
+pub const TIMELINES_DIR: &str = "timelines";
+
+/// Writes `timelines/<id>.tsx` for every timeline but the main one, and removes files of timelines that are gone.
+fn write_other_timelines(bundle: &Path, doc: &Document, ctx: &ove_projection::PrintContext) {
+    let dir = bundle.join(TIMELINES_DIR);
+    let ids: Vec<&str> =
+        doc.project.timelines.keys().map(String::as_str).filter(|id| *id != ove_core::schema::MAIN_TIMELINE).collect();
+    for id in &ids {
+        let path = bundle.join(ove_projection::file_for(id));
+        let text = ove_projection::print_timeline(doc, id, ctx);
+        if let Err(e) = std::fs::create_dir_all(&dir).and_then(|()| fsio::write_derived(&path, text.as_bytes())) {
+            tracing::error!(error = %e, timeline = %id, "could not write a timeline projection");
+        }
+    }
+    let Ok(entries) = std::fs::read_dir(&dir) else { return };
+    for e in entries.flatten() {
+        let p = e.path();
+        let stale = p.extension().is_some_and(|x| x == "tsx")
+            && p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| !ids.contains(&s));
+        if stale {
+            let _ = std::fs::remove_file(&p);
+        }
     }
 }
 

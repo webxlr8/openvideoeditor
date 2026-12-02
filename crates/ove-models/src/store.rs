@@ -89,10 +89,13 @@ impl NotInstalled {
     }
 }
 
-/// True when downloading `m` needs the person's consent: over [`CONSENT_ABOVE_BYTES`], or a native runtime library
-/// (code from a third-party host is never fetched without the person's action, whatever its size).
+/// True when downloading `m` needs the person's consent: over [`CONSENT_ABOVE_BYTES`], a native runtime library
+/// (code from a third-party host is never fetched without the person's action, whatever its size), or a model listed
+/// in [`manifest::ALWAYS_ASK`].
 pub fn needs_consent(m: &Manifest) -> bool {
-    m.total_bytes() > CONSENT_ABOVE_BYTES || m.runtime == RuntimeKind::Library
+    m.total_bytes() > CONSENT_ABOVE_BYTES
+        || m.runtime == RuntimeKind::Library
+        || manifest::ALWAYS_ASK.contains(&m.id.as_str())
 }
 
 /// Where [`Store::install`] takes the downloads from.

@@ -119,7 +119,9 @@ pub fn project_schema() -> Value {
                     "tracks": {"type": "array", "items": {"$ref": "#/$defs/track"}},
                     "timelineItems": {"type": "array", "items": {"$ref": "#/$defs/item"}},
                     "markers": {"type": "array", "items": {"$ref": "#/$defs/marker"}},
+                    "timelines": {"type": "array", "items": {"$ref": "#/$defs/timeline"}},
                     "folders": schema::project_field("folders").map(field_schema).unwrap_or(Value::Null),
+                    "speakers": schema::project_field("speakers").map(field_schema).unwrap_or(Value::Null),
                 },
             },
             "media": {"type": "array", "items": {"$ref": "#/$defs/registryEntry"}},
@@ -134,6 +136,7 @@ pub fn project_schema() -> Value {
             },
             "item": {"oneOf": item_variants},
             "marker": {"type": "object", "required": ["id", "at"], "properties": props(schema::MARKER_FIELDS.iter())},
+            "timeline": {"type": "object", "required": ["id"], "properties": props(schema::TIMELINE_FIELDS.iter())},
         }
     })
 }
@@ -236,6 +239,20 @@ Conventions:\n\
     s.push_str("## Marker (`project.markers[]`)\n\nWritten in time order, then id; omitted when there are none.\n\n");
     let mkf: Vec<&Field> = schema::MARKER_FIELDS.iter().collect();
     table(&mut s, &mkf, &["id", "at"]);
+    s.push_str(
+        "## Speaker (`project.speakers[]`)\n\nSpeaker ids are unique. Each media item's `speakerMap` names the speaker of each of its local speaker clusters.\n\n",
+    );
+    let spf: Vec<&Field> = schema::SPEAKER_FIELDS.iter().collect();
+    table(&mut s, &spf, &["id", "name", "color"]);
+    s.push_str(
+        "## Timeline (`project.timelines[]`)
+
+Every project has the main timeline `tl_main`; tracks without a `timelineId` belong to it. Omitted when the project has only the main timeline with its default name. The main timeline's aspect ratio and frame rate are the project's.
+
+",
+    );
+    let tlf: Vec<&Field> = schema::TIMELINE_FIELDS.iter().collect();
+    table(&mut s, &tlf, &["id"]);
     s.push_str("## Items\n\nEvery item has these head fields:\n\n");
     let hf: Vec<&Field> = schema::ITEM_HEAD.iter().collect();
     table(&mut s, &hf, &["id", "trackId", "type", "startTime", "endTime"]);

@@ -10,8 +10,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::invariants::{self, item_path, marker_path, track_path};
-use crate::model::{Document, Fields, Item, Marker, MediaItem, RegistryEntry, Track};
+use crate::invariants::{self, item_path, marker_path, timeline_path, track_path};
+use crate::model::{Document, Fields, Item, Marker, MediaItem, RegistryEntry, Timeline, Track};
 use crate::schema::{Issue, Severity};
 use crate::time::json_to_micros;
 
@@ -105,6 +105,23 @@ pub enum Op {
     RemoveMarkers {
         ids: Vec<String>,
     },
+    /// Add a timeline (`{id, name, kind?, aspectRatio?, fps?, forkedFrom?}`).
+    AddTimeline {
+        timeline: Value,
+    },
+    /// Set timeline fields (not `id`) and remove optional ones.
+    UpdateTimeline {
+        id: String,
+        #[serde(default, skip_serializing_if = "Map::is_empty")]
+        set: Map<String, Value>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        unset: Vec<String>,
+    },
+    /// Remove a timeline that has no tracks; refused for the main timeline and for a timeline a nest or multicam
+    /// item uses.
+    RemoveTimeline {
+        id: String,
+    },
 }
 
 impl Op {
@@ -127,6 +144,9 @@ impl Op {
             Op::AddMarker { .. } => "addMarker",
             Op::UpdateMarker { .. } => "updateMarker",
             Op::RemoveMarkers { .. } => "removeMarkers",
+            Op::AddTimeline { .. } => "addTimeline",
+            Op::UpdateTimeline { .. } => "updateTimeline",
+            Op::RemoveTimeline { .. } => "removeTimeline",
         }
     }
 }
@@ -176,6 +196,7 @@ pub fn apply_batch(doc: &Document, ops: &[Op]) -> Result<Applied, BatchError> {
     let mut touched_items = BTreeSet::new();
     let mut touched_tracks = BTreeSet::new();
     let mut touched_markers: BTreeSet<String> = BTreeSet::new();
+    let mut touched_timelines = false;
     // Last op index that touched each entity, for attributing end-of-batch invariant errors.
     let mut last_touch: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     let mut last_global = None;
@@ -195,6 +216,10 @@ pub fn apply_batch(doc: &Document, ops: &[Op]) -> Result<Applied, BatchError> {
                     last_touch.insert(marker_path(&id), i);
                     touched_markers.insert(id);
                 }
+                Touch::Timeline(id) => {
+                    last_touch.insert(timeline_path(&id), i);
+                    touched_timelines = true;
+                }
                 Touch::Global => {}
             }
             last_global = Some(i);
@@ -204,6 +229,16 @@ pub fn apply_batch(doc: &Document, ops: &[Op]) -> Result<Applied, BatchError> {
 
     let references_may_break = ops.iter().any(|o| matches!(o, Op::RemoveTrack { .. } | Op::RemoveMedia { .. }));
     let mut issues = invariants::check_touched(&next, &touched_tracks, &touched_items, references_may_break);
+    // Timeline structure (track membership, nests, multicam members) is checked as a whole when anything it depends
+    // on changed: a timeline, a track, or a nest or multicam item.
+    let structure = touched_timelines
+        || !touched_tracks.is_empty()
+        || touched_items.iter().any(|id| {
+            [&next, doc].iter().any(|d| d.item(id).is_some_and(|it| matches!(it.kind.as_str(), "nest" | "multicam")))
+        });
+    if structure {
+        invariants::check_timelines(&next, &mut issues);
+    }
     for id in &touched_markers {
         if let Some(m) = next.project.markers.get(id) {
             invariants::check_marker(m, &mut issues);
@@ -229,6 +264,7 @@ enum Touch {
     Item(String),
     Track(String),
     Marker(String),
+    Timeline(String),
     Global,
 }
 
@@ -668,8 +704,105 @@ fn apply_op(doc: &mut Document, op: &Op, i: usize, touch: &mut dyn FnMut(Touch))
             touch(Touch::Marker(id.clone()));
             Ok(vec![Op::UpdateMarker { id: id.clone(), set: prev, unset: absent }])
         }
+        Op::AddTimeline { timeline } => {
+            let t = Timeline::from_json(timeline, "timeline").map_err(|e| malformed("timeline".into(), e))?;
+            if doc.project.timelines.contains_key(&t.id) {
+                return Err(BatchError::op(
+                    i,
+                    "timeline.id.unique",
+                    timeline_path(&t.id),
+                    format!("timeline {} already exists", t.id),
+                ));
+            }
+            let id = t.id.clone();
+            doc.project.timelines.insert(id.clone(), Arc::new(t));
+            touch(Touch::Timeline(id.clone()));
+            Ok(vec![Op::RemoveTimeline { id }])
+        }
+        Op::RemoveTimeline { id } => {
+            if id == crate::schema::MAIN_TIMELINE {
+                return Err(BatchError::op(
+                    i,
+                    "timeline.main",
+                    timeline_path(id),
+                    "the main timeline cannot be removed",
+                ));
+            }
+            let users: Vec<String> = doc
+                .project
+                .items
+                .values()
+                .filter(|it| {
+                    matches!(it.kind.as_str(), "nest" | "multicam")
+                        && it.fields.get("timeline").and_then(Value::as_str) == Some(id.as_str())
+                })
+                .map(|it| it.id.clone())
+                .collect();
+            if !users.is_empty() {
+                return Err(BatchError::op(
+                    i,
+                    "timeline.inUse",
+                    timeline_path(id),
+                    format!("timeline {id} is used by {}; remove or flatten them first", users.join(", ")),
+                ));
+            }
+            if let Some(t) = doc.project.tracks.iter().find(|t| t.timeline_id() == id) {
+                return Err(BatchError::op(
+                    i,
+                    "timeline.notEmpty",
+                    timeline_path(id),
+                    format!("timeline {id} still has track {}; remove its tracks first", t.id),
+                ));
+            }
+            let t = doc.project.timelines.remove(id).ok_or_else(|| {
+                BatchError::op(i, "op.target.missing", timeline_path(id), format!("timeline {id} does not exist"))
+            })?;
+            touch(Touch::Timeline(id.clone()));
+            Ok(vec![Op::AddTimeline { timeline: t.to_json() }])
+        }
+        Op::UpdateTimeline { id, set, unset } => {
+            let arc = doc.project.timelines.get_mut(id).ok_or_else(|| {
+                BatchError::op(i, "op.target.missing", timeline_path(id), format!("timeline {id} does not exist"))
+            })?;
+            let t = Arc::make_mut(arc);
+            let (mut prev, mut absent) = (Map::new(), Vec::new());
+            for (k, v) in set {
+                let path = format!("{}.{k}", timeline_path(id));
+                match k.as_str() {
+                    "id" => return Err(BatchError::op(i, "op.field.immutable", path, "id cannot be changed")),
+                    "name" | "kind" => {
+                        let s = v
+                            .as_str()
+                            .ok_or_else(|| BatchError::op(i, "value.type", path, format!("{k} must be a string")))?;
+                        prev.insert(k.clone(), t.get(k).unwrap_or_default());
+                        if k == "name" { t.name = s.into() } else { t.kind = s.into() }
+                    }
+                    _ => match t.fields.insert(k.clone(), v.clone()) {
+                        Some(old) => {
+                            prev.insert(k.clone(), old);
+                        }
+                        None => absent.push(k.clone()),
+                    },
+                }
+            }
+            for k in unset {
+                if Timeline::HEAD.contains(&k.as_str()) {
+                    return Err(BatchError::op(
+                        i,
+                        "op.field.required",
+                        format!("{}.{k}", timeline_path(id)),
+                        format!("{k} is required and cannot be unset"),
+                    ));
+                }
+                if let Some(old) = t.fields.shift_remove(k) {
+                    prev.insert(k.clone(), old);
+                }
+            }
+            touch(Touch::Timeline(id.clone()));
+            Ok(vec![Op::UpdateTimeline { id: id.clone(), set: prev, unset: absent }])
+        }
         Op::UpdateProject { set, unset } => {
-            const LOCKED: [&str; 9] = [
+            const LOCKED: [&str; 10] = [
                 "id",
                 "createdAt",
                 "updatedAt",
@@ -679,6 +812,7 @@ fn apply_op(doc: &mut Document, op: &Op, i: usize, touch: &mut dyn FnMut(Touch))
                 "timelineItems",
                 "tracks",
                 "markers",
+                "timelines",
             ];
             let p = &mut doc.project;
             let (mut prev, mut absent) = (Map::new(), Vec::new());
@@ -760,6 +894,9 @@ pub fn summarise(ops: &[Op]) -> String {
             Op::AddMarker { .. } => ("marker added", 1),
             Op::UpdateMarker { .. } => ("marker update", 1),
             Op::RemoveMarkers { ids } => ("marker removed", ids.len()),
+            Op::AddTimeline { .. } => ("timeline added", 1),
+            Op::UpdateTimeline { .. } => ("timeline update", 1),
+            Op::RemoveTimeline { .. } => ("timeline removed", 1),
         };
         *counts.entry(label).or_default() += n;
     }

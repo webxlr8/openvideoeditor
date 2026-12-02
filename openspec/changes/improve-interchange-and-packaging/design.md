@@ -81,6 +81,18 @@ returns it; the report is part of the MCP result.
 Missing media stays referenced and is listed in the report; packaging does not fail because of it unless `--strict`.
 Alternative: copy files and rewrite paths in `project.json` (breaks the document pipeline rule and the revision log).
 
+Queue integration (decided with the CTO during apply): package jobs use the single existing export queue. The job
+file gains a typed `package: Option<PackageSpec>` (dest, trim to used, handles, proxies, zip, strict; absent for
+renders, so older job files still load). `run_worker` takes a package runner closure (job, cancel flag, progress);
+its only caller, the `ove-tools` wrapper behind `ove export --worker`, passes `ove_store::package` with the export
+pipeline as the trimmer, so nothing is registered globally. Error codes are `package.*`. A restarted attempt deletes a
+stale `<dest>.partial` first. The job pins and releases its revision like an export. The job's `out` is
+`<dest>.partial`, created when the job is queued: a worker from an older build, which drops the unknown field and
+renders instead, cannot rename its file over that folder, so it writes no video there. Builds without media support
+refuse with `export.unavailable`.
+Alternatives: a `OnceLock` runner registered at start-up (hidden global state); a second queue in `ove-store` (two
+queues for the Exports panel to merge, two workers).
+
 ### D8. Surfaces
 - CLI: `ove timeline export <project> <out> --format fcpxml --target resolve --version 1.10`; `ove timeline import` reads
   extended properties automatically; `ove project package <project> <dest> [--trim-to-used --handles 2] [--include-proxies]
@@ -113,3 +125,83 @@ output version.
 - Default FCPXML target: Resolve (proposed, the most common cross-platform finishing tool) or Final Cut Pro.
 - Trim-to-used intermediate on Windows: DNxHR HQ or ProRes through the FFmpeg encoder; follows the decision in
   `extend-export-formats-and-queue`.
+
+## Results
+
+### Group 1: interchange model and OTIO (Windows 11 x64)
+
+- The model's extended properties live in `crates/ove-interchange/src/props.rs` in document units. Volume is a
+  linear-amplitude percent in the document, so `volume_db = 20·log10(volume / 100)`; silence is written as −96 dB.
+- Source timecode reuses the media record's `sourceTimecode` written by the probe from `add-audio-intelligence`. The
+  interchange crate reads the JSON and does not depend on the media crate.
+- Hidden items are now written as disabled clips instead of being left out. Only the EDL leaves them out and reports
+  it.
+- OTIO export keeps every item, including captions, motion graphics, adjustment layers and placeholders. Each clip
+  carries `metadata.ove = {version, item, media}`, and each track carries `metadata.ove = {version, track}`. Import
+  rebuilds each document track once, however many lanes it was spread over. Non-audio tracks go above the existing
+  tracks and audio tracks go below them, both in the original order.
+- Media fields that point into the source bundle (`thumbnailIds`, `waveformId`, `albumArtId`) are left out on import.
+  The new project makes its own.
+- `tests/fidelity.rs` checks the lossless round trip: 9 items (effects, colour grades, keyframes, a caption, a title,
+  an adjustment layer, a placeholder, a hidden clip, an unknown field) come back equal field by field, apart from
+  ids. It also checks a stripped file (cuts, media and the hidden state come back, and one note lists what was not
+  restored) and a file from a newer `metadata.ove` version (native fallback with a note).
+
+### Group 2: FCPXML and FCP7 XML (Windows 11 x64)
+
+- Accepted FCPXML versions (provisional until task 2.3): Resolve 1.10–1.12, Final Cut Pro 1.10–1.14. Default:
+  Resolve 1.10. Asking Resolve for 1.14 is refused with "DaVinci Resolve does not open FCPXML 1.14; use 1.10, 1.11,
+  1.12".
+- Deviation from D2: one-sided use for Resolve is a `clip` that holds only the used `audio` or `video` component, not
+  a compound clip. A compound would still hold an asset clip whose enable flag Resolve ignores. This is noted in
+  `docs/cli/interchange.md`.
+- Footage whose size differs from the sequence gets its own `format` resource with its width and height. Editors and
+  our reader then know its conform fit. Example: 4K footage in a 608×1080 (9:16) sequence at our scale 1.2 is written
+  as scale 3.7895.
+- Our files name their target in a leading XML comment, so the reader uses the same table. Files from other tools are
+  read with the Final Cut Pro encodings. The reader also tells a clip-length time map (start = in-point) from a
+  whole-media one.
+- FCP7 XML: Basic Motion, Crop, Opacity and Audio Levels. Audio fades are `start-black` / `end-black` transitions,
+  so level keyframes stay as they were. The linked A1 sound folds its level and fades back into the V1 clip on
+  import. A muted video clip is written without its linked sound and comes back as picture-only use.
+- Round trips within the spec tolerances (position ±0.5 px, scale ±0.1 %, rotation ±0.01°, volume ±0.1 dB,
+  keyframes ±1 frame) pass for FCPXML (both targets), FCP7 XML and OTIO, for 6 clips including a retimed clip, a
+  hidden clip and audio-only use of a video file (`tests/fcpxml_targets.rs`, `tests/xmeml_filters.rs`). FCP7 XML has
+  no flip and no keyframe easing.
+- Task 2.3 is open. It needs DaVinci Resolve 19/20 and Final Cut Pro 11 round trips with SSIM, on the owner's
+  machines. The table and the manual checklist are in `docs/cli/interchange.md`.
+
+### Group 3: fidelity report and surfaces (Windows 11 x64)
+
+- The report now works per format and FCPXML target. It lists each lost property with the item count and up to three
+  item names (`lost`), and `lines()` says "nothing will be lost" when nothing is lost. Checked scenarios: two blur
+  effects in FCP7 XML give "effects: 2 items (Street, Market)"; cuts, scale and volume for Final Cut Pro (and for
+  Resolve) give an empty report.
+- FCPXML and FCP7 XML now write the fill-height placement of footage whose size differs from the frame, even when
+  nobody moved it. A vertical project's fill-the-frame crop therefore carries when the footage size is known.
+- Surfaces: `ove timeline export|import --target --version`; `target` and `version` on `export_timeline_file` and
+  `import_timeline_file` (existing tool names kept; the registry goldens were regenerated); export dialog pickers
+  fed by a new `fcpxml_targets` command. A refused version returns `format.unsupported` with the accepted versions.
+  Import checks `--version` with `import.version`.
+
+### Group 4: packaging (Windows 11 x64, debug build)
+
+- Packaging speed (`packaging_speed`, an ignored test that writes 3 × 300 MB of external media, plus the fixture, to a
+  folder on the same NVMe drive while other workers were building): 24.8 MB/s cold, then 126.5 MB/s and 192.5 MB/s
+  in two warm runs, for 944.3 MB in 6 files. The speed includes content ids, the bundle copy and the relink revision.
+  The macOS figure belongs to task 5.2.
+- Deduplication: the same footage through two paths is copied once. Two 5 MiB files of the same size that differ only
+  between the sampled regions have the same sampled id, but the full hash keeps them apart.
+- Interrupted packaging: cancelling at 50 % progress leaves neither `<dest>` nor `<dest>.partial`. A stale
+  `.partial` from an earlier attempt is replaced. "Not enough space" is checked before copying, against the bundle
+  plus media plus 10 %, and says "needs about … and … is free".
+- Opens elsewhere: the package is moved to another folder and the original media folders are renamed. All media
+  that was online stays online, and the offline file stays referenced. The relink is one revision on top of the
+  copied history. Not done: the check on a second user account (task 4.1 text). The cross-computer check in task 5.2
+  covers it.
+- Trim to used (`crates/ove-cli/tests/package.rs`, real media): 6 s used of a 60 s H.264 file with 2 s handles gives
+  a 10.0 s ProRes MOV. The item's in-point moves from 30 s to 2 s into a file that starts at 28 s, which is the same
+  source frame. Uses far apart become separate media entries (`<id>_p2`, …).
+- Deviation from the task text: the app has no File menu. Packaging is a third tab, "Package project", in the export
+  dialog. Its job shows in the Exports panel, and the dialog shows the report when the job is done. The same project
+  keeps its id in the package, because the history is copied (a duplicate would get a new id and lose the history).

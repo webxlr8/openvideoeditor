@@ -41,12 +41,14 @@ pub mod scripted_dialogs;
 pub mod scrub;
 pub mod search;
 pub mod skills;
+pub mod speakers;
 pub mod spend;
 pub mod stock;
 pub mod storage;
 pub mod support;
 pub mod tasks;
 pub mod timeline;
+pub mod timelines;
 pub mod transcript;
 pub mod transport;
 pub mod versions;
@@ -202,6 +204,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             spend::spend_cap,
             spend::set_spend_cap,
             interchange::timeline_formats,
+            interchange::fcpxml_targets,
             interchange::export_timeline,
             interchange::import_timeline,
             // Timeline preview and export (render engine).
@@ -212,6 +215,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             exports::export_options,
             exports::check_export,
             exports::queue_export,
+            exports::queue_package,
             exports::export_jobs,
             exports::cancel_export_job,
             exports::export_again,
@@ -244,6 +248,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             markers::marker_add,
             markers::marker_update,
             markers::marker_remove,
+            timelines::timeline_nest,
+            timelines::timeline_flatten,
+            timelines::timeline_new,
+            timelines::multicam_switch,
             keyframes::keyframes_set,
             versions::version_list,
             versions::version_save,
@@ -304,6 +312,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             models::cancel_local_model_install,
             // The Transcript panel (add-transcript-editing).
             transcript::transcript_query,
+            captions::import_subtitles_file,
+            captions::caption_preview,
+            captions::export_subtitles_file,
+            speakers::speakers_view,
+            speakers::speakers_edit,
             transcript::transcript_cut,
             // Settings → Skills (add-agent-skills-and-connectors).
             skills::skills_view,

@@ -45,6 +45,7 @@ import type {
   ExportCheck_Serialize as ExportCheck,
   ExportForm_Serialize as ExportForm,
   ExportForm_Deserialize,
+  PackageForm,
   ExportJobView_Serialize as ExportJobView,
   ExportOptions_Serialize as ExportOptions,
   ExportPresetView_Serialize as ExportPresetView,
@@ -150,6 +151,12 @@ export interface MockControl {
   runtime: { installed: boolean; stepMs: number };
   /** The Transcript panel's stand-in: timeline words (as `get_transcript` gives them) and dead-air ranges. */
   transcript: { words: MockWord[]; pauses: { start: number; end: number }[] };
+  /** The Speakers section's stand-in: whether the speaker model is installed, and what `identify_speakers` finds
+   * (speakers, and per media the ranges `[start, end, speaker]` in source seconds). */
+  speakers: {
+    modelInstalled: boolean;
+    found: { speakers: { id: string; name: string; color: string }[]; media: Record<string, [number, number, string][]> };
+  };
   /** Ids of the supported agents that are "installed on this computer" (none unless a test says so). */
   localAgents: string[];
   /** Reports agents drafted (Help → Feedback), newest first. */
@@ -840,6 +847,7 @@ function createMock(): {
     captions: { installed: [], stepMs: 60 },
     runtime: { installed: false, stepMs: 20 },
     transcript: { words: [], pauses: [] },
+    speakers: { modelInstalled: true, found: { speakers: [], media: {} } },
     localAgents: [],
     onboarding: { ...SETTLED },
     skills: initialSkills(),
@@ -1309,6 +1317,7 @@ function createMock(): {
       secondsTaken: null,
       loudness: null,
       form,
+      package: null,
     };
     exportJobsList.push(job);
     startQueue();
@@ -2111,6 +2120,66 @@ function createMock(): {
         if (left.length) p.markers = left;
         else delete p.markers;
       }),
+    // Timelines and multicam (add-timelines-nesting-and-multicam): simplified mocks, one revision each.
+    timelineNew: (name: string, aspect: string | null) =>
+      editProject(`New timeline ${name}`, (p) => {
+        const list = p.timelines ?? [
+          { id: "tl_main", name: "Main", kind: "edit", aspectRatio: p.aspectRatio, fps: p.fps, durationSeconds: p.durationSeconds },
+        ];
+        const id = `tl_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_${++seq}`;
+        list.push({ id, name, kind: "edit", aspectRatio: aspect ?? p.aspectRatio, fps: p.fps, durationSeconds: 0 });
+        p.timelines = list;
+      }),
+    timelineNest: (items: string[], name: string | null) => {
+      const chosen = (project?.items ?? []).filter((i) => items.includes(i.id));
+      if (!chosen.length) return fail("invalid_argument", "Select the items to nest.");
+      return editProject(`Nest ${chosen.length} items`, (p) => {
+        const id = `tl_nest_${++seq}`;
+        const s0 = Math.min(...chosen.map((i) => i.start ?? 0));
+        const e0 = Math.max(...chosen.map((i) => i.end ?? 0));
+        p.timelines ??= [{ id: "tl_main", name: "Main", kind: "edit", aspectRatio: p.aspectRatio, fps: p.fps, durationSeconds: p.durationSeconds }];
+        p.timelines.push({ id, name: name ?? "Nest", kind: "edit", aspectRatio: p.aspectRatio, fps: p.fps, durationSeconds: e0 - s0 });
+        const host = chosen[0].trackId;
+        for (const t of [...new Set(chosen.map((i) => i.trackId))]) {
+          const src = p.tracks.find((x) => x.id === t)!;
+          p.tracks.push({ ...src, id: `${id}_${t}`, timelineId: id });
+        }
+        for (const i of p.items.filter((x) => items.includes(x.id))) {
+          i.trackId = `${id}_${i.trackId}`;
+          i.start = (i.start ?? 0) - s0;
+          i.end = (i.end ?? 0) - s0;
+        }
+        p.items.push({ ...chosen[0], id: `n_${seq}`, trackId: host, kind: "nest", name: name ?? "Nest", start: s0, end: e0, trimStart: 0, mediaId: null, nested: id });
+      });
+    },
+    timelineFlatten: (item: string) => {
+      const n = mock(item);
+      if (!n || n.kind !== "nest") return fail("invalid_argument", "That item is not a nest.");
+      return editProject("Flatten", (p) => {
+        const tl = n.nested;
+        const tracks = new Set(p.tracks.filter((t) => t.timelineId === tl).map((t) => t.id));
+        for (const i of p.items.filter((x) => tracks.has(x.trackId))) {
+          i.trackId = n.trackId;
+          i.start = (i.start ?? 0) + (n.start ?? 0);
+          i.end = (i.end ?? 0) + (n.start ?? 0);
+        }
+        p.items = p.items.filter((x) => x.id !== item);
+        p.tracks = p.tracks.filter((t) => !tracks.has(t.id));
+        p.timelines = p.timelines?.filter((t) => t.id !== tl);
+        if (p.timelines?.length === 1) delete p.timelines;
+      });
+    },
+    multicamSwitch: (angle: string, from: number | null, to: number | null, timeline: string | null) => {
+      void to;
+      void timeline;
+      const at = from ?? 0;
+      const prog = (project?.items ?? []).find((i) => i.kind === "multicam" && (i.start ?? 0) <= at && at < (i.end ?? 0));
+      if (!prog) return fail("invalid_argument", "No program item at the playhead.");
+      return editProject(`Switch to angle ${angle}`, () => {
+        const group = (project?.tracks ?? []).filter((t) => t.timelineId === prog.nested && t.member?.angleNumber);
+        prog.angle = group.find((t) => t.id === angle || String(t.member?.angleNumber) === angle)?.id ?? angle;
+      });
+    },
     // Keyframe lanes (add-markers-keyframe-lanes-and-versions 3.3): one revision per gesture.
     keyframesSet: (id: string, property: string, keysJson: string, summary: string | null) => {
       const i = mock(id);
@@ -2534,6 +2603,25 @@ function createMock(): {
       if (!c.ok) return fail("invalid_argument", c.message ?? "");
       return ok(copyJob(enqueueJob(form, path)));
     },
+    // Like the real package job: a destination that exists is refused; the report counts the project's media.
+    queuePackage: (f: PackageForm, dest: string | null) => {
+      track(`queuePackage:${f.trimToUsed ? "trim" : "whole"}${f.zip ? ":zip" : ""}${f.strict ? ":strict" : ""}`);
+      if (!project) return fail("invalid_argument", "Open a project first.");
+      const out = dest ?? `/mock/packages/${project.name} package${f.zip ? ".zip" : ""}`;
+      if (exportJobsList.some((j) => j.package && j.out === out && j.status === "done"))
+        return fail("invalid_argument", `${out} already exists; choose another destination`);
+      const job = enqueueJob(exportJobsList[0]?.form ?? normForm({ container: "mp4" } as ExportForm_Deserialize), out);
+      job.summary = "Project package";
+      job.package = {
+        dest: out,
+        filesCollected: project.media?.length ?? 0,
+        deduplicated: 0,
+        missing: [],
+        bytesCopied: 1_500_000,
+        fontsNotIncluded: [],
+      };
+      return ok(copyJob(job));
+    },
     exportJobs: () => ok(exportJobsList.map(copyJob)),
     cancelExportJob: (id: string) => {
       track(`cancelExportJob:${id}`);
@@ -2853,13 +2941,21 @@ function createMock(): {
         ].map(([id, label]) => ({ id, label, extension: id })),
       ),
     // A rough version of the core's report: item types timeline files can't hold, and what an EDL drops.
+    fcpxmlTargets: () =>
+      Promise.resolve([
+        { id: "resolve", label: "DaVinci Resolve", versions: ["1.10", "1.11", "1.12"] },
+        { id: "fcp", label: "Final Cut Pro", versions: ["1.10", "1.11", "1.12", "1.13", "1.14"] },
+      ]),
     exportTimeline: (
       format: string,
       fps: number | null,
+      target: string | null,
+      version: string | null,
       path: string | null,
       preview: boolean,
     ) => {
       track(`exportTimeline${preview ? "Report" : ""}:${format}@${fps}`);
+      if (target) track(`timelineTarget:${target}@${version}`);
       if (!project) return fail("invalid_argument", "Open a project first.");
       const omitted: { kind: string; count: number; reason: string }[] = [];
       const omit = (kind: string, count: number, reason: string) => {
@@ -2901,10 +2997,18 @@ function createMock(): {
           items.filter((i) => i.kind === "text").length,
           "an EDL has no titles",
         );
-      const notCarried = items.some((i) => i.transitionIn || i.transitionOut)
-        ? ["transitions"]
+      const moving = items.filter((i) => i.transitionIn || i.transitionOut);
+      const notCarried = moving.length ? ["transitions"] : [];
+      const lost = moving.length
+        ? [
+            {
+              property: "transitions",
+              count: moving.length,
+              items: moving.slice(0, 3).map((i) => i.name),
+            },
+          ]
         : [];
-      const report = { omitted, notCarried };
+      const report = { omitted, notCarried, lost };
       if (preview) return ok({ path: null, report });
       return ok({
         path: path ?? `/mock/exports/${project.name}.${format}`,
@@ -3245,6 +3349,11 @@ function createMock(): {
         })),
       ),
     captionPresets: () => Promise.resolve(JSON.stringify(MOCK_CAPTION_PRESETS)),
+    // Gallery previews: the native side renders frames with the export renderer; the mock returns two tiny frames.
+    captionPreview: (presetId: string, aspect: string) => {
+      track(`captionPreview:${presetId}:${aspect}`);
+      return ok(["data:image/png;base64,iVBORw0KGgo=", "data:image/png;base64,iVBORw0KGgp="]);
+    },
     // Settings → Storage: the speech models as local models in the model store.
     localModels: () =>
       ok({
@@ -3341,6 +3450,88 @@ function createMock(): {
         return ok(JSON.stringify({ rev, dryRun: true, speechFound: true, changed: false, summary: `remove dead air (${t.pauses.length} cuts, ${total.toFixed(1)} s)`, ranges: t.pauses.map((p) => ({ clipId: "", start: p.start, end: p.end, wordIds: [] })), diff: t.pauses.length ? "--- timeline.tsx\n+++ timeline.tsx\n@@ -1,1 +1,1 @@\n-gap\n+" : "" }));
       }
       return fail("invalid_argument", `${tool} is not a transcript tool`);
+    },
+    // Subtitle files: import adds one caption per line of `control.subtitles` on a new track (one revision);
+    // export needs captions.
+    importSubtitlesFile: (path: string | null) => {
+      track(`importSubtitlesFile:${path ?? "dialog"}`);
+      return editProject("import subtitles", (p) => {
+        const id = `t_sub${++seq}`;
+        p.tracks.push({ id, name: "Subtitles", kind: "caption", order: p.tracks.length, locked: false, visible: true, muted: false } as unknown as (typeof p.tracks)[number]);
+        for (const [k, line] of ["First imported line", "Second imported line"].entries())
+          p.items.push(fromDetail({ id: `i${++seq}`, trackId: id, type: "caption", name: "Caption", startTime: k * 2, endTime: k * 2 + 1.5, captionText: line, captionSegments: [{ id: "s1", text: line, startTime: 0, endTime: 1.5 }] }));
+      });
+    },
+    exportSubtitlesFile: (format: string, path: string | null, words: boolean) => {
+      track(`exportSubtitlesFile:${format}:${words}`);
+      if (!project?.items.some((i) => i.kind === "caption")) return fail("invalid_argument", "there are no captions to export");
+      return ok(path ?? `/mock/captions.${format}`);
+    },
+    // The Speakers section: the speaker tools over `control.speakers`; the state lives in the project, so undo
+    // restores it.
+    speakersView: () => {
+      track("speakersView");
+      const st = (project as { mockSpeakers?: MockControl["speakers"]["found"] } | null)?.mockSpeakers ?? { speakers: [], media: {} };
+      const media: Record<string, { identified: boolean; ranges: [number, number, string][] }> = {};
+      for (const m of project?.media ?? []) media[m.id] = { identified: !!st.media[m.id], ranges: st.media[m.id] ?? [] };
+      return ok(
+        JSON.stringify({
+          rev: project?.rev ?? 0,
+          speakers: st.speakers,
+          media,
+          model: { id: "campplus-voxceleb", installed: control.speakers.modelInstalled, runtimeInstalled: control.runtime.installed, downloadBytes: 29596979, host: "github.com", licence: "Apache-2.0" },
+        }),
+      );
+    },
+    speakersEdit: (tool: string, args: string) => {
+      track(`speakersEdit:${tool}`);
+      const a = JSON.parse(args) as Record<string, string | number | boolean | undefined>;
+      type St = MockControl["speakers"]["found"];
+      const copy = (v: St): St => JSON.parse(JSON.stringify(v)) as St;
+      const cur = (): St => copy((project as { mockSpeakers?: St } | null)?.mockSpeakers ?? { speakers: [], media: {} });
+      const put = (summary: string, f: (st: St) => void) =>
+        editProject(summary, (pv) => {
+          const st = cur();
+          f(st);
+          (pv as { mockSpeakers?: St }).mockSpeakers = st;
+        });
+      const has = (id: unknown) => cur().speakers.some((x) => x.id === id);
+      if (tool === "identify_speakers") {
+        if (!control.speakers.modelInstalled) return fail("unsupported", "The speaker model is not installed.");
+        return put("identify speakers", (st) => {
+          const found = copy(control.speakers.found);
+          for (const sp of found.speakers) if (!st.speakers.some((x) => x.id === sp.id)) st.speakers.push(sp);
+          for (const [m, r] of Object.entries(found.media)) if (a.redo || !st.media[m]) st.media[m] = r;
+        });
+      }
+      if (tool === "update_speaker") {
+        if (!has(a.id)) return fail("invalid_argument", `no speaker ${String(a.id)}`);
+        return put(a.name ? `rename speaker ${String(a.id)}` : `recolour speaker ${String(a.id)}`, (st) => {
+          const sp = st.speakers.find((x) => x.id === a.id);
+          if (sp && typeof a.name === "string") sp.name = a.name;
+          if (sp && typeof a.color === "string") sp.color = a.color;
+        });
+      }
+      if (tool === "merge_speakers") {
+        for (const id of [a.from, a.into]) if (!has(id)) return fail("invalid_argument", `no speaker ${String(id)}`);
+        return put(`merge speaker ${String(a.from)} into ${String(a.into)}`, (st) => {
+          for (const [m, r] of Object.entries(st.media))
+            if (!a.media || a.media === m) st.media[m] = r.map(([x, y, s]) => [x, y, s === a.from ? String(a.into) : s]);
+          if (!a.media) st.speakers = st.speakers.filter((x) => x.id !== a.from);
+        });
+      }
+      if (tool === "split_speaker") {
+        if (!has(a.id)) return fail("invalid_argument", `no speaker ${String(a.id)}`);
+        return put(`split speaker ${String(a.id)}`, (st) => {
+          const id = `S${st.speakers.length + 1}`;
+          st.speakers.push({ id, name: id, color: "#30a46c" });
+          const r = st.media[String(a.media)] ?? [];
+          const mine = r.filter((x) => x[2] === a.id);
+          const half = mine.slice(Math.ceil(mine.length / 2));
+          st.media[String(a.media)] = r.map((x) => (half.includes(x) ? [x[0], x[1], id] : x));
+        });
+      }
+      return fail("invalid_argument", `${tool} is not a speaker action`);
     },
     // The media panel: search returns `control.mediaSearch.result`; organise applies the steps to the mock media.
     mediaSearch: (args: string) => {
@@ -3461,6 +3652,7 @@ function createMock(): {
       track(
         `autoCaption:${request.model}:${request.language ?? "auto"}:${request.itemIds.length}`,
       );
+      if (request.limits) track(`autoCaptionLimits:${JSON.stringify(request.limits)}`);
       if (!project) return fail("invalid_argument", "Open a project first.");
       if (captionJob)
         return fail(

@@ -13,6 +13,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 mod analyze;
 mod app;
+mod captions;
 mod common;
 mod docs;
 mod edit;
@@ -23,8 +24,11 @@ mod mcp;
 mod media;
 mod model_worker;
 mod models;
+mod multicam;
 mod project;
 mod skills;
+mod speakers;
+mod timelines;
 mod versions;
 
 use std::io::Read;
@@ -147,6 +151,21 @@ enum Cmd {
     Edit(Box<edit::EditArgs>),
     /// Report problems: overlaps, gaps, clips past their source, missing media, pending items.
     Verify { project: String },
+    /// Multicam groups: create (synced by sound), switch angles over a range, show the program cut.
+    Multicam {
+        #[command(subcommand)]
+        cmd: multicam::MulticamCmd,
+    },
+    /// Subtitle files and translation: import and export SRT or WebVTT, translate a caption track.
+    Captions {
+        #[command(subcommand)]
+        cmd: captions::CaptionsCmd,
+    },
+    /// Speakers: identify who speaks in media files, list, rename, recolour, merge and split them.
+    Speakers {
+        #[command(subcommand)]
+        cmd: speakers::SpeakersCmd,
+    },
     /// Timeline markers: list (by status and assignee), add, update, remove.
     Markers {
         #[command(subcommand)]
@@ -182,7 +201,8 @@ enum Cmd {
     /// `ove docs export`). With --json, progress is printed as JSON lines. `ove render` is the same command.
     #[command(alias = "render")]
     Export(export::ExportCmd),
-    /// Exchange the timeline with other editors (FCPXML, Premiere/FCP7 XML, EDL, OpenTimelineIO).
+    /// Timelines: list, new, rename, rm, nest, flatten; and exchange the timeline with other editors (FCPXML,
+    /// Premiere/FCP7 XML, EDL, OpenTimelineIO).
     Timeline {
         #[command(subcommand)]
         cmd: TimelineCmd,
@@ -304,6 +324,12 @@ enum TimelineCmd {
         /// Frame rate of the exchange file (29.97 and 23.976 allowed).
         #[arg(long, default_value_t = 30.0)]
         fps: f64,
+        /// FCPXML only: the editor the file is for, resolve (default) or fcp.
+        #[arg(long)]
+        target: Option<String>,
+        /// FCPXML only: format version, 1.10 (default) to 1.14.
+        #[arg(long)]
+        version: Option<String>,
     },
     /// Add the tracks and clips of FILE to the project as one revision (new media awaits probing; clips whose media
     /// cannot be found become pending placeholders).
@@ -314,7 +340,15 @@ enum TimelineCmd {
         format: Option<String>,
         #[arg(long, default_value_t = 30.0)]
         fps: f64,
+        /// FCPXML only: read the file as written for resolve or fcp (default: as the file says).
+        #[arg(long)]
+        target: Option<String>,
+        /// FCPXML only: refuse the file unless it is this version.
+        #[arg(long)]
+        version: Option<String>,
     },
+    #[command(flatten)]
+    Timelines(timelines::TimelineCmd),
 }
 
 #[derive(Subcommand)]
@@ -328,20 +362,30 @@ enum SourceCmd {
         /// Number of lines to print.
         #[arg(long)]
         lines: Option<usize>,
+        /// Timeline to print (default: the main timeline, timeline.tsx).
+        #[arg(long)]
+        timeline: Option<String>,
     },
-    /// Check a projection file (default: the bundle's timeline.tsx; `-` reads stdin) without applying it.
+    /// Check a projection file (default: the bundle's timeline.tsx, or timelines/<id>.tsx with --timeline; `-`
+    /// reads stdin) without applying it.
     Check {
         project: String,
         file: Option<String>,
         #[arg(long, value_enum, default_value_t = Side::File)]
         prefer: Side,
+        /// Timeline the file edits (checked against the file's root <timeline id>).
+        #[arg(long)]
+        timeline: Option<String>,
     },
-    /// Apply a projection file onto the current document as one revision.
+    /// Apply a projection file onto the current document as one revision. A file changes only its own timeline.
     Apply {
         project: String,
         file: Option<String>,
         #[arg(long, value_enum, default_value_t = Side::File)]
         prefer: Side,
+        /// Timeline the file edits (checked against the file's root <timeline id>).
+        #[arg(long)]
+        timeline: Option<String>,
     },
 }
 
@@ -351,13 +395,16 @@ enum Side {
     Editor,
 }
 
-fn read_input(bundle: &Path, file: Option<&str>) -> Result<String, Fail> {
+fn read_input(bundle: &Path, file: Option<&str>, timeline: Option<&str>) -> Result<String, Fail> {
     let read = |p: &Path| {
         std::fs::read_to_string(p)
             .map_err(|e| Fail::new("file.unreadable", format!("could not read {}: {e}", p.display())))
     };
     match file {
-        None => read(&bundle.join(PROJECTION_FILE)),
+        None => match timeline {
+            Some(t) => read(&bundle.join(ove_projection::file_for(t))),
+            None => read(&bundle.join(PROJECTION_FILE)),
+        },
         Some("-") => {
             let mut s = String::new();
             std::io::stdin()
@@ -420,19 +467,28 @@ fn run(cli: &Cli, source: Source) -> Out {
             ctx.tool("layer_geometry", json!({"project": project, "at": at, "height": height}))
         }
         Cmd::Screenshot { out, width } => ctx.tool("screenshot", json!({"out": out, "width": width})),
-        Cmd::Source { cmd: SourceCmd::Print { project, from, lines } } => {
-            ctx.tool("print_timeline", json!({"project": project, "from": from, "lines": lines}))
+        Cmd::Source { cmd: SourceCmd::Print { project, from, lines, timeline } } => {
+            ctx.tool("print_timeline", json!({"project": project, "from": from, "lines": lines, "timeline": timeline}))
         }
-        Cmd::Source { cmd: SourceCmd::Check { project, file, prefer } } => {
-            let text = read_input(&ctx.find(project)?, file.as_deref())?;
-            ctx.tool("check_timeline", json!({"project": project, "source": text, "prefer": side(*prefer)}))
+        Cmd::Source { cmd: SourceCmd::Check { project, file, prefer, timeline } } => {
+            let text = read_input(&ctx.find(project)?, file.as_deref(), timeline.as_deref())?;
+            ctx.tool(
+                "check_timeline",
+                json!({"project": project, "source": text, "prefer": side(*prefer), "timeline": timeline}),
+            )
         }
-        Cmd::Source { cmd: SourceCmd::Apply { project, file, prefer } } => {
-            let text = read_input(&ctx.find(project)?, file.as_deref())?;
-            ctx.tool("apply_timeline", json!({"project": project, "source": text, "prefer": side(*prefer)}))
+        Cmd::Source { cmd: SourceCmd::Apply { project, file, prefer, timeline } } => {
+            let text = read_input(&ctx.find(project)?, file.as_deref(), timeline.as_deref())?;
+            ctx.tool(
+                "apply_timeline",
+                json!({"project": project, "source": text, "prefer": side(*prefer), "timeline": timeline}),
+            )
         }
         Cmd::Edit(a) => edit::run(&ctx, a),
         Cmd::Markers { cmd } => markers::run(&ctx, cmd),
+        Cmd::Speakers { cmd } => speakers::run(&ctx, cmd),
+        Cmd::Captions { cmd } => captions::run(&ctx, cmd),
+        Cmd::Multicam { cmd } => multicam::run(&ctx, cmd),
         Cmd::Version { cmd } => versions::run(&ctx, cmd),
         Cmd::Verify { project } => ctx.tool("verify_timeline", json!({"project": project})),
         Cmd::History { project } => ctx.tool("timeline_history", json!({"project": project})),
@@ -461,12 +517,15 @@ fn run(cli: &Cli, source: Source) -> Out {
             ctx.tool("wait_tasks", json!({"project": project, "kind": kind, "timeoutSeconds": timeout}))
         }
         Cmd::Tasks { cmd: TasksCmd::Cancel { id } } => ctx.tool("cancel_task", json!({"id": id})),
-        Cmd::Timeline { cmd: TimelineCmd::Export { project, file, format, fps } } => {
-            ctx.tool("export_timeline_file", json!({"project": project, "file": file, "format": format, "fps": fps}))
-        }
-        Cmd::Timeline { cmd: TimelineCmd::Import { project, file, format, fps } } => {
-            ctx.tool("import_timeline_file", json!({"project": project, "file": file, "format": format, "fps": fps}))
-        }
+        Cmd::Timeline { cmd: TimelineCmd::Timelines(cmd) } => timelines::run(&ctx, cmd),
+        Cmd::Timeline { cmd: TimelineCmd::Export { project, file, format, fps, target, version } } => ctx.tool(
+            "export_timeline_file",
+            json!({"project": project, "file": file, "format": format, "fps": fps, "target": target, "version": version}),
+        ),
+        Cmd::Timeline { cmd: TimelineCmd::Import { project, file, format, fps, target, version } } => ctx.tool(
+            "import_timeline_file",
+            json!({"project": project, "file": file, "format": format, "fps": fps, "target": target, "version": version}),
+        ),
         // Answered before the library is opened.
         Cmd::Docs { .. }
         | Cmd::Doctor

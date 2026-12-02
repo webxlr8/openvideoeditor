@@ -135,8 +135,24 @@ pub fn printed_at(p: &Project, rev: i64) -> Result<Arc<String>, Fail> {
 /// The projection text for a text-edit apply: the edits applied to the text printed for `rev` (the current revision
 /// when `rev` is not given). Its header names `rev`, so the apply merges it onto the current document.
 pub fn edited_text(p: &Project, rev: Option<i64>, edits: &[TextEdit]) -> Result<String, Fail> {
+    edited_text_of(p, ove_core::schema::MAIN_TIMELINE, rev, edits)
+}
+
+/// [`edited_text`] for one timeline's file (add-timelines-nesting-and-multicam D2): the main timeline's text comes
+/// from the print cache, another timeline's is printed again from the document at `rev`.
+pub fn edited_text_of(p: &Project, timeline: &str, rev: Option<i64>, edits: &[TextEdit]) -> Result<String, Fail> {
     let rev = rev.unwrap_or_else(|| p.rev());
-    let printed = printed_at(p, rev)?;
+    let printed = if timeline == ove_core::schema::MAIN_TIMELINE {
+        printed_at(p, rev)?
+    } else {
+        let doc = doc_at(p, rev).map_err(|e| {
+            Fail::new("rev.pruned", format!("The timeline's revision {rev} is not available ({e}). Print it again."))
+        })?;
+        if doc.timeline(timeline).is_none() {
+            return Err(Fail::new("timeline.missing", format!("there was no timeline {timeline} at rev {rev}")));
+        }
+        Arc::new(ove_projection::print_timeline(&doc, timeline, &p.print_context()))
+    };
     apply_edits(&printed, edits).map_err(|e| {
         let code = if e.code == "edit.notFound" { "edit.anchor" } else { e.code };
         let message = if code == "edit.anchor" {

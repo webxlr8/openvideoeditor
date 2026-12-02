@@ -171,6 +171,17 @@ pub enum LayerKind {
     Code,
     /// A shader item: an effect pass over everything below it (`shaderComposition`).
     Shader,
+    /// A Lottie animation (`lottie` item), drawn from its vectors at the output size.
+    Lottie {
+        media_id: String,
+    },
+    /// Another timeline drawn at its time `child_us` and fitted into the frame (add-timelines-nesting-and-multicam
+    /// D3): a `nest` item, or a `multicam` program item drawing only its `angle` member track.
+    Nest {
+        timeline: String,
+        child_us: Micros,
+        angle: Option<String>,
+    },
 }
 
 /// One thing to draw, bottom-up.
@@ -346,6 +357,17 @@ fn layer_for(doc: &Document, item: &Item, t_us: Micros, opacity_mul: f32) -> Opt
             f.get("shaderComposition")?.get("template")?.as_str()?;
             LayerKind::Shader
         }
+        "lottie" => LayerKind::Lottie { media_id: item.media_id()?.to_string() },
+        "nest" => LayerKind::Nest {
+            timeline: f.get("timeline")?.as_str()?.to_string(),
+            child_us: source_time(item, t_us),
+            angle: None,
+        },
+        "multicam" => LayerKind::Nest {
+            timeline: f.get("timeline")?.as_str()?.to_string(),
+            child_us: source_time(item, t_us),
+            angle: Some(f.get("angle")?.as_str()?.to_string()),
+        },
         // audio has no picture.
         _ => return None,
     };
@@ -371,7 +393,7 @@ fn layer_for(doc: &Document, item: &Item, t_us: Micros, opacity_mul: f32) -> Opt
         }
     }
     let animated = f.get("keyframeTracks").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
-    let placement = if kind == LayerKind::Code
+    let placement = if matches!(kind, LayerKind::Code | LayerKind::Lottie { .. } | LayerKind::Nest { .. })
         || f.get("autoReframe").and_then(Value::as_bool) == Some(false) && t.is_none() && !animated
     {
         Placement::Fit
@@ -414,10 +436,37 @@ fn progress(tr: &Transition, elapsed: Micros) -> f32 {
     ease(&tr.easing, elapsed as f64 / tr.duration as f64) as f32
 }
 
-/// Layers visible at `t_us`, bottom first.
+/// Layers of the main timeline visible at `t_us`, bottom first.
 pub fn layers_at(doc: &Document, t_us: Micros) -> Vec<Layer> {
+    layers_at_timeline(doc, ove_core::schema::MAIN_TIMELINE, t_us)
+}
+
+/// Layers of one timeline visible at its time `t_us`, bottom first. Nest and multicam items are single layers
+/// ([`LayerKind::Nest`]); the renderer draws their timelines.
+pub fn layers_at_timeline(doc: &Document, timeline: &str, t_us: Micros) -> Vec<Layer> {
+    let one = doc.has_one_timeline();
+    layers_on(
+        doc,
+        doc.project
+            .tracks
+            .iter()
+            .filter(|t| (one && timeline == ove_core::schema::MAIN_TIMELINE) || t.timeline_id() == timeline),
+        t_us,
+    )
+}
+
+/// Layers of one track visible at `t_us` (a multicam angle).
+pub fn layers_on_track(doc: &Document, track: &str, t_us: Micros) -> Vec<Layer> {
+    layers_on(doc, doc.project.tracks.iter().filter(|t| t.id == track), t_us)
+}
+
+fn layers_on<'a>(
+    doc: &'a Document,
+    tracks: impl DoubleEndedIterator<Item = &'a ove_core::model::Track>,
+    t_us: Micros,
+) -> Vec<Layer> {
     let mut out = Vec::new();
-    for track in doc.project.tracks.iter().rev() {
+    for track in tracks.rev() {
         if track.fields.get("visible").and_then(Value::as_bool) == Some(false) || track.kind == "audio" {
             continue;
         }

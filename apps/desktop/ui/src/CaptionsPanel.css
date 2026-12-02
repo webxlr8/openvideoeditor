@@ -157,3 +157,31 @@
   border-radius: 8px;
   background: linear-gradient(160deg, #2b3340, #15181f 70%);
 }
+
+/* Caption building limits (add-speakers-and-caption-tools D4). */
+.cap-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+.cap-limit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+.cap-limit input,
+.cap-limit select {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Gallery previews drawn by the export renderer (add-speakers-and-caption-tools D6). */
+.caption-sample-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: auto;
+}

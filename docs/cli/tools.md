@@ -143,9 +143,9 @@ ove source print Nope                              # exit 1
 | `create_project` |  | mcp | write | `name` `aspect`? `open`? |
 | `show_project` |  | mcp, pinned | read | `project`? |
 | `rename_project` |  | mcp, pinned | write | `project`? `name` |
-| `print_timeline` |  | in-app, mcp, pinned | read | `project`? `from`? `lines`? |
-| `check_timeline` |  | mcp, pinned | read | `project`? `source` `prefer`? |
-| `apply_timeline` |  | in-app, mcp, pinned | write | `project`? `rev`? `edits`? `source`? `prefer`? |
+| `print_timeline` |  | in-app, mcp, pinned | read | `project`? `from`? `lines`? `timeline`? |
+| `check_timeline` |  | mcp, pinned | read | `project`? `source` `timeline`? `prefer`? |
+| `apply_timeline` |  | in-app, mcp, pinned | write | `project`? `rev`? `edits`? `source`? `timeline`? `prefer`? |
 | `verify_timeline` |  | in-app, mcp, pinned | read | `project`? |
 | `timeline_history` |  | mcp, pinned | read | `project`? |
 | `undo_timeline` | `undo_last` | in-app, mcp, pinned | destructive | `project`? `rev`? |
@@ -164,8 +164,9 @@ ove source print Nope                              # exit 1
 | `look` |  | in-app, mcp, pinned | read | `project`? `at`? `every`? `count`? `width`? `stats`? `grid`? `storyboard`? `overlay`? `backend`? `view`? `scope`? |
 | `screenshot` |  | mcp, pinned | read, app | `width`? |
 | `export_video` |  | mcp, pinned | write | `project`? `out` `preset`? `format`? `quality`? `resolution`? `height`? `frameRate`? `fps`? `range`? `videoCodec`? `profile`? `bitDepth`? `alpha`? `videoBitrate`? `audioCodec`? `audioBitDepth`? `settings`? `audioOnly`? `loudness`? `wait`? `backend`? |
-| `export_timeline_file` |  | mcp, pinned | read | `project`? `file` `fps`? |
-| `import_timeline_file` |  | mcp, pinned | write | `project`? `file` `fps`? |
+| `export_timeline_file` |  | mcp, pinned | read | `project`? `file` `fps`? `target`? `version`? |
+| `import_timeline_file` |  | mcp, pinned | write | `project`? `file` `fps`? `target`? `version`? |
+| `package_project` |  | mcp, pinned | write | `project`? `dest` `trim_to_used`? `handles`? `include_proxies`? `zip`? `strict`? `wait`? |
 | `app_context` |  | mcp, pinned | read, app |  |
 | `open_in_app` |  | mcp, pinned | write, app | `project`? |
 | `seek` | `seek_viewer` | in-app, mcp, pinned | write, app | `seconds` |
@@ -223,4 +224,24 @@ ove source print Nope                              # exit 1
 | `print_version` |  | in-app, mcp, pinned | read | `project`? `name` `from`? `lines`? |
 | `diff_versions` |  | in-app, mcp, pinned | read | `project`? `from` `to`? |
 | `restore_version` |  | in-app, mcp, pinned | write | `project`? `name` |
+| `list_timelines` |  | in-app, mcp, pinned | read | `project`? |
+| `new_timeline` |  | in-app, mcp, pinned | write | `project`? `name` `aspect`? `fps`? |
+| `rename_timeline` |  | in-app, mcp, pinned | write | `project`? `timeline` `name` |
+| `remove_timeline` |  | in-app, mcp, pinned | destructive | `project`? `timeline` |
+| `nest_items` |  | in-app, mcp, pinned | write | `project`? `items` `name`? |
+| `flatten_nest` |  | in-app, mcp, pinned | write | `project`? `item` |
+| `create_multicam` |  | in-app, mcp, pinned | write | `project`? `media` `name`? `program`? `sync`? |
+| `switch_angle` |  | in-app, mcp, pinned | write | `project`? `from` `to`? `angle`? `audio`? `items`? `timeline`? |
+| `show_multicam` |  | in-app, mcp, pinned | read | `project`? `timeline`? |
+| `fork_version` |  | in-app, mcp, pinned | write | `project`? `name` `title`? `source`? |
+| `port_version` |  | in-app, mcp, pinned | write | `project`? `timeline` `prefer`? |
+| `identify_speakers` |  | in-app, mcp, pinned | write | `project`? `media`? `threshold`? `match`? `redo`? |
+| `list_speakers` |  | in-app, mcp, pinned | read | `project`? |
+| `update_speaker` |  | in-app, mcp, pinned | write | `project`? `id` `name`? `color`? |
+| `merge_speakers` |  | in-app, mcp, pinned | write | `project`? `from` `into` `media`? |
+| `split_speaker` |  | in-app, mcp, pinned | write | `project`? `id` `media` `name`? |
+| `caption_from_transcript` |  | in-app, mcp, pinned | write | `project`? `wordsPerCaption`? `maxChars`? `maxLines`? `maxGap`? `case`? `preset`? `language`? `trackName`? `clips`? `replace`? `apply`? |
+| `import_subtitles` |  | in-app, mcp, pinned | write | `project`? `file` `trackName`? `offset`? `preset`? |
+| `export_subtitles` |  | in-app, mcp, pinned | write | `project`? `out` `format`? `track`? `wordTimestamps`? |
+| `translate_captions` |  | in-app, mcp, pinned | write | `project`? `language` `track`? `translations`? |
 <!-- tools:end -->

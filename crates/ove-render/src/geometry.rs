@@ -17,7 +17,7 @@ use serde_json::Value;
 use crate::canvas::{Place, Rgba};
 use crate::captions::{CaptionCache, CaptionPlacement, draw_caption};
 use crate::eval::{Layer, LayerKind, canvas_size, layers_at, reference_size};
-use crate::render::{Renderer, TextFrame, code_place, code_size, layer_area, media_placement};
+use crate::render::{Renderer, TextFrame, code_place, code_size, layer_area, media_placement, tilt_quad};
 
 /// A point in canvas pixels: x to the right, y down, from the frame's top-left corner.
 pub type Point = [f64; 2];
@@ -55,7 +55,7 @@ pub struct FrameGeometry {
 /// The pixel size of a video or image source from its media record (`data.width`, `data.height`).
 pub fn recorded_size(doc: &Document, layer: &Layer) -> Option<(u32, u32)> {
     let media_id = match &layer.kind {
-        LayerKind::Video { media_id, .. } | LayerKind::Image { media_id } => media_id,
+        LayerKind::Video { media_id, .. } | LayerKind::Image { media_id } | LayerKind::Lottie { media_id } => media_id,
         _ => return None,
     };
     let data = doc.project.media.get(media_id)?.data()?;
@@ -136,14 +136,26 @@ fn locate(
             let text = TextFrame::of(layer, k, area_w)?;
             let img = text.animated(Arc::new(text.raster()));
             let place = text.place(layer, centre);
-            // The renderer draws text without a crop.
-            let (quad, crop_quad) = quads(&place, img.w as f64, img.h as f64, [0.0; 4]);
+            // The renderer draws text without a crop; a tilted title is a perspective quad.
+            let (quad, crop_quad) = if text.tilt == (0.0, 0.0) {
+                quads(&place, img.w as f64, img.h as f64, [0.0; 4])
+            } else {
+                let q = tilt_quad(&place, img.w as f64, img.h as f64, text.tilt, (w, h));
+                (q, q)
+            };
             Some((quad, crop_quad, place.rotation, true))
         }
         LayerKind::Code => {
             let (cw, ch) = code_size(layer, &doc.project.aspect_ratio)?;
             let place = code_place(layer, area_w, area_h, centre, (cw, ch));
             let (quad, crop_quad) = quads(&place, cw as f64, ch as f64, layer.crop);
+            Some((quad, crop_quad, place.rotation, true))
+        }
+        LayerKind::Lottie { .. } => {
+            // The animation's size from its media record (`data.width`, `data.height`), placed as the renderer does.
+            let (aw, ah) = media_size(layer)?;
+            let place = code_place(layer, area_w, area_h, centre, (aw, ah));
+            let (quad, crop_quad) = quads(&place, aw as f64, ah as f64, layer.crop);
             Some((quad, crop_quad, place.rotation, true))
         }
         LayerKind::Caption { words, .. } => {
@@ -155,6 +167,13 @@ fn locate(
             let [x0, y0, x1, y1] = alpha_bounds(&canvas)?;
             let quad = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
             Some((quad, quad, 0.0, true))
+        }
+        LayerKind::Nest { timeline, .. } => {
+            // A nested timeline's canvas (its aspect ratio at this height), fitted like a medium.
+            let (fw, fh) = crate::eval::canvas_size(&doc.timeline_aspect(timeline), h);
+            let (place, crop) = media_placement(layer, fw, fh, w, h, k);
+            let (quad, crop_quad) = quads(&place, fw as f64, fh as f64, crop);
+            Some((quad, crop_quad, place.rotation, true))
         }
         LayerKind::Adjustment | LayerKind::Shader => {
             let (fw, fh) = (w as f64, h as f64);
@@ -203,7 +222,8 @@ pub fn quad_contains(q: &[Point; 4], p: Point) -> bool {
 /// The geometry uses the decoded frame sizes and the renderer's canvas size.
 pub fn hit_test(renderer: &mut Renderer, doc: &Document, t_us: Micros, x: f64, y: f64) -> Option<String> {
     let (w, h) = renderer.size(doc);
-    let geometry = layer_geometry_with(doc, t_us, h, &mut |l| renderer.source_size(doc, l));
+    let geometry =
+        layer_geometry_with(doc, t_us, h, &mut |l| renderer.source_size(doc, l).or_else(|| recorded_size(doc, l)));
     let p = [x.clamp(0.0, 1.0) * w as f64, y.clamp(0.0, 1.0) * h as f64];
     let (px, py) = ((p[0] as u32).min(w.saturating_sub(1)), (p[1] as u32).min(h.saturating_sub(1)));
     for layer in geometry.layers.iter().rev().filter(|l| l.selectable) {

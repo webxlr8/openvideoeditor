@@ -4,11 +4,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use ove_core::model::Document;
 use ove_core::time::Micros;
 
+use crate::props::{Props, SourceTc};
 use crate::report::{self, ExportReport};
 
 /// A frame rate as a rational (30/1, 30000/1001, …).
@@ -16,6 +17,12 @@ use crate::report::{self, ExportReport};
 pub struct Rate {
     pub num: u32,
     pub den: u32,
+}
+
+impl Default for Rate {
+    fn default() -> Self {
+        Rate::FPS30
+    }
 }
 
 impl Rate {
@@ -82,8 +89,46 @@ pub struct Clip {
     pub media_duration: Option<i64>,
     pub has_audio: bool,
     pub has_video: bool,
+    /// The source file has a picture / sound (a clip may use only one of them).
+    pub media_video: bool,
+    pub media_audio: bool,
     /// Title text for title clips.
     pub text: Option<String>,
+    /// Transform, crop, opacity, volume, fades and keyframes.
+    pub props: Props,
+    /// False for a disabled (hidden) clip.
+    pub enabled: bool,
+    /// Start timecode of the source media.
+    pub source_tc: Option<SourceTc>,
+    /// The document item and media record the clip was built from (`{"item": …, "media": …}`), for lossless
+    /// formats; read back from them on import.
+    pub ove: Option<Value>,
+}
+
+impl Default for Clip {
+    fn default() -> Self {
+        Clip {
+            name: String::new(),
+            id: None,
+            kind: ClipKind::Video,
+            path: None,
+            media_id: None,
+            start: 0,
+            end: 0,
+            source_in: 0,
+            speed: 1.0,
+            media_duration: None,
+            has_audio: false,
+            has_video: false,
+            media_video: false,
+            media_audio: false,
+            text: None,
+            props: Props::default(),
+            enabled: true,
+            source_tc: None,
+            ove: None,
+        }
+    }
 }
 
 impl Clip {
@@ -106,13 +151,15 @@ impl Clip {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Track {
     pub name: String,
     pub clips: Vec<Clip>,
+    /// The document track it came from (`{"track": …}`), for lossless formats.
+    pub ove: Option<Value>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Timeline {
     pub name: String,
     pub rate: Rate,
@@ -122,11 +169,37 @@ pub struct Timeline {
     pub video: Vec<Track>,
     /// A1 first.
     pub audio: Vec<Track>,
+    /// What a reader could not restore, in plain words (shown in the import report).
+    pub notes: Vec<String>,
 }
 
 impl Timeline {
     pub fn duration(&self) -> i64 {
         self.video.iter().chain(&self.audio).flat_map(|t| t.clips.iter().map(|c| c.end)).max().unwrap_or(0)
+    }
+}
+
+/// Height of the project's reference frame, the frame transform positions are measured in (1920×1080 for 16:9,
+/// 1080×1920 for 9:16, …), for a frame of `width` × `height`.
+pub fn reference_height(width: u32, height: u32) -> f64 {
+    let a = width as f64 / height.max(1) as f64;
+    for (ratio, h) in [(9.0 / 16.0, 1920.0), (4.0 / 5.0, 1350.0), (3.0 / 4.0, 1440.0)] {
+        if (a - ratio).abs() < 0.02 {
+            return h;
+        }
+    }
+    1080.0
+}
+
+/// Scale of the default placement (filling the frame height) over a fit inside the frame, for a source of `media`
+/// pixels in a `frame`: 1 when the source is at least as wide as the frame, more for narrower sources.
+pub fn fill_over_fit(media: Option<(u32, u32)>, frame: (u32, u32)) -> f64 {
+    match media {
+        Some((fw, fh)) if fw > 0 && fh > 0 && frame.0 > 0 => {
+            let (fw, fh, w, h) = (fw as f64, fh as f64, frame.0 as f64, frame.1 as f64);
+            ((h / fh) / (w / fw)).max(1.0)
+        }
+        _ => 1.0,
     }
 }
 
@@ -152,47 +225,40 @@ fn resolve(bundle: Option<&Path>, native: &str) -> PathBuf {
 }
 
 /// Builds the neutral timeline from a document. Overlapping items on one track are spread onto extra tracks so every
-/// format sees non-overlapping tracks. `pending`, hidden, caption, code, shader and adjustment items are left out.
+/// format sees non-overlapping tracks. `pending`, caption, code, shader and adjustment items are left out; hidden
+/// items are written as disabled clips.
 pub fn from_document(doc: &Document, bundle: Option<&Path>, rate: Rate) -> Timeline {
     build(doc, bundle, rate).0
 }
 
-/// [`from_document`], with a report of the items it left out and the properties of the written ones that no format
-/// carries (format-specific losses are added by [`crate::export_with_report`]).
+/// [`from_document`], with a report of the items it left out and the properties the written ones use
+/// (format-specific losses are added by [`crate::export_with_report`]).
 pub fn build(doc: &Document, bundle: Option<&Path>, rate: Rate) -> (Timeline, ExportReport) {
+    build_with(doc, bundle, rate, false)
+}
+
+/// [`build`]; `lossless` keeps every item (placeholders, captions, motion graphics, …) with its document item, media
+/// record and track attached, for formats that store them whole.
+pub fn build_with(doc: &Document, bundle: Option<&Path>, rate: Rate, lossless: bool) -> (Timeline, ExportReport) {
     let mut rep = ExportReport::default();
     let (width, height) = frame_size(&doc.project.aspect_ratio, 1080);
     let mut video: Vec<Track> = Vec::new();
     let mut audio: Vec<Track> = Vec::new();
     let media_path = |mid: &str| doc.registry.get(mid).map(|e| resolve(bundle, &e.native_path));
-    let media_dur = |mid: &str| {
-        doc.project
-            .media
-            .get(mid)
-            .and_then(|m| m.data())
-            .and_then(|d| d.get("duration"))
-            .and_then(ove_core::time::json_to_micros)
-    };
+    let media_data = |mid: &str| doc.project.media.get(mid).and_then(|m| m.data());
+    let media_dur =
+        |mid: &str| media_data(mid).and_then(|d| d.get("duration")).and_then(ove_core::time::json_to_micros);
     let media_has = |mid: &str, key: &str, default: bool| {
-        doc.project
-            .media
-            .get(mid)
-            .and_then(|m| m.data())
-            .and_then(|d| d.get(key))
-            .and_then(Value::as_bool)
-            .unwrap_or(default)
+        media_data(mid).and_then(|d| d.get(key)).and_then(Value::as_bool).unwrap_or(default)
     };
     // Bottom-first: reverse document order (first track = top layer).
     for t in doc.project.tracks.iter().rev() {
         let mut lanes: Vec<Track> = Vec::new();
         let is_audio = t.kind == "audio";
+        let track_ove = lossless.then(|| json!({"track": t.to_json()}));
         for it in doc.items_on_track(&t.id) {
-            if it.is_pending() {
+            if it.is_pending() && !lossless {
                 rep.omit(report::PENDING.0, 1, report::PENDING.1);
-                continue;
-            }
-            if it.fields.get("hidden").and_then(Value::as_bool).unwrap_or(false) {
-                rep.omit(report::HIDDEN.0, 1, report::HIDDEN.1);
                 continue;
             }
             let kind = match it.kind.as_str() {
@@ -200,14 +266,28 @@ pub fn build(doc: &Document, bundle: Option<&Path>, rate: Rate) -> (Timeline, Ex
                 "image" => ClipKind::Image,
                 "audio" => ClipKind::Audio,
                 "text" => ClipKind::Title,
+                _ if lossless => ClipKind::Other,
                 other => {
                     let (what, why) = report::unsupported_kind(other);
                     rep.omit(what, 1, why);
                     continue;
                 }
             };
-            let mid = it.media_id().map(str::to_string);
+            let mid = it.media_id().map(str::to_string).filter(|_| !it.is_pending());
             let speed = it.fields.get("playbackSpeed").and_then(Value::as_f64).unwrap_or(1.0);
+            let data = mid.as_deref().and_then(media_data);
+            let media_type = data.and_then(|d| d.get("type")).and_then(Value::as_str).unwrap_or(match kind {
+                ClipKind::Audio => "audio",
+                ClipKind::Image => "image",
+                _ => "video",
+            });
+            let media_video = mid.is_some() && media_type != "audio";
+            let media_audio = mid.as_deref().is_some_and(|m| match media_type {
+                "audio" => true,
+                "video" => media_has(m, "hasAudio", true),
+                _ => false,
+            });
+            let muted = it.fields.get("muted").and_then(Value::as_bool).unwrap_or(false);
             let clip = Clip {
                 name: if it.name().is_empty() {
                     mid.as_deref()
@@ -226,32 +306,48 @@ pub fn build(doc: &Document, bundle: Option<&Path>, rate: Rate) -> (Timeline, Ex
                 source_in: rate.frames(it.time_field("trimStart")),
                 speed,
                 media_duration: mid.as_deref().and_then(media_dur).map(|d| rate.frames(d)),
-                has_audio: kind == ClipKind::Audio
-                    || (kind == ClipKind::Video && mid.as_deref().is_some_and(|m| media_has(m, "hasAudio", true))),
+                // A muted video clip uses only the picture of its file.
+                has_audio: kind == ClipKind::Audio || (kind == ClipKind::Video && media_audio && !muted),
                 has_video: matches!(kind, ClipKind::Video | ClipKind::Image | ClipKind::Title),
+                media_video,
+                media_audio,
                 text: it.fields.get("textContent").and_then(Value::as_str).map(str::to_string),
+                props: Props::from_item(&it.fields, data, rate),
+                enabled: !it.fields.get("hidden").and_then(Value::as_bool).unwrap_or(false),
+                source_tc: data.and_then(|d| d.get("sourceTimecode")).and_then(SourceTc::from_json),
+                ove: lossless.then(|| {
+                    let mut o = json!({"item": it.to_json()});
+                    if let Some(d) = data {
+                        o["media"] = Value::Object(d.clone());
+                    }
+                    o
+                }),
             };
-            if clip.end <= clip.start {
+            if clip.end <= clip.start && !lossless {
                 rep.omit(report::TOO_SHORT.0, 1, report::TOO_SHORT.1);
                 continue;
             }
-            report::note_properties(&mut rep, doc, it);
             match lanes.iter_mut().find(|l| l.clips.last().is_none_or(|c| c.end <= clip.start)) {
                 Some(l) => l.clips.push(clip),
-                None => lanes.push(Track { name: t.name.clone(), clips: vec![clip] }),
+                None => lanes.push(Track { name: t.name.clone(), clips: vec![clip], ove: track_ove.clone() }),
             }
         }
-        report::note_track(&mut rep, t, !lanes.is_empty());
+        if !lossless {
+            report::note_track(&mut rep, t, !lanes.is_empty());
+        }
         if lanes.is_empty() {
-            lanes.push(Track { name: t.name.clone(), clips: vec![] });
+            lanes.push(Track { name: t.name.clone(), clips: vec![], ove: track_ove.clone() });
         }
         if is_audio { audio.extend(lanes) } else { video.extend(lanes) }
     }
     // Audio tracks were collected bottom-first too; NLEs list A1 = the first (top) audio track.
     audio.reverse();
-    video.retain(|t| !t.clips.is_empty());
-    audio.retain(|t| !t.clips.is_empty());
-    (Timeline { name: doc.project.name.clone(), rate, width, height, video, audio }, rep)
+    // Empty tracks are dropped, except in lossless formats, which keep every track.
+    if !lossless {
+        video.retain(|t| !t.clips.is_empty());
+        audio.retain(|t| !t.clips.is_empty());
+    }
+    (Timeline { name: doc.project.name.clone(), rate, width, height, video, audio, notes: vec![] }, rep)
 }
 
 /// `file://` URL for a path (percent-encoded; Windows drive paths become file:///C:/…).
