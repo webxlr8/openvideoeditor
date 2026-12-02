@@ -239,4 +239,8 @@ ove source print Nope                              # exit 1
 | `update_speaker` |  | in-app, mcp, pinned | write | `project`? `id` `name`? `color`? |
 | `merge_speakers` |  | in-app, mcp, pinned | write | `project`? `from` `into` `media`? |
 | `split_speaker` |  | in-app, mcp, pinned | write | `project`? `id` `media` `name`? |
+| `caption_from_transcript` |  | in-app, mcp, pinned | write | `project`? `wordsPerCaption`? `maxChars`? `maxLines`? `maxGap`? `case`? `preset`? `language`? `trackName`? `clips`? `replace`? `apply`? |
+| `import_subtitles` |  | in-app, mcp, pinned | write | `project`? `file` `trackName`? `offset`? `preset`? |
+| `export_subtitles` |  | in-app, mcp, pinned | write | `project`? `out` `format`? `track`? `wordTimestamps`? |
+| `translate_captions` |  | in-app, mcp, pinned | write | `project`? `language` `track`? `translations`? |
 <!-- tools:end -->

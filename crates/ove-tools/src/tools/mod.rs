@@ -5,6 +5,7 @@ pub mod app;
 pub mod audio;
 pub mod audio_intel;
 pub mod backend;
+pub mod captions;
 pub mod code;
 pub mod color;
 pub mod deadair;

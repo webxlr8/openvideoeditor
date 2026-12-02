@@ -9,6 +9,40 @@ use crate::common::{Ctx, Out};
 
 #[derive(Subcommand)]
 pub enum AudioCmd {
+    /// Build caption items from the timeline transcript (dry run unless --apply).
+    Captions {
+        project: String,
+        /// Most words per caption.
+        #[arg(long)]
+        words: Option<i64>,
+        /// Most characters per caption (default 42).
+        #[arg(long)]
+        max_chars: Option<i64>,
+        /// Most lines a caption may draw on with its style.
+        #[arg(long)]
+        lines: Option<i64>,
+        /// Close gaps between captions up to this many seconds, 0–2 (default 0.5).
+        #[arg(long)]
+        gap: Option<f64>,
+        /// asWritten, upper, lower or sentence.
+        #[arg(long)]
+        case: Option<String>,
+        /// Caption style id.
+        #[arg(long)]
+        preset: Option<String>,
+        /// Use the transcripts in this language.
+        #[arg(long)]
+        language: Option<String>,
+        /// Name of a new caption track.
+        #[arg(long)]
+        name: Option<String>,
+        /// Replace captions the new ones overlap.
+        #[arg(long)]
+        replace: bool,
+        /// Add the captions (default: show them only).
+        #[arg(long)]
+        apply: bool,
+    },
     /// Peak and RMS level (dBFS) per bucket across the file.
     Levels {
         project: String,
@@ -120,6 +154,14 @@ pub enum AudioCmd {
 
 pub fn audio(ctx: &Ctx, cmd: &AudioCmd) -> Out {
     match cmd {
+        AudioCmd::Captions { project, words, max_chars, lines, gap, case, preset, language, name, replace, apply } => {
+            ctx.tool(
+                "caption_from_transcript",
+                json!({"project": project, "wordsPerCaption": words, "maxChars": max_chars, "maxLines": lines,
+                    "maxGap": gap, "case": case, "preset": preset, "language": language, "trackName": name,
+                    "replace": replace, "apply": apply}),
+            )
+        }
         AudioCmd::Levels { project, media, points } => {
             ctx.tool("audio_levels", json!({"project": project, "media": media, "points": points}))
         }

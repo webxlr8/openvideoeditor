@@ -8,6 +8,7 @@
 
 mod analyze;
 mod app;
+mod captions;
 mod common;
 mod docs;
 mod edit;
@@ -149,6 +150,11 @@ enum Cmd {
     Multicam {
         #[command(subcommand)]
         cmd: multicam::MulticamCmd,
+    },
+    /// Subtitle files and translation: import and export SRT or WebVTT, translate a caption track.
+    Captions {
+        #[command(subcommand)]
+        cmd: captions::CaptionsCmd,
     },
     /// Speakers: identify who speaks in media files, list, rename, recolour, merge and split them.
     Speakers {
@@ -464,6 +470,7 @@ fn run(cli: &Cli, source: Source) -> Out {
         Cmd::Edit(a) => edit::run(&ctx, a),
         Cmd::Markers { cmd } => markers::run(&ctx, cmd),
         Cmd::Speakers { cmd } => speakers::run(&ctx, cmd),
+        Cmd::Captions { cmd } => captions::run(&ctx, cmd),
         Cmd::Multicam { cmd } => multicam::run(&ctx, cmd),
         Cmd::Version { cmd } => versions::run(&ctx, cmd),
         Cmd::Verify { project } => ctx.tool("verify_timeline", json!({"project": project})),

@@ -55,6 +55,7 @@ Other project fields (`cast`, `temp`, `mediaBaseDirectory`, …) are preserved a
 | `timelineId` | string | `"tl_main"` |  | Id of the timeline the track belongs to. |
 | `role` | `angle` \| `mic` \| `both` |  |  | Multicam member role: angle (picture), mic (sound) or both. |
 | `label` | string |  |  | Multicam member label shown in the angle grid. |
+| `language` | string |  |  | Caption track language (ISO 639-1), set on translated caption tracks. |
 
 ## Media item (`project.media[]`)
 

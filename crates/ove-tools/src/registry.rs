@@ -7,9 +7,9 @@ use crate::spec::{
     cli, req,
 };
 use crate::tools::{
-    analyze, app, audio, audio_intel, code, color, deadair, docs, edit, exchange, export, export_queue, export_range,
-    feedback, generate, geometry, keyframes, markers, media, models, multicam, organize, project, search, skills,
-    speakers, tasks, timeline, timelines, transcript, versions,
+    analyze, app, audio, audio_intel, captions, code, color, deadair, docs, edit, exchange, export, export_queue,
+    export_range, feedback, generate, geometry, keyframes, markers, media, models, multicam, organize, project, search,
+    skills, speakers, tasks, timeline, timelines, transcript, versions,
 };
 
 pub(crate) const PROJECT: Arg = arg(
@@ -1379,6 +1379,47 @@ pub static TOOLS: &[ToolSpec] = &[
         annotations: WRITE,
         surfaces: AGENTS,
         run: speakers::split_speaker,
+        model: ModelText::Text,
+    },
+    // Caption tools (change add-speakers-and-caption-tools, tasks 2.2 and 2.4).
+    ToolSpec {
+        name: "caption_from_transcript",
+        aliases: &[],
+        about: captions::CAPTION_FROM_TRANSCRIPT_ABOUT,
+        args: captions::CAPTION_FROM_TRANSCRIPT_ARGS,
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: captions::caption_from_transcript,
+        model: ModelText::Text,
+    },
+    ToolSpec {
+        name: "import_subtitles",
+        aliases: &[],
+        about: captions::IMPORT_SUBTITLES_ABOUT,
+        args: captions::IMPORT_SUBTITLES_ARGS,
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: captions::import_subtitles,
+        model: ModelText::Text,
+    },
+    ToolSpec {
+        name: "export_subtitles",
+        aliases: &[],
+        about: captions::EXPORT_SUBTITLES_ABOUT,
+        args: captions::EXPORT_SUBTITLES_ARGS,
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: captions::export_subtitles,
+        model: ModelText::Text,
+    },
+    ToolSpec {
+        name: "translate_captions",
+        aliases: &[],
+        about: captions::TRANSLATE_CAPTIONS_ABOUT,
+        args: captions::TRANSLATE_CAPTIONS_ARGS,
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: captions::translate_captions,
         model: ModelText::Text,
     },
 ];

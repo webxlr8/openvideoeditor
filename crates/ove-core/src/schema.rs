@@ -526,6 +526,7 @@ pub const TRACK_FIELDS: &[Field] = &[
     fd("timelineId", Kind::Str, Def::Str(MAIN_TIMELINE), "Id of the timeline the track belongs to."),
     f("role", Kind::Enum(MEMBER_ROLES), "Multicam member role: angle (picture), mic (sound) or both."),
     f("label", Kind::Str, "Multicam member label shown in the angle grid."),
+    f("language", Kind::Str, "Caption track language (ISO 639-1), set on translated caption tracks."),
 ];
 
 pub fn track_field(name: &str) -> Option<&'static Field> {

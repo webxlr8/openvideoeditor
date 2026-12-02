@@ -211,6 +211,10 @@
         "label": {
           "type": "string",
           "description": "Multicam member label shown in the angle grid."
+        },
+        "language": {
+          "type": "string",
+          "description": "Caption track language (ISO 639-1), set on translated caption tracks."
         }
       }
     },

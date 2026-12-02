@@ -2611,5 +2611,170 @@
       "additionalProperties": false
     },
     "eager_input_streaming": true
+  },
+  {
+    "name": "caption_from_transcript",
+    "description": "Build caption items from the timeline transcript (transcribe_media first), as one revision with apply, else a dry run listing the captions. Captions break at sentence ends and long pauses; a caption over a limit splits at a clause boundary, else near its middle. Limits: wordsPerCaption, maxChars (default 42), maxLines (measured with the caption style's real text layout at the project's canvas size, so it matches the export), and maxGap (0–2 s, default 0.5: shorter gaps between captions are closed). case: asWritten (default), upper, lower or sentence. A word longer than a limit gets its own caption and a warning naming it. The captions go on the caption track, replacing captions they overlap when replace is true, else on a new caption track.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "wordsPerCaption": {
+          "type": "integer",
+          "description": "Most words per caption"
+        },
+        "maxChars": {
+          "type": "integer",
+          "description": "Most characters per caption, spaces included (default 42)"
+        },
+        "maxLines": {
+          "type": "integer",
+          "description": "Most lines a caption may draw on with its style"
+        },
+        "maxGap": {
+          "type": "number",
+          "description": "Close gaps between captions up to this many seconds, 0–2 (default 0.5)"
+        },
+        "case": {
+          "type": "string",
+          "description": "asWritten (default), upper, lower or sentence"
+        },
+        "preset": {
+          "type": "string",
+          "description": "Caption style id (default the default style)"
+        },
+        "language": {
+          "type": "string",
+          "description": "Use the transcripts in this language (ISO 639-1)"
+        },
+        "trackName": {
+          "type": "string",
+          "description": "Name of a new caption track"
+        },
+        "clips": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Only the words of these clips (default every clip with a transcript)"
+        },
+        "replace": {
+          "type": "boolean",
+          "description": "Replace captions the new ones overlap on the caption track (default false: a new track)"
+        },
+        "apply": {
+          "type": "boolean",
+          "description": "Add the captions (default false: a dry run)"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
+  },
+  {
+    "name": "import_subtitles",
+    "description": "Import an SRT or WebVTT file as caption items on a new caption track, keeping the file's timing, as one revision. Markup tags are removed and HTML entities decoded; UTF-8 with or without a byte-order mark, UTF-16 and Windows-1252 files read correctly. A cue with an unreadable time line fails the import with its line number, and nothing changes.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "file": {
+          "type": "string",
+          "description": "Path of the .srt or .vtt file"
+        },
+        "trackName": {
+          "type": "string",
+          "description": "Name of the new caption track (default the file name)"
+        },
+        "offset": {
+          "type": "number",
+          "description": "Seconds added to every cue (default 0)"
+        },
+        "preset": {
+          "type": "string",
+          "description": "Caption style id for the new items"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
+  },
+  {
+    "name": "export_subtitles",
+    "description": "Write a caption track as an SRT or WebVTT file (format from `format` or the file extension). wordTimestamps adds WebVTT word timestamps from the captions' word timings. Refused with captions.none when the project has no caption track with captions.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "out": {
+          "type": "string",
+          "description": "Path of the file to write (.srt or .vtt)"
+        },
+        "format": {
+          "type": "string",
+          "description": "srt or vtt (default from the extension)"
+        },
+        "track": {
+          "type": "string",
+          "description": "Caption track id or name (default the first caption track with captions)"
+        },
+        "wordTimestamps": {
+          "type": "boolean",
+          "description": "WebVTT only: add word timestamps"
+        }
+      },
+      "required": [
+        "out"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
+  },
+  {
+    "name": "translate_captions",
+    "description": "Translate a caption track into another language as a new caption track with the same timings and `language` set, as one revision; word highlights move through the translated words (word times spread by character share). You are the translator: call first without `translations` to get each caption's id and text (nothing changes), then again with `translations`, an object of caption id to translated text covering every id exactly. Missing or unknown ids are refused with captions.translationIds naming them, and nothing changes.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+        },
+        "language": {
+          "type": "string",
+          "description": "Target language (ISO 639-1, for example es)"
+        },
+        "track": {
+          "type": "string",
+          "description": "Caption track id or name (default the first caption track with captions)"
+        },
+        "translations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Caption id to translated text, for every caption of the track (leave out to get the captions)"
+        }
+      },
+      "required": [
+        "language"
+      ],
+      "additionalProperties": false
+    },
+    "eager_input_streaming": true
   }
 ]
