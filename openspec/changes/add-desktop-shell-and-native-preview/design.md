@@ -396,3 +396,36 @@ or running the network service in the browser process (Chromium flag, about 7 MB
 needs about 140 MB or less for `ove-desktop.exe` with a clip open, which takes a design change (for example a
 second, smaller preview resolution, or decoding to the GPU), not more trimming.
 
+### Idle memory budget: definition (2026-12-03, approved by the CTO and CEO reviewers)
+
+- **Budget:** idle RAM <= 250 MB with one project open (openspec/config.yaml) is measured on `ove-desktop.exe` alone, as
+  its private working set (Windows' `PrivateWorkingSetSize`, Task Manager's "Memory" column), by
+  `tools/idle-memory.py`: a fresh library, one project holding one clip, the project opened through `ove app open`,
+  background tasks done, 15 s idle. Reference clip: `tests/media/files/h264_longgop.mp4` (H.264 long-GOP, 320×180,
+  30 fps, 4 s, made by `tests/media/media.py`); any clip up to 1920×1080 must stay inside it too.
+- **Ratchet:** `ove-desktop.exe` plus its WebView2 processes <= 300 MB (measured 264–268 MB). Not the product budget;
+  WebView2 alone holds about 110 MB with a project open.
+- **Open work:** a 3840×2160 clip: 267 MB for `ove-desktop.exe` (308–311 MB by the page walk), 376 MB with WebView2,
+  over the budget (see the idle release below).
+- **CI:** the release workflow runs the check in its real-Windows job with `continue-on-error: true` until it has
+  run once on a hosted runner. Those runners have no GPU: the viewer uses WARP (software D3D12) and the compositor the
+  CPU, whose idle memory was never measured. Make the step a gate (remove `continue-on-error`) after that first run,
+  with the budget unchanged or a recorded reason.
+
+### Decoder threads: export and proxy throughput (2026-12-03)
+
+The 8 → 4 software decoder threads above 1080p (`ove-media` `decoder_threads`) also apply to export and proxies.
+Measured with a 10 s 3840×2160 30 fps H.264 clip (libx264 `fast`, CRF 23, GOP 60, 26 Mbit/s), release builds,
+alternating runs (fps = source frames / wall time):
+
+| Job | 8 threads | 4 threads |
+|---|---|---|
+| `ove export --size match` (4K H.264 out), 5 runs each | 21.2, 22.2, 29.7, 30.4, 26.8 | 20.5, 29.0, 29.2, 28.7, 29.8 |
+| `ove export --height 1080`, 2 runs each | 21.7, 24.4 | 21.2, 29.6 |
+| Proxy (`ove_render::proxy::make`), hardware decode (D3D11VA, 2 threads either way) | 21.3, 28.0 | 22.1, 28.1 |
+| Proxy, software decode forced, 5 runs each | 30.4, 48.9, 49.0, 49.6, 49.6 | 34.4, 49.1, 49.6, 49.8, 48.4 |
+
+The first rounds ran while other builds loaded the machine (the low numbers on both sides). Four threads are not
+slower: export is bound by compositing and encoding (about 30 fps), proxies by the encoder. So export and proxies keep
+the same rule as playback, and `DecoderOptions` has no thread hint.
+

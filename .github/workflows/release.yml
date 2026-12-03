@@ -247,8 +247,10 @@ jobs:
           $logs = Get-ChildItem -Path $env:LOCALAPPDATA, $env:APPDATA -Recurse -Filter 'ove*.log' -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($logs) { Get-Content $logs.FullName -Tail 40 }
       # add-desktop-shell-and-native-preview 6.2a: idle memory with one project open (one clip) stays inside the
-      # 250 MB budget for ove-desktop.exe and the ratchet for the app and WebView2 together.
+      # 250 MB budget for ove-desktop.exe and the ratchet for the app and WebView2 together. Not a gate until it has
+      # run once on a hosted runner: without a GPU the viewer uses WARP, whose memory was never measured (design.md).
       - name: idle memory with a project open
+        continue-on-error: true
         run: |
           python tools/idle-memory.py --app "$OVE_DIR/ove-desktop.exe" --ove "$OVE_DIR/ove.exe" \
             --media tests/media/files/h264_longgop.mp4 --json "$RUNNER_TEMP/idle-memory.json"
