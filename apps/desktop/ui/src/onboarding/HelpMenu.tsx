@@ -18,6 +18,8 @@ export interface HelpActions {
   sample: () => void;
   /** Reports agents drafted about the app, kept on this computer (Help → Feedback). */
   feedback?: () => void;
+  /** Help → Send feedback: a report with an optional window screenshot, saved or copied by the person. */
+  sendFeedback?: () => void;
 }
 
 export function HelpMenu({
@@ -58,6 +60,7 @@ export function HelpMenu({
       hint: chordLabel(chords.get("help")),
       run: onShortcuts,
     },
+    { id: "send-feedback", label: t("help.sendFeedback"), run: actions?.sendFeedback },
     { id: "feedback", label: t("help.feedback"), run: actions?.feedback },
   ];
   return (

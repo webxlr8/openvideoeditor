@@ -7,6 +7,7 @@ import * as generated from "./bindings";
 import fxCatalogJson from "./fx-catalog.json?raw";
 import { fire } from "./notify";
 import type {
+  ShotOptions_Deserialize as ShotOptions,
   AgentActivity_Serialize,
   MentionChip,
   MentionInput,
@@ -201,6 +202,8 @@ export interface MockControl {
   preferencesRecovered?: string | null;
   /** Agent access paused (background mode). */
   agentPaused?: boolean;
+  /** Feedback reports the person saved (report text and screenshot options). */
+  savedFeedback?: { report: string; screenshot: ShotOptions | null }[];
   /** What the import dialog picks (default: one 16:9 sample clip). */
   importDialogPaths?: string[];
   /** Whether an onboarding file exists (an older install) when the old web-storage keys are moved in. */
@@ -2795,6 +2798,21 @@ function createMock(): {
       }),
     // Help → Feedback: drafts kept on this computer (unify-agent-tool-layer).
     feedbackDrafts: () => ok(control.feedbackDrafts.map((d) => ({ ...d }))),
+    // Feedback with a window screenshot (feedback_shot.rs): the mock keeps what would be saved.
+    feedbackCapture: () => {
+      track("feedbackCapture");
+      return ok({ width: 200, height: 100 });
+    },
+    feedbackPreview: (options: ShotOptions) => {
+      track(`feedbackPreview:${options.blurViewer ? "blur" : "sharp"}${options.crop ? ":crop" : ""}`);
+      return ok("data:image/png;base64,iVBORw0KGgo=");
+    },
+    feedbackSave: (report: string, screenshot: ShotOptions | null) => {
+      track(`feedbackSave:${screenshot ? (screenshot.blurViewer ? "blur" : "sharp") : "text"}`);
+      control.savedFeedback = [...(control.savedFeedback ?? []), { report, screenshot }];
+      return ok(`/mock/feedback/reports/report-${control.savedFeedback.length}`);
+    },
+    feedbackDiscard: () => ok(null),
     saveFeedbackDraft: (id: string, summary: string) => {
       track(`saveFeedbackDraft:${id}`);
       const d = control.feedbackDrafts.find((x) => x.id === id);

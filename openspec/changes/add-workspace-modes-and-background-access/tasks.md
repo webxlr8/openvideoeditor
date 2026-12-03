@@ -50,9 +50,13 @@ Group 5 is after alpha.3 (CEO decision, 2026-12-03): 5.1 and 5.2 stay open; 8.4 
 
 ## 6. Feedback, what's new, activity
 
-- [ ] 6.1 Capture the web view snapshot and composite the viewer frame; add preview with blur on by default, crop, save
-      folder and copy; verify the saved image has the viewer region blurred by default and no OS permission prompt.
-- [ ] 6.2 Add the MCP `report_problem` draft that opens in the dialog; verify an MCP test that nothing is saved before
+- [ ] 6.1a (Windows) Capture the web view snapshot and composite the viewer frame; add preview with blur on by default,
+      crop, save folder and copy; verify the saved image has the viewer region blurred by default and no OS permission
+      prompt.
+- [ ] 6.1b (macOS) Capture the web view snapshot and composite the viewer frame; add preview with blur on by default,
+      crop, save folder and copy; verify the saved image has the viewer region blurred by default and no OS permission
+      prompt.
+- [x] 6.2 Add the MCP `report_problem` draft that opens in the dialog; verify an MCP test that nothing is saved before
       the person acts.
 - [ ] 6.3 Add bundled what's-new slides with `lastSeenVersion` and "Try it" links; verify upgrade shows them once and a
       fresh install shows none.

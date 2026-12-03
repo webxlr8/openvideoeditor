@@ -72,6 +72,9 @@ fn send_feedback_stays_on_this_computer() {
     let queued = ove_tools::tools::feedback::list(&config);
     assert_eq!(queued.len(), 1);
     assert_eq!(queued[0].client.as_deref(), Some("stand-in agent"));
+    // add-workspace-modes-and-background-access 6.2: only a draft for the person to review in Send feedback; no
+    // report folder or screenshot is saved until the person presses Save report there.
+    assert!(!config.join("feedback").join("reports").exists(), "no report was saved");
     let _ = child.kill();
     let _ = child.wait();
     assert_eq!(hits.load(Ordering::SeqCst), 0, "no network connection was made");

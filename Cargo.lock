@@ -4697,6 +4697,7 @@ dependencies = [
  "tracing-log",
  "tracing-subscriber",
  "ureq",
+ "webview2-com",
  "windows",
  "zip",
 ]

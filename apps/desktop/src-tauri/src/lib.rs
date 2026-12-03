@@ -20,6 +20,7 @@ pub mod error;
 pub mod exporting;
 pub mod exports;
 pub mod feedback;
+pub mod feedback_shot;
 pub mod fx;
 pub mod generation;
 pub mod history;
@@ -321,6 +322,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             app_menu::app_menu_sync,
             // Background mode: agent access from the editor (add-workspace-modes-and-background-access).
             keep_running::agent_access,
+            // Feedback with a window screenshot (add-workspace-modes-and-background-access 6.1).
+            feedback_shot::feedback_capture,
+            feedback_shot::feedback_preview,
+            feedback_shot::feedback_save,
+            feedback_shot::feedback_discard,
             keep_running::set_agent_access,
             sample::create_sample_project,
             // Settings → Storage: local machine-learning models (add-model-runtime).
@@ -782,6 +788,7 @@ pub fn run() -> ExitCode {
             app.manage(os_notify::Notifier::os(&app.config().identifier));
             os_notify::watch_exports(&handle);
             app.manage(keep_running::KeepRunning::default());
+            app.manage(feedback_shot::FeedbackShot::default());
             // `--background` (`ove app start --background`) starts without a window only when the person turned
             // background mode on; otherwise the window opens as usual.
             if start_in_background && keep_running::enabled(&handle) {

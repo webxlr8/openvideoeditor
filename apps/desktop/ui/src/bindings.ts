@@ -438,6 +438,14 @@ export const commands = {
 	appMenuSync: (accelerators: { [key in string]: string }, systemLanguage: string | null) => typedError<null, AppError>(__TAURI_INVOKE("app_menu_sync", { accelerators, systemLanguage })),
 	/**  Agent access for the editor. */
 	agentAccess: () => typedError<AgentAccess_Serialize, AppError>(__TAURI_INVOKE("agent_access")),
+	/**  Takes a snapshot of the window (the dialog hides itself first). Only on the person's action. */
+	feedbackCapture: () => typedError<ShotInfo, AppError>(__TAURI_INVOKE("feedback_capture")),
+	/**  The screenshot as it would be saved, as a PNG data URL (for the preview). */
+	feedbackPreview: (options: ShotOptions_Deserialize) => typedError<string, AppError>(__TAURI_INVOKE("feedback_preview", { options })),
+	/**  "Save report": the person's action. Writes the folder on this computer and returns its path. */
+	feedbackSave: (report: string, screenshot: ShotOptions_Deserialize | null) => typedError<string, AppError>(__TAURI_INVOKE("feedback_save", { report, screenshot })),
+	/**  The dialog closed: the snapshot is dropped. */
+	feedbackDiscard: () => typedError<null, AppError>(__TAURI_INVOKE("feedback_discard")),
 	/**  Pauses or resumes agent access from the editor. */
 	setAgentAccess: (paused: boolean) => typedError<AgentAccess_Serialize, AppError>(__TAURI_INVOKE("set_agent_access", { paused })),
 	/**  "Try the sample": copies the sample project into the library and opens it in the editor. */
@@ -1222,6 +1230,14 @@ export type CrashReport = {
 	/**  First line of the message. */
 	summary: string,
 	seen: boolean,
+};
+
+/**  A rectangle in CSS pixels of the window (what the page measures). */
+export type CssRect = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
 };
 
 /**  Where an item's speech clean-up stands, for the Inspector's chip. */
@@ -2781,6 +2797,37 @@ export type SendResult_Serialize = {
 	chatId: string,
 	/**  Things the chat tells the person about the message (images left out, mentions that no longer exist). */
 	notices: string[],
+};
+
+/**  A snapshot the dialog took. */
+export type ShotInfo = {
+	width: number,
+	height: number,
+};
+
+/**  How to render the screenshot. */
+export type ShotOptions = ShotOptions_Serialize | ShotOptions_Deserialize;
+
+/**  How to render the screenshot. */
+export type ShotOptions_Deserialize = {
+	/**  The viewer's rectangle, blurred when `blur_viewer` is on. */
+	viewer?: CssRect | null,
+	blurViewer: boolean,
+	/**  Keep only this part of the window. */
+	crop?: CssRect | null,
+	/**  The window's width in CSS pixels when the snapshot was taken (to scale rectangles to image pixels). */
+	cssWidth: number | null,
+};
+
+/**  How to render the screenshot. */
+export type ShotOptions_Serialize = {
+	/**  The viewer's rectangle, blurred when `blur_viewer` is on. */
+	viewer: CssRect | null,
+	blurViewer: boolean,
+	/**  Keep only this part of the window. */
+	crop: CssRect | null,
+	/**  The window's width in CSS pixels when the snapshot was taken (to scale rectangles to image pixels). */
+	cssWidth: number | null,
 };
 
 export type SkillDiffLine = {

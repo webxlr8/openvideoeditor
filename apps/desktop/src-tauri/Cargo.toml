@@ -83,7 +83,11 @@ windows = { version = "0.62", features = [
     "Data_Xml_Dom",
     "Foundation",
     "UI_Notifications",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
 ] }
+# The window snapshot for feedback (WebView2 CapturePreview); the same version wry uses.
+webview2-com = "0.39"
 
 [dev-dependencies]
 tempfile = "3"

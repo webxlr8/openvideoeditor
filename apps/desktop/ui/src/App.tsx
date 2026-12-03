@@ -34,6 +34,7 @@ import { Welcome } from "./onboarding/Welcome";
 import { afterImport, markAspectChosen } from "./workspace/Aspect";
 import { SpendCards } from "./spend/SpendCard";
 import { FeedbackQueue } from "./feedback/FeedbackQueue";
+import { FeedbackDialog } from "./Support";
 import { TasksButton } from "./tasks/TasksPopover";
 import { EDIT_ACTIONS, type KeyAction, actionFromId, keyToAction } from "./keys";
 import { onMenuAction, requestAction } from "./keymap/actions";
@@ -269,12 +270,14 @@ export function App() {
   );
   const { showWelcome, setChecklistClosed, standAside } = onboarding;
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [sendFeedbackOpen, setSendFeedbackOpen] = useState(false);
   const help = useMemo<HelpActions>(
     () => ({
       gettingStarted: () => setChecklistClosed(false),
       welcome: showWelcome,
       sample: trySample,
       feedback: () => setFeedbackOpen(true),
+      sendFeedback: () => setSendFeedbackOpen(true),
     }),
     [setChecklistClosed, showWelcome, trySample],
   );
@@ -738,6 +741,7 @@ export function App() {
       {feedbackOpen && (
         <FeedbackQueue onClose={() => setFeedbackOpen(false)} onError={showError} />
       )}
+      {sendFeedbackOpen && <FeedbackDialog onClose={() => setSendFeedbackOpen(false)} onError={showError} />}
       {exporting && project && (
         <ErrorBoundary
           region="Export"
