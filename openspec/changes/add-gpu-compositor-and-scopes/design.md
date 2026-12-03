@@ -162,6 +162,8 @@ ones change appearance once, which is the bug fix in fix-render-and-edit-correct
     cases fail with the same numbers.
 - Linux and lavapipe are dropped (not a platform). The nightly real-GPU job stays a design: it runs only where the
   owner sets `OVE_RUNNER_GPU_MACOS` / `OVE_RUNNER_GPU_WINDOWS`; no self-hosted runner was added.
+- The harness now also runs every effect with moved parameters (each number halfway to the far end of its range,
+  toggles flipped, points and colours moved), so branches the defaults never reach are compared: 158 cases.
 
 ### Group 3: GPU compositor core (Windows 11 worker; adapters named per measurement)
 
@@ -229,6 +231,41 @@ ones change appearance once, which is the bug fix in fix-render-and-edit-correct
     arithmetic shared by both sides before they can move.
   - The effect noise uses the existing integer hash (`util::hash21`), ported bit for bit, rather than a new PCG
     hash: it is already an integer hash on both sides, and changing it would change every noise effect's look.
+- 4.3 closed (2026-12-03, batch B3): the other 38 effects are native, so every effect and every transition runs on
+  the GPU with no CPU fallback (`GPU passes 199 · CPU fallbacks 0` over the 158 parity cases). The WGSL in
+  `ove-gpu/src/compositor/fx/` started from the per-effect shaders of an earlier experiment (commit 01d1797, its own
+  device and buffers) and was moved into this compositor's prelude (textures, packed parameters, generated `p_<name>()`
+  accessors). The CPU code is unchanged.
+  - What made the hard steps match (halftone cells, CRT stripes, Voronoi ownership, watercolor's pigment pools, a
+    rotated screen edge): GPU division is not correctly rounded (D3D allows 2.5 ulp), and the pixel coordinate itself
+    is a division (`u = (x + 0.5) / w`), so pixel centres that lie exactly on a step landed on the other side.
+    `cdiv` (long division of the significands in integers, round to nearest even) is now used for the coordinates
+    and at step-deciding sites; `samplex` rounds the final `/ 255` the same way; sine, cosine, arcsine and arctangent
+    use 1-ulp polynomials instead of the GPU's approximations; products before a sum are rounded first (`rd`, a
+    uniform zero, against fused multiply-add); halftone's four screen angles get their sine and cosine from the host
+    (`extra`), computed by Rust. Watercolor, which failed before (max 27/255), now passes.
+  - Parity at 1920×1080, every effect at its defaults and with moved parameters (each number halfway to the far end
+    of its range, toggles flipped, points and colours moved), as max/255 · mean/255 · CIEDE2000 p99, NVIDIA GeForce
+    RTX 4070 (Dx12, driver 32.0.16.1088) | WARP (driver 10.0.26100.10021):
+    - max 0 on both: posterize, solarize, dither, mirror, stripes (defaults and moved).
+    - max ≤ 1, mean 0.000, p99 0.000 on both adapters, defaults and moved, except where noted: duotone, tritone, gradient-map, halftone,
+      engraving, watercolor, chromatic-aberration, glitch, vhs, crt-screen (moved: mean 0.002 | 0.001), light-leak,
+      lens-flare, zoom-blur (mean 0.001 | 0.000), tilt-shift, bulge, spherize, lens-distortion, twirl,
+      wave-distortion, kaleidoscope, polar-coordinates, fluted-glass, glass-tiles (moved: mean 0.001 | 0.000),
+      aurora, mesh-gradient, flowing-gradient, plasma, swirl, marble, spiral, conic-gradient, voronoi,
+      studio-background, chroma-key.
+    - pixelate: 1 · 0.023 · 0.505 | 0 · 0.000 · 0.000 (moved: 1 · 0.001 · 0.000 | 0); godrays: 1 · 0.002 · 0.000 on
+      both; sunburst: 1 · 0.003 · 0.207 on both.
+    - chroma-key with moved parameters (an orange key): 2 · 0.000 · 0.000 on both; the blue-key and matte-view
+      cases 1 · 0.000 · 0.000.
+    - The background generators' moved cases are max 0 on both.
+  - Whole run: 158 cases, worst max 2/255 on both adapters; CPU 3.9 s, GPU 6.4 s on the RTX 4070 (first-use shader
+    builds included), GPU 97 s on WARP. Whole-project parity (`render_parity`, 54 frames at 360p) on WARP: worst max
+    1/255, worst mean 0.003/255.
+  - Cost per 1080p frame, native shader including the call's buffers (`costs.rs`, RTX 4070, median of 5; CPU in
+    brackets): watercolor 22.1 (76.8) ms, chroma-key 10.9 (126.0), tilt-shift 9.6 (59.0), aurora 8.3 (53.6),
+    voronoi 7.7 (34.3), godrays 5.3, zoom-blur 5.1 (70.1), flowing-gradient 4.2 (33.8); all others 0.4–3.7 ms.
+    Tilt-shift went from 3.0 to 9.6 ms with the exact helpers; still 6× faster than the CPU.
 - 4.4 (open): the timeline preview composites at 1080 lines when the GPU backend is active (540 on the CPU). The
   gate (0 dropped frames over 60 s for the four-layer project) needs the reference machines (M1 with an 8-core GPU,
   a laptop with Intel Iris Xe) and the built app; not measured here.

@@ -336,6 +336,9 @@ pub fn cases(w: u32, h: u32) -> Vec<Case> {
     for spec in crate::effects::EFFECTS {
         out.push(case(format!("effect {}", spec.id), Op::Effect(spec.id)));
     }
+    for spec in crate::effects::EFFECTS {
+        out.push(case(format!("effect {} (moved parameters)", spec.id), Op::EffectWith(spec.id, moved(spec))));
+    }
     for t in TRANSITIONS.iter().filter(|t| !t.audio_only) {
         out.push(case(format!("transition {}", t.id), Op::Transition(t.id, Role::In, 0.4)));
     }
@@ -353,6 +356,27 @@ pub fn cases(w: u32, h: u32) -> Vec<Case> {
     }
     out.push(case("adjustment at half strength", Op::Mix("duotone")));
     out
+}
+
+/// Parameter values away from the defaults, so the branches defaults do not reach are compared too: every number
+/// halfway to the end of its range that is further from the default, every toggle flipped, points and colours moved.
+pub fn moved(spec: &crate::effects::EffectSpec) -> Value {
+    use crate::effects::spec::{ParamDefault, ParamKind};
+    let mut m = Map::new();
+    for p in spec.params {
+        let v = match (p.kind, p.default) {
+            (ParamKind::Number { min, max } | ParamKind::Percent { min, max }, ParamDefault::Num(d)) => {
+                let end = if max - d >= d - min { max } else { min };
+                json!(d + (end - d) * 0.5)
+            }
+            (ParamKind::Toggle, ParamDefault::Num(d)) => json!(d < 0.5),
+            (ParamKind::Point, _) => json!([0.35, 0.62]),
+            (ParamKind::Color, _) => json!([0.85, 0.35, 0.15]),
+            _ => continue,
+        };
+        m.insert(p.name.into(), v);
+    }
+    Value::Object(m)
 }
 
 /// The shared inputs of a run.
@@ -497,7 +521,11 @@ mod tests {
         let cs = cases(64, 36);
         let count = |p: &str| cs.iter().filter(|c| c.name.starts_with(p)).count();
         assert_eq!(count("blend "), 32, "16 modes, aligned and transformed");
-        assert_eq!(count("effect "), crate::effects::EFFECTS.len() + 2, "every effect, and two more chroma keys");
+        assert_eq!(
+            count("effect "),
+            crate::effects::EFFECTS.len() * 2 + 2,
+            "every effect at its defaults and with moved parameters, and two more chroma keys"
+        );
         assert_eq!(count("lut "), 9);
         assert_eq!(count("transition "), TRANSITIONS.len() - 1 + 2);
     }

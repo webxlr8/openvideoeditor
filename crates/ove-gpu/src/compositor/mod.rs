@@ -781,7 +781,9 @@ impl Backend for GpuBackend {
         if amount <= 0.0 || w == 0 || h == 0 {
             return true;
         }
-        let mut packed = ove_render::effects::Params::resolve(spec, values).packed(spec);
+        let params = ove_render::effects::Params::resolve(spec, values);
+        let mut packed = params.packed(spec);
+        packed.extend(effects::extra(id, &params));
         packed.push(0.0); // a storage buffer is never empty
         let time = if time.is_finite() { time } else { 0.0 };
         let generator = spec.group == ove_render::effects::Group::Background;
