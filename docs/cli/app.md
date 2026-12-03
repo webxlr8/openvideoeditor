@@ -38,4 +38,9 @@ end?}}`): `print_timeline` with `from`/`lines` reports the items on those lines,
 the times it renders and `get_transcript` the clips it reads. `notify` is fire and forget: without the app, or with an
 app that does not know it, nothing happens.
 
+**Transcription.** The `ove` that ships with the app has no speech recognition of its own. `ove transcript transcribe`
+and the MCP tool `transcribe_media` send the control method `transcribe` (`{bundle, media, model, language,
+verbatim}`); the app recognises the project's media file and caches the transcript in the project, where `ove` reads
+it. Without the app they refuse with `speech.unavailable` and the hint "Open OpenVideoEditor to transcribe".
+
 Exit code 3 means the app is not running.

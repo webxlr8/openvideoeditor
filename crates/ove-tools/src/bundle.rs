@@ -504,7 +504,9 @@ impl ToolCtx for LinkCtx {
         }
     }
     fn app(&mut self, method: &str, params: Value) -> Result<Value, Fail> {
-        Ok(ove_control::call(&self.inner.root, method, params, Duration::from_secs(20))?)
+        // Recognition runs as long as the media plays, or longer on a slow machine.
+        let wait = if method == "transcribe" { Duration::from_secs(3 * 3600) } else { Duration::from_secs(20) };
+        Ok(ove_control::call(&self.inner.root, method, params, wait)?)
     }
     fn library(&mut self) -> Result<&Library, Fail> {
         Ok(&self.inner.lib)

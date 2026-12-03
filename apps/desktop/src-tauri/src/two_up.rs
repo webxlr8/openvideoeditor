@@ -34,7 +34,7 @@ pub struct TwoUpFrame {
     pub item: String,
     /// Source time of the frame, seconds.
     pub source: f64,
-    /// PNG data URL; absent when the item has no picture to grab.
+    /// JPEG data URL; absent when the item has no picture to grab.
     pub url: Option<String>,
 }
 
@@ -179,20 +179,16 @@ fn grab_url(path: &Path, at: f64, width: u32, seq: f64) -> Option<String> {
     list.push(g);
     drop(list);
     let img = img.ok()?;
-    png_data_url(img.width, img.height, &img.rgba)
+    jpeg_data_url(img.width, img.height, &img.rgba)
 }
 
-fn png_data_url(w: u32, h: u32, rgba: &[u8]) -> Option<String> {
+/// A JPEG data URL: a tenth of the size of a PNG of a video frame, so the answer crosses to the page quickly (the
+/// image lives for one pointer move).
+fn jpeg_data_url(w: u32, h: u32, rgba: &[u8]) -> Option<String> {
+    let (w, h) = (u16::try_from(w).ok()?, u16::try_from(h).ok()?);
     let mut out = Vec::new();
-    {
-        let mut enc = png::Encoder::new(&mut out, w, h);
-        enc.set_color(png::ColorType::Rgba);
-        enc.set_depth(png::BitDepth::Eight);
-        // Speed over size: the image lives for one pointer move.
-        enc.set_compression(png::Compression::Fast);
-        enc.write_header().ok()?.write_image_data(rgba).ok()?;
-    }
-    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out)))
+    jpeg_encoder::Encoder::new(&mut out, 85).encode(rgba, w, h, jpeg_encoder::ColorType::Rgba).ok()?;
+    Some(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(out)))
 }
 
 #[cfg(test)]
@@ -274,7 +270,7 @@ mod tests {
         assert_eq!((l.item.as_str(), rt.item.as_str()), ("a", "b"));
         assert!((rt.source - 3.4).abs() < 1e-6, "{}", rt.source);
         for url in [l.url.unwrap(), rt.url.unwrap()] {
-            assert!(url.starts_with("data:image/png;base64,"), "a picture on each side");
+            assert!(url.starts_with("data:image/jpeg;base64,"), "a picture on each side");
         }
         // The next pointer move: the kept grabbers decode on.
         let r2 = req(json!({"op": "roll", "left": "a", "right": "b", "to": 2.44}));

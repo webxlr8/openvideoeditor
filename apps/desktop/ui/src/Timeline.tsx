@@ -72,6 +72,12 @@ function fmtTime(t: number) {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}.${String(Math.floor((ms % 1000) / 10)).padStart(2, "0")}`;
 }
 
+/** Whether Alt is held at the end of a drag: on the release itself, or at the last pointer move (Windows can report
+ * the release without Alt when the key and the button come up together). */
+export function altAt(ev: PointerEvent, lastMove: boolean): boolean {
+  return ev.altKey || lastMove;
+}
+
 function fmtTick(s: number) {
   return s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : `${Math.round(s * 10) / 10}s`;
 }
@@ -318,13 +324,16 @@ export function Timeline(props: TimelineProps) {
     onSelect(item);
     const x0 = e.clientX;
     let moved = false;
+    // Alt as last seen during the drag: some systems report the release without it (see `altAt`).
+    let alt = e.altKey;
     const slipRequest = (ev: PointerEvent) => {
       const dt = (ev.clientX - x0) / pps;
-      return ev.altKey ? { op: "slide", item: item.id, delta: dt } : { op: "slip", item: item.id, delta: -dt };
+      return altAt(ev, alt) ? { op: "slide", item: item.id, delta: dt } : { op: "slip", item: item.id, delta: -dt };
     };
     beginTwoUp();
     const move = (ev: PointerEvent) => {
       if (Math.abs(ev.clientX - x0) > 3) moved = true;
+      alt = ev.altKey;
       // The viewer shows the frames at the edit points the drag would make (two-up).
       if (moved) requestTwoUp(slipRequest(ev));
     };
@@ -356,8 +365,10 @@ export function Timeline(props: TimelineProps) {
       return { op: "roll", left, right, to: snapToFrame(to), linked: !altKey };
     };
     if (neighbour) beginTwoUp();
+    let alt = e.altKey;
     const move = (ev: PointerEvent) => {
       moved = true;
+      alt = ev.altKey;
       setDrag({ kind: "trim", id: item.id, edge, dt: (ev.clientX - x0) / pps });
       // A roll shows the frames either side of the new edit point (two-up).
       if (neighbour) requestTwoUp(rollRequest(neighbour, base + (ev.clientX - x0) / pps, ev.altKey));
@@ -370,11 +381,11 @@ export function Timeline(props: TimelineProps) {
       if (!moved) return;
       const t = snapTime(base + (ev.clientX - x0) / pps, [item.id]);
       if (neighbour) {
-        onEdit(commands.editPlan(JSON.stringify(rollRequest(neighbour, t, ev.altKey))));
+        onEdit(commands.editPlan(JSON.stringify(rollRequest(neighbour, t, altAt(ev, alt)))));
         return;
       }
       // Alt trims this side only (a J or L cut).
-      onEdit(commands.trimItem(item.id, edge, snapToFrame(t), ev.altKey ? false : null));
+      onEdit(commands.trimItem(item.id, edge, snapToFrame(t), altAt(ev, alt) ? false : null));
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);

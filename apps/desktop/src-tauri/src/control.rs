@@ -184,6 +184,10 @@ fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_con
         "tasks" => crate::background::tasks_method(&app.state::<AppState>().tasks, &params),
         // An external agent says what it reads (the live activity display).
         "notify" => crate::activity::notify(app, params),
+        // A command line built without speech recognition asks the app to transcribe (add-transcript-editing 5.6);
+        // the transcript is cached in the project, where the caller reads it.
+        "transcribe" => ove_tools::tools::transcript::transcribe_for_link(&params)
+            .map_err(|f| ove_control::Refusal::new(f.code, f.message)),
         "apply" => {
             let ops: Vec<Op> = serde_json::from_value(params.get("ops").cloned().unwrap_or(Value::Null))
                 .map_err(|e| refusal("ops.invalid", e.to_string()))?;
