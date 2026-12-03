@@ -8,7 +8,11 @@ import { runCommand } from "../notify";
  * is used only when it is signed by a trusted key. Refresh is off by default and the address stays empty until the
  * owner decides where the catalog is hosted.
  */
-export function CatalogSettings({ onError }: { onError: (e: AppError) => void }) {
+export function CatalogSettings({
+  onError,
+}: {
+  onError: (e: AppError) => void;
+}) {
   const [view, setView] = useState<ModelCatalogView | null>(null);
   const [keys, setKeys] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -16,19 +20,18 @@ export function CatalogSettings({ onError }: { onError: (e: AppError) => void })
     setView(v);
     setKeys(v.settings.trustedKeys.join("\n"));
   };
-  useEffect(() => runCommand(commands.catalogSettings(), load, onError), [onError]);
+  useEffect(
+    () => runCommand(commands.catalogSettings(), load, onError),
+    [onError],
+  );
   if (!view) return null;
   const s = view.settings;
   const save = (patch: Partial<typeof s>) => {
     setMessage(null);
-    runCommand(
-      commands.setCatalogSettings({ ...s, ...patch }),
-      load,
-      (e) => {
-        setMessage(e.message);
-        onError(e);
-      },
-    );
+    runCommand(commands.setCatalogSettings({ ...s, ...patch }), load, (e) => {
+      setMessage(e.message);
+      onError(e);
+    });
   };
   const checked =
     (view.lastCheckMs ?? 0) > 0
@@ -57,15 +60,21 @@ export function CatalogSettings({ onError }: { onError: (e: AppError) => void })
         data-testid="catalog-url"
         placeholder={view.defaultUrl || "Not set yet (https://…)"}
         defaultValue={s.url}
-        onBlur={(e) => e.target.value !== s.url && save({ url: e.target.value })}
+        onBlur={(e) =>
+          e.target.value !== s.url && save({ url: e.target.value })
+        }
       />
-      <label htmlFor="catalog-file">Or a signed catalog file on this computer</label>
+      <label htmlFor="catalog-file">
+        Or a signed catalog file on this computer
+      </label>
       <input
         id="catalog-file"
         data-testid="catalog-file"
         placeholder="C:\\path\\to\\catalog.json (with catalog.json.sig beside it)"
         defaultValue={s.file}
-        onBlur={(e) => e.target.value !== s.file && save({ file: e.target.value })}
+        onBlur={(e) =>
+          e.target.value !== s.file && save({ file: e.target.value })
+        }
       />
       <label htmlFor="catalog-keys">
         Trusted keys (one per line)
@@ -82,16 +91,29 @@ export function CatalogSettings({ onError }: { onError: (e: AppError) => void })
         rows={2}
         value={keys}
         onChange={(e) => setKeys(e.target.value)}
-        onBlur={() => save({ trustedKeys: keys.split("\n").map((k) => k.trim()).filter(Boolean) })}
+        onBlur={() =>
+          save({
+            trustedKeys: keys
+              .split("\n")
+              .map((k) => k.trim())
+              .filter(Boolean),
+          })
+        }
       />
       <div className="gen-key-row">
         <button
           type="button"
           data-testid="catalog-check"
-          onClick={() => runCommand(commands.refreshCatalog(), (m) => {
-            setMessage(m);
-            runCommand(commands.catalogSettings(), load, onError);
-          }, onError)}
+          onClick={() =>
+            runCommand(
+              commands.refreshCatalog(),
+              (m) => {
+                setMessage(m);
+                runCommand(commands.catalogSettings(), load, onError);
+              },
+              onError,
+            )
+          }
         >
           Check now
         </button>

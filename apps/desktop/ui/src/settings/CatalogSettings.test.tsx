@@ -15,11 +15,19 @@ describe("model catalog settings (1.4)", () => {
     const box = await screen.findByTestId<HTMLInputElement>("catalog-refresh");
     expect(box.checked).toBe(false);
     expect(screen.getByTestId<HTMLInputElement>("catalog-url").value).toBe("");
-    expect(screen.getByTestId("catalog-settings").textContent).toContain("only catalogs signed with a key you add");
+    expect(screen.getByTestId("catalog-settings").textContent).toContain(
+      "only catalogs signed with a key you add",
+    );
     fireEvent.click(box);
-    await waitFor(() => expect(screen.getByTestId<HTMLInputElement>("catalog-refresh").checked).toBe(true));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId<HTMLInputElement>("catalog-refresh").checked,
+      ).toBe(true),
+    );
     fireEvent.click(screen.getByTestId("catalog-check"));
-    expect((await screen.findByTestId("catalog-message")).textContent).toContain("embedded catalog is in use");
+    expect(
+      (await screen.findByTestId("catalog-message")).textContent,
+    ).toContain("embedded catalog is in use");
   });
 
   it("refuses an address that is not https", async () => {
@@ -27,7 +35,9 @@ describe("model catalog settings (1.4)", () => {
     render(<CatalogSettings onError={(e) => errors.push(e.message)} />);
     const url = await screen.findByTestId<HTMLInputElement>("catalog-url");
     fireEvent.blur(url, { target: { value: "http://catalog.example/c.json" } });
-    expect((await screen.findByTestId("catalog-message")).textContent).toContain("https://");
+    expect(
+      (await screen.findByTestId("catalog-message")).textContent,
+    ).toContain("https://");
     expect(errors.length).toBe(1);
   });
 });

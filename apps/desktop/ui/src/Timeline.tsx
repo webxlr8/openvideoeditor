@@ -2,6 +2,7 @@
 // another compatible track), drag an edge to trim (the start edge moves the in-point), right-click for actions.
 // Snapping to the playhead, clip edges and markers is on by default. Every gesture commits one revision on release.
 
+import { aiMenuItems, askAiAction, isTakeLane, loadClipActions, onTakesShown, takesShown } from "./ai/aiActions";
 import { CLIP_DRAG_TYPE } from "./media/MediaPanel";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Ghost, ItemView_Serialize, ProjectView_Serialize } from "./bindings";
@@ -125,7 +126,10 @@ export function Timeline(props: TimelineProps) {
   const beatsOf = new Map((snapBeats ? (beatData?.items ?? []) : []).map((b) => [b.item, b]));
   const cutPreview = useCutPreview();
   const items = project?.items ?? [];
-  const tracks = project?.tracks ?? [];
+  // Lanes that hold AI takes can be hidden (Inspector → AI).
+  const [showTakes, setShowTakes] = useState(takesShown);
+  useEffect(() => onTakesShown(setShowTakes), []);
+  const tracks = (project?.tracks ?? []).filter((t) => showTakes || !isTakeLane(t));
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -366,7 +370,18 @@ export function Timeline(props: TimelineProps) {
     window.addEventListener("pointerup", up);
   };
 
+  // The AI submenu: each action, disabled with its reason when it does not fit the clip.
+  const aiMenu = (at: { x: number; y: number }, item: ItemView_Serialize) => {
+    const audio = (project?.media ?? []).filter((m) => m.kind === "audio").map((m) => ({ id: m.id, name: m.name }));
+    loadClipActions(item.id)
+      .then((actions) =>
+        setMenu({ at, items: aiMenuItems(actions, (a) => askAiAction({ itemId: item.id, itemName: item.name || item.id, action: a, audio })) }),
+      )
+      .catch(() => undefined);
+  };
+
   const clipMenu = (e: React.MouseEvent, item: ItemView_Serialize) => {
+    const at = { x: e.clientX, y: e.clientY };
     e.preventDefault();
     e.stopPropagation();
     if (!selection.includes(item.id)) onSelect(item);
@@ -385,6 +400,7 @@ export function Timeline(props: TimelineProps) {
       ...(item.nested && props.onOpenTimeline ? [{ id: "open-nested", label: "Open timeline", onSelect: () => props.onOpenTimeline?.(item.nested!) }] : []),
       ...(item.kind === "nest" ? [{ id: "flatten", label: "Flatten", onSelect: () => onEdit(commands.timelineFlatten(item.id)) }] : []),
       ...(syncable(item, ids).length > 0 ? [{ id: "sync", label: "Synchronise selection", onSelect: () => synchronise(item, ids) }] : []),
+      ...(item.kind === "video" || item.kind === "image" || item.kind === "audio" ? [{ id: "ai", label: "AI…", onSelect: () => aiMenu(at, item) }] : []),
     ];
     setMenu({ at: { x: e.clientX, y: e.clientY }, items: list });
   };

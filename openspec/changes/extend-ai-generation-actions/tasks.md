@@ -42,7 +42,7 @@
       the unknown-item error.
 - [x] 4.2 Add MCP `ai_clip_action`, `generate_transition` and catalog-driven `list_models` in the tool registry with
       quote and confirm; verify MCP contract tests including a refused unconfirmed call.
-- [ ] 4.3 Rebuild the Generate panel from capabilities with the mention picker; add the timeline AI submenu, the
+- [x] 4.3 Rebuild the Generate panel from capabilities with the mention picker; add the timeline AI submenu, the
       Inspector AI section and take-lane show / hide; verify UI tests for unsupported-mode hiding and the unavailable
       reason.
 - [ ] 4.4 Update `docs/cli/` generation pages and the agent guide with actions, transitions, budgets and takes; verify
