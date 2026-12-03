@@ -332,3 +332,67 @@ Observations:
     alpha.3 (`docs/releases/plan-0.1.0-alpha.2.md`).
   - Candidates: the playback frame queue (8 frames, filled even while paused) and the compositor's spare textures
     (up to 4 per size).
+
+### Batch B8a checks (Windows 11, same machine, 2026-12-03)
+
+Windows 11 Enterprise 10.0.26320, two displays: `\\.\DISPLAY1` 2560×1440 at 125 % (primary, work area 2560×1380)
+and `\\.\DISPLAY2` 1080×2560 portrait to its right. Debug build unless stated.
+
+Window placement (4.1a), by hand: the app was started with a prepared `window-state.json` and its window
+rectangle read with `GetWindowRect`; the person's own saved state was put back afterwards.
+
+| Scenario | Result |
+|---|---|
+| First launch (no saved state) | 1800×1125 px (1440×900 at 125 %) centred on the primary work area at (380, 127); saved on close |
+| Saved on the connected portrait display, 1300 px wide at x = 2600 | clamped inside that display: (2560, −600), 1080×900 |
+| Saved on a display that is not connected (`\\.\DISPLAY7` at x = 6000, 1800×1000 at 100 %) | moved to the primary display keeping its logical size: (155, 65), 2250×1250 |
+
+The 1024×640 minimum applies when the person drags the window edge; a programmatic `SetWindowPos` to 500×300 is not
+limited by Windows (the minimum is a tracking size), so it was not used as the check. The unit tests cover the
+minimum on restore.
+
+Single instance, "Open with" and routing (4.3a), by hand on a throwaway library: the app started with a media path on
+its command line made a project from it (`h264_longgop.ove`); a second launch with another file exited 0, logged
+"second launch forwarded to the running instance" and "open request routed", and the file was added to the open
+project. One `ove-desktop` process the whole time. The window drop is checked by the app e2e flow "media: Import
+button and window drop" (passed 2026-12-03).
+
+Forced panics (4.4): `ove-desktop` unit tests `a_panicking_command_answers_with_an_error_and_the_app_keeps_working`,
+`panic_becomes_error_and_thread_joins` and the app e2e flow "resilience: a forced panic in a worker and in the viewer"
+passed. (Started from a sandboxed shell that cannot create a WebView2, the app panicked in its setup hook with
+"failed to create webview … The requested resource is in use" and wrote a crash report; a normal start is not
+affected.)
+
+GPU (5.1): `nv12_bars_golden`, `p010_bars_golden`, `rgba_bars_golden`, `recovers_from_device_loss` and
+`device_loss_while_rendering_continues_on_the_cpu` pass on the RTX 4070 (D3D12). Hardware decode (2.4a):
+`hardware_frames_seeks_and_fallback_match_software` passes in 34 s.
+
+Benchmark on the matrix (3.3a): `every_matrix_file_reports_or_is_refused` ran `ove-bench` on all 22 files: 17
+reports valid against `schema.json`, 5 refused as expected. The CI step "benchmark on the matrix" had stored empty
+JSON files in every run (`cargo run -p ove-bench` could not choose between `ove-bench` and `stale-apply`); the
+crate now sets `default-run`.
+
+Release build (`pnpm tauri build --no-bundle`, this branch):
+
+- Cold start (4.5a), process start to the `ui ready` log line, 5 runs: **416, 422, 435, 479, 555 ms** (budget 1.5 s).
+- In-app playback of a 3840×2160 30 fps H.264 clip (10 s, GOP 60) on the timeline: 8 s after `ove app play` the
+  playhead was at 8.1 s (frame 243), so the preview kept real time. The dropped-frame count of that run was not read.
+
+### Gate decision (task 6.3a, Windows)
+
+- **Layering on Windows: candidate 3 (frame streaming into the web view).** It is the default on Windows, and the app
+  e2e viewer and layout flows pass with it. Candidate 1 (a child window under a transparent WebView2) did not show
+  the picture when it was measured on Windows Server 2025: WebView2's transparent background does not reveal a
+  sibling window below it. The DirectComposition variant of candidate 1 is not built. Candidate 2 (above) has no
+  popup layer, so menus over the viewer would be hidden. Neither was re-measured on this machine (5.2a, 5.3a open).
+- **4K playback:** in-app, 4K30 H.264 keeps real time in the release build (above). Headless `ove-bench`: 4K60 H.264
+  on D3D11VA presents 60 of 60 frames, seek p50/p95 87/136 ms, peak 340 MB (Benchmark, task 3.3, Windows).
+- **Targets met on Windows:** cold start (416–555 ms ≤ 1.5 s), installer size (NSIS 32.0 MB ≤ 60 MB, 2026-11-28),
+  seek p95 ≤ 300 ms for long-GOP 4K on the hardware path.
+- **Targets not met or not measured on Windows:** idle RAM with a file open (about 500 MB against 250 MB; task 6.2 and
+  batch B-MEM); in-app playback of the full matrix and with a panel animating (6.1a); output-device switching (3.2a);
+  every transport scenario in the built app (5.4a); real camera footage (2.1).
+- **Follow-ups:** the streaming path copies RGBA frames through the web view, and the preview renders at 1080 lines; a
+  native layer on Windows needs the DirectComposition variant. Owner sign-off on this record is still needed; the
+  macOS half is 6.3b.
+
