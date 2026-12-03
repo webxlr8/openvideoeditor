@@ -122,6 +122,8 @@ def main():
     ap.add_argument("--total-budget", type=float, default=300)
     ap.add_argument("--json", help="write the measurements here")
     ap.add_argument("--background", action="store_true", help="no window: background mode (budget 120 MB)")
+    ap.add_argument("--close-window", action="store_true",
+                    help="with --background: start with the window, open the project there, then close the window")
     args = ap.parse_args()
 
     work = tempfile.mkdtemp(prefix="ove-idle-memory-")
@@ -137,7 +139,8 @@ def main():
     run([args.ove, "project", "create", "Idle memory"], env)
     run([args.ove, "media", "add", "Idle memory", os.path.abspath(args.media)], env)
 
-    app = subprocess.Popen([args.app] + (["--background"] if args.background else []), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    headless = args.background and not args.close_window
+    app = subprocess.Popen([args.app] + (["--background"] if headless else []), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         deadline = time.time() + 60
         while not os.path.exists(os.path.join(library, ".ove-control.json")):
@@ -146,8 +149,15 @@ def main():
             if time.time() > deadline:
                 sys.exit("the app did not publish its control link within 60 s")
             time.sleep(0.2)
-        open_project(args.ove, env, args.background)
+        open_project(args.ove, env, headless)
         run([args.ove, "tasks", "wait"], env)
+        if args.close_window:
+            # The person closes the window: the web view goes, the app and the open project stay.
+            subprocess.run(["powershell", "-NoProfile", "-Command",
+                            f"(Get-Process -Id {app.pid}).CloseMainWindow() | Out-Null"], check=True)
+            time.sleep(3)
+            if app.poll() is not None:
+                sys.exit("the app quit when its window closed")
         time.sleep(args.idle)
         rows = []
         for pid, name in process_tree(app.pid):
@@ -167,6 +177,7 @@ def main():
         "media": args.media,
         "idleSeconds": args.idle,
         "background": args.background,
+        "closedWindow": args.close_window,
         "appPrivateWsMb": round(own["privateWs"], 1),
         "appWsMb": round(own["ws"], 1),
         "appPrivateBytesMb": round(own["privateBytes"], 1),

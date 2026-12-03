@@ -214,3 +214,48 @@ document change.
   tokens). `Activity.test.tsx`: the groups with counts and the agent's name, spend per chat and the total.
 - 6.5: `storage/StoragePane.tsx` lists entries other changes register (models, derived data); `Activity.test.tsx`
   registers a stub entry and sees it in order.
+
+### Group 7: light theme (2026-12-03, Windows 11)
+
+- `theme/theme.test.tsx`: every surface, line and text token has a light value; text, muted text, text-1 to text-6
+  and danger reach 4.5:1 on their surfaces in both themes, and every clip label on its default colour; the choice
+  applies at once and "Same as system" follows an OS change without a restart.
+- App e2e (`workspace: layouts …`, optimized build): axe `color-contrast` over the side panel, transport, project bar
+  and rail: dark 20 passed, 0 violations; light 20 passed, 0 violations. The first runs found two real problems, both
+  fixed: the light theme drew the project bar's text on the viewer's dark surround (1.25:1; the light surround is
+  now mid grey), and the media-search pill's muted text was 4.34:1 in the dark theme (now `--text-1`).
+
+### Group 8 and the Windows halves (2026-12-03, Windows 11, Ryzen 9 5950X, RTX 4070)
+
+Builds: the app e2e suite drives the debug build (WebDriver needs it). The numbers below that depend on speed come from
+an optimized build with debug assertions on (`CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true`, so the e2e hooks and the
+WebView2 driver switches stay), in a separate target folder that was deleted afterwards.
+
+- 1.2a: a splitter dragged back and forth four times over 3.0 s while the timeline played (320×180 clip): 156 frames
+  presented, 0 dropped (optimized build). The debug build presented 81 and dropped 29 in the same drag.
+- 3.1a / 8.1a (`background: the window closes …`, debug build): background mode off by default and turned on in
+  Settings > General; after the window closed the process kept running with no window, `ove app context` answered
+  (`window: false`), the tray icon was shown with Open OpenVideoEditor, Recent projects, Pause agent access and Quit,
+  and the one-time notice was recorded as sent; an MCP agent opened the project with `open_in_app {background: true}`
+  and added a marker (a new revision of the app's session); the tray then read "An agent is editing Background E2E";
+  Pause agent access refused the agent's next edit with `agent.paused` and left the revision unchanged; Open made a new
+  window that loaded the project's timeline; Quit ended the app and `ove app context` then exited with 3. The tray
+  entries are run through a control-link method that exists only in debug builds under the suite
+  (`debug.tray`), because WebDriver cannot click the OS tray; the menu items, their handler and the tray icon are
+  the real ones. Outside WebDriver, a plain launch with background mode on kept running after `CloseMainWindow` and
+  answered `ove app context` with `window: false`.
+- 6.1a (`feedback: a window screenshot …`, debug build): the screenshot was taken from the running app with no
+  permission prompt; saved PNGs of the same window: 185,996 bytes with the default (frame blurred) and 296,872 bytes
+  with blur off. The blurred one compresses better because the frame is blurred; the pixel check is the native test.
+- 8.2a (`full screen: 4K …`, optimized build, a 3840×2160 30 fps H.264 test clip, full-screen viewer on this PC's
+  display, stream backend): 1×, 6 s: 72 frames presented, 90 dropped; 1.5×, 6 s: 38 presented, 218 dropped. This
+  misses any reasonable bar: the Windows stream backend copies each 4K frame (33 MB RGBA) to the web view canvas. The
+  design's mitigation (a lower preview resolution in full screen when drops pass a threshold) is not built in this
+  batch; preview performance is the B-PERF batch's gate.
+- 8.3a (`python tools/idle-memory.py --background …`, optimized build, 320×180 clip, 15 s idle, private working set of
+  ove-desktop.exe, three runs each): started with `--background` and the project opened headless: 23, 24, 24 MB;
+  started with the window, the project opened there (timeline loaded), then the window closed: 107, 106, 107 MB
+  (working set 241 MB, private bytes 372-378 MB). No WebView2 process runs in either case. Budget 120 MB: met.
+- 8.4 (not ticked): first run to first export took 18.5 s in the debug build (launch, the welcome's screens, a new
+  project, one clip, the default export). Windows keeps the onboarding state in the person's profile, so the welcome
+  was reopened from Help: this was not a clean profile, which the task asks for.
