@@ -20,8 +20,11 @@
 - [x] 2.3 Implement batch apply (all-or-nothing on a shared clone) and inverse computation; verify property tests
       (10,000 cases): random valid document + random batch → either rejected with the document unchanged, or applied
       with invariants holding and `apply(inverse(batch))` restoring the original exactly.
-- [ ] 2.4 Fuzz the JSON reader and batch apply (`cargo fuzz`, 30 min per target in CI nightly); verify no panics,
+- [x] 2.4 Fuzz the JSON reader and batch apply (`cargo fuzz`, 30 min per target in CI nightly); verify no panics,
       only structured errors.
+      Verified: the nightly job (run 47018760550, 2026-12-03) fuzzed `read_json` and `apply_batch` for 30 minutes
+      each, green; and on Windows (2026-12-03, libFuzzer with AddressSanitizer, 30 minutes each): `read_json` 2,074,578
+      runs, `apply_batch` 5,571,974 runs, no crash. Results in design.md, Results (Windows 11, owner's machine).
 
 ## 3. Revisions and undo
 
@@ -34,24 +37,41 @@
 
 ## 4. Persistence, recovery and locking (`ove-store`)
 
-- [ ] 4.1 Implement bundle create/open/close with folder sanitisation and collision suffixes; verify table tests for
+- [x] 4.1a (Windows) Implement bundle create/open/close with folder sanitisation and collision suffixes; verify table tests for
+      the sanitisation rules (including Windows reserved names `CON`, `NUL`, `COM1`, which get a suffix) on both OSes.
+      Verified (2026-12-03): `bundle::tests::sanitisation_table` (`CON`, `NUL`, `COM1` get a suffix) passes on Windows.
+- [ ] 4.1b (macOS) Implement bundle create/open/close with folder sanitisation and collision suffixes; verify table tests for
       the sanitisation rules (including Windows reserved names `CON`, `NUL`, `COM1`, which get a suffix) on both OSes.
 - [x] 4.2 Implement the write-ahead revision log, atomic snapshot writer (≤ 1/s, always on close), replay on open,
       retention and periodic snapshots; verify open-after-replay equals in-memory state for 1,000 random batch
       sequences.
-- [ ] 4.3 Build the crash harness: a child process applies random batches and is killed at random points (including
+- [x] 4.3a (Windows) Build the crash harness: a child process applies random batches and is killed at random points (including
+      inside write/flush/rename via failpoints) 1,000 times per OS; verify every reopen yields a valid document equal
+      to the state before or after the last acknowledged batch.
+      Verified (2026-12-03): `kill_at_random_points_never_corrupts`, 1,000 kills on Windows, 246 s.
+- [ ] 4.3b (macOS) Build the crash harness: a child process applies random batches and is killed at random points (including
       inside write/flush/rename via failpoints) 1,000 times per OS; verify every reopen yields a valid document equal
       to the state before or after the last acknowledged batch.
 - [x] 4.4 Add disk-full, permission-denied and file-held-by-another-process (Windows) tests via an I/O fault layer;
       verify the batch is rejected with the right error code and the previous state is intact.
-- [ ] 4.5 Implement OS advisory locking with holder info and stale takeover; verify second-writer and stale-lock
+- [x] 4.5a (Windows) Implement OS advisory locking with holder info and stale takeover; verify second-writer and stale-lock
+      scenarios with two real processes on both OSes.
+      Verified (2026-12-03): `second_writer_process_and_stale_lock` with two real processes on Windows.
+- [ ] 4.5b (macOS) Implement OS advisory locking with holder info and stale takeover; verify second-writer and stale-lock
       scenarios with two real processes on both OSes.
 
 ## 5. Library and media registry
 
-- [ ] 5.1 Implement library location (defaults, setting, env var override, network-volume refusal); verify on both OSes
+- [x] 5.1a (Windows) Implement library location (defaults, setting, env var override, network-volume refusal); verify on both OSes
       with a local folder and an SMB share.
-- [ ] 5.2 Implement listing via `cache/index.json` with fallback parse and damaged-bundle reporting, rename,
+      Verified (2026-12-03): a local folder is accepted; the SMB share `\\localhost\H$\…` is refused with
+      `library.network` through `--library` and `OVE_LIBRARY`. Results in design.md, Results (Windows 11, owner's machine).
+- [ ] 5.1b (macOS) Implement library location (defaults, setting, env var override, network-volume refusal); verify on both OSes
+      with a local folder and an SMB share.
+- [x] 5.2a (Windows) Implement listing via `cache/index.json` with fallback parse and damaged-bundle reporting, rename,
+      duplicate and move to Trash/Recycle Bin; verify each library scenario on both OSes.
+      Verified (2026-12-03): `library_listing_rename_duplicate_trash` (Recycle Bin) passes on Windows.
+- [ ] 5.2b (macOS) Implement listing via `cache/index.json` with fallback parse and damaged-bundle reporting, rename,
       duplicate and move to Trash/Recycle Bin; verify each library scenario on both OSes.
 - [x] 5.3 Implement media registry status on open (online, offline, changed by size/mtime) without modifying the
       document; verify the missing-media scenario.
@@ -60,5 +80,8 @@
 
 - [ ] 6.1 Run the performance suite (5,000-item open ≤ 200 ms; 1,000 single-op batches p95 ≤ 10 ms; 10,000-revision
       project open and prune times) on both reference machines; record numbers in design.md Results.
-- [ ] 6.2 Provide `ove-doc` test CLI (create, list, apply-ops-json, history, undo, redo, restore) used by later changes'
+- [x] 6.2a (Windows) Provide `ove-doc` test CLI (create, list, apply-ops-json, history, undo, redo, restore) used by later changes'
+      tests; verify an end-to-end script exercising every command passes on both OSes in CI.
+      Verified (2026-12-03): `every_command_end_to_end` passes on Windows, locally and in CI run 47060640443.
+- [ ] 6.2b (macOS) Provide `ove-doc` test CLI (create, list, apply-ops-json, history, undo, redo, restore) used by later changes'
       tests; verify an end-to-end script exercising every command passes on both OSes in CI.

@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **428 done**, **201 open**.
+Tasks across all changes: **435 done**, **200 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -84,7 +84,7 @@ Tasks across all changes: **428 done**, **201 open**.
 | 🟡 | Model runtime | `add-model-runtime` | 14 | 5 |
 | ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
 | 🟡 | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 19 | 12 |
-| 🟡 | Project document | `add-project-document` | 11 | 9 |
+| 🟡 | Project document | `add-project-document` | 18 | 8 |
 | 🟡 | Semantic media search | `add-semantic-media-search` | 12 | 6 |
 | 🟡 | Settings and templates | `add-settings-and-templates` | 4 | 2 |
 | 🟡 | Speakers and caption tools | `add-speakers-and-caption-tools` | 12 | 4 |
@@ -249,14 +249,13 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Project document (`add-project-document`)
 
 - [ ] 1.1 Write `docs/spec/project-schema-v1.md`: every track and item field with type, unit, range, default and required flag, checked line by line against docs/spec/document-model.md; owner review; …
-- [ ] 2.4 Fuzz the JSON reader and batch apply (`cargo fuzz`, 30 min per target in CI nightly); verify no panics, only structured errors.
-- [ ] 4.1 Implement bundle create/open/close with folder sanitisation and collision suffixes; verify table tests for the sanitisation rules (including Windows reserved names `CON`, `NUL`, `COM1`, which get …
-- [ ] 4.3 Build the crash harness: a child process applies random batches and is killed at random points (including inside write/flush/rename via failpoints) 1,000 times per OS; verify every reopen yields …
-- [ ] 4.5 Implement OS advisory locking with holder info and stale takeover; verify second-writer and stale-lock scenarios with two real processes on both OSes.
-- [ ] 5.1 Implement library location (defaults, setting, env var override, network-volume refusal); verify on both OSes with a local folder and an SMB share.
-- [ ] 5.2 Implement listing via `cache/index.json` with fallback parse and damaged-bundle reporting, rename, duplicate and move to Trash/Recycle Bin; verify each library scenario on both OSes.
+- [ ] 4.1b (macOS) Implement bundle create/open/close with folder sanitisation and collision suffixes; verify table tests for the sanitisation rules (including Windows reserved names `CON`, `NUL`, `COM1`, …
+- [ ] 4.3b (macOS) Build the crash harness: a child process applies random batches and is killed at random points (including inside write/flush/rename via failpoints) 1,000 times per OS; verify every …
+- [ ] 4.5b (macOS) Implement OS advisory locking with holder info and stale takeover; verify second-writer and stale-lock scenarios with two real processes on both OSes.
+- [ ] 5.1b (macOS) Implement library location (defaults, setting, env var override, network-volume refusal); verify on both OSes with a local folder and an SMB share.
+- [ ] 5.2b (macOS) Implement listing via `cache/index.json` with fallback parse and damaged-bundle reporting, rename, duplicate and move to Trash/Recycle Bin; verify each library scenario on both OSes.
 - [ ] 6.1 Run the performance suite (5,000-item open ≤ 200 ms; 1,000 single-op batches p95 ≤ 10 ms; 10,000-revision project open and prune times) on both reference machines; record numbers in design.md …
-- [ ] 6.2 Provide `ove-doc` test CLI (create, list, apply-ops-json, history, undo, redo, restore) used by later changes' tests; verify an end-to-end script exercising every command passes on both OSes in …
+- [ ] 6.2b (macOS) Provide `ove-doc` test CLI (create, list, apply-ops-json, history, undo, redo, restore) used by later changes' tests; verify an end-to-end script exercising every command passes on both …
 
 #### Semantic media search (`add-semantic-media-search`)
 
