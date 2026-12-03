@@ -81,7 +81,8 @@ pub trait NativeLayer: Send {
 
 /// Messages to the viewer thread.
 pub enum ViewerMsg {
-    Frame(VideoFrame),
+    /// A frame and its transfer (PQ / HLG frames are tone-mapped to SDR when presented).
+    Frame(VideoFrame, ove_gpu::Transfer),
     Rect(ViewerRect),
     /// Use a native layer's surface (the layer itself stays with the main thread).
     Attach {
@@ -147,6 +148,8 @@ struct ViewerThread {
     hooks: ViewerHooks,
     /// CPU fallback keeps the last frame when there is no GPU.
     last_frame: Option<VideoFrame>,
+    /// The transfer of `last_frame` (the CPU fallback tone-maps HDR with it).
+    last_transfer: ove_gpu::Transfer,
 }
 
 /// Starts the viewer thread. GPU initialisation happens on that thread so app start is not
@@ -189,6 +192,7 @@ pub fn spawn(
             stats,
             hooks,
             last_frame: None,
+            last_transfer: ove_gpu::Transfer::Sdr,
         };
         while let Ok(msg) = rx.recv() {
             if matches!(msg, ViewerMsg::Quit) {
@@ -206,10 +210,10 @@ pub fn spawn(
 impl ViewerThread {
     fn handle(&mut self, msg: ViewerMsg) {
         match msg {
-            ViewerMsg::Frame(frame) => {
+            ViewerMsg::Frame(frame, transfer) => {
                 self.ensure_renderer();
                 if let Some(r) = self.renderer.as_mut()
-                    && let Err(e) = r.recover_if_lost(None).and_then(|_| r.upload(&frame))
+                    && let Err(e) = r.recover_if_lost(None).and_then(|_| r.upload_with_transfer(&frame, transfer))
                 {
                     tracing::warn!("frame upload failed: {e}");
                     (self.hooks.on_error)(e.into());
@@ -219,10 +223,15 @@ impl ViewerThread {
                     let mut s = relock(&self.stats);
                     s.frame_width = frame.width;
                     s.frame_height = frame.height;
-                    s.pixel_format = Some(format!("{:?}", frame.format));
+                    // An HDR frame names its transfer too ("P010 Pq"): the diagnostics overlay shows the GPU HDR path.
+                    s.pixel_format = Some(match transfer {
+                        ove_gpu::Transfer::Sdr => format!("{:?}", frame.format),
+                        t => format!("{:?} {t:?}", frame.format),
+                    });
                     s.copies_last_frame = 1;
                 }
                 self.last_frame = Some(frame);
+                self.last_transfer = transfer;
                 self.present();
             }
             ViewerMsg::Rect(rect) => {
@@ -352,7 +361,9 @@ impl ViewerThread {
                 // No GPU device yet (it opens with the first frame) or none at all: the CPU letterbox, or black at the
                 // viewer's size until there is a frame, as the GPU path presents it.
                 let rgba = match &self.last_frame {
-                    Some(frame) => ove_gpu::cpu::compose_letterboxed(frame, w, h, [0, 0, 0, 255]),
+                    Some(frame) => {
+                        ove_gpu::cpu::compose_letterboxed_with_transfer(frame, self.last_transfer, w, h, [0, 0, 0, 255])
+                    }
                     None => [0u8, 0, 0, 255].repeat(w as usize * h as usize),
                 };
                 let seq = self.stream.publish(w, h, rgba);
@@ -444,7 +455,7 @@ mod tests {
         let (tx, sink, stats, frames, errors) = start();
         let rect = ViewerRect { x: 10.0, y: 20.0, width: 320.0, height: 180.0, scale_factor: 2.0, visible: true };
         tx.send(ViewerMsg::Rect(rect)).unwrap();
-        tx.send(ViewerMsg::Frame(crate::media::test_pattern_frame(5, 100, 30.0))).unwrap();
+        tx.send(ViewerMsg::Frame(crate::media::test_pattern_frame(5, 100, 30.0), ove_gpu::Transfer::Sdr)).unwrap();
         let wait = std::time::Duration::from_secs(20);
         let (_, w, h) = frames.recv_timeout(wait).unwrap();
         assert_eq!((w, h), (640, 360), "physical size of the viewer rect");
