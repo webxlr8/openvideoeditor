@@ -132,7 +132,7 @@ interface ClipProps extends ItemBase {
   playbackSpeed?: number;
   /** Playback direction. */
   playbackDirection?: "forward" | "reverse";
-  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. */
+  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. Not applied yet: playback and export still use the original sound. */
   denoise?: number;
 }
 
@@ -240,7 +240,7 @@ interface AudioProps extends ItemBase {
   playbackSpeed?: number;
   /** Playback direction. */
   playbackDirection?: "forward" | "reverse";
-  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. */
+  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. Not applied yet: playback and export still use the original sound. */
   denoise?: number;
 }
 

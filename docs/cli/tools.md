@@ -244,4 +244,5 @@ ove source print Nope                              # exit 1
 | `import_subtitles` |  | in-app, mcp, pinned | write | `project`? `file` `trackName`? `offset`? `preset`? |
 | `export_subtitles` |  | in-app, mcp, pinned | write | `project`? `out` `format`? `track`? `wordTimestamps`? |
 | `translate_captions` |  | in-app, mcp, pinned | write | `project`? `language` `track`? `translations`? |
+| `denoise_audio` |  | in-app, mcp, pinned | write | `project`? `items` `amount`? `off`? |
 <!-- tools:end -->

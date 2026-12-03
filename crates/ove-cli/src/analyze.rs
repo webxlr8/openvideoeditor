@@ -138,6 +138,18 @@ pub enum AudioCmd {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Set the speech clean-up amount of items (not applied yet: playback and export use the original sound).
+    Denoise {
+        project: String,
+        /// Item ids or track ids/names, comma-separated.
+        items: String,
+        /// 0–100.
+        #[arg(long, conflicts_with = "off")]
+        amount: Option<f64>,
+        /// Clear the amount.
+        #[arg(long)]
+        off: bool,
+    },
     /// Beats, downbeats, bars, meter and tempo of music (local beat model; never downloads).
     Beats {
         project: String,
@@ -183,6 +195,9 @@ pub fn audio(ctx: &Ctx, cmd: &AudioCmd) -> Out {
                     "release": release, "hold": hold, "source": source,
                     "mode": if *merge { "merge" } else { "replace" }, "dryRun": dry_run}),
             )
+        }
+        AudioCmd::Denoise { project, items, amount, off } => {
+            ctx.tool("denoise_audio", json!({"project": project, "items": items, "amount": amount, "off": off}))
         }
         AudioCmd::Beats { project, target, from, to } => {
             ctx.tool("detect_beats", json!({"project": project, "target": target, "from": from, "to": to}))

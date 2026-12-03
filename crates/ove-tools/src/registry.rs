@@ -1436,4 +1436,20 @@ pub static TOOLS: &[ToolSpec] = &[
         run: captions::translate_captions,
         model: ModelText::Text,
     },
+    // Speech clean-up (change add-audio-intelligence, task 4.4).
+    ToolSpec {
+        name: "denoise_audio",
+        aliases: &[],
+        about: "Set the speech clean-up amount (0–100) of video and audio items as one revision, or clear it with `off`. NOT APPLIED YET: the amount is stored and printed in timeline.tsx, but playback and export still use the original sound until the clean-up render lands; the receipt says `applied: false`.",
+        args: &[
+            PROJECT,
+            req("items", Json(NAMES), "Item ids or track ids/names (list, or comma-separated)"),
+            arg("amount", Num, "0–100"),
+            arg("off", Bool, "Clear the amount"),
+        ],
+        annotations: WRITE,
+        surfaces: AGENTS,
+        run: audio_intel::denoise_audio,
+        model: ModelText::Json,
+    },
 ];

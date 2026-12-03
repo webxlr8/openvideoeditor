@@ -945,6 +945,12 @@ fn refresh_once(app: &AppHandle, state: &AppState) {
             links.iter().filter(|(_, _, l)| l.state == MediaState::Online).map(|(id, _, _)| id.as_str()).collect();
         crate::search::indexable(&bundle, &doc, &online)
     };
+    // Speech clean-up bakes for media whose items have a denoise amount (add-audio-intelligence).
+    let denoise_needed = {
+        let online: BTreeSet<&str> =
+            links.iter().filter(|(_, _, l)| l.state == MediaState::Online).map(|(id, _, _)| id.as_str()).collect();
+        crate::audio_intel::denoise_needed(&bundle, &doc, &online)
+    };
     // Released before the project is locked: the lock order is project, then media cache.
     let changed = relock(&state.projects.media).store(&bundle, links, thumbs);
     if !missing.is_empty() {
@@ -971,6 +977,13 @@ fn refresh_once(app: &AppHandle, state: &AppState) {
                 crate::waveforms::emit_changed(&a, &c, ok);
             });
         }
+    }
+    if !denoise_needed.is_empty() {
+        let project = crate::tasks::project_key(&bundle);
+        let a = app.clone();
+        crate::audio_intel::queue_denoise(&state.tasks, &project, &bundle, denoise_needed, move |_, _| {
+            emit_view_soon(&a)
+        });
     }
     // Footage search indexes (P3), keyed by content id; queued only when the visual search model is installed.
     crate::search::queue_indexing(app, &bundle, index_items);
