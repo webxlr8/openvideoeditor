@@ -50,7 +50,11 @@
       ghost and that preview creates no revision.
 - [x] 5.2 Tool modes (V, B, T), range in/out, new default keys in the keymap, all rebindable; verify UI tests for each
       key and mode.
-- [ ] 5.3 Two-up viewer layout fed by the frame-grab path, latest request wins; verify a drag shows both frames within
+- [x] 5.3a (Windows) Two-up viewer layout fed by the frame-grab path, latest request wins; verify a drag shows both frames within
+      100 ms on the reference machines (record numbers in Results).
+      Done (2026-12-03): `two_up` command, `Grabber`, `TwoUp.tsx`; app e2e flow "edit verbs": every pair on screen
+      within 100 ms (slip, slide, roll medians 21–43 ms); design.md Results "Two-up viewer".
+- [ ] 5.3b (macOS) Two-up viewer layout fed by the frame-grab path, latest request wins; verify a drag shows both frames within
       100 ms on the reference machines (record numbers in Results).
 - [x] 5.4 `ove edit <verb>` with `--json` and `--dry-run`, MCP and assistant `edit_timeline`; verify CLI integration
       tests for success, refusal and stale-rev rebase paths, and an MCP contract test.
@@ -59,7 +63,12 @@
 
 ## 6. Integration checks
 
-- [ ] 6.1 Concurrency soak 30 minutes: GUI ripples racing agent print-edit-apply rounds; verify zero lost edits and zero
+- [x] 6.1 Concurrency soak 30 minutes: GUI ripples racing agent print-edit-apply rounds; verify zero lost edits and zero
       invariant failures against an oracle model.
-- [ ] 6.2 In the built app on macOS and Windows: ripple delete, insert, overwrite, slip, slide, roll, J and L cuts,
+      Done on Windows (2026-12-03): `crates/ove-store/tests/edit_soak.rs` with `OVE_SOAK_SECS=1800`: 65,433 ripples,
+      33,714 agent rounds, 0 lost edits, 0 invariant failures (design.md Results).
+- [x] 6.2a (Windows) In the built app on macOS and Windows: ripple delete, insert, overwrite, slip, slide, roll, J and L cuts,
+      undo of each; verify each is one undo step and the two-up view appears.
+      Done (2026-12-03): app e2e flow "edit verbs" (debug build); a J/L-cut Alt bug found and fixed (design.md Results).
+- [ ] 6.2b (macOS) In the built app on macOS and Windows: ripple delete, insert, overwrite, slip, slide, roll, J and L cuts,
       undo of each; verify each is one undo step and the two-up view appears.

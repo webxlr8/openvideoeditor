@@ -72,8 +72,8 @@ ove edit remove-words Interview --match next --json                  # exit 0
 
 The fourth example refuses because no clip has that id; the ninth because no word has that id
 (`transcript.wordMissing`, naming it); the tenth because the speech model is a 78 MB download that needs your
-consent first (`ove models install whisper-tiny --yes`), or, in a build without speech recognition,
-`speech.unavailable`.
+consent first (`ove models install whisper-tiny --yes`), or, in a build without speech recognition and no app
+running, `speech.unavailable`.
 
 ## Search
 
@@ -97,8 +97,10 @@ Recognises the speech of a media file (an id or a file name) on this computer an
 under the file's content identity, the model, the language and the verbatim flag; a renamed or moved file keeps its
 transcript. A cached transcript is returned at once unless `--force`. `--verbatim` keeps hesitations ("um", "uh");
 it is cached apart from the normal transcript. The speech models are downloads over 50 MB, so they need your consent
-first; agents get `model.consent` with the size. Builds of `ove` without speech recognition (`--features speech`)
-refuse with `speech.unavailable`. MCP: `transcribe_media`.
+first; agents get `model.consent` with the size. The `ove` that ships with the app is built without speech
+recognition: it asks the running app to transcribe (control method `transcribe`; the app caches the transcript in the
+project and `ove` reads it from there). With no app running it refuses with `speech.unavailable` and the hint
+"Open OpenVideoEditor to transcribe". A build with `--features speech` recognises on its own. MCP: `transcribe_media`.
 
 ## Fillers
 

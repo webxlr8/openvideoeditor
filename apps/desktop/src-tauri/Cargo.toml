@@ -46,6 +46,7 @@ ove-tools = { path = "../../../crates/ove-tools", features = ["speech"] }
 ove-transcribe = { path = "../../../crates/ove-transcribe" }
 ove-vision = { path = "../../../crates/ove-vision", features = ["media"] }
 png = "0.18"
+jpeg-encoder = "0.7"
 base64 = "0.22"
 ove-playback = { path = "../../../crates/ove-playback", features = ["media", "audio-output"] }
 raw-window-handle = "0.6"

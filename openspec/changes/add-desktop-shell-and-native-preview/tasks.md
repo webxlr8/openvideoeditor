@@ -52,10 +52,11 @@
 - [x] 3.1 Implement the clock (audio-master / system fallback), scheduler, frame dropping and transport state machine
       (play, pause, step, shuttle −2×…2×, loop, seek) in `ove-playback`; verify with unit tests on a simulated clock
       covering every transport transition and late-frame dropping.
-- [ ] 3.2a (Windows) Implement audio output with device-change handling (cpal); verify on both OSes by switching output devices
+- [x] 3.2a (Windows) Implement audio output with device-change handling (cpal); verify on both OSes by switching output devices
       during playback (manual test recorded in Results) and with a test for the no-device fallback.
-      Open: switching output devices during playback by hand was not done in batch B8a; the no-device
-      fallback test passes.
+      Done (2026-12-03): the default output device switched during playback by a script (app e2e flow "audio
+      device"); playback moved to the new device in 802–814 ms and kept playing; no-device tests pass (design.md
+      Results, "Batch B8b checks").
 - [ ] 3.2b (macOS) Implement audio output with device-change handling (cpal); verify on both OSes by switching output devices
       during playback (manual test recorded in Results) and with a test for the no-device fallback.
 - [x] 3.3a (Windows) Implement `ove-bench` (headless playback + 100 random seeks, JSON metrics: decode path, presented/dropped
@@ -115,15 +116,17 @@
 - [ ] 5.3a (Windows) If candidate 1 fails any placement or performance scenario on an OS, implement candidate 2, then candidate
       3, for that OS behind the same viewer interface; verify the same tests. Record each candidate's results.
       Open: Windows uses candidate 3 (frame streaming) by default, and the app e2e viewer and layout flows pass
-      with it. Candidate 2 starts (`above`) but has no popup layer, so menus over the viewer would be hidden; its
-      placement scenarios were not measured.
+      with it (again 2026-12-03, batch B8b). Candidate 2 starts (`above`) but has no popup layer, so menus over the
+      viewer would be hidden; its placement scenarios, and candidate 1's, were not measured on this machine, so
+      "record each candidate's results" is not met.
 - [ ] 5.3b (macOS) If candidate 1 fails any placement or performance scenario on an OS, implement candidate 2, then candidate
       3, for that OS behind the same viewer interface; verify the same tests. Record each candidate's results.
 - [ ] 5.4a (Windows) Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar,
       timecode entry, loop) and the diagnostics overlay; verify every media-playback transport scenario in the built app
       on both OSes.
-      Open: not every transport scenario (J/K/L, arrow step, Home/End, timecode entry, loop) is checked in the
-      built app on Windows; the app e2e "viewer" flow checks rates and full screen.
+      Open: the app e2e flow "transport" (2026-12-03) checks step, Home/End, J/K/L, play/pause, timecode entry,
+      loop and scrub (a looping bug was fixed); the frame-accurate seek by checksum and a variable-frame-rate file are
+      not checked in the built app (design.md Results, "Batch B8b checks").
 - [ ] 5.4b (macOS) Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar,
       timecode entry, loop) and the diagnostics overlay; verify every media-playback transport scenario in the built app
       on both OSes.
@@ -133,8 +136,10 @@
 - [ ] 6.1a (Windows) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the
       UI idle and with a panel animating; record all numbers in design.md Results and compare to the
       media-playback performance requirement.
-      Open: the `ove-bench` numbers for the full matrix and in-app 4K playback are in design.md, Results (Windows 11, owner's machine); in-app
-      playback of the full matrix, and with a panel animating, is not measured.
+      Open: the `ove-bench` numbers for the full matrix and in-app 4K playback are in design.md, Results (Windows 11, owner's machine);
+      in-app playback of the full matrix, idle and with a panel animating, was measured on the release build
+      (2026-12-03, design.md "In-app playback of the matrix"): no 60 s files of the required formats exist (2.1),
+      and the two variable-frame-rate files drop 7–11 frames in 3 s.
 - [ ] 6.1b (macOS) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the
       UI idle and with a panel animating; record all numbers in design.md Results and compare to the
       media-playback performance requirement.

@@ -4651,6 +4651,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "dunce",
+ "jpeg-encoder",
  "memory-stats",
  "mimalloc",
  "objc2",
@@ -4883,6 +4884,7 @@ dependencies = [
  "libc",
  "mimalloc",
  "ove-core",
+ "ove-edit",
  "ove-projection",
  "proptest",
  "serde",

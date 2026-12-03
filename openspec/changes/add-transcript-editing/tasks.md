@@ -39,6 +39,9 @@
       all pause settings). Open until the macOS CI run passes.
 - [ ] 2.4 Audio test with the synthetic speech fixture: remove a known word, export, transcribe again; verify the word
       is gone, its neighbours remain, and the seam peak meets the scenario limit.
+      Open (2026-12-03): the test exists (`crates/ove-tools/tests/transcript_audio.rs`, ignored) and fails on Windows:
+      the word goes but the start of the next word goes with it, because the recogniser's word times lag the speech
+      by 0.2–0.5 s (design.md R7).
 - [x] 2.5 Refusals: unknown or off-timeline word ids, locked tracks; verify each returns a named error and no revision.
       Done: `refusals_name_the_cause_and_change_nothing` (`transcript.wordMissing` naming the ids, `ripple.blocked`
       naming the item, `request.invalid`); a refusal returns before any op; the MCP test in 5.2 checks the history.
@@ -100,18 +103,24 @@
 - [x] 5.5 Mark add-captions task 1.5 as taken over by this change; verify the add-captions tasks file points here.
       Done: `openspec/changes/add-captions/tasks.md` 1.5 names this change and its tasks.
 
-- [ ] 5.6 The shipped `ove` CLI is built without the `speech` feature (gate 2, 2026-11-27): `transcribe_media` and
+- [x] 5.6 The shipped `ove` CLI is built without the `speech` feature (gate 2, 2026-11-27): `transcribe_media` and
       `ove transcript transcribe` route through the running app over the control link; with no app running they fail
       with `speech.unavailable` and the hint "Open OpenVideoEditor to transcribe". Verify: an MCP contract test for the
       not-running path, a test through the app path, and the release size of `ove` with and without `speech` recorded
       in design.md Results (if the difference is ≤ 1 MB compressed, revisit this decision).
+      Done (2026-12-03, Windows): routing, MCP contract test, app path (test and app e2e flow); `speech` adds 0.56 MB
+      compressed, so the decision is to be revisited by the owner (design.md R8).
 
 ## 6. Integration checks
 
 - [ ] 6.1 In the built app on macOS and on Windows: transcribe a 10-minute interview, cut words from the panel, remove
       pauses, undo and redo, export; verify the export plays with no clicks at seams and History shows one revision per
       action.
-- [ ] 6.2 An external agent over MCP reads the transcript, removes fillers and dead air with dry runs first, then
+- [x] 6.2 An external agent over MCP reads the transcript, removes fillers and dead air with dry runs first, then
       applies; verify the edits appear live in the open app and can be undone.
-- [ ] 6.3 Performance: cut planning for 200 removals on a 1-hour interview under 1 s on both reference machines; record
+      Done on Windows (2026-12-03): app e2e flow "transcript agent" with a scripted MCP client (design.md R9).
+- [x] 6.3a (Windows) Performance: cut planning for 200 removals on a 1-hour interview under 1 s on both reference machines; record
+      the numbers in design.md Results.
+      Done (2026-12-03): 57 ms (design.md R10).
+- [ ] 6.3b (macOS) Performance: cut planning for 200 removals on a 1-hour interview under 1 s on both reference machines; record
       the numbers in design.md Results.

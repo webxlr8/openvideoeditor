@@ -842,7 +842,7 @@ fn hdr_metadata() -> (MasteringDisplay, ContentLight) {
 ///
 /// # Safety
 /// `codec` must be a valid encoder returned by FFmpeg.
-unsafe fn supported<T: Copy>(codec: *const ffi::AVCodec, what: ffi::AVCodecConfig) -> Option<Vec<T>> {
+pub(crate) unsafe fn supported<T: Copy>(codec: *const ffi::AVCodec, what: ffi::AVCodecConfig) -> Option<Vec<T>> {
     let mut out: *const libc::c_void = ptr::null();
     let mut n: libc::c_int = 0;
     // SAFETY: `codec` is valid (caller); FFmpeg points `out` at a static list of `n` values of the config's type,

@@ -213,3 +213,55 @@ VAD 6.x in both forms, one thread, test profile (optimised dependencies).
 - Remove pauses previews `remove_silence`; Remove fillers lists `find_fillers` candidates with hesitations checked
   and context words unchecked, each with its time to play from; the checked ones go to the same preview.
 - The bands are drawn over the timeline's clip area rather than on each clip's waveform.
+
+### R7. Export and transcribe again (task 2.4, Windows 11, 2026-12-03): fails
+
+Test `crates/ove-tools/tests/transcript_audio.rs` (`--features speech`, `--ignored`, `OVE_WHISPER_MODEL`): the
+Windows speech synthesiser says "Today this video shows how captions are made" with 350 ms breaks between words, over
+white room noise at −60 dBFS RMS (peak −55.2 dBFS per 5 ms); "shows" is removed with `remove_words` (balanced
+pauses), the project is exported to WAV and transcribed again.
+- Result with the base model: after "Today, this video, out, captions, are made." "shows" is gone, but the start of
+  "how" went with it (heard as "out"). The seam peak is −41.3 dBFS: below −40 dBFS, but 14 dB above the room noise,
+  because the seam lands in the onset of "how".
+- Cause: the recogniser's word times lag this speech. From the audio levels: "video" 2.36–2.60 s, "shows"
+  2.98–3.41 s, "how" 3.80–4.10 s; the base model gives 2.54–2.92, 3.48–3.86 and 4.02–4.25 (0.2–0.5 s late); the tiny
+  model is later still. The cut planner keeps part of the pause by those times and snaps each edge to the quietest
+  10 ms within ±40 ms, so with times 0.2–0.5 s late the end edge (3.925 s) lands inside "how".
+- With the earlier fixture (espeak-ng, words run together) the cut removed "how captions are" and left "shows".
+- 2.4 stays open. A fix needs word times that follow the audio (for example snapping each word's start to the speech
+  onset found in the levels or the voice-activity mask), which is a design change for this change's owner.
+
+### R8. Transcription for the shipped command line (task 5.6, Windows 11, 2026-12-03)
+
+- `transcribe_media` (and `ove transcript transcribe`) in a build without the `speech` feature sends the control
+  method `transcribe` (`{bundle, media, model, language, verbatim}`) to the running app; the app looks the media up in
+  that project's registry, recognises it with its own recognition library and model store, and caches the transcript
+  in the project; the command line then answers from the cache. With no app running the tool fails with
+  `speech.unavailable`, the message starts "Open OpenVideoEditor to transcribe", and `details.hint` holds that text.
+  A cached transcript is answered without the app.
+- Tests: `without_speech_the_command_line_asks_the_running_app_to_transcribe` (`crates/ove-cli/tests/mcp_transcript.rs`):
+  the not-running refusal over MCP, then a stand-in app on the control link that caches a transcript; the tool
+  answers with it and the app received the bundle and media id. Through the real app: the app e2e flow "transcript
+  agent" (below) transcribed 17 words through the debug app in 0.9–1.1 s (tiny model).
+- Release size of `ove.exe` (Windows x64, `cargo build --release -p ove-cli`): with `media` 47,469,568 bytes
+  (gzip -9: 19,242,135); with `speech` 50,189,312 bytes (gzip -9: 19,805,175). Difference: 2.7 MB, 0.56 MB
+  compressed. That is under the 1 MB threshold, so by the task's own rule the decision to ship `ove` without speech
+  should be revisited (an owner decision; the routing stays useful either way, since the app holds the model store).
+
+### R9. An external agent over MCP (task 6.2, Windows 11, debug app, 2026-12-03)
+
+App e2e flow "transcript agent": a talk made with the Windows speech synthesiser (two parts with 3 s of silence,
+hesitations in the first part) is imported; an MCP client (`ove mcp`, built without speech) calls
+`transcribe_media` (through the app), `get_transcript` (17 words), `find_fillers` ("Ah" selected; "Um" was heard as
+"I'm"), `remove_words` with `apply: false` (no revision) and then applied, `remove_silence` with `apply: false` (no
+revision) and then applied (4 cuts, 5.1 s). The app showed the edits at once (12.09 s to 5.87 s), and two Undo steps
+in the app gave back the 12.09 s talk. `remove_silence` needed the ONNX Runtime library (`OVE_ONNXRUNTIME_LIB`,
+from the developer Python environment); without it the tool refuses with `model.runtimeMissing`.
+- Gap found: `find_fillers` and `get_transcript` read only normal transcripts, so a transcript made with `verbatim`
+  (which keeps "um" and "uh") is not used for filler candidates. The flow transcribes without `verbatim`.
+
+### R10. Cut planning performance (task 6.3a, Windows 11, Ryzen 9 5950X)
+
+`two_hundred_removals_on_a_one_hour_interview_plan_in_under_a_second` (`crates/ove-transcribe/tests/cuts.rs`):
+9,000 words over one hour with 10 ms levels for edge snapping, 200 separate words selected; selection, cut ranges and
+the ripple-delete plan take 57 ms (test profile, optimised). Under the 1 s limit.

@@ -44,6 +44,10 @@ pub struct Diagnostics {
     pub av_offset_ms: Option<f64>,
     pub process_memory_bytes: Option<f64>,
     pub audio_available: bool,
+    /// The audio output device playback uses (the system default; followed when it changes).
+    pub audio_device: Option<String>,
+    /// How many times playback moved to another output device.
+    pub audio_device_changes: u32,
 }
 
 #[tauri::command]
@@ -198,6 +202,8 @@ pub fn diagnostics(state: State<'_, AppState>) -> AppResult<Diagnostics> {
         av_offset_ms: d.av_offset_ms,
         process_memory_bytes: memory_stats::memory_stats().map(|m| m.physical_mem as f64),
         audio_available,
+        audio_device: d.audio_device,
+        audio_device_changes: d.audio_device_changes,
     })
 }
 

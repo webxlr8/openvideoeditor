@@ -7,7 +7,7 @@
 //! encoders out of shipped builds (the build script and `check-license.sh` refuse them); `libx264` stays in the H.264
 //! list only for development builds that have it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::CStr;
 use std::ptr;
 use std::sync::OnceLock;
@@ -21,6 +21,8 @@ use super::settings::{AudioCodec, AudioPlan, Chroma, Container, Plan, SettingsEr
 pub struct Inventory {
     pub encoders: BTreeSet<String>,
     pub muxers: BTreeSet<String>,
+    /// The pixel formats (FFmpeg names) an encoder declares it takes; encoders that declare none are absent.
+    pub pixel_formats: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Inventory {
@@ -32,6 +34,7 @@ impl Inventory {
         Inventory {
             encoders: encoders.into_iter().map(str::to_string).collect(),
             muxers: muxers.into_iter().map(str::to_string).collect(),
+            pixel_formats: BTreeMap::new(),
         }
     }
 
@@ -52,7 +55,18 @@ impl Inventory {
                         break;
                     }
                     if ffi::av_codec_is_encoder(c) != 0 && !(*c).name.is_null() {
-                        inv.encoders.insert(CStr::from_ptr((*c).name).to_string_lossy().into_owned());
+                        let name = CStr::from_ptr((*c).name).to_string_lossy().into_owned();
+                        if let Some(list) = super::supported::<ffi::AVPixelFormat>(c, ffi::AVCodecConfig::PIX_FORMAT) {
+                            let names = list
+                                .into_iter()
+                                .filter_map(|f| {
+                                    let n = ffi::av_get_pix_fmt_name(f);
+                                    (!n.is_null()).then(|| CStr::from_ptr(n).to_string_lossy().into_owned())
+                                })
+                                .collect();
+                            inv.pixel_formats.insert(name.clone(), names);
+                        }
+                        inv.encoders.insert(name);
                     }
                 }
                 let mut opaque: *mut libc::c_void = ptr::null_mut();
@@ -75,6 +89,11 @@ impl Inventory {
 
     pub fn has_encoder(&self, name: &str) -> bool {
         self.encoders.contains(name)
+    }
+
+    /// Whether encoder `name` takes one of `formats` (true when it does not declare its formats).
+    pub fn takes(&self, name: &str, formats: &[&str]) -> bool {
+        self.pixel_formats.get(name).is_none_or(|have| formats.iter().any(|f| have.contains(*f)))
     }
 
     pub fn has_muxer(&self, name: &str) -> bool {
@@ -148,10 +167,29 @@ fn codec_word(name: &str) -> &'static str {
 
 /// The encoders of `candidates` this build has, in order; refused with a suggestion when there are none.
 pub fn video_encoders(v: &VideoPlan, inv: &Inventory) -> Result<Vec<&'static str>, SettingsError> {
-    let found: Vec<&'static str> =
+    let present: Vec<&'static str> =
         video_candidates(v.codec, v.alpha).into_iter().filter(|n| inv.has_encoder(n)).collect();
+    // An encoder that cannot take the plan's pictures (Media Foundation's HEVC is 8-bit only) is not a choice.
+    let found: Vec<&'static str> = present.iter().copied().filter(|n| inv.takes(n, pixel_formats(v))).collect();
     if !found.is_empty() {
         return Ok(found);
+    }
+    if !present.is_empty() {
+        return Err(SettingsError::new(
+            &["video.codec"],
+            format!(
+                "no {} encoder on this computer takes {}-bit {} pictures ({} cannot); export {} instead",
+                v.codec.label(),
+                v.bit_depth,
+                v.chroma.label(),
+                present.join(", "),
+                if v.bit_depth > 8 {
+                    format!("8-bit {} or ProRes", v.codec.label())
+                } else {
+                    "ProRes or H.264".to_string()
+                }
+            ),
+        ));
     }
     let available = |codecs: &[VideoCodec]| -> Vec<&'static str> {
         codecs
@@ -326,6 +364,30 @@ mod tests {
         let c = choose(&plan(Container::Mov, VideoCodec::Prores), &inv, None).unwrap();
         assert_eq!(c.video.last().map(String::as_str), Some("prores_ks"));
         assert_eq!(c.file, FileWriter::Muxer("mov"));
+    }
+
+    /// An encoder that declares only 8-bit pictures (Media Foundation's HEVC) is no choice for a 10-bit plan: the
+    /// preset is refused before rendering instead of failing in the export.
+    #[test]
+    fn an_encoder_that_cannot_take_10_bit_pictures_is_not_chosen_for_a_10_bit_plan() {
+        if !cfg!(windows) {
+            return;
+        }
+        let mut inv = Inventory::from_names(["hevc_mf", "prores_ks", "aac"], ALL_MUXERS);
+        inv.pixel_formats.insert("hevc_mf".into(), ["nv12".to_string()].into_iter().collect());
+        let ten = ExportSettings {
+            container: Container::Mp4,
+            video: Some(VideoSettings { codec: VideoCodec::Hevc, bit_depth: Some(10), ..VideoSettings::default() }),
+            audio: None,
+            ..ExportSettings::default()
+        }
+        .validate(None)
+        .unwrap();
+        let e = choose(&ten, &inv, None).unwrap_err();
+        assert!(e.message.contains("takes 10-bit"), "{e}");
+        assert!(e.message.contains("hevc_mf"), "{e}");
+        // 8-bit HEVC still goes to it.
+        assert_eq!(choose(&plan(Container::Mp4, VideoCodec::Hevc), &inv, None).unwrap().video, ["hevc_mf"]);
     }
 
     #[test]

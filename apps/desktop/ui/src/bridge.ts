@@ -232,6 +232,10 @@ declare global {
   }
 }
 
+/** A 1×1 grey PNG: the mock's two-up frames. */
+const MOCK_FRAME =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==";
+
 const CAPTION_MODELS: [string, string, number][] = [
   ["tiny", "Fast", 77],
   ["base", "Balanced", 147],
@@ -1955,6 +1959,8 @@ function createMock(): {
         avOffsetMs: null,
         processMemoryBytes: null,
         audioAvailable: false,
+        audioDevice: null,
+        audioDeviceChanges: 0,
       }),
     simulateDeviceLoss: () => ok(null),
     debugPanicWorker: () =>
@@ -2399,6 +2405,14 @@ function createMock(): {
         limited: [],
         refusal: null,
       });
+    },
+    twoUp: (request: string, seq: number | null, _width: number) => {
+      const r = JSON.parse(request) as { op: string; item?: string; left?: string; right?: string };
+      track(`twoUp:${r.op}`);
+      // The mock shows grey frames named after the items at the edit points.
+      const frame = (item: string | undefined) => (item ? { item, source: 0, url: MOCK_FRAME } : null);
+      const [l, rt] = r.op === "roll" ? [r.left, r.right] : [r.item, r.item];
+      return ok({ seq, stale: false, left: frame(l), right: frame(rt), ms: 1 });
     },
     editPlan: (request: string) => {
       const r = JSON.parse(request) as { op: string; item?: string; start?: number; track?: string; linked?: boolean };
