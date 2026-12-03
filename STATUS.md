@@ -61,37 +61,37 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **414 done**, **205 open**.
+Tasks across all changes: **441 done**, **198 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
 | 🟡 | Agent chat context and activity | `add-agent-chat-context-and-activity` | 10 | 2 |
-| 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 9 | 2 |
+| 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 10 | 2 |
 | 🟡 | Agent skills and connectors | `add-agent-skills-and-connectors` | 14 | 4 |
 | 🟡 | AI generation | `add-ai-generation` | 5 | 1 |
-| 🟡 | Audio intelligence | `add-audio-intelligence` | 17 | 5 |
+| 🟡 | Audio intelligence | `add-audio-intelligence` | 18 | 4 |
 | 🟡 | Audio mixing and monitoring | `add-audio-mixing-and-monitoring` | 21 | 3 |
 | 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 16 | 4 |
-| 🟡 | Captions | `add-captions` | 3 | 2 |
+| ✅ | Captions | `add-captions` | 5 | 0 |
 | ⬜ | Color management and subject mattes | `add-color-management-and-subject-mattes` | 0 | 19 |
-| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 7 | 18 |
+| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 18 | 20 |
 | 🟡 | Distribution | `add-distribution` | 3 | 2 |
 | 🟡 | Edit planners and links | `add-edit-planners-and-links` | 20 | 3 |
-| 🟡 | Effects and color | `add-effects-and-color` | 2 | 3 |
+| ✅ | Effects and color | `add-effects-and-color` | 5 | 0 |
 | 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 19 | 6 |
-| 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 20 | 3 |
+| 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 21 | 2 |
 | 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 20 | 1 |
 | 🟡 | Model runtime | `add-model-runtime` | 14 | 5 |
 | ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
 | 🟡 | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 19 | 12 |
-| 🟡 | Project document | `add-project-document` | 11 | 9 |
+| 🟡 | Project document | `add-project-document` | 18 | 8 |
 | 🟡 | Semantic media search | `add-semantic-media-search` | 12 | 6 |
 | 🟡 | Settings and templates | `add-settings-and-templates` | 4 | 2 |
 | 🟡 | Speakers and caption tools | `add-speakers-and-caption-tools` | 12 | 4 |
 | ✅ | Text animations and fonts | `add-text-animations-and-fonts` | 3 | 0 |
 | 🟡 | Timeline projection | `add-timeline-projection` | 13 | 8 |
 | 🟡 | Timelines nesting and multicam | `add-timelines-nesting-and-multicam` | 13 | 2 |
-| 🟡 | Transcript editing | `add-transcript-editing` | 15 | 9 |
+| 🟡 | Transcript editing | `add-transcript-editing` | 16 | 8 |
 | 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 14 | 6 |
 | ⬜ | Workspace modes and background access | `add-workspace-modes-and-background-access` | 0 | 25 |
 | ⬜ | Extend AI generation actions | `extend-ai-generation-actions` | 0 | 20 |
@@ -114,7 +114,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Agent CLI and MCP (`add-agent-cli-and-mcp`)
 
 - [ ] 1.3 Verify the link on macOS and Windows builds (endpoint file permissions on Windows: library ACL).
-- [ ] 3.5 Launch Claude Code / Codex from the app in the project folder with the skill and MCP preconfigured — change 9.
+- [ ] 3.5b (macOS) Launch Claude Code / Codex from the app in the project folder with the skill and MCP preconfigured — change 9.
 
 #### Agent skills and connectors (`add-agent-skills-and-connectors`)
 
@@ -130,7 +130,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Audio intelligence (`add-audio-intelligence`)
 
 - [ ] 4.2b (macOS) Integrate the speech enhancement library and model through the model runtime, record the weight licence, and render the delay-compensated cleaned FLAC as a background task; verify the …
-- [ ] 5.1a (Windows) In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result summary, play back across the whole length and confirm no audible echo at start and …
 - [ ] 5.1b (macOS) In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result summary, play back across the whole length and confirm no audible echo at start and end; …
 - [ ] 5.2b (macOS) In the built app on macOS and Windows: detect beats on a music clip, cut three clips to downbeats with "Snap to beats", denoise a noisy interview at 70, export, and confirm the exported …
 - [ ] 5.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.
@@ -147,11 +146,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 7.1 In the built app on macOS and Windows: play a 4K 10-bit clip for 60 s while indexing-like P3 tasks run; verify zero dropped frames caused by background work and record numbers in design.md …
 - [ ] 7.2 Start an export during a heavy background load on both OSes; verify the export starts within 1 s.
 - [ ] 7.3 Import 200 files, skim them, build proxies, relink the folder, and reopen the project on both OSes; verify derived data is reused, the first skim tile shows within 16 ms of a pointer move, and …
-
-#### Captions (`add-captions`)
-
-- [ ] 1.4 Behind-subject styles (needs a subject mask).
-- [ ] 1.5 Assistant transcript tool and remove-silences action. Taken over by `add-transcript-editing` (its tasks 5.2, 5.3 and 3.2: `get_transcript`, `remove_silence` and the assistant tools); tracked …
 
 #### Color management and subject mattes (`add-color-management-and-subject-mattes`)
 
@@ -177,24 +171,26 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Desktop shell and native preview (`add-desktop-shell-and-native-preview`)
 
-- [ ] 1.2 Create the Cargo workspace (`crates/ove-media`, `ove-playback`, `ove-gpu`, `ove-bench`, `ove-core` stub) with edition 2024, shared lints (`clippy -D warnings`), and `deny.toml` with the allowed …
-- [ ] 1.3 Add GitHub Actions CI on `macos-15` (arm64) and `windows-2025` (x64): fmt, clippy, tests, cargo-deny, UI typecheck/lint/tests, debug app build; verify a PR shows all jobs green on both OSes.
-- [ ] 1.4 Add `tools/ffmpeg` reproducible LGPL build (pinned FFmpeg 9.x source + checksum, minimal configure for the formats in specs/media-playback, VideoToolbox / D3D11VA enabled) producing shared …
+- [ ] 1.3b (macOS) Add GitHub Actions CI on `macos-15` (arm64) and `windows-2025` (x64): fmt, clippy, tests, cargo-deny, UI typecheck/lint/tests, debug app build; verify a PR shows all jobs green on both …
+- [ ] 1.4b (macOS) Add `tools/ffmpeg` reproducible LGPL build (pinned FFmpeg 9.x source + checksum, minimal configure for the formats in specs/media-playback, VideoToolbox / D3D11VA enabled) producing …
 - [ ] 2.1 Build the real-media test matrix: list of files (ProRes 422 Proxy/LT/HQ/4444, DNxHR HQ in MXF, H.264 4K60, HEVC 10-bit 4:2:0 and 4:2:2, iPhone HEVC HDR VFR, AV1, VP9, audio-only AAC/PCM, a …
-- [ ] 2.4 Implement hardware decode (VideoToolbox, D3D11VA) with automatic fallback, including mid-stream fallback on decoder error (fault-injected in tests); verify the same checksum suite passes on the …
-- [ ] 3.2 Implement audio output with device-change handling (cpal); verify on both OSes by switching output devices during playback (manual test recorded in Results) and with a test for the no-device …
-- [ ] 3.3 Implement `ove-bench` (headless playback + 100 random seeks, JSON metrics: decode path, presented/dropped frames, A/V offset stats, seek p50/p95, peak memory); verify it runs on every matrix file …
-- [ ] 4.1 Scaffold the Tauri 2 app with React 19 + TypeScript + Vite UI; dark window, macOS hidden-inset title bar, window state persistence with off-screen clamping, 1024×640 minimum; verify the …
-- [ ] 4.3 Add single instance, "Open with", drag-and-drop onto window and Dock/taskbar routing; verify each scenario in specs/desktop-shell on both OSes.
-- [ ] 4.4 Add rotating logs (startup line with OS, GPU adapter, decode capabilities) and panic containment at worker boundaries; verify a forced worker panic shows an error and the window stays usable, and …
-- [ ] 4.5 Measure cold start to interactive UI; verify ≤ 1.5 s on both reference machines (record in Results).
-- [ ] 5.1 Implement `ove-gpu`: device creation, surface management, NV12/P010/RGBA frame upload (zero-copy import where available), letterboxed viewer render, device-loss recovery; verify with a …
-- [ ] 5.2 Implement viewer layering candidate 1 (under + transparent web view) on macOS and Windows with rect/scale sync from the UI; verify all placement scenarios (resize, display/scale change, …
-- [ ] 5.3 If candidate 1 fails any placement or performance scenario on an OS, implement candidate 2, then candidate 3, for that OS behind the same viewer interface; verify the same tests. Record each …
-- [ ] 5.4 Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar, timecode entry, loop) and the diagnostics overlay; verify every media-playback transport …
-- [ ] 6.1 Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md Results and …
+- [ ] 2.4b (macOS) Implement hardware decode (VideoToolbox, D3D11VA) with automatic fallback, including mid-stream fallback on decoder error (fault-injected in tests); verify the same checksum suite passes …
+- [ ] 3.2a (Windows) Implement audio output with device-change handling (cpal); verify on both OSes by switching output devices during playback (manual test recorded in Results) and with a test for the …
+- [ ] 3.2b (macOS) Implement audio output with device-change handling (cpal); verify on both OSes by switching output devices during playback (manual test recorded in Results) and with a test for the …
+- [ ] 3.3b (macOS) Implement `ove-bench` (headless playback + 100 random seeks, JSON metrics: decode path, presented/dropped frames, A/V offset stats, seek p50/p95, peak memory); verify it runs on every …
+- [ ] 4.1b (macOS) Scaffold the Tauri 2 app with React 19 + TypeScript + Vite UI; dark window, macOS hidden-inset title bar, window state persistence with off-screen clamping, 1024×640 minimum; verify the …
+- [ ] 4.3b (macOS) Add single instance, "Open with", drag-and-drop onto window and Dock/taskbar routing; verify each scenario in specs/desktop-shell on both OSes.
+- [ ] 4.5b (macOS) Measure cold start to interactive UI; verify ≤ 1.5 s on both reference machines (record in Results).
+- [ ] 5.2a (Windows) Implement viewer layering candidate 1 (under + transparent web view) on macOS and Windows with rect/scale sync from the UI; verify all placement scenarios (resize, display/scale …
+- [ ] 5.2b (macOS) Implement viewer layering candidate 1 (under + transparent web view) on macOS and Windows with rect/scale sync from the UI; verify all placement scenarios (resize, display/scale change, …
+- [ ] 5.3a (Windows) If candidate 1 fails any placement or performance scenario on an OS, implement candidate 2, then candidate 3, for that OS behind the same viewer interface; verify the same tests. …
+- [ ] 5.3b (macOS) If candidate 1 fails any placement or performance scenario on an OS, implement candidate 2, then candidate 3, for that OS behind the same viewer interface; verify the same tests. Record …
+- [ ] 5.4a (Windows) Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar, timecode entry, loop) and the diagnostics overlay; verify every media-playback …
+- [ ] 5.4b (macOS) Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar, timecode entry, loop) and the diagnostics overlay; verify every media-playback …
+- [ ] 6.1a (Windows) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md …
+- [ ] 6.1b (macOS) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md Results …
 - [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
-- [ ] 6.3 Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start.
+- [ ] 6.3b (macOS) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start.
 
 #### Distribution (`add-distribution`)
 
@@ -207,12 +203,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 6.1 Concurrency soak 30 minutes: GUI ripples racing agent print-edit-apply rounds; verify zero lost edits and zero invariant failures against an oracle model.
 - [ ] 6.2 In the built app on macOS and Windows: ripple delete, insert, overwrite, slip, slide, roll, J and L cuts, undo of each; verify each is one undo step and the two-up view appears.
 
-#### Effects and color (`add-effects-and-color`)
-
-- [ ] 1.3 GPU path.
-- [ ] 1.4 Subject/background regions.
-- [ ] 1.5 Waveform and vectorscope scopes.
-
 #### GPU compositor and scopes (`add-gpu-compositor-and-scopes`)
 
 - [ ] 4.4a (Windows) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s for the four-layer project on the reference machines and record numbers in Results. …
@@ -224,7 +214,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Local agents and onboarding (`add-local-agents-and-onboarding`)
 
-- [ ] 3.3a Tools for seeing the project in the pinned server and for the built-in assistant: timeline and media frames, contact sheet, frame statistics, sound levels, silences, loudness, transcripts; …
 - [ ] 3.7 Each of the six agents run once by hand against a real install; results recorded here. Results (Windows 11, 2026-12-01, `ove-agents/examples/acp_probe.rs` with `ove mcp --project` on a throwaway …
 - [ ] 4.2 Connect buttons for Codex, OpenCode, Hermes, Kimi and Grok as each command is checked against a real install. Done for Codex: `codex mcp add` / `codex mcp get` were run against codex-cli 0.101.0 …
 
@@ -258,14 +247,13 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Project document (`add-project-document`)
 
 - [ ] 1.1 Write `docs/spec/project-schema-v1.md`: every track and item field with type, unit, range, default and required flag, checked line by line against docs/spec/document-model.md; owner review; …
-- [ ] 2.4 Fuzz the JSON reader and batch apply (`cargo fuzz`, 30 min per target in CI nightly); verify no panics, only structured errors.
-- [ ] 4.1 Implement bundle create/open/close with folder sanitisation and collision suffixes; verify table tests for the sanitisation rules (including Windows reserved names `CON`, `NUL`, `COM1`, which get …
-- [ ] 4.3 Build the crash harness: a child process applies random batches and is killed at random points (including inside write/flush/rename via failpoints) 1,000 times per OS; verify every reopen yields …
-- [ ] 4.5 Implement OS advisory locking with holder info and stale takeover; verify second-writer and stale-lock scenarios with two real processes on both OSes.
-- [ ] 5.1 Implement library location (defaults, setting, env var override, network-volume refusal); verify on both OSes with a local folder and an SMB share.
-- [ ] 5.2 Implement listing via `cache/index.json` with fallback parse and damaged-bundle reporting, rename, duplicate and move to Trash/Recycle Bin; verify each library scenario on both OSes.
+- [ ] 4.1b (macOS) Implement bundle create/open/close with folder sanitisation and collision suffixes; verify table tests for the sanitisation rules (including Windows reserved names `CON`, `NUL`, `COM1`, …
+- [ ] 4.3b (macOS) Build the crash harness: a child process applies random batches and is killed at random points (including inside write/flush/rename via failpoints) 1,000 times per OS; verify every …
+- [ ] 4.5b (macOS) Implement OS advisory locking with holder info and stale takeover; verify second-writer and stale-lock scenarios with two real processes on both OSes.
+- [ ] 5.1b (macOS) Implement library location (defaults, setting, env var override, network-volume refusal); verify on both OSes with a local folder and an SMB share.
+- [ ] 5.2b (macOS) Implement listing via `cache/index.json` with fallback parse and damaged-bundle reporting, rename, duplicate and move to Trash/Recycle Bin; verify each library scenario on both OSes.
 - [ ] 6.1 Run the performance suite (5,000-item open ≤ 200 ms; 1,000 single-op batches p95 ≤ 10 ms; 10,000-revision project open and prune times) on both reference machines; record numbers in design.md …
-- [ ] 6.2 Provide `ove-doc` test CLI (create, list, apply-ops-json, history, undo, redo, restore) used by later changes' tests; verify an end-to-end script exercising every command passes on both OSes in …
+- [ ] 6.2b (macOS) Provide `ove-doc` test CLI (create, list, apply-ops-json, history, undo, redo, restore) used by later changes' tests; verify an end-to-end script exercising every command passes on both …
 
 #### Semantic media search (`add-semantic-media-search`)
 
@@ -310,7 +298,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 2.3 Property test: after a cut, the remaining source words in timeline order equal the transcript minus the selected words (10,000 generated cases); verify it passes on both OSes. Windows: …
 - [ ] 2.4 Audio test with the synthetic speech fixture: remove a known word, export, transcribe again; verify the word is gone, its neighbours remain, and the seam peak meets the scenario limit.
 - [ ] 3.1 Implement speech masks with the chosen runtime, cached in the bundle, and the relative-level dead-air rule with minimum pause and padding; verify the silence/music-bed fixture and record …
-- [ ] 5.1 CLI commands `ove transcript`, `ove transcript search`, `ove edit remove-words`, `ove edit remove-silence` with `--json` and exit codes, documented in `docs/cli/`; verify CLI integration tests …
 - [ ] 5.6 The shipped `ove` CLI is built without the `speech` feature (gate 2, 2026-11-27): `transcribe_media` and `ove transcript transcribe` route through the running app over the control link; with no …
 - [ ] 6.1 In the built app on macOS and on Windows: transcribe a 10-minute interview, cut words from the panel, remove pauses, undo and redo, export; verify the export plays with no clicks at seams and …
 - [ ] 6.2 An external agent over MCP reads the transcript, removes fillers and dead air with dry runs first, then applies; verify the edits appear live in the open app and can be undone.
@@ -396,7 +383,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Harden for alpha (`harden-for-alpha`)
 
 - [ ] 4.2 Desktop viewer uses the GPU HDR path (`OutputFormat::DisplayHdr` + `upload_with_transfer`). HDR already displays correctly through the CPU path; needs verification on macOS/Windows hardware …
-- [ ] 6.5 One green CI run on all three OSes (blocked: GitHub Actions jobs do not start on this account).
+- [ ] 6.5 One green CI run on macOS and Windows (Ubuntu dropped: v1 ships on macOS and Windows only).
 
 #### Improve interchange and packaging (`improve-interchange-and-packaging`)
 

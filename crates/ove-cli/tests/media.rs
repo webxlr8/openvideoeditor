@@ -196,6 +196,53 @@ fn add_inspect_look_and_remove() {
     let content = v["result"]["content"].as_array().unwrap();
     assert_eq!(v["result"]["isError"], false, "{v}");
     assert!(content.iter().any(|c| c["type"] == "image" && c["mimeType"] == "image/png"), "{line}");
+
+    // A pinned session (what the app's chat gives an installed agent) caps pictures at 1280 pixels on the long side
+    // (add-local-agents-and-onboarding 3.3a); an unpinned one returns the width asked for.
+    for (pinned, want) in [(false, 1920), (true, 1280)] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ove"));
+        cmd.arg("--library").arg(&lib).arg("mcp");
+        if pinned {
+            cmd.args(["--project", "Promo"]);
+        }
+        let mut child = cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        writeln!(stdin, "{}", json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "look", "arguments": {"project": "Promo", "at": "1.5", "width": 1920}}})).unwrap();
+        stdin.flush().unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        let _ = child.kill();
+        let _ = child.wait();
+        let v: Value = serde_json::from_str(&line).unwrap();
+        let widths: Vec<u32> = v["result"]["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["type"] == "image")
+            .map(|c| png_size(&unbase64(c["data"].as_str().unwrap())).0)
+            .collect();
+        assert!(!widths.is_empty() && widths.iter().all(|&w| w == want), "pinned {pinned}: {widths:?}");
+    }
+}
+
+/// Standard base64 (padded) to bytes.
+fn unbase64(s: &str) -> Vec<u8> {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let val = |c: u8| T.iter().position(|&t| t == c).unwrap() as u32;
+    let mut out = Vec::new();
+    for chunk in s.as_bytes().chunks(4) {
+        let n = chunk.iter().take_while(|&&c| c != b'=').fold(0u32, |n, &c| n << 6 | val(c));
+        let k = chunk.iter().filter(|&&c| c != b'=').count();
+        let n = n << (6 * (4 - k));
+        out.extend_from_slice(&[(n >> 16) as u8, (n >> 8) as u8, n as u8][..k - 1]);
+    }
+    out
+}
+
+/// Width and height from a PNG's header.
+fn png_size(png: &[u8]) -> (u32, u32) {
+    let be = |i: usize| u32::from_be_bytes([png[i], png[i + 1], png[i + 2], png[i + 3]]);
+    (be(16), be(20))
 }
 
 /// Task 1.2: `media probe --json` prints the source timecode (golden), and `media add` keeps it on the media entry.

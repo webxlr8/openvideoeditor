@@ -1700,6 +1700,88 @@ export const FLOWS = [
   },
 
   {
+    // add-agent-cli-and-mcp 3.5: the real installed agents, so it runs where Claude or Codex is installed (Windows).
+    name: "agent terminal: Open in a terminal starts Claude and Codex in the project folder with the app's tools for that session",
+    async run(ctx) {
+      const { app } = ctx;
+      if (!WINDOWS) return ctx.log("    (checked on Windows only)");
+      const agents = ["claude", "codex"].filter((id) => which(id));
+      if (agents.length === 0) return ctx.log("    skipped: neither Claude nor Codex is installed");
+      // Processes whose command line holds `needle`, as {pid, cmd}.
+      const processes = (needle) => {
+        const ps = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${needle}') } | ForEach-Object { "$($_.ProcessId)\`t$($_.CommandLine)" }`;
+        return execFileSync("powershell", ["-NoProfile", "-Command", ps], { encoding: "utf8" })
+          .split(/\r?\n/)
+          .filter((l) => l.includes("\t") && !l.includes("Get-CimInstance"))
+          .map((l) => ({ pid: Number(l.split("\t")[0]), cmd: l.slice(l.indexOf("\t") + 1) }));
+      };
+      // The server the agent is given, started as the agent would start it: its tools.
+      const toolsOf = async (command, args) => {
+        const child = spawn(command, args, { env: ctx.env, stdio: ["pipe", "pipe", "ignore"] });
+        const lines = readline.createInterface({ input: child.stdout });
+        const replies = [];
+        lines.on("line", (l) => replies.push(JSON.parse(l)));
+        const send = (m) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
+        send({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } } });
+        await app.waitFor(async () => replies.some((r) => r.id === 1), "the server to start", 30000);
+        send({ method: "notifications/initialized" });
+        send({ id: 2, method: "tools/list" });
+        await app.waitFor(async () => replies.some((r) => r.id === 2), "the tool list", 30000);
+        child.stdin.end();
+        child.kill();
+        return replies.find((r) => r.id === 2).result.tools.map((t) => t.name);
+      };
+      // From the editor's chat header, so the terminal opens in this project's folder (Settings is on Home, where no
+      // project is open, and opens it in the library).
+      const view = await newProject(app, "Terminal E2E");
+      if (!(await app.exists("chat"))) await app.click("toggle-chat");
+      const started = [];
+      try {
+        for (const id of agents) {
+          // Claude gets `--mcp-config <file>`; Codex gets `-c mcp_servers.openvideoeditor.…` overrides.
+          const needle = id === "claude" ? "claude-mcp.json" : "mcp_servers.openvideoeditor.command";
+          const before = new Set(processes(needle).map((p) => p.pid));
+          await app.click("chat-terminal-button");
+          await app.click(`chat-terminal-item-${id}`);
+          const mine = await app.waitFor(async () => {
+            const now = processes(needle).filter((p) => !before.has(p.pid));
+            return now.length > 0 ? now : null;
+          }, `${id} started in a terminal`, 30000);
+          started.push(...mine.map((p) => p.pid));
+          const cmd = mine[mine.length - 1].cmd;
+          ctx.log(`    ${id}: ${cmd}`);
+          assert.ok(!/""/.test(cmd), "no argument lost its quotes on the way through Windows Terminal");
+          if (id === "claude") {
+            const file = cmd.match(/--mcp-config\s+"?([^"]*claude-mcp\.json)/)[1];
+            const server = JSON.parse(fs.readFileSync(file, "utf8")).mcpServers.openvideoeditor;
+            assert.deepEqual(server.args, ["--library", ctx.library, "mcp"], "the session's server is on the app's library");
+            const tools = await toolsOf(server.command, server.args);
+            ctx.log(`    claude: ${file} gives ${tools.length} tools`);
+            assert.ok(tools.includes("print_timeline") && tools.includes("apply_timeline"), tools.join(", "));
+          } else {
+            // Codex reads the same overrides: its own listing shows the server, enabled, for this run only.
+            const overrides = [...cmd.matchAll(/-c\s+(mcp_servers\.openvideoeditor\.[^ ]+)/g)].map((m) => m[1].replace(/"/g, ""));
+            assert.equal(overrides.length, 2, cmd);
+            const list = spawnSync("cmd", ["/d", "/c", "codex", ...overrides.flatMap((o) => ["-c", o]), "mcp", "list"], { encoding: "utf8" });
+            ctx.log(`    codex mcp list: ${list.stdout.split(/\r?\n/).filter((l) => l.includes("openvideoeditor")).join(" | ")}`);
+            assert.match(list.stdout, /openvideoeditor.*enabled/, list.stdout + list.stderr);
+          }
+        }
+        // The terminal opens in the project's folder.
+        const bundles = [view.bundle, fs.realpathSync.native(view.bundle)];
+        const records = logRecords(app.info.logDir).filter(
+          (r) => r.includes("agent started in a terminal") && bundles.some((b) => r.includes(`dir=${b}`)),
+        );
+        for (const id of agents) {
+          assert.ok(records.some((r) => r.includes(`"${id}"`)), `${id}'s terminal opens in the project folder`);
+        }
+      } finally {
+        for (const pid of started) spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"]);
+      }
+    },
+  },
+
+  {
     name: "generate: the estimate shows, confirming asks again, cancel spends nothing",
     async run(ctx) {
       const { app } = ctx;
@@ -2536,10 +2618,10 @@ export const FLOWS = [
       await seekTo(Math.max(0, st.totalFrames - Math.round((st.frameRate ?? 30) * 8)));
       const endFrames = await playFor(6000);
       ctx.log(`    played ${startFrames} frames at the start and ${endFrames} at the end (audio output: ${st.audioAvailable})`);
-      // Recorded, not asserted: on the Windows test machine (2026-12-03) the debug app's playback position stops after
-      // a few frames under WebDriver for every clip, the stock sample too, with or without this change; that is
-      // followed up on its own. The mix the playback hears is checked below, as export writes it.
-      if (!(startFrames > 10 && endFrames > 10)) ctx.log("    playback position did not advance (see the note above)");
+      // The playhead moves across both ends. (Until 2026-12-03 it stopped after a few frames in the debug build: its
+      // compositor is slower than real time and the player dropped every late frame; it now shows the newest frame
+      // due.) The mix the playback hears is checked below, as export writes it.
+      assert.ok(startFrames > 90 && endFrames > 90, `played ${startFrames} and ${endFrames} frames in 6 s`);
       await app.click("sync-summary-close");
 
       // Echo check on the synced mix as export writes it (the mixer playback uses): in the first and last 20 s, the

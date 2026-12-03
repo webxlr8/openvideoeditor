@@ -73,7 +73,7 @@
 - [x] 6.2 Tests that need media tools fail when the tool is missing (`OVE_ALLOW_MISSING_MEDIA_TOOLS=1` to skip).
 - [x] 6.3 CI lints and tests the whole workspace on macOS, Windows and Ubuntu.
 - [x] 6.4 `cargo deny check` passes: targets scoped to macOS and Windows; two reviewed unmaintained notices recorded.
-- [ ] 6.5 One green CI run on all three OSes (blocked: GitHub Actions jobs do not start on this account).
+- [ ] 6.5 One green CI run on macOS and Windows (Ubuntu dropped: v1 ships on macOS and Windows only).
 - [x] 6.6 TLS through the operating system's verifier (`rustls-platform-verifier`, `ove_guard::http`) for every
       outgoing request, so downloads work behind corporate TLS proxies. Verified: the network test passes behind a
       TLS-inspecting proxy that the bundled root list rejects.

@@ -82,7 +82,15 @@ pub struct Player<S: FrameSource> {
     diag: Diagnostics,
     audio: Option<AudioRing>,
     audio_restart: Option<Micros>,
+    /// Wall time the source was last sent ahead to catch up with the clock.
+    last_catch_up: Option<Micros>,
 }
+
+/// When the newest frame due is this far behind the clock, the source skips ahead to the clock (at most once per
+/// [`CATCH_UP_EVERY_US`]): a source slower than real time (a debug build's compositor, a heavy timeline) then keeps the
+/// picture within this distance of the sound instead of falling further behind.
+const CATCH_UP_LATE_US: Micros = 250_000;
+const CATCH_UP_EVERY_US: Micros = 1_000_000;
 
 impl<S: FrameSource> Player<S> {
     /// Create a paused player; the first frame is requested immediately (shown on the first tick it is ready).
@@ -99,6 +107,7 @@ impl<S: FrameSource> Player<S> {
             diag: Diagnostics::default(),
             audio,
             audio_restart: None,
+            last_catch_up: None,
         };
         p.seek_source(0, wall, false);
         p
@@ -357,17 +366,29 @@ impl<S: FrameSource> Player<S> {
                 None => break,
             }
         }
+        // The newest frame due is shown even when it is late: older ones were superseded above, and dropping it too
+        // would freeze the picture and the playhead whenever the source is slower than real time.
         if let Some(f) = chosen {
             let interval = if f.duration_us() > 0 { f.duration_us() } else { self.interval };
             let late = t - f.pts_us();
-            if late > interval {
-                self.superseded();
-            } else {
+            if self.transport.speed == Speed::Fwd1 {
+                self.diag.av_offset.push(late.abs());
+            }
+            self.present(&f);
+            out.present = Some(f);
+            // Far behind: skip the source ahead to the clock rather than show every stale frame; the frames skipped
+            // count as dropped.
+            if late > CATCH_UP_LATE_US && self.last_catch_up.is_none_or(|w| wall - w >= CATCH_UP_EVERY_US) {
+                self.last_catch_up = Some(wall);
+                let skipped = (late / interval.max(1)) as u64;
                 if self.transport.speed == Speed::Fwd1 {
-                    self.diag.av_offset.push(late.abs());
+                    self.diag.dropped += skipped;
+                } else {
+                    self.diag.skipped += skipped;
                 }
-                self.present(&f);
-                out.present = Some(f);
+                self.source.seek(t + interval);
+                self.next = None;
+                self.eof = false;
             }
         }
         if self.eof && self.next.is_none() && self.current.is_none_or(|(_, end)| t >= end) {
