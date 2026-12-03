@@ -289,6 +289,93 @@ fn preview_and_export_budgets() {
     }
 }
 
+/// Frames a player would drop from `from` on, given when each frame was ready (ms after the resume request): the
+/// clock starts when the renderer is `lead` frames ahead or after `RESUME_WAIT_MS`, as the app's engine does, and a
+/// frame not ready by the end of its interval is dropped.
+fn simulated_drops(ready_ms: &[f64], interval_ms: f64, lead: usize, from: usize) -> usize {
+    const RESUME_WAIT_MS: f64 = 1000.0;
+    let start = ready_ms.get(lead - 1).copied().unwrap_or(f64::MAX).min(RESUME_WAIT_MS).max(ready_ms[0]);
+    ready_ms.iter().enumerate().skip(from).filter(|(i, r)| **r > start + (*i as f64 + 1.0) * interval_ms).count()
+}
+
+/// The timeline preview of a 4K60 clip resumed after an idle park (decoders closed): frames rendered back to back
+/// from the play head, as the preview's render thread does while the player's queue has room (4 frames). Budget: no
+/// frame dropped from 1 s after the resume on.
+#[test]
+#[ignore = "measurement with budgets: run on purpose with --ignored --nocapture (nightly)"]
+fn a_resumed_4k_preview_keeps_up() {
+    if ffmpeg().is_none() {
+        eprintln!("skipped: no ffmpeg CLI for the clips (set OVE_FIXTURE_FFMPEG)");
+        return;
+    }
+    let Some(g) = gpu() else { return };
+    let hw = hardware(&g);
+    let dir = clips_dir();
+    let clip4k = clip(&dir, "uhd60.mp4", "testsrc2=s=3840x2160:r=60");
+    let ops = vec![
+        Op::SetAspectRatio { aspect_ratio: "16:9".into() },
+        Op::AddTrack { track: json!({"id": "main", "name": "Main", "order": 0, "type": "video"}) },
+        Op::AddMedia {
+            media: json!({"id": "m", "data": {"type": "video", "fileName": "uhd60.mp4", "duration": CLIP_S,
+                          "hasAudio": false, "width": 3840, "height": 2160}}),
+            entry: Some(json!({"mediaId": "m", "nativePath": clip4k.display().to_string(), "ownedByBundle": false})),
+        },
+        Op::AddItem {
+            item: json!({"id": "a", "trackId": "main", "type": "video", "mediaItemId": "m", "startTime": 0,
+                         "endTime": f64::from(CLIP_S) - 1.0}),
+        },
+    ];
+    let doc = apply_batch(&Document::new("p", "Resume", 1), &ops).unwrap().doc;
+    let mut renderer = Renderer::with_backend(None, 1080, Box::new(g));
+    renderer.set_read_ahead(ove_render::sources::READ_AHEAD_FRAMES);
+    let fps = 30.0;
+    let interval = 1000.0 / fps;
+    let mut worst = 0;
+    for round in 0..3 {
+        // Played a little, then parked: the decoders are closed, as after 10 s of idle in the app.
+        let at = 30 * (round * 3 + 1);
+        for i in 0..10 {
+            renderer.render(&doc, ove_core::time::frame_time(at - 10 + i, fps));
+        }
+        renderer.release_media();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let started = Instant::now();
+        let ready: Vec<f64> = (0..240)
+            .map(|i| {
+                renderer.render(&doc, ove_core::time::frame_time(at + i, fps));
+                started.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        let first = ready[0];
+        let drops = simulated_drops(&ready, interval, 4, 30);
+        let all = simulated_drops(&ready, interval, 4, 0);
+        let steady: Vec<f64> = ready.windows(2).skip(30).map(|w| w[1] - w[0]).collect();
+        let (median, p95) = (quantile(&mut steady.clone(), 0.5), quantile(&mut steady.clone(), 0.95));
+        eprintln!(
+            "4K60 resume round {round}: first frame {first:.0} ms; 8 s rendered in {:.2} s; frame median {median:.1} ms, p95              {p95:.1} ms; simulated drops {all} (from 1 s on: {drops})",
+            ready[ready.len() - 1] / 1e3
+        );
+        worst = worst.max(drops);
+    }
+    if hw {
+        assert_eq!(worst, 0, "a resumed 4K preview dropped frames from 1 s on");
+    }
+}
+
+#[test]
+fn simulated_drops_follow_the_player() {
+    // On time: none. One frame 2 intervals late at frame 40: one drop, counted from 30 on.
+    let on_time: Vec<f64> = (0..60).map(|i| f64::from(i) * 30.0).collect();
+    assert_eq!(simulated_drops(&on_time, 33.3, 4, 0), 0);
+    let mut late = on_time.clone();
+    late[40] += 300.0;
+    assert_eq!(simulated_drops(&late, 33.3, 4, 30), 1);
+    // A slow start (the first second) is not counted from 1 s on.
+    let slow: Vec<f64> =
+        (0..60).map(|i| if i < 10 { 500.0 + f64::from(i) * 30.0 } else { 700.0 + f64::from(i) * 25.0 }).collect();
+    assert_eq!(simulated_drops(&slow, 33.3, 4, 30), 0);
+}
+
 #[test]
 fn the_stage_names_cover_both_pipelines() {
     let names: Vec<&str> = Stage::ALL.iter().map(|s| s.name()).collect();
