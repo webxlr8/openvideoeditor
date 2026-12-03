@@ -235,6 +235,10 @@ pub struct ExportJobView {
     pub seconds_taken: Option<f64>,
     /// "Loudness −14.0 LUFS (was −22.3)" when the export normalised loudness.
     pub loudness: Option<String>,
+    /// What a running job does before it renders ("Cleaning the sound of talk.mov").
+    pub step: Option<String>,
+    /// Items exported with their original sound because their denoise clean-up could not be made.
+    pub unprocessed: Vec<String>,
     pub form: ExportForm,
     /// Set for a project package job: what it copied, once done.
     pub package: Option<PackageJobView>,
@@ -476,6 +480,12 @@ pub fn job_view(job: &ExportJob, open: Option<&Path>) -> ExportJobView {
         finished_at: job.finished_at.map(|t| t as f64),
         seconds_taken: r.and_then(|r| r.get("secondsTaken")).and_then(Value::as_f64),
         loudness,
+        step: job.step.clone(),
+        unprocessed: r
+            .and_then(|r| r.get("unprocessed"))
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+            .unwrap_or_default(),
         form: ExportForm::from_settings(&job.settings),
         package: None,
     };

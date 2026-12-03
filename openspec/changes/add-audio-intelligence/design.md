@@ -255,3 +255,37 @@ beat at 56.5 s is closer; with the option off there are no marks and the edge do
 
 No parity run against the upstream Python implementation: its package needs numpy < 2 and a native extension
 built from source, which the shared dev venv cannot take. The objective checks above stand in for it.
+
+Task 4.2 is split: 4.2a (Windows) is done with the numbers above; 4.2b (the real-time factor on the macOS reference
+machine) stays open. Re-run on 2026-12-03 (Windows 11 x64, test profile, after the merge into dev): noise parts
+29.9 dB and 29.0 dB quieter, speech −0.57 dB and −0.86 dB, lag 0, real-time factor 0.021 (0.37 s for 17.4 s).
+
+### Denoise blend and export rule (tasks 4.3 and 4.4, Windows 11 x64, test profile)
+
+- The mixer (`crates/ove-render/src/audio.rs`) opens the cleaned copy as a second source of the item, read at the same
+  source time and speed, and mixes original × (1 − a) + cleaned × a. While the copy is missing the item plays its
+  original sound unchanged, and the mixer records the item as unprocessed. The mono copy is decoded to stereo the same
+  way as a mono original (−3 dB per channel), so a centred voice keeps its level.
+- The Inspector's Audio tab has a Denoise slider (0–100, Off at 0, one revision per release) and a chip: "Cleaning
+  sound N%: original sound until ready", "Waiting to clean the sound", "Cleaned sound ready", or "Could not clean the
+  sound: …" with Try again. The chip asks the core again when background tasks change (`denoise_status`,
+  `retry_denoise`); it does not poll. A bake that failed is not queued again until Try again.
+- Export: `ove-render` refuses an export whose audible items in range have an amount and no cleaned copy, naming the
+  item, unless the settings allow unprocessed sound (`allowUnprocessed`); the result then lists the items in
+  `unprocessed`. The export worker makes the missing copies before it renders, with the job's `step` ("Cleaning the
+  sound of talk.wav") shown in the Exports panel and in the progress lines; a copy that cannot be made fails the job
+  with `export.denoise` and leaves no file. `ove export --allow-unprocessed` and MCP `export_video`
+  `allowUnprocessed` allow it. The warning `denoise.notApplied` is gone, and `ove audio denoise` / `denoise_audio`
+  receipts say `applied: true`.
+
+| Check | Target | Measured |
+| --- | --- | --- |
+| Amount 50 against the average of amounts 0 and 100, a tone in pink noise with a stand-in cleaned copy (`crates/ove-tools/tests/denoise_bake.rs`) | equal | largest sample difference 0 |
+| Cross-correlation peak of the cleaned against the original item sound in the mixer, stand-in copy | lag 0 ± 1 sample | lag 0 |
+| The same with the copy the model baked (speech in pink noise) | lag 0 ± 1 sample; amount 50 = average | lag 0; largest difference 0; noise 24.6 dB lower at amount 100 |
+| Missing copy (CLI export of a WAV, `crates/ove-cli/tests/denoise.rs`) | made first, export cleaned | copy made; noise-only part −30.8 dB without denoise, −69.5 dB with denoise 100 |
+| Failed copy (unreadable sound) | export fails naming the item, no file | `export.denoise`, "item v (“talk.wav”)", no output and no partial file |
+| Allowed (`--allow-unprocessed`) | export completes, item listed | done, `"unprocessed": ["v"]` |
+| Export preparation step and cancel (`clean_for_export`) | step shown; cancel writes nothing | one step "Cleaning the sound of talk.wav"; cancel gives `export.cancelled` and no copy |
+| MCP contract (`denoise_audio`, `export_video` `allowUnprocessed`) | schema and receipts | `applied: true`, `item.noSound` refusal, `allowUnprocessed` boolean in the schema |
+| UI (`AudioIntel.test.tsx`) | slider, chip, undo | one revision per release, chip states, Try again, undo clears the amount |

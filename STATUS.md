@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **371 done**, **224 open**.
+Tasks across all changes: **374 done**, **222 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -69,7 +69,7 @@ Tasks across all changes: **371 done**, **224 open**.
 | 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 9 | 2 |
 | 🟡 | Agent skills and connectors | `add-agent-skills-and-connectors` | 14 | 4 |
 | 🟡 | AI generation | `add-ai-generation` | 5 | 1 |
-| 🟡 | Audio intelligence | `add-audio-intelligence` | 12 | 6 |
+| 🟡 | Audio intelligence | `add-audio-intelligence` | 15 | 4 |
 | 🟡 | Audio mixing and monitoring | `add-audio-mixing-and-monitoring` | 18 | 3 |
 | 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 16 | 4 |
 | 🟡 | Captions | `add-captions` | 3 | 2 |
@@ -129,9 +129,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Audio intelligence (`add-audio-intelligence`)
 
-- [ ] 4.2 Integrate the speech enhancement library and model through the model runtime, record the weight licence, and render the delay-compensated cleaned FLAC as a background task; verify the …
-- [ ] 4.3 Blend original and cleaned sound in the mixer by the amount, with original-only playback and a progress chip until ready; verify a test that amount 50 equals the average of both and that the …
-- [ ] 4.4 Add the export rule (render missing copies, refuse on failure, `--allow-unprocessed`); expose `ove audio denoise`, MCP `denoise_audio` and the Inspector slider; verify export tests for the …
+- [ ] 4.2b (macOS) Integrate the speech enhancement library and model through the model runtime, record the weight licence, and render the delay-compensated cleaned FLAC as a background task; verify the …
 - [ ] 5.1 In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result summary, play back across the whole length and confirm no audible echo at start and end; record …
 - [ ] 5.2 In the built app on macOS and Windows: detect beats on a music clip, cut three clips to downbeats with "Snap to beats", denoise a noisy interview at 70, export, and confirm the exported sound is …
 - [ ] 5.3 Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.

@@ -44,14 +44,18 @@
 
 - [x] 4.1 Add the `denoise` sound field (0–100) to the schema, projection and typings; verify a golden round trip and
       an out-of-range diagnostic.
-- [ ] 4.2 Integrate the speech enhancement library and model through the model runtime, record the weight licence,
-      and render the delay-compensated cleaned FLAC as a background task; verify the speech-in-noise fixture (noise
-      parts ≥ 20 dB quieter, speech within 1 dB) and that the real-time factor is under 0.2 on both reference
+- [x] 4.2a (Windows) Integrate the speech enhancement library and model through the model runtime, record the
+      weight licence, and render the delay-compensated cleaned FLAC as a background task; verify the speech-in-noise
+      fixture (noise parts ≥ 20 dB quieter, speech within 1 dB) and that the real-time factor is under 0.2 on both
+      reference machines, recorded in Results.
+- [ ] 4.2b (macOS) Integrate the speech enhancement library and model through the model runtime, record the weight
+      licence, and render the delay-compensated cleaned FLAC as a background task; verify the speech-in-noise fixture
+      (noise parts ≥ 20 dB quieter, speech within 1 dB) and that the real-time factor is under 0.2 on both reference
       machines, recorded in Results.
-- [ ] 4.3 Blend original and cleaned sound in the mixer by the amount, with original-only playback and a progress chip
+- [x] 4.3 Blend original and cleaned sound in the mixer by the amount, with original-only playback and a progress chip
       until ready; verify a test that amount 50 equals the average of both and that the cross-correlation peak of
       clean and original is at lag 0 ± 1 sample.
-- [ ] 4.4 Add the export rule (render missing copies, refuse on failure, `--allow-unprocessed`); expose
+- [x] 4.4 Add the export rule (render missing copies, refuse on failure, `--allow-unprocessed`); expose
       `ove audio denoise`, MCP `denoise_audio` and the Inspector slider; verify export tests for the missing, failed
       and allowed cases, an MCP contract test and a UI test; update `docs/cli`.
 

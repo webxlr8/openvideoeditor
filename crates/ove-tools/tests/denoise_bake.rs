@@ -1,6 +1,6 @@
-//! add-audio-intelligence 4.2: the DeepFilterNet3 bake on recorded speech in steady pink noise at 5 dB SNR. Runs when
-//! the model is installed in `OVE_MODELS_DIR` and `OVE_ONNXRUNTIME_LIB` names the runtime (else "skipped"); it never
-//! downloads in a test.
+//! add-audio-intelligence 4.2: the DeepFilterNet3 bake on recorded speech in steady pink noise at 5 dB SNR; 4.3: the
+//! mixer's blend of the original and the cleaned sound. Model tests run when the model is installed in
+//! `OVE_MODELS_DIR` and `OVE_ONNXRUNTIME_LIB` names the runtime (else "skipped"); they never download in a test.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -148,4 +148,189 @@ fn speech_in_noise_is_cleaned_and_stays_aligned() {
     assert!(reductions.iter().all(|r| *r >= 20.0), "{reductions:?}");
     assert!(speech_diffs.iter().all(|d| d.abs() <= 1.0), "{speech_diffs:?}");
     assert!(lag.abs() <= 1, "lag {lag}");
+}
+
+// add-audio-intelligence 4.3: the mixer blends the original and the cleaned sound by the amount.
+
+/// A project with one audio item `i` [0, `secs`) of `file` (content id `cid`), with this denoise amount.
+fn blend_doc(file: &Path, secs: f64, denoise: Option<f64>) -> ove_core::Document {
+    use serde_json::json;
+    let mut item =
+        json!({"id": "i", "trackId": "a", "type": "audio", "startTime": 0, "endTime": secs, "mediaItemId": "m"});
+    if let Some(d) = denoise {
+        item["denoise"] = json!(d);
+    }
+    let ops: Vec<ove_core::Op> = serde_json::from_value(json!([
+        {"op": "addTrack", "track": {"id": "a", "name": "A", "order": 0, "type": "audio"}},
+        {"op": "addMedia", "media": {"id": "m", "data": {"type": "audio", "fileName": "talk.wav", "duration": secs, "hasAudio": true}},
+         "entry": {"mediaId": "m", "nativePath": file.display().to_string(), "ownedByBundle": false, "contentId": "cid"}},
+        {"op": "addItem", "item": item}
+    ]))
+    .unwrap();
+    ove_core::ops::apply_batch(&ove_core::Document::new("p", "t", 1), &ops).unwrap().doc
+}
+
+/// The mix of the whole item before the limiter (stereo), and the items it played without their cleaned sound.
+fn mixed(bundle: &Path, doc: &ove_core::Document, frames: usize) -> (Vec<f32>, Vec<String>) {
+    let mut m = ove_render::audio::Mixer::new(Some(bundle));
+    let mut out = Vec::new();
+    // In blocks, as playback and export read it.
+    for k in (0..frames).step_by(4800) {
+        let n = (frames - k).min(4800);
+        out.extend(m.mix_raw(doc, (k as i64 * 1_000_000) / 48_000, n));
+    }
+    (out, m.unprocessed())
+}
+
+fn write_flac(path: &Path, x: &[f32]) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut f = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+    ove_analyze::flac::write(&mut f, x, 1, 48_000).unwrap();
+    std::io::Write::flush(&mut f).unwrap();
+}
+
+/// The lag (in samples, within ±`max`) at which `b` correlates best with `a` over `a[from..to]`.
+fn best_lag(a: &[f32], b: &[f32], from: usize, to: usize, max: i64) -> i64 {
+    let corr = |l: i64| -> f64 { (from..to).map(|i| a[i] as f64 * b[(i as i64 + l) as usize] as f64).sum::<f64>() };
+    (-max..=max).max_by(|x, y| corr(*x).total_cmp(&corr(*y))).unwrap()
+}
+
+#[test]
+fn amount_50_is_the_average_of_original_and_cleaned_and_missing_copies_play_the_original() {
+    let d = tempfile::tempdir().unwrap();
+    let bundle = d.path().join("p.ove");
+    std::fs::create_dir_all(&bundle).unwrap();
+    let n = 2 * 48_000;
+    // Original: a tone in pink noise. "Cleaned": the tone alone, a stand-in for the model's output.
+    let tone: Vec<f32> = (0..n).map(|i| 0.3 * (i as f32 * 440.0 * std::f32::consts::TAU / 48_000.0).sin()).collect();
+    let noise = pink(n, 3);
+    let noisy: Vec<f32> = tone.iter().zip(&noise).map(|(t, p)| t + 0.05 * p).collect();
+    let input = d.path().join("talk.wav");
+    wav(&input, &noisy);
+
+    // No cleaned copy yet: the item plays its original sound and the mixer says so.
+    let (pending, unprocessed) = mixed(&bundle, &blend_doc(&input, 2.0, Some(50.0)), n);
+    let (original, none) = mixed(&bundle, &blend_doc(&input, 2.0, None), n);
+    assert_eq!(pending, original, "until the copy is ready the original plays unchanged");
+    assert_eq!((unprocessed, none), (vec!["i".to_string()], Vec::<String>::new()));
+
+    write_flac(&ove_render::audio::clean_sound_path(&bundle, "cid"), &tone);
+    let (cleaned, u100) = mixed(&bundle, &blend_doc(&input, 2.0, Some(100.0)), n);
+    let (half, u50) = mixed(&bundle, &blend_doc(&input, 2.0, Some(50.0)), n);
+    assert!(u100.is_empty() && u50.is_empty());
+    let worst = half
+        .iter()
+        .zip(original.iter().zip(&cleaned))
+        .map(|(h, (o, c))| (h - 0.5 * (o + c)).abs())
+        .fold(0f32, f32::max);
+    eprintln!("amount 50 against the average of amounts 0 and 100: largest difference {worst:e}");
+    assert!(worst <= 1e-6, "{worst}");
+    // At 100 the item is the cleaned copy, aligned to the sample with the original (left channel).
+    let left = |v: &[f32]| v.iter().step_by(2).copied().collect::<Vec<f32>>();
+    let (o, c) = (left(&original), left(&cleaned));
+    let lag = best_lag(&o, &c, 4800, n - 4800, 48);
+    eprintln!("cross-correlation peak of cleaned against original: lag {lag} samples");
+    assert!(lag.abs() <= 1, "lag {lag}");
+    assert!(cleaned != original, "the cleaned copy is used");
+}
+
+#[test]
+fn the_baked_copy_blends_aligned_with_the_original() {
+    if !ready() {
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let bundle = d.path().join("p.ove");
+    let sp = speech();
+    let gap = 48_000;
+    let mut x = vec![0.0f32; sp.len() + 2 * gap];
+    x[gap..gap + sp.len()].copy_from_slice(&sp);
+    let noise = pink(x.len(), 11);
+    let noisy: Vec<f32> = x.iter().zip(&noise).map(|(s, p)| s + 0.02 * p).collect();
+    let input = d.path().join("talk.wav");
+    wav(&input, &noisy);
+    let clean = ove_render::audio::clean_sound_path(&bundle, "cid");
+    ove_tools::tools::audio_intel::bake_denoise(&input, &clean, &mut |_| true).unwrap().unwrap();
+    let secs = x.len() as f64 / 48_000.0;
+    let n = x.len();
+    let (original, _) = mixed(&bundle, &blend_doc(&input, secs, None), n);
+    let (cleaned, u) = mixed(&bundle, &blend_doc(&input, secs, Some(100.0)), n);
+    let (half, _) = mixed(&bundle, &blend_doc(&input, secs, Some(50.0)), n);
+    assert!(u.is_empty());
+    let left = |v: &[f32]| v.iter().step_by(2).copied().collect::<Vec<f32>>();
+    let (o, c) = (left(&original), left(&cleaned));
+    let lag = best_lag(&o, &c, gap, gap + sp.len(), 48);
+    let worst = half
+        .iter()
+        .zip(original.iter().zip(&cleaned))
+        .map(|(h, (o, c))| (h - 0.5 * (o + c)).abs())
+        .fold(0f32, f32::max);
+    let noise_db = rms_db(&o[gap / 4..3 * gap / 4]) - rms_db(&c[gap / 4..3 * gap / 4]);
+    eprintln!(
+        "baked copy in the mixer: lag {lag} samples, amount 50 off the average by {worst:e}, noise {noise_db:.1} dB lower"
+    );
+    assert!(lag.abs() <= 1, "lag {lag}");
+    assert!(worst <= 1e-6, "{worst}");
+}
+
+// add-audio-intelligence 4.4: what the export worker does before it renders.
+
+#[test]
+fn export_preparation_cleans_missing_copies_with_a_step_and_names_failures() {
+    use ove_render::ExportSettings;
+    use ove_render::export::Container;
+    let d = tempfile::tempdir().unwrap();
+    let bundle = d.path().join("p.ove");
+    std::fs::create_dir_all(&bundle).unwrap();
+    let wav_settings = ExportSettings::for_container(Container::Wav);
+
+    // A copy that cannot be made (unreadable sound): refused, naming the item, before any model is needed.
+    let bad = d.path().join("bad.wav");
+    std::fs::write(&bad, b"no sound here").unwrap();
+    let doc = blend_doc(&bad, 2.0, Some(70.0));
+    let e =
+        ove_tools::tools::audio_intel::clean_for_export(&doc, &bundle, &wav_settings, &mut |_, _| true).unwrap_err();
+    assert_eq!(e.code, "export.denoise");
+    assert!(e.message.contains("item i (“talk.wav”)"), "{}", e.message);
+    // Allowed: no error, and nothing made.
+    let allowed = ExportSettings { allow_unprocessed: true, ..wav_settings.clone() };
+    ove_tools::tools::audio_intel::clean_for_export(&doc, &bundle, &allowed, &mut |_, _| true).unwrap();
+    assert!(!ove_render::audio::clean_sound_path(&bundle, "cid").exists());
+    // Video-only exports have no sound to clean.
+    let silent = ExportSettings { audio: None, ..ExportSettings::default() };
+    ove_tools::tools::audio_intel::clean_for_export(&doc, &bundle, &silent, &mut |_, _| true).unwrap();
+
+    if !ready() {
+        return;
+    }
+    let good = d.path().join("talk.wav");
+    wav(&good, &speech());
+    let secs = speech().len() as f64 / 48_000.0;
+    let doc = blend_doc(&good, secs, Some(70.0));
+    // Cancelled from the progress callback: nothing written.
+    let e =
+        ove_tools::tools::audio_intel::clean_for_export(&doc, &bundle, &wav_settings, &mut |_, _| false).unwrap_err();
+    assert_eq!(e.code, "export.cancelled");
+    assert!(!ove_render::audio::clean_sound_path(&bundle, "cid").exists());
+    let mut steps = Vec::new();
+    let mut last = 0.0;
+    ove_tools::tools::audio_intel::clean_for_export(&doc, &bundle, &wav_settings, &mut |f, step| {
+        assert!(f >= last - 1e-9, "progress goes forward");
+        last = f;
+        if steps.last().is_none_or(|s: &String| s != step) {
+            steps.push(step.to_string());
+        }
+        true
+    })
+    .unwrap();
+    assert_eq!(steps, ["Cleaning the sound of talk.wav"]);
+    assert!(ove_render::audio::clean_sound_path(&bundle, "cid").is_file());
+    // Nothing left to do now.
+    let mut called = false;
+    ove_tools::tools::audio_intel::clean_for_export(&doc, &bundle, &wav_settings, &mut |_, _| {
+        called = true;
+        true
+    })
+    .unwrap();
+    assert!(!called);
 }

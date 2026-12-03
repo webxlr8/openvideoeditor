@@ -22,7 +22,7 @@ use crate::spec::{Arg, arg, req};
 const RANGE: &str = r#"{"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}"#;
 const SETTINGS: &str = r#"{"type": "object"}"#;
 
-pub const EXPORT_VIDEO_ABOUT: &str = "Render the timeline (or a range of it) to a video or audio file. Pick a `preset` (see `docs` topic `export`: \"YouTube 1080p\", \"ProRes 422 HQ master\", \"ProRes 4444 with alpha\", \"DNxHR HQ master\", \"Web VP9\", \"Audio WAV 24-bit\", …), or a `format` (mp4, mov, mkv, webm, m4a, wav, flac; default: the extension of `out`) with optional codec fields. HEVC and AV1 need a hardware encoder. Refused while placeholders are pending or media is offline, and for combinations that cannot be written (the error names the fields). Exports run one at a time in a queue shared with the app; the call returns a job id (use `job_status`, `cancel_job`), or the result with `wait`. `audioOnly` writes the mix alone; `loudness` normalises it to a target with a true-peak limit and the result reports loudness before and after. The result names the encoder used.";
+pub const EXPORT_VIDEO_ABOUT: &str = "Render the timeline (or a range of it) to a video or audio file. Pick a `preset` (see `docs` topic `export`: \"YouTube 1080p\", \"ProRes 422 HQ master\", \"ProRes 4444 with alpha\", \"DNxHR HQ master\", \"Web VP9\", \"Audio WAV 24-bit\", …), or a `format` (mp4, mov, mkv, webm, m4a, wav, flac; default: the extension of `out`) with optional codec fields. HEVC and AV1 need a hardware encoder. Refused while placeholders are pending or media is offline, and for combinations that cannot be written (the error names the fields). Exports run one at a time in a queue shared with the app; the call returns a job id (use `job_status`, `cancel_job`), or the result with `wait`. `audioOnly` writes the mix alone; `loudness` normalises it to a target with a true-peak limit and the result reports loudness before and after. Items with a denoise amount get their cleaned sound made first; if that fails the export fails naming the item, unless  (then the result lists them in ). The result names the encoder used.";
 
 pub const EXPORT_VIDEO_ARGS: &[Arg] = &[
     PROJECT,
@@ -62,6 +62,11 @@ pub const EXPORT_VIDEO_ARGS: &[Arg] = &[
         "backend",
         Str,
         "Compositing backend: auto (default; the GPU when its startup self-test matches the CPU reference), cpu or gpu",
+    ),
+    arg(
+        "allowUnprocessed",
+        Bool,
+        "Items whose denoise clean-up cannot be made export with their original sound instead of failing the export",
     ),
 ];
 
@@ -113,6 +118,11 @@ pub fn settings_from_args(a: &Args, out: &Path) -> Result<ExportSettings, Fail> 
             let range = s.range;
             s = ExportSettings { range, ..ExportSettings::for_container(c) };
         }
+    }
+    // `allowUnprocessed`: items whose speech clean-up cannot be made export with their original sound
+    // (add-audio-intelligence D9).
+    if a.has("allowUnprocessed") {
+        s.allow_unprocessed = a.bool("allowUnprocessed");
     }
     // `backend`: the compositing backend the export renders with (design D9).
     if let Some(b) = a.str("backend") {

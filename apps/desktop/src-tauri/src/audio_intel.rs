@@ -8,10 +8,11 @@ use ove_analyze::sync::SyncParams;
 use ove_analyze::sync_place::{self, BundleAudio, Mode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::projects::{ProjectView, edit, lock, serial};
+use crate::worker::relock;
 
 /// What to synchronise.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -184,6 +185,103 @@ pub async fn timeline_beats(app: AppHandle) -> AppResult<TimelineBeats> {
     .await
 }
 
+/// Bakes that failed in this run of the app, by content id, with why. They are not queued again until the person
+/// asks ("Try again").
+static FAILED: std::sync::Mutex<BTreeMap<String, String>> = std::sync::Mutex::new(BTreeMap::new());
+
+fn failure(cid: &str) -> Option<String> {
+    relock(&FAILED).get(cid).cloned()
+}
+
+/// Where an item's speech clean-up stands, for the Inspector's chip.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DenoiseStatus {
+    /// `off` (no amount), `ready`, `cleaning`, `waiting`, `failed` or `unavailable` (the media has no content id
+    /// yet, or the project no bundle).
+    pub state: String,
+    /// 0–1 while cleaning.
+    pub progress: Option<f64>,
+    /// Why cleaning failed.
+    pub error: Option<String>,
+}
+
+impl DenoiseStatus {
+    fn new(state: &str) -> Self {
+        DenoiseStatus { state: state.into(), progress: None, error: None }
+    }
+}
+
+/// The status of an item's cleaned sound: ready, the bake task's progress, or its failure. An item with an amount
+/// whose bake is not queued yet starts a media check, which queues it.
+fn denoise_status_of(app: &AppHandle, item_id: &str) -> AppResult<DenoiseStatus> {
+    let state = app.state::<crate::AppState>();
+    let (doc, bundle) = {
+        let g = lock(&state.projects.open)?;
+        let project = g.as_ref().ok_or_else(|| AppError::new(ErrorCode::NotFound, "No project is open."))?;
+        (project.doc().clone(), project.bundle().to_path_buf())
+    };
+    let item = doc.item(item_id).ok_or_else(|| AppError::new(ErrorCode::NotFound, "That item no longer exists."))?;
+    if ove_render::audio::denoise_amount(item) <= 0.0 {
+        return Ok(DenoiseStatus::new("off"));
+    }
+    let Some(clean) = ove_render::audio::clean_sound_for(&doc, Some(&bundle), item) else {
+        return Ok(DenoiseStatus::new("unavailable"));
+    };
+    if clean.is_file() {
+        return Ok(DenoiseStatus::new("ready"));
+    }
+    if let Some(info) = state.tasks.find_key(&format!("denoise:{}", clean.display())).and_then(|id| state.tasks.get(id))
+    {
+        let mut s =
+            DenoiseStatus::new(if info.state == ove_tasks::TaskState::Running { "cleaning" } else { "waiting" });
+        s.progress = info.progress;
+        return Ok(s);
+    }
+    let cid = item
+        .media_id()
+        .and_then(|m| doc.registry.get(m))
+        .and_then(|e| e.fields.get("contentId")?.as_str().map(str::to_string))
+        .unwrap_or_default();
+    if let Some(error) = failure(&cid) {
+        return Ok(DenoiseStatus { state: "failed".into(), progress: None, error: Some(error) });
+    }
+    crate::projects::refresh_media(app);
+    Ok(DenoiseStatus::new("waiting"))
+}
+
+/// Where the selected item's speech clean-up stands (the Inspector's denoise chip).
+#[tauri::command]
+#[specta::specta]
+pub async fn denoise_status(app: AppHandle, item_id: String) -> AppResult<DenoiseStatus> {
+    crate::worker::blocking("denoise_status", move || denoise_status_of(&app, &item_id)).await
+}
+
+/// Forgets a failed clean-up of the item's media and queues it again.
+#[tauri::command]
+#[specta::specta]
+pub async fn retry_denoise(app: AppHandle, item_id: String) -> AppResult<DenoiseStatus> {
+    crate::worker::blocking("retry_denoise", move || retry_denoise_of(&app, &item_id)).await
+}
+
+fn retry_denoise_of(app: &AppHandle, item_id: &str) -> AppResult<DenoiseStatus> {
+    {
+        let state = app.state::<crate::AppState>();
+        let g = lock(&state.projects.open)?;
+        let project = g.as_ref().ok_or_else(|| AppError::new(ErrorCode::NotFound, "No project is open."))?;
+        let doc = project.doc();
+        if let Some(cid) = doc
+            .item(item_id)
+            .and_then(|i| i.media_id())
+            .and_then(|m| doc.registry.get(m))
+            .and_then(|e| e.fields.get("contentId")?.as_str())
+        {
+            relock(&FAILED).remove(cid);
+        }
+    }
+    denoise_status_of(app, item_id)
+}
+
 /// The media files that need a cleaned copy: online media used by an item with a denoise amount above 0 and no
 /// cached cleaned copy yet, as (content id, file, seconds).
 pub fn denoise_needed(
@@ -200,7 +298,10 @@ pub fn denoise_needed(
             let mid = i.media_id()?;
             let e = doc.registry.get(mid).filter(|_| online.contains(mid))?;
             let cid = e.fields.get("contentId")?.as_str()?.to_string();
-            if !seen.insert(cid.clone()) || ove_tools::tools::audio_intel::wet_path(bundle, &cid).is_file() {
+            if !seen.insert(cid.clone())
+                || ove_tools::tools::audio_intel::wet_path(bundle, &cid).is_file()
+                || failure(&cid).is_some()
+            {
                 return None;
             }
             let secs = doc.project.media.get(mid).and_then(|m| m.data()?.get("duration")?.as_f64()).unwrap_or(60.0);
@@ -240,11 +341,13 @@ pub fn queue_denoise(
             });
             match r {
                 Ok(Some(_)) => {
+                    relock(&FAILED).remove(&cid);
                     done(&cid, true);
                     Ok(())
                 }
                 Ok(None) => Err(TaskError::Cancelled),
                 Err(e) => {
+                    relock(&FAILED).insert(cid.clone(), e.message.clone());
                     done(&cid, false);
                     Err(TaskError::Failed(format!("The sound of “{name}” could not be cleaned: {}", e.message)))
                 }
@@ -293,6 +396,13 @@ mod tests {
         std::fs::create_dir_all(wet.parent().unwrap()).unwrap();
         std::fs::write(&wet, b"x").unwrap();
         assert!(denoise_needed(&bundle, &d, &online).is_empty(), "a cleaned copy is not made again");
+        // A failed bake is not queued again until the person asks.
+        let d = doc(&file, "cid-failed", &[50.0]);
+        assert_eq!(denoise_needed(&bundle, &d, &online).len(), 1);
+        relock(&FAILED).insert("cid-failed".into(), "the model could not be loaded".into());
+        assert!(denoise_needed(&bundle, &d, &online).is_empty());
+        relock(&FAILED).remove("cid-failed");
+        assert_eq!(denoise_needed(&bundle, &d, &online).len(), 1);
     }
 
     #[test]

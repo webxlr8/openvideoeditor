@@ -138,7 +138,7 @@ pub enum AudioCmd {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Set the speech clean-up amount of items (not applied yet: playback and export use the original sound).
+    /// Set the speech clean-up amount of items (a blend of the original and a cleaned copy made in the background).
     Denoise {
         project: String,
         /// Item ids or track ids/names, comma-separated.

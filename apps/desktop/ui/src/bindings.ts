@@ -235,6 +235,10 @@ export const commands = {
 	 *  downloaded). Nothing is written into the project.
 	 */
 	timelineBeats: () => typedError<TimelineBeats, AppError>(__TAURI_INVOKE("timeline_beats")),
+	/**  Where the selected item's speech clean-up stands (the Inspector's denoise chip). */
+	denoiseStatus: (itemId: string) => typedError<DenoiseStatus_Serialize, AppError>(__TAURI_INVOKE("denoise_status", { itemId })),
+	/**  Forgets a failed clean-up of the item's media and queues it again. */
+	retryDenoise: (itemId: string) => typedError<DenoiseStatus_Serialize, AppError>(__TAURI_INVOKE("retry_denoise", { itemId })),
 	/**
 	 *  Save dialog for the export destination; `extension` is the container's (`mp4` when `None`). `None` when
 	 *  cancelled.
@@ -1147,6 +1151,35 @@ export type CrashReport = {
 	seen: boolean,
 };
 
+/**  Where an item's speech clean-up stands, for the Inspector's chip. */
+export type DenoiseStatus = DenoiseStatus_Serialize | DenoiseStatus_Deserialize;
+
+/**  Where an item's speech clean-up stands, for the Inspector's chip. */
+export type DenoiseStatus_Deserialize = {
+	/**
+	 *  `off` (no amount), `ready`, `cleaning`, `waiting`, `failed` or `unavailable` (the media has no content id
+	 *  yet, or the project no bundle).
+	 */
+	state: string,
+	/**  0–1 while cleaning. */
+	progress?: number | null,
+	/**  Why cleaning failed. */
+	error?: string | null,
+};
+
+/**  Where an item's speech clean-up stands, for the Inspector's chip. */
+export type DenoiseStatus_Serialize = {
+	/**
+	 *  `off` (no amount), `ready`, `cleaning`, `waiting`, `failed` or `unavailable` (the media has no content id
+	 *  yet, or the project no bundle).
+	 */
+	state: string,
+	/**  0–1 while cleaning. */
+	progress: number | null,
+	/**  Why cleaning failed. */
+	error: string | null,
+};
+
 /**  Everything the diagnostics overlay shows. */
 export type Diagnostics = Diagnostics_Serialize | Diagnostics_Deserialize;
 
@@ -1355,6 +1388,10 @@ export type ExportJobView_Deserialize = {
 	secondsTaken?: number | null,
 	/**  "Loudness −14.0 LUFS (was −22.3)" when the export normalised loudness. */
 	loudness?: string | null,
+	/**  What a running job does before it renders ("Cleaning the sound of talk.mov"). */
+	step?: string | null,
+	/**  Items exported with their original sound because their denoise clean-up could not be made. */
+	unprocessed: string[],
 	form: ExportForm_Deserialize,
 	/**  Set for a project package job: what it copied, once done. */
 	package?: PackageJobView | null,
@@ -1389,6 +1426,10 @@ export type ExportJobView_Serialize = {
 	secondsTaken: number | null,
 	/**  "Loudness −14.0 LUFS (was −22.3)" when the export normalised loudness. */
 	loudness: string | null,
+	/**  What a running job does before it renders ("Cleaning the sound of talk.mov"). */
+	step: string | null,
+	/**  Items exported with their original sound because their denoise clean-up could not be made. */
+	unprocessed: string[],
 	form: ExportForm_Serialize,
 	/**  Set for a project package job: what it copied, once done. */
 	package: PackageJobView | null,

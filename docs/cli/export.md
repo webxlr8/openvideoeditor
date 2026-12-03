@@ -8,7 +8,7 @@ same settings.
 ove export <project> <out> [--preset <name>] [--format <container>] [--video-codec <codec>] [--profile <p>]
            [--bit-depth <8|10|12>] [--quality <level>] [--alpha] [--audio-codec <codec>] [--audio-bit-depth <16|24>]
            [--range <start-end>] [--size <height|match>] [--height <px>] [--fps <n>] [--audio-only]
-           [--loudness off|-14|-16|-23|-24] [--backend auto|cpu|gpu] [--detach] [--json]
+           [--loudness off|-14|-16|-23|-24] [--backend auto|cpu|gpu] [--allow-unprocessed] [--detach] [--json]
 ```
 
 ## Settings
@@ -98,6 +98,12 @@ are not available yet".
   gains `"loudness": {"targetLufs", "beforeLufs", "beforeTruePeakDbtp", "afterLufs", "afterTruePeakDbtp", "gainDb",
   "silent"}` (`beforeLufs`/`afterLufs` are `null` for silence). Queued exports carry the target and report it in the
   job result.
+- Items with a denoise amount (`ove audio denoise`) export with their cleaned sound. The export worker first makes
+  any cleaned copy that is not there yet; while it does, the job reports a step (`"step": "Cleaning the sound of
+  talk.wav"` in the job and in the progress lines), and the Exports panel shows it. If a copy cannot be made, the
+  job fails with code `export.denoise`, the message names the item, and no file is written.
+  `--allow-unprocessed` (MCP `allowUnprocessed`) exports such items with their original sound instead, and the
+  result lists them in `"unprocessed": ["<item id>", …]`.
 - Every export, with or without a target, keeps the mix's true peak at or under −1 dBTP (look-ahead true-peak
   limiter; quieter audio passes through unchanged).
 - `ove audio loudness <project> --timeline` measures the timeline mix without exporting.

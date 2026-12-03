@@ -20,7 +20,7 @@ pub(crate) use imp::bundle_audio;
 pub use imp::sync_items;
 
 #[cfg(feature = "media")]
-pub use bake_imp::{BakeStats, bake_denoise, wet_path};
+pub use bake_imp::{BakeStats, bake_denoise, clean_for_export, wet_path};
 
 /// Speech clean-up bake (design D8): the media's sound through DeepFilterNet3, delay-compensated, written once to
 /// `cache/audio/<contentId>_dfn3.flac`.
@@ -33,9 +33,9 @@ mod bake_imp {
 
     use super::*;
 
-    /// Where a media file's cleaned sound is cached.
+    /// Where a media file's cleaned sound is cached (the mixer reads it from there).
     pub fn wet_path(bundle: &Path, content_id: &str) -> PathBuf {
-        bundle.join("cache").join("audio").join(format!("{content_id}_dfn3.flac"))
+        ove_render::audio::clean_sound_path(bundle, content_id)
     }
 
     /// What one bake measured.
@@ -182,14 +182,19 @@ mod bake_imp {
         let dir = out.parent().ok_or_else(|| Fail::new("internal", "no cache folder"))?;
         std::fs::create_dir_all(dir).map_err(|e| Fail::new("io", e.to_string()))?;
         let seconds = clean.len() as f64 / denoise::RATE as f64;
-        // Our own FLAC writer: the app's LGPL FFmpeg build decodes FLAC but cannot encode it.
-        let part = out.with_extension("flac.part");
+        // Our own FLAC writer: the app's LGPL FFmpeg build decodes FLAC but cannot encode it. The part file is this
+        // process's own: the app and an export worker may clean the same file at once.
+        let part = out.with_extension(format!("flac.{}.part", std::process::id()));
         let written = (|| -> std::io::Result<()> {
             let mut f = std::io::BufWriter::new(std::fs::File::create(&part)?);
             ove_analyze::flac::write(&mut f, &clean, 1, denoise::RATE)?;
             std::io::Write::flush(&mut f)?;
             drop(f);
-            std::fs::rename(&part, out)
+            match std::fs::rename(&part, out) {
+                // Another process finished the same copy first (and it may be open for playback).
+                Err(_) if out.is_file() => std::fs::remove_file(&part),
+                r => r,
+            }
         })();
         if let Err(e) = written {
             let _ = std::fs::remove_file(&part);
@@ -197,6 +202,78 @@ mod bake_imp {
         }
         progress(1.0);
         Ok(Some(BakeStats { seconds, compute_seconds }))
+    }
+
+    /// Makes the cleaned copies an export of `doc` with `settings` needs before it renders (design D9): every
+    /// audible item in the export's range with a denoise amount and no cleaned copy. `progress` gets the fraction
+    /// done and what is being cleaned, and returns false to cancel (then `export.cancelled`). A copy that cannot be
+    /// made fails with `export.denoise`, naming the item, unless the settings allow unprocessed sound: then the item
+    /// is skipped, and the export lists it as unprocessed.
+    pub fn clean_for_export(
+        doc: &ove_core::Document,
+        bundle: &Path,
+        settings: &ove_render::ExportSettings,
+        progress: &mut dyn FnMut(f64, &str) -> bool,
+    ) -> Result<(), Fail> {
+        // Settings the export refuses anyway are left to it, with its own message.
+        let Ok(p) = ove_render::export::prepare(doc, Some(bundle), settings) else { return Ok(()) };
+        if p.plan.audio.is_none() {
+            return Ok(());
+        }
+        let missing = ove_render::audio::uncleaned(doc, Some(bundle), p.start, p.end);
+        let mut todo: Vec<(PathBuf, Vec<&ove_render::audio::Uncleaned>)> = Vec::new();
+        for u in &missing {
+            let Some(clean) = &u.clean else {
+                if settings.allow_unprocessed {
+                    continue;
+                }
+                return Err(unprocessed(
+                    doc,
+                    u,
+                    "its media file has not been identified yet (open the project in the app once)",
+                ));
+            };
+            match todo.iter_mut().find(|(c, _)| c == clean) {
+                Some((_, items)) => items.push(u),
+                None => todo.push((clean.clone(), vec![u])),
+            }
+        }
+        let n = todo.len().max(1) as f64;
+        for (k, (clean, items)) in todo.iter().enumerate() {
+            let u = items[0];
+            let Some(source) = ove_render::sources::media_path(doc, Some(bundle), &u.media_id) else { continue };
+            let name = file_name(doc, u);
+            let step = format!("Cleaning the sound of {name}");
+            if !progress(k as f64 / n, &step) {
+                return Err(Fail::new("export.cancelled", "the export was cancelled"));
+            }
+            match bake_denoise(&source, clean, &mut |f| progress((k as f64 + f) / n, &step)) {
+                Ok(Some(_)) => {}
+                Ok(None) => return Err(Fail::new("export.cancelled", "the export was cancelled")),
+                Err(e) if settings.allow_unprocessed => {
+                    tracing::warn!(item = %u.item, error = %e.message, "exporting the original sound");
+                }
+                Err(e) => return Err(unprocessed(doc, u, &e.message)),
+            }
+        }
+        Ok(())
+    }
+
+    fn file_name(doc: &ove_core::Document, u: &ove_render::audio::Uncleaned) -> String {
+        doc.project.media.get(&u.media_id).and_then(|m| m.file_name()).unwrap_or(&u.media_id).to_string()
+    }
+
+    fn unprocessed(doc: &ove_core::Document, u: &ove_render::audio::Uncleaned, why: &str) -> Fail {
+        Fail::new(
+            "export.denoise",
+            format!(
+                "the sound of item {} (“{}”) could not be cleaned: {why}; export again with unprocessed sound allowed \
+                 (--allow-unprocessed) to use its original sound",
+                u.item,
+                file_name(doc, u)
+            ),
+        )
+        .details(serde_json::json!({"item": u.item, "mediaId": u.media_id}))
     }
 }
 
@@ -379,9 +456,8 @@ mod beats_imp {
     }
 }
 
-/// What every denoise receipt says until the clean-up render and the mixer blend land.
-pub const DENOISE_NOT_APPLIED: &str =
-    "denoise is stored but not applied yet: playback and export still use the original sound";
+/// What every denoise receipt says: how the amount takes effect (add-audio-intelligence D8, D9).
+pub const DENOISE_NOTE: &str = "the cleaned sound is made once per media file in the background (the app, or the export before it renders); until it is ready, playback uses the original sound";
 
 /// `denoise_audio`: sets the denoise amount (0–100) of video and audio items, or clears it with `off`, as one
 /// revision.
@@ -417,9 +493,9 @@ pub fn denoise_audio(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
         }
         let what = if amount == 0.0 { "off".to_string() } else { format!("{amount}") };
         let rev = w.apply(ops, format!("denoise {what} on {}", crate::fail::plural(ids.len(), "item")))?;
-        let v = json!({"rev": rev, "items": ids, "amount": amount, "applied": false, "note": DENOISE_NOT_APPLIED});
+        let v = json!({"rev": rev, "items": ids, "amount": amount, "applied": true, "note": DENOISE_NOTE});
         let text = format!(
-            "rev {rev}: denoise {what} on {}{}; {DENOISE_NOT_APPLIED}",
+            "rev {rev}: denoise {what} on {}{}; {DENOISE_NOTE}",
             crate::fail::plural(ids.len(), "item"),
             crate::ctx::via(w)
         );

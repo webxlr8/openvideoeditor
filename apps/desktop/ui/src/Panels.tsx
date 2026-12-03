@@ -1039,6 +1039,16 @@ function ExportJobRow({
           <div className="xp-progress-bar" style={{ width: `${((job.progress ?? 0) * 100).toFixed(1)}%` }} />
         </div>
       )}
+      {job.status === "running" && job.step && (
+        <span className="muted" data-testid="export-job-step">
+          {job.step}
+        </span>
+      )}
+      {job.status === "done" && job.unprocessed.length > 0 && (
+        <span className="xp-error" data-testid="export-job-unprocessed">
+          Original sound (not cleaned): {job.unprocessed.join(", ")}
+        </span>
+      )}
       {job.status === "done" && (
         <span className="muted">
           {job.encoder}

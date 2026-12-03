@@ -235,6 +235,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             ducking::duck_audio,
             audio_intel::sync_items,
             audio_intel::timeline_beats,
+            audio_intel::denoise_status,
+            audio_intel::retry_denoise,
             exporting::choose_export_path,
             exporting::reveal_path,
             edits::item_detail,

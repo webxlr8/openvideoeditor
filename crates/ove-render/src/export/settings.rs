@@ -482,6 +482,10 @@ pub struct ExportSettings {
     /// Compositing backend: `auto`, `cpu` or `gpu`; `None` is the program's default (design D9).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backend: Option<String>,
+    /// Export items whose speech clean-up (denoise) could not be made with their original sound instead of refusing
+    /// (add-audio-intelligence D9); the result lists them as unprocessed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub allow_unprocessed: bool,
 }
 
 impl Default for ExportSettings {
@@ -499,6 +503,7 @@ impl Default for ExportSettings {
             loudness: None,
             encoder: None,
             backend: None,
+            allow_unprocessed: false,
         }
     }
 }
