@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **386 done**, **222 open**.
+Tasks across all changes: **387 done**, **222 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -74,7 +74,7 @@ Tasks across all changes: **386 done**, **222 open**.
 | 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 16 | 4 |
 | 🟡 | Captions | `add-captions` | 3 | 2 |
 | ⬜ | Color management and subject mattes | `add-color-management-and-subject-mattes` | 0 | 19 |
-| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 6 | 18 |
+| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 7 | 18 |
 | 🟡 | Distribution | `add-distribution` | 3 | 2 |
 | 🟡 | Edit planners and links | `add-edit-planners-and-links` | 20 | 3 |
 | 🟡 | Effects and color | `add-effects-and-color` | 2 | 3 |
@@ -193,7 +193,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 5.3 If candidate 1 fails any placement or performance scenario on an OS, implement candidate 2, then candidate 3, for that OS behind the same viewer interface; verify the same tests. Record each …
 - [ ] 5.4 Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar, timecode entry, loop) and the diagnostics overlay; verify every media-playback transport …
 - [ ] 6.1 Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md Results and …
-- [ ] 6.2 Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
+- [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
 - [ ] 6.3 Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start.
 
 #### Distribution (`add-distribution`)

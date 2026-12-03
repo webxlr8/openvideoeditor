@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, TryRecvError, TrySendError, channel, sync_channel};
 use std::time::Duration;
 
@@ -53,6 +53,8 @@ enum Ctl {
     Seek(i64, u64),
     /// Render with this document from now on (a transient preview; the duration stays).
     Doc(Arc<Document>),
+    /// Stop rendering ahead and close the decoders until the next seek (an idle preview, see [`TimelineSource::park`]).
+    Park,
 }
 
 /// Renders frames from a position forward on its own thread.
@@ -68,6 +70,10 @@ pub struct TimelineSource {
     pub render_ms: Arc<AtomicU64>,
     /// The compositing backend and why, for diagnostics ("GPU, <adapter>" or "CPU — <reason>").
     pub backend: Arc<std::sync::Mutex<String>>,
+    /// Parked: nothing is rendered ahead and the decoders are closed until the next seek.
+    parked: bool,
+    /// The renderer has filled its queue (or reached the end) since the last seek.
+    ahead: Arc<AtomicBool>,
 }
 
 impl TimelineSource {
@@ -78,12 +84,24 @@ impl TimelineSource {
         let render_ms = Arc::new(AtomicU64::new(0));
         let done = Arc::new(AtomicU64::new(0));
         let backend = Arc::new(std::sync::Mutex::new("starting".to_string()));
+        let ahead = Arc::new(AtomicBool::new(false));
         let end_us = doc.duration();
-        let (g, rm, dn, be) = (generation.clone(), render_ms.clone(), done.clone(), backend.clone());
+        let (g, rm, dn, be, ah) = (generation.clone(), render_ms.clone(), done.clone(), backend.clone(), ahead.clone());
         let _ = crate::worker::spawn_contained("timeline render", move || {
-            render_loop(doc, bundle, ctl_rx, tx, g, Diag { render_ms: rm, backend: be }, dn)
+            render_loop(doc, bundle, ctl_rx, tx, g, Diag { render_ms: rm, backend: be, ahead: ah }, dn)
         });
-        TimelineSource { ctl: ctl_tx, frames: rx, generation, done, end_us, sent_eof: false, render_ms, backend }
+        TimelineSource {
+            ctl: ctl_tx,
+            frames: rx,
+            generation,
+            done,
+            end_us,
+            sent_eof: false,
+            render_ms,
+            backend,
+            parked: false,
+            ahead,
+        }
     }
 
     pub fn duration_us(&self) -> i64 {
@@ -94,12 +112,37 @@ impl TimelineSource {
     pub fn set_doc(&mut self, doc: Arc<Document>) {
         let _ = self.ctl.send(Ctl::Doc(doc));
     }
+
+    /// Gives an idle preview's memory back: the frames rendered ahead are dropped, the renderer stops rendering ahead
+    /// and closes its decoders (about 100 MB each for 4K). The next [`FrameSource::seek`] resumes; the player waits
+    /// for that frame before its clock runs, so resuming costs latency, not dropped frames. Calling it again while
+    /// parked only drops a frame that was already on its way.
+    pub fn park(&mut self) {
+        if !self.parked {
+            self.parked = true;
+            self.ahead.store(false, Ordering::SeqCst);
+            // Frames rendered for the old generation are dropped by the renderer instead of being sent.
+            self.generation.fetch_add(1, Ordering::SeqCst);
+            let _ = self.ctl.send(Ctl::Park);
+        }
+        while self.frames.try_recv().is_ok() {}
+    }
+
+    pub fn is_parked(&self) -> bool {
+        self.parked
+    }
+
+    /// The renderer has filled its queue ahead of the play head (or rendered through the end) since the last seek.
+    pub fn is_ahead(&self) -> bool {
+        self.ahead.load(Ordering::SeqCst)
+    }
 }
 
-/// What the render loop reports for the diagnostics overlay.
+/// What the render loop reports: diagnostics for the overlay, and whether it is ahead of the play head.
 struct Diag {
     render_ms: Arc<AtomicU64>,
     backend: Arc<std::sync::Mutex<String>>,
+    ahead: Arc<AtomicBool>,
 }
 
 fn render_loop(
@@ -130,6 +173,10 @@ fn render_loop(
                     next = Some(frame_at(t, fps));
                 }
                 Ok(Ctl::Doc(d)) => doc = d,
+                Ok(Ctl::Park) => {
+                    next = None;
+                    renderer.release_media();
+                }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
             }
@@ -141,6 +188,7 @@ fn render_loop(
                     next = Some(frame_at(t, fps));
                 }
                 Ok(Ctl::Doc(d)) => doc = d,
+                Ok(Ctl::Park) => renderer.release_media(),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                 Err(_) => return,
             }
@@ -149,6 +197,9 @@ fn render_loop(
         let pts = frame_us(i, fps);
         if pts >= end.max(1) {
             done.store(gen_now + 1, Ordering::SeqCst);
+            if generation.load(Ordering::SeqCst) == gen_now {
+                diag.ahead.store(true, Ordering::SeqCst);
+            }
             next = None;
             continue;
         }
@@ -171,6 +222,7 @@ fn render_loop(
                     if generation.load(Ordering::Relaxed) != gen_now {
                         break;
                     }
+                    diag.ahead.store(true, Ordering::SeqCst);
                     frame = f;
                     std::thread::sleep(Duration::from_millis(3));
                 }
@@ -185,6 +237,8 @@ impl FrameSource for TimelineSource {
     type Frame = TimelineFrame;
 
     fn seek(&mut self, t_us: i64) {
+        self.parked = false;
+        self.ahead.store(false, Ordering::SeqCst);
         let g = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         while self.frames.try_recv().is_ok() {}
         self.sent_eof = false;
@@ -220,6 +274,60 @@ pub fn to_viewer(f: &TimelineFrame) -> ove_gpu::VideoFrame {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn text_doc() -> Arc<Document> {
+        use ove_core::ops::{Op, apply_batch};
+        use serde_json::json;
+        let ops = vec![
+            Op::AddTrack { track: json!({"id": "t", "name": "T", "order": 0, "type": "video"}) },
+            Op::AddItem {
+                item: json!({"id": "x", "trackId": "t", "type": "text", "startTime": 0, "endTime": 4, "textContent": "HI", "fontSize": 100, "color": "#ffffff"}),
+            },
+        ];
+        Arc::new(apply_batch(&Document::new("p", "P", 1), &ops).unwrap().doc)
+    }
+
+    fn wait_frame(src: &mut TimelineSource) -> TimelineFrame {
+        let started = std::time::Instant::now();
+        loop {
+            match src.poll() {
+                SourcePoll::Frame(f) => return f,
+                SourcePoll::Pending if started.elapsed() < Duration::from_secs(20) => {
+                    std::thread::sleep(Duration::from_millis(5))
+                }
+                other => panic!("no frame: {}", matches!(other, SourcePoll::Pending)),
+            }
+        }
+    }
+
+    #[test]
+    fn a_parked_preview_drops_its_frames_renders_nothing_and_resumes_on_seek() {
+        let bundle = tempfile::tempdir().unwrap();
+        let mut src = TimelineSource::new(text_doc(), bundle.path().to_path_buf());
+        assert_eq!(wait_frame(&mut src).pts_us, 0);
+        // The renderer fills its queue ahead of the play head.
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(src.is_ahead(), "the queue is full");
+        src.park();
+        assert!(src.is_parked());
+        assert!(!src.is_ahead());
+        // A frame already on its way when the renderer got the request is dropped by the next park call.
+        std::thread::sleep(Duration::from_millis(300));
+        src.park();
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(src.frames.try_recv().is_err(), "nothing is rendered ahead while parked");
+        assert!(matches!(src.poll(), SourcePoll::Pending));
+        // A seek resumes at the frame asked for.
+        src.seek(1_000_000);
+        assert!(!src.is_parked());
+        assert_eq!(wait_frame(&mut src).pts_us, frame_us(30, 30.0));
+        assert_eq!(wait_frame(&mut src).pts_us, frame_us(31, 30.0), "and renders ahead again");
+        let started = std::time::Instant::now();
+        while !src.is_ahead() && started.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(src.is_ahead(), "ahead again once its queue is full: a deferred play may start");
+    }
 
     #[test]
     fn the_gpu_previews_at_1080_lines() {
