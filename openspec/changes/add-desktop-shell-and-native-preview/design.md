@@ -405,8 +405,8 @@ second, smaller preview resolution, or decoding to the GPU), not more trimming.
   30 fps, 4 s, made by `tests/media/media.py`); any clip up to 1920×1080 must stay inside it too.
 - **Ratchet:** `ove-desktop.exe` plus its WebView2 processes <= 300 MB (measured 264–268 MB). Not the product budget;
   WebView2 alone holds about 110 MB with a project open.
-- **Open work:** a 3840×2160 clip: 267 MB for `ove-desktop.exe` (308–311 MB by the page walk), 376 MB with WebView2,
-  over the budget (see the idle release below).
+- **4K:** a 3840×2160 clip took 267 MB for `ove-desktop.exe` (308–311 MB by the page walk), 376 MB with WebView2.
+  With the idle release below it is 111–113 MB after the 10 s park timeout; before the timeout it is still 291 MB.
 - **CI:** the release workflow runs the check in its real-Windows job with `continue-on-error: true` until it has
   run once on a hosted runner. Those runners have no GPU: the viewer uses WARP (software D3D12) and the compositor the
   CPU, whose idle memory was never measured. Make the step a gate (remove `continue-on-error`) after that first run,
@@ -428,4 +428,46 @@ alternating runs (fps = source frames / wall time):
 The first rounds ran while other builds loaded the machine (the low numbers on both sides). Four threads are not
 slower: export is bound by compositing and encoding (about 30 fps), proxies by the encoder. So export and proxies keep
 the same rule as playback, and `DecoderOptions` has no thread hint.
+
+### Decoder LRU trim and idle release (2026-12-03)
+
+Reference PC, release builds, private working set of `ove-desktop.exe` (Windows' figure, as `tools/idle-memory.py`
+reads it). Other workers were building on the machine, so dropped-frame counts vary from run to run; runs were
+interleaved to compare builds under the same load.
+
+- **LRU trim.** The renderer closes a decoder not used for `KEEP_DECODER_FRAMES` (30) rendered frames. Before, it
+  closed only decoders unused for 240 requests, checked every 120 frames, so playing a timeline through kept one
+  decoder per clip. Closing runs on a thread of its own: closing a 4K decoder joins FFmpeg's frame threads and frees
+  about 100 MB, which must not hold up a frame (with closing on the render thread one run dropped 6 frames where the
+  old build dropped none).
+- **Idle release.** A timeline preview left paused for 10 s with nothing waiting is parked: the frames rendered ahead
+  are dropped and the decoders closed (`TimelineSource::park`). The next transport command seeks to the frame shown,
+  so the player waits for that frame before its clock runs; a play request is also held until the renderer has filled
+  its 4-frame queue again (at most 1 s), so playback starts with the usual lead. Log lines: "timeline preview parked",
+  "resumed: first frame", "resumed: playing".
+
+| Case | Before (dcfc156 + earlier changes) | After |
+|---|---|---|
+| 3840×2160 clip open, 5 s idle | 289 MB | 291 MB (not parked yet) |
+| 3840×2160 clip open, 15–20 s idle | 267–270 MB | **111–113 MB** (with WebView2 220–224 MB) |
+| 320×180 clip open, 15–20 s idle | 153–156 MB | **104–112 MB** (with WebView2 216–225 MB) |
+| Five 4K60 clips played 4.5 s, 3 s after stop | 779–818 MB | 446–470 MB |
+| Same, 20 s after stop | 751–764 MB | 127–134 MB |
+
+Playback, five 4K60 clips in a row, 4.5 s, dropped frames per run:
+- Without a park (play 2 s after opening), interleaved: old build 60, 53, 61, 0, 0; new build (LRU) 19, 2, 0, 0, 0.
+  All such runs of the new build: 4 of 18 dropped frames (2, 8, 19, 60). The LRU trim does not cost frames.
+- First frame after a resume: 56–76 ms at 4K (decoder open and seek), 36–42 ms for 320×180 + 720p clips; playing
+  starts 218–320 ms after the request (queue filled).
+- Play after 20 s idle (the new build parks, the old one does not), interleaved: old build 0, 0, 0, 36, 93; new build
+  0, 34, 5, 82, 87 (the last two rounds under load for both). All resume runs of the new build: 10 of 19 dropped
+  frames (5 to 92; 82, 87 and 92 during load spikes), against 4 of 18 runs without a park. A wait of at least 1.5 s
+  before playing: 2, 0, 0, 0, 0, against 7, 0, 0 without it, too few runs on a loaded machine to tell, and too long a
+  delay to adopt. **Open:** on this machine a resumed 4K preview is more likely to drop frames in its first seconds
+  than a warm one. The 4K compositing is close to real time here (26–45 ms per frame at 30 fps, logged), so any extra
+  work early in playback shows; a 320×180 + 720p timeline dropped none after a resume (2 runs). To be measured on a
+  quiet machine before alpha.3; if it holds, options are a longer park timeout, keeping the decoder of the clip under
+  the play head (about 100 MB at 4K), or a longer queue for the first second after a resume.
+- `idle-memory.py` measures after 15 s, past the park timeout, so it reads the parked state (with `--idle 5`, the
+  state before: 167 MB for 320×180, 291 MB for 4K).
 
