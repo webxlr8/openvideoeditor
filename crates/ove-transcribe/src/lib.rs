@@ -3,6 +3,7 @@
 //! filler lists, the cache and voice activity through the shared runtime (add-transcript-editing) build without the
 //! recognition library: turn off the default `recognize` feature for tools that only read transcripts.
 
+pub mod align;
 pub mod cache;
 pub mod captions;
 pub mod cuts;
