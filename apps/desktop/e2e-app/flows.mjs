@@ -1016,6 +1016,8 @@ export const FLOWS = [
         });
       }
       await app.click("snap-toggle");
+      // Back to the timeline in the viewer for the flows that follow.
+      await app.click("preview-timeline");
     },
   },
 
@@ -2202,7 +2204,7 @@ export const FLOWS = [
           return q.structuredContent.quoteId;
         };
         const postsBefore = fal.posts();
-        const revBefore = (await app.invoke("project_history")).length;
+        const revBefore = (await app.project()).rev;
 
         // The agent confirms its quote; the person sees the card and declines.
         const declined = mcp.call("generate_image", { ...args, confirm: await quote() });
@@ -2648,6 +2650,7 @@ export const FLOWS = [
       await app.drag(await app.find('[data-testid="timeline"] .ruler'), 120, 0, { x: -200, y: 0 });
       await until("the scrub moved the playhead", (s) => s.frame !== before);
       ctx.log("    step, Home/End, J/K/L at ±1× and ±2×, play button, Space, timecode 00:00:01:05, loop and scrub all checked");
+      await app.click("preview-timeline");
     },
   },
 
@@ -2767,18 +2770,26 @@ export const FLOWS = [
         } catch {}`);
       const t0 = Date.now();
       let applied = 0;
-      const pending = [];
+      // At most 16 requests in flight (the link answers server.busy above 32); a refusal is retried once.
+      const pending = new Set();
+      const refusals = {};
+      const send = (i) =>
+        call("apply", { bundle, ops: [{ op: "updateItem", id: `f${(i * 37) % 400}`, set: { textContent: `T${i}` } }], source: "mcp", actor, summary: `flood ${i}` });
       for (let i = 0; i < 1000; i++) {
-        const at = t0 + i * 10;
-        const wait = at - Date.now();
+        const wait = t0 + i * 10 - Date.now();
         if (wait > 0) await sleep(wait);
-        const id = `f${(i * 37) % 400}`;
-        pending.push(
-          call("apply", { bundle, ops: [{ op: "updateItem", id, set: { textContent: `T${i}` } }], source: "mcp", actor, summary: `flood ${i}` }).then(
+        while (pending.size >= 16) await Promise.race(pending);
+        const job = send(i)
+          .catch(() => send(i))
+          .then(
             () => applied++,
-            () => undefined,
-          ),
-        );
+            (e) => {
+              const code = /"code":"([^"]+)"/.exec(String(e.message))?.[1] ?? "error";
+              refusals[code] = (refusals[code] ?? 0) + 1;
+            },
+          )
+          .finally(() => pending.delete(job));
+        pending.add(job);
       }
       await Promise.all(pending);
       const seconds = (Date.now() - t0) / 1000;
@@ -2793,6 +2804,7 @@ export const FLOWS = [
       ctx.log(
         `    ${applied} applies in ${seconds.toFixed(1)} s; ${f.length} frames: interval p50 ${q(0.5).toFixed(1)} ms, p95 ${q(0.95).toFixed(1)} ms, p99 ${q(0.99).toFixed(1)} ms, max ${f[f.length - 1].toFixed(1)} ms; ${over} over 16.7 ms; long tasks ${r.long.length} (max ${Math.max(0, ...r.long).toFixed(0)} ms); outlines ${outlined}`,
       );
+      if (Object.keys(refusals).length) ctx.log(`    refused: ${JSON.stringify(refusals)}`);
       ctx.flood = { applied, seconds, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: f[f.length - 1], over, frames: f.length, long: r.long };
       assert.equal(applied, 1000, "every apply landed");
       assert.ok(q(0.95) <= 16.7, `95% of frames within 16.7 ms (p95 ${q(0.95).toFixed(1)} ms)`);
@@ -3560,7 +3572,7 @@ export const FLOWS = [
         await app.waitFor(async () => ((await detail(app, k.id)).effects ?? []).some((e) => e.type === "chroma-key"), "the chroma key on the plate");
         await clickClip(app, k.id, 0.1);
         await app.click("insp-tab-effects");
-        const revBefore = (await app.invoke("project_history")).length;
+        const revBefore = (await app.project()).rev;
         await app.click("fx-key-sample");
         const sampler = await app.find("key-sampler");
         const sr = await app.rect(sampler);
