@@ -398,6 +398,11 @@ fn m(id: &str, provider: Provider, kind: Kind, label: &str, remote: &str) -> Mod
 #[serde(rename_all = "camelCase")]
 pub struct Catalog {
     pub schema_version: u32,
+    /// When the catalog was issued (seconds since 1970, UTC). Signed with the rest of the file: a remote or cached
+    /// catalog is used only when it is newer than the embedded one and than the cached one (no rollback to an older,
+    /// validly signed catalog).
+    #[serde(default)]
+    pub issued_at: u64,
     /// When the list prices were last checked.
     #[serde(default)]
     pub price_as_of: String,
@@ -509,7 +514,8 @@ impl Catalog {
                 m.price_as_of = Some(price_as_of.clone());
             }
         }
-        Ok((Catalog { schema_version: schema as u32, price_as_of, prompts, models }, warnings))
+        let issued_at = raw.get("issuedAt").and_then(Value::as_u64).unwrap_or(0);
+        Ok((Catalog { schema_version: schema as u32, issued_at, price_as_of, prompts, models }, warnings))
     }
 
     /// The model `id`.

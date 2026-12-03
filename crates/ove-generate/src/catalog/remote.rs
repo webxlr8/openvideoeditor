@@ -32,6 +32,9 @@ pub const DEFAULT_URL: &str = "";
 /// The settings file in the configuration folder (shared with the spend cap, see `ove_tools::session`).
 pub const SETTINGS_FILE: &str = "generation.json";
 
+/// The refresh found the same catalog as the cached one.
+const UNCHANGED: &str = "unchanged";
+
 /// Fetch at most this often unless the person asks.
 pub const REFRESH_EVERY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -152,6 +155,8 @@ pub struct State {
     pub last_check_ms: i64,
     pub last_result: String,
     pub source: String,
+    /// The app version that cached the catalog; another version drops the cache.
+    pub app_version: String,
 }
 
 pub fn state(config: &Path) -> State {
@@ -164,11 +169,26 @@ fn save_state(config: &Path, st: &State) {
 
 /// The cached catalog, verified again against the keys trusted now. `None` (with a warning) when there is none or it
 /// no longer verifies.
+/// Also `None` when the cache was made by another app version (the cache is then deleted: the new version's own
+/// catalog may be newer) or is not newer than the embedded catalog ([`Catalog::issued_at`]).
 pub fn load_cached(config: &Path) -> Option<Catalog> {
     let dir = cache_dir(config);
     let bytes = std::fs::read(dir.join("catalog.json")).ok()?;
+    let st = state(config);
+    if st.app_version != super::APP_VERSION {
+        tracing::info!(cached_by = %st.app_version, "generation catalog cache from another app version dropped");
+        drop_cache(config);
+        return None;
+    }
     let sig = std::fs::read_to_string(dir.join("catalog.json.sig")).ok()?;
     match accept(&bytes, &sig, &trusted_keys(&settings(config))) {
+        Ok((c, _)) if c.issued_at <= super::embedded().issued_at => {
+            tracing::warn!(
+                issued_at = c.issued_at,
+                "cached generation catalog ignored: it is not newer than the app's own catalog"
+            );
+            None
+        }
         Ok((c, warnings)) => {
             for w in warnings {
                 tracing::warn!("cached generation catalog: {w}");
@@ -182,11 +202,21 @@ pub fn load_cached(config: &Path) -> Option<Catalog> {
     }
 }
 
+/// Deletes the cached catalog (its signature and the app version that cached it go with it).
+fn drop_cache(config: &Path) {
+    let dir = cache_dir(config);
+    let _ = std::fs::remove_file(dir.join("catalog.json"));
+    let _ = std::fs::remove_file(dir.join("catalog.json.sig"));
+    let mut st = state(config);
+    st.app_version = super::APP_VERSION.into();
+    save_state(config, &st);
+}
+
 /// What a refresh did.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Refreshed {
-    /// `disabled`, `notDue`, `noSource`, `updated` or `rejected`.
+    /// `disabled`, `notDue`, `noSource`, `updated`, `unchanged` or `rejected`.
     pub status: String,
     pub message: String,
     /// Entries left out of an accepted catalog, with why.
@@ -251,8 +281,21 @@ pub fn refresh(config: &Path, now_ms: i64, force: bool) -> Refreshed {
         return outcome("notDue", "the catalog was checked less than a day ago");
     }
     st.last_check_ms = now_ms;
+    let cached = load_cached(config);
+    let cached_bytes = std::fs::read(cache_dir(config).join("catalog.json")).ok().filter(|_| cached.is_some());
+    let floor = cached.as_ref().map_or(0, |c| c.issued_at).max(super::embedded().issued_at);
     let res = read_source(&s).and_then(|(source, bytes, sig)| {
+        if cached_bytes.as_deref() == Some(bytes.as_slice()) {
+            return Err(UNCHANGED.to_string());
+        }
         let (c, warnings) = accept(&bytes, &sig, &trusted_keys(&s))?;
+        // No rollback: an older catalog, even one validly signed, never replaces a newer one.
+        if c.issued_at <= floor {
+            return Err(format!(
+                "it was issued at {} and is not newer than the catalog in use (issued at {floor})",
+                c.issued_at
+            ));
+        }
         let dir = cache_dir(config);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         std::fs::write(dir.join("catalog.json"), &bytes).map_err(|e| e.to_string())?;
@@ -268,6 +311,7 @@ pub fn refresh(config: &Path, now_ms: i64, force: bool) -> Refreshed {
             super::set_current(c);
             st.last_result = "updated".into();
             st.source = source.clone();
+            st.app_version = super::APP_VERSION.into();
             save_state(config, &st);
             Refreshed {
                 status: "updated".into(),
@@ -275,6 +319,11 @@ pub fn refresh(config: &Path, now_ms: i64, force: bool) -> Refreshed {
                 warnings,
                 models: n,
             }
+        }
+        Err(e) if e == UNCHANGED => {
+            st.last_result = "unchanged".into();
+            save_state(config, &st);
+            outcome("unchanged", "the catalog has not changed")
         }
         Err(e) => {
             tracing::warn!("generation catalog not updated, the previous one stays in use: {e}");

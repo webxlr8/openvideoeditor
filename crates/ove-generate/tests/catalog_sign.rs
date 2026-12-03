@@ -43,21 +43,25 @@ fn the_release_signing_job_keeps_the_key_to_one_step() {
 fn ci_dry_run_signs_and_the_app_accepts_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("dist");
-    let input = concat!(env!("CARGO_MANIFEST_DIR"), "/src/catalog/embedded.json");
+    // The release catalog is issued after the catalog of the installed app (here: the embedded one).
+    let mut catalog: serde_json::Value = serde_json::from_str(ove_generate::catalog::EMBEDDED_JSON).unwrap();
+    catalog["issuedAt"] = (catalog::embedded().issued_at + 60).into();
+    let input = dir.path().join("catalog-next.json");
+    std::fs::write(&input, serde_json::to_vec_pretty(&catalog).unwrap()).unwrap();
     let tool = env!("CARGO_BIN_EXE_ove-catalog-sign");
 
     // No secret: nothing is signed, exit code 2 with a message.
-    let skipped = Command::new(tool).arg(input).arg(&out).env_remove("OVE_CATALOG_SIGNING_KEY").output().unwrap();
+    let skipped = Command::new(tool).arg(&input).arg(&out).env_remove("OVE_CATALOG_SIGNING_KEY").output().unwrap();
     assert_eq!(skipped.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&skipped.stderr).contains("not set"));
     assert!(!out.exists());
 
     // A test-only key (never trusted by an install unless added by hand).
     let seed = b64_encode(b"TEST-ONLY catalog key, not real!");
-    let signed = Command::new(tool).arg(input).arg(&out).env("OVE_CATALOG_SIGNING_KEY", &seed).output().unwrap();
+    let signed = Command::new(tool).arg(&input).arg(&out).env("OVE_CATALOG_SIGNING_KEY", &seed).output().unwrap();
     assert!(signed.status.success(), "{}", String::from_utf8_lossy(&signed.stderr));
     let public = String::from_utf8_lossy(&signed.stdout).rsplit(' ').next().unwrap().trim().to_string();
-    assert_eq!(std::fs::read(out.join("catalog.json")).unwrap(), std::fs::read(input).unwrap());
+    assert_eq!(std::fs::read(out.join("catalog.json")).unwrap(), std::fs::read(&input).unwrap());
 
     // The app: a local signed file and the person's trusted key.
     let config = dir.path().join("config");

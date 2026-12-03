@@ -14,9 +14,14 @@ signed (below) by a trusted key and its `schemaVersion` is at most 1.
 - Trusted keys are 32-byte ed25519 public keys in base64: the release keys compiled into the app, and the keys the
 person adds in Settings → Generation → Model catalog.
 - `ove-catalog-sign <catalog.json> <out dir>` signs with the key seed in `OVE_CATALOG_SIGNING_KEY` and prints the
-public key. The release workflow runs it only when that secret is set.
+public key. The release workflow runs it only for release tags, in a reviewed environment, when
+that secret is set.
 - Refresh is off by default. When it is on, the app fetches `<url>` and `<url>.sig` at most once a day with a GET
 that sends no key, user id or project data. A local file (`<file>` and `<file>.sig`) works the same way.
+- `issuedAt` (seconds since 1970, UTC) is signed with the rest of the file. A remote or cached catalog is used only
+when it is newer than the catalog compiled into the app and than the cached one, so an older catalog, even one
+validly signed, cannot replace a newer one. The same catalog again is reported as unchanged.
+- The cache records the app version that made it; another app version deletes the cache at start.
 
 ## Entry checks
 
@@ -86,6 +91,13 @@ The JSON Schema of a catalog document:
     "schemaVersion"
   ],
   "properties": {
+    "issuedAt": {
+      "description": "When the catalog was issued (seconds since 1970, UTC). Signed with the rest of the file: a remote or cached catalog is used only when it is newer than the embedded one and than the cached one (no rollback to an older, validly signed catalog).",
+      "default": 0,
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
     "models": {
       "type": "array",
       "items": {

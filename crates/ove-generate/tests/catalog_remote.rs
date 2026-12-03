@@ -29,9 +29,15 @@ fn test_public_key() -> String {
     remote::sign(b"x", &test_only_seed()).unwrap().1
 }
 
-/// The embedded catalog with one more model, so a change is visible.
+/// The embedded catalog with one more model, so a change is visible, issued 100 s after the embedded one.
 fn newer(extra_id: &str, endpoint: &str) -> Vec<u8> {
+    issued(extra_id, endpoint, 100)
+}
+
+/// The same, issued `later` seconds after the embedded catalog (negative: before it).
+fn issued(extra_id: &str, endpoint: &str, later: i64) -> Vec<u8> {
     let mut v: Value = serde_json::from_str(EMBEDDED_JSON).unwrap();
+    v["issuedAt"] = json!((catalog::embedded().issued_at as i64 + later) as u64);
     v["models"].as_array_mut().unwrap().push(json!({
         "id": extra_id, "provider": "fal", "kind": "image", "label": "Extra", "remote": endpoint,
         "price": {"per": "image", "usd": 0.01},
@@ -136,17 +142,59 @@ fn only_signed_and_checked_catalogs_are_used() {
     assert_eq!(remote::refresh(config, 3_000 + 60_000, false).status, "notDue");
     assert_eq!(requests.lock().unwrap().len(), n);
 
+    // No rollback: the same catalog again is "unchanged"; an older one, though validly signed and newer than the
+    // embedded one, is refused; so is one no newer than the embedded catalog.
+    let r = remote::refresh(config, 5_000, true);
+    assert_eq!(r.status, "unchanged", "{r:?}");
+    for (later, what) in
+        [(50, "older than the cache"), (0, "as old as the embedded catalog"), (-10, "older than the embedded")]
+    {
+        let old = issued("fal:old", "fal-ai/old", later);
+        let (old_sig, _) = remote::sign(&old, &test_only_seed()).unwrap();
+        *seen.lock().unwrap() = (old, old_sig);
+        let r = remote::refresh(config, 6_000, true);
+        assert_eq!(r.status, "rejected", "{what}: {r:?}");
+        assert!(r.message.contains("not newer"), "{what}: {}", r.message);
+        assert!(has("fal:extra") && !has("fal:old"), "{what}: the newer catalog stays");
+    }
+    // A newer one is taken.
+    let newest = issued("fal:newest", "fal-ai/newest", 200);
+    let (newest_sig, _) = remote::sign(&newest, &test_only_seed()).unwrap();
+    *seen.lock().unwrap() = (newest.clone(), newest_sig.clone());
+    assert_eq!(remote::refresh(config, 7_000, true).status, "updated");
+    assert!(has("fal:newest"));
+    *seen.lock().unwrap() = (good.clone(), sig.clone());
+    assert_eq!(remote::refresh(config, 8_000, true).status, "rejected", "the older good catalog cannot come back");
+    assert!(has("fal:newest"));
+    // A cache made by another app version is dropped at start.
+    let state_file = config.join("catalog").join("state.json");
+    let mut st: Value = serde_json::from_slice(&std::fs::read(&state_file).unwrap()).unwrap();
+    st["appVersion"] = json!("0.0.1");
+    std::fs::write(&state_file, serde_json::to_vec(&st).unwrap()).unwrap();
+    catalog::reset();
+    catalog::init(Some(config));
+    assert!(!has("fal:newest"), "not used after an app update");
+    assert!(!config.join("catalog").join("catalog.json").exists(), "and deleted");
+    // Back to the newest one for the rest of the test.
+    // With the cache gone, the floor is the embedded catalog again: the served one (newer than it) is taken.
+    assert_eq!(remote::refresh(config, 9_000, true).status, "updated");
+    *seen.lock().unwrap() = (newest, newest_sig);
+    assert_eq!(remote::refresh(config, 10_000, true).status, "updated");
+    catalog::reset();
+    catalog::init(Some(config));
+    assert!(has("fal:newest"), "the cache of this app version is used");
+
     // A tampered update a day later is ignored: the previous (good) catalog stays in use.
     *seen.lock().unwrap() = (tampered.clone(), sig.clone());
-    let r = remote::refresh(config, 3_000 + remote::REFRESH_EVERY_MS + 1, false);
+    let r = remote::refresh(config, 10_000 + remote::REFRESH_EVERY_MS + 1, false);
     assert_eq!(r.status, "rejected");
-    assert!(has("fal:extra"), "the previous catalog stays");
+    assert!(has("fal:newest"), "the previous catalog stays");
 
     // Offline start: a new process loads the verified cache with no network; an edited cache is ignored.
     catalog::reset();
-    assert!(!has("fal:extra"));
+    assert!(!has("fal:newest"));
     catalog::init(Some(config));
-    assert!(has("fal:extra"), "the cached catalog is used offline");
+    assert!(has("fal:newest"), "the cached catalog is used offline");
     let cached = config.join("catalog").join("catalog.json");
     let mut bytes = std::fs::read(&cached).unwrap();
     let at = bytes.iter().position(|b| *b == b'5').unwrap();
@@ -154,7 +202,7 @@ fn only_signed_and_checked_catalogs_are_used() {
     std::fs::write(&cached, bytes).unwrap();
     catalog::reset();
     catalog::init(Some(config));
-    assert!(!has("fal:extra"), "an edited cache is not used");
+    assert!(!has("fal:newest"), "an edited cache is not used");
     assert_eq!(catalog::models().len(), embedded_count, "the embedded catalog is");
 
     // A local signed file (a studio's catalog) works the same way.

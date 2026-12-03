@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "issuedAt": 1796256000,
   "priceAsOf": "2026-11-11",
   "prompts": {
     "transition": "A smooth, continuous shot that starts exactly on the first frame and ends exactly on the last frame. Keep the subjects, lighting and camera style consistent; no cuts, no text.",
