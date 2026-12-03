@@ -47,9 +47,11 @@ at 1080p: max channel difference ≤ 2/255, mean ≤ 0.25/255, CIEDE2000 p99 ≤
 reachable across GPU vendors).
 
 ### D4. CI on software GPUs, real GPUs nightly
-Parity tests run on WARP (Windows) and lavapipe (Linux) in CI. A nightly job runs them on real Apple and Windows GPUs
-and records timings. The existing Linux-only effect golden hashes are replaced by the tolerance harness, which runs on
-all three operating systems. Alternative: GPU tests only on developer machines (regressions found late).
+Parity tests run in CI on WARP (Windows runners) and on the runner's Metal device (macOS runners). Linux is not a
+platform (openspec/config.yaml), so there is no lavapipe job. A nightly job runs them on real Apple and Windows GPUs
+and records timings; it is written but runs only once the owner names runners with a hardware GPU (no self-hosted
+runner is added by this change). The old effect comparison is replaced by the tolerance harness, which runs on both
+operating systems. Alternative: GPU tests only on developer machines (regressions found late).
 
 ### D5. RGBA effect contract and keyframable parameters
 The per-pixel effect function returns RGBA instead of RGB, so keys and mattes can write alpha. Existing effects return
@@ -148,6 +150,18 @@ ones change appearance once, which is the bug fix in fix-render-and-edit-correct
 - Tasks 2.2 and 2.3 stay open until a CI run: the harness runs in the workspace test step on Linux, macOS and Windows
   and the new "GPU parity (software adapter)" step and nightly `gpu-parity` job are written, but no CI run was made
   from this worker (no push). Local results are under Group 3.
+- 2.2 and 2.3 closed (2026-12-03, Windows-phase batch B3). CI run 47060640443 (`claude/integrate-dev` at 3472308,
+  now in `dev`), step "GPU parity (software adapter)", 960×540:
+  - Windows (`windows-2025`): Microsoft Basic Render Driver (WARP; Dx12, Cpu, driver 10.0.26100.33648): 116 cases,
+    worst max 1/255, CPU 3104 ms, GPU 23268 ms; whole-project parity 54 frames at 360p, worst max 1/255.
+  - macOS (`macos-15`): Apple Paravirtual device (Metal): 116 cases, worst max 1/255, CPU 3177 ms, GPU 2797 ms;
+    whole project worst max 1/255, worst mean 0.001/255.
+  - Both: the wrong-shader test failed exactly "blend difference" (max 25/255, mean 3.222/255, CIEDE2000 p99 5.347)
+    and "blend difference, transformed" (max 21/255) and passed as a test.
+  - Locally with WARP (`OVE_GPU_SOFTWARE=1`, Microsoft Basic Render Driver, driver 10.0.26100.10021): the same two
+    cases fail with the same numbers.
+- Linux and lavapipe are dropped (not a platform). The nightly real-GPU job stays a design: it runs only where the
+  owner sets `OVE_RUNNER_GPU_MACOS` / `OVE_RUNNER_GPU_WINDOWS`; no self-hosted runner was added.
 
 ### Group 3: GPU compositor core (Windows 11 worker; adapters named per measurement)
 

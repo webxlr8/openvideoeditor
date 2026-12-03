@@ -1,5 +1,5 @@
 //! Golden-image tests for the viewer renderer, run headless on any adapter (a software adapter
-//! such as lavapipe or WARP is fine). Skipped with a message when no adapter exists.
+//! such as WARP is fine). Skipped with a message when no adapter exists.
 //!
 //! Regenerate goldens with `OVE_UPDATE_GOLDEN=1 cargo test -p ove-gpu --test golden`.
 #![allow(

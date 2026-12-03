@@ -15,10 +15,11 @@
 
 - [x] 2.1 Introduce the backend trait in `ove-render` and wrap the current CPU code as the CPU backend; verify all
       existing renderer tests and the export golden test pass unchanged.
-- [ ] 2.2 Build the tolerance parity harness (charts plus 3 reference frames, max, mean and CIEDE2000 p99) and replace
-      the Linux-only effect golden hashes; verify the harness runs on Linux, macOS and Windows CI.
-- [ ] 2.3 Add WARP and lavapipe GPU jobs to CI and a nightly real-GPU job that records timings; verify a deliberately
-      wrong shader fails the parity job and names the case.
+- [x] 2.2 Build the tolerance parity harness (charts plus 3 reference frames, max, mean and CIEDE2000 p99) and replace
+      the old effect comparison; verify the harness runs on macOS and Windows CI (Linux is not a platform).
+- [x] 2.3 Add a WARP GPU job to Windows CI (macOS runners use their Metal device) and design a nightly real-GPU job
+      that records timings (it runs once the owner names runners with a hardware GPU; no self-hosted runner is added
+      here); verify a deliberately wrong shader fails the parity job and names the case, on CI and locally with WARP.
 
 ## 3. GPU compositor core
 

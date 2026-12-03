@@ -1,7 +1,7 @@
 //! CPU/GPU parity (design D3, task 2.2): every case of `ove_render::parity` on the CPU reference and on the GPU
 //! backend, compared with the specification's tolerances (max 2/255, mean 0.25/255, CIEDE2000 p99 1.0).
 //!
-//! - `OVE_GPU_SOFTWARE=1` uses the software adapter (WARP on Windows, lavapipe on Linux) as CI does; otherwise the
+//! - `OVE_GPU_SOFTWARE=1` uses the software adapter (WARP on Windows) as CI does; otherwise the
 //!   best hardware adapter, falling back to software.
 //! - `OVE_PARITY_HEIGHT` sets the frame height (default 1080; the width is 16:9).
 //! - Without any adapter the test is skipped, unless `OVE_REQUIRE_GPU=1`.
@@ -126,4 +126,36 @@ fn core_operations_run_natively() {
         assert_eq!(before, after, "{} fell back to the CPU", c.name);
     }
     assert_eq!(gpu.name(), "gpu");
+}
+
+type Diff = (u8, u32, u32, [u8; 4], [u8; 4]);
+
+/// Development aid: the pixels where one case differs most. `OVE_PARITY_CASE=<case name prefix>`; run with
+/// `--ignored --nocapture`.
+#[test]
+#[ignore = "development aid: prints where a case differs"]
+fn show_differing_pixels() {
+    let Some(mut gpu) = open() else { return };
+    let want = std::env::var("OVE_PARITY_CASE").unwrap_or_default();
+    let h = height();
+    let w = (h * 16 / 9) & !1;
+    let inputs = parity::Inputs::new(w, h);
+    for c in parity::cases(w, h).iter().filter(|c| c.name.starts_with(&want)) {
+        let a = parity::run(&mut CpuBackend::new(), c, &inputs);
+        let b = parity::run(&mut gpu, c, &inputs);
+        // (largest channel difference, x, y, CPU pixel, GPU pixel)
+        let mut diffs: Vec<Diff> = Vec::new();
+        for (i, (p, q)) in a.data.chunks_exact(4).zip(b.data.chunks_exact(4)).enumerate() {
+            let d = p.iter().zip(q).map(|(x, y)| x.abs_diff(*y)).max().unwrap_or(0);
+            if d > 2 {
+                let (x, y) = (i as u32 % w, i as u32 / w);
+                diffs.push((d, x, y, [p[0], p[1], p[2], p[3]], [q[0], q[1], q[2], q[3]]));
+            }
+        }
+        diffs.sort_by_key(|d| std::cmp::Reverse(d.0));
+        eprintln!("{}: {} pixels over 2/255", c.name, diffs.len());
+        for d in diffs.iter().take(12) {
+            eprintln!("  ({}, {}) diff {} cpu {:?} gpu {:?}", d.1, d.2, d.0, d.3, d.4);
+        }
+    }
 }
