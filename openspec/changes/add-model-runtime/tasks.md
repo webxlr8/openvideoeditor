@@ -113,7 +113,8 @@
 - [ ] 5.2a (Windows) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both
       machines; verify the editor grows ≤ 50 MB during use and the worker has exited after idle.
       Open (2026-12-03, Windows): the worker held 1.45 GB with the large model and exited 120.7 s after use, but the
-      editor grew 283 MB during use (302 to 585 MB) and kept 212 MB after idle; design.md R9.
+      editor grew 283 MB during use (302 to 585 MB) and kept 212 MB after idle;
+      the voice-activity step of Find speakers loads ONNX Runtime inside the editor (+270 MB); design.md R9.
 - [ ] 5.2b (macOS) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both
       machines; verify the editor grows ≤ 50 MB during use and the worker has exited after idle.
 - [ ] 5.3a (Windows) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.

@@ -85,7 +85,12 @@
 
 ## 7. Integration checks
 
-- [ ] 7.1 In the built app on macOS and Windows: play a 4K 10-bit clip for 60 s while indexing-like P3 tasks run;
+- [x] 7.1a (Windows) In the built app on macOS and Windows: play a 4K 10-bit clip for 60 s while indexing-like P3 tasks run;
+      verify zero dropped frames caused by background work and record numbers in design.md Results.
+      Done (2026-12-03, release build, synthetic 4K 10-bit HEVC made with OVE_FIXTURE_FFMPEG): app e2e flow "background
+      4K"; 60 s played three times (indexing held, paused by playback, running anyway over 186 index tasks): 0 dropped
+      frames each; design.md Results "Built app on Windows".
+- [ ] 7.1b (macOS) In the built app on macOS and Windows: play a 4K 10-bit clip for 60 s while indexing-like P3 tasks run;
       verify zero dropped frames caused by background work and record numbers in design.md Results.
 - [x] 7.2a (Windows) Start an export during a heavy background load on both OSes; verify the export starts within 1 s.
       Done (2026-12-03, release build): app e2e flow "background export"; three exports under 13 background tasks

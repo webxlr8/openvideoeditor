@@ -219,3 +219,15 @@ foreground window. The display runs at 74 Hz. Page frames measured with requestA
 This is now a valid measurement (window in front, page visible and focused, frames at the display rate when idle),
 and it does not meet the target: about 13 % of frames take two display refreshes during the flood. No task is longer
 than 50 ms, so the cost is spread over many frames. 4.3a stays open.
+
+### Integration checks with the installed Claude Code (task 6.1a, Windows), 2026-12-03 (batch B8c)
+
+App e2e flow "chat with installed claude: mention …" (release build, `OVE_E2E_REAL_AGENTS=1`: the chat uses the
+installed Claude Code 2.1.332 with the person's own sign-in, no stand-in, no test key):
+
+- Mention: typing "@Beta" in the composer and Enter makes the chip "Beta text"; the request "Change the text of the
+  mentioned title to exactly: Hello from Claude" ends in 10–14 s with "Changed 1 item"; only that title changed.
+- Claude Code over MCP (`claude -p` with `ove mcp --project`) changes two other titles while the editor is open:
+  the change is live, the timeline showed 2 activity outlines and the badge "Claude Code · changing 2".
+- History: the Claude Code session has its own group with "Undo this agent's changes"; pressing it put both titles
+  back, and the chat assistant's earlier edit (another group) stayed.

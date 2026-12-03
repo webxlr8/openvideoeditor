@@ -43,7 +43,14 @@
       rename and recolour one revision each and in History, tint shows the new colour, each undoes; design.md Results.
 - [ ] 4.1b (macOS) In the built app on macOS and on Windows: analyse a 3-file podcast, check speakers match across files, rename
       and recolour a speaker, and see the waveform tint; verify each action appears in History and undoes.
-- [ ] 4.2 In the built app on both OSes: build captions with a 2-line limit, import an SRT, translate a track through
+- [x] 4.2a (Windows) In the built app on both OSes: build captions with a 2-line limit, import an SRT, translate a track through
+      the assistant, export SRT and WebVTT; verify the exported files open in a common video player with correct text
+      and timing.
+      Done (2026-12-03): app e2e flows "captions tools" (debug) and "chat with installed claude: captions translated"
+      (release); 2-line limit, SRT import, translation through the assistant into a new track, SRT/WebVTT export read
+      back exactly by FFmpeg and shown by VLC 3.0.24 at every cue time (VLC kept a caption on screen in 2 of 13 gaps);
+      design.md Results.
+- [ ] 4.2b (macOS) In the built app on both OSes: build captions with a 2-line limit, import an SRT, translate a track through
       the assistant, export SRT and WebVTT; verify the exported files open in a common video player with correct text
       and timing.
 - [x] 4.3 An external agent over MCP renames a speaker through `timeline.tsx`, styles a keyword and exports subtitles;

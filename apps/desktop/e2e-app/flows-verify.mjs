@@ -468,6 +468,25 @@ async function idleFrames(app, ms) {
 /** Exports the open project with a preset through the dialog (debug builds answer its save dialog); returns the file. */
 async function exportPreset(ctx, project, preset, name) {
   const { app } = ctx;
+  const to = path.join(ctx.out, name);
+  if (release(ctx)) {
+    // Release builds show the real save dialog: queue the preset through the command the dialog calls.
+    const opts = await app.invoke("export_options");
+    const p = opts.presets.find((x) => x.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === preset);
+    assert.ok(p, `preset ${preset} in ${opts.presets.map((x) => x.name)}`);
+    const job = await app.invoke("queue_export", { form: p.form, path: to });
+    await app.waitFor(
+      async () => {
+        const j = (await app.invoke("export_jobs")).find((x) => x.id === job.id);
+        if (j?.status === "failed") throw new Error(`export failed: ${j.error}`);
+        return j?.status === "done";
+      },
+      "the export",
+      10 * 60 * 1000,
+      500,
+    );
+    return to;
+  }
   await app.click("open-export");
   await app.find("export-dialog");
   await app.find("export-presets", 30000);
@@ -484,7 +503,6 @@ async function exportPreset(ctx, project, preset, name) {
   await app.clickText("Done", "export-dialog");
   await app.waitGone("export-dialog");
   const written = path.join(ctx.dialogs, "save", `${project}.mp4`);
-  const to = path.join(ctx.out, name);
   fs.copyFileSync(written, to);
   fs.rmSync(written);
   return to;
@@ -566,10 +584,12 @@ export const VERIFY_FLOWS = [
       await app.click("history");
       await app.find("history-panel");
       const groups = await app.all("history-group");
+      const actors = await Promise.all(groups.map(async (g) => `${await g.getAttribute("data-actor")}: ${(await app.textOf(g)).split("\n")[0]}`));
       let clicked = null;
       for (const g of groups) {
         const actor = await g.getAttribute("data-actor");
-        if (/claude/i.test(actor) && /mcp|code/i.test(actor + (await app.textOf(g)))) {
+        // Newest group first: the Claude Code MCP session just run (the chat's own turn is an older group).
+        if (/^mcp:/.test(actor) && /Claude Code/i.test(await app.textOf(g))) {
           const b = await g.findElements({ css: '[data-testid="history-undo-agent"]' });
           if (b.length) {
             await b[0].click();
@@ -578,7 +598,6 @@ export const VERIFY_FLOWS = [
           }
         }
       }
-      const actors = await Promise.all(groups.map(async (g) => `${await g.getAttribute("data-actor")}: ${(await app.textOf(g)).split("\n")[0]}`));
       ctx.log(`    history groups: ${JSON.stringify(actors)}; undid ${clicked}`);
       assert.ok(clicked, "a Claude Code group with Undo this agent's changes");
       await app.waitFor(async () => {
@@ -674,8 +693,16 @@ export const VERIFY_FLOWS = [
       const o = await app.rect(overlay);
       const steps = {};
       // Select by click: the title is drawn in the middle of the frame, over the clip.
-      await app.clickAt(overlay, 0, 0);
-      await app.waitFor(async () => (await (await app.find('[data-testid="clip"][data-id="title1"]')).getAttribute("class")).includes("selected"), "the title selected by a click in the viewer");
+      // The viewer picks by the drawn pixels, so the click must land on a letter: try points across "Big".
+      const titleSelected = async () => (await (await app.find('[data-testid="clip"][data-id="title1"]')).getAttribute("class")).includes("selected");
+      let pickedAt = null;
+      for (let f = -0.09; f <= -0.05 && pickedAt === null; f += 0.004) {
+        await app.clickAt(overlay, Math.round(o.width * f), 0);
+        await sleep(600);
+        if (await titleSelected()) pickedAt = f;
+      }
+      assert.ok(pickedAt !== null, "the title selected by a click on its letters in the viewer");
+      ctx.log(`    title selected by a click at ${(pickedAt * 100).toFixed(1)} % of the width left of the centre`);
       await app.find("overlay-handles");
       const gesture = async (what, act, check) => {
         const r0 = await changes();
@@ -689,7 +716,7 @@ export const VERIFY_FLOWS = [
         steps[what].result = d;
         ctx.log(`    ${what}: one revision (${steps[what].ms} ms from the drag start, 8-step WebDriver drag): ${JSON.stringify(d)}`);
       };
-      await gesture("move title", () => app.drag(overlay, Math.round(o.width / 10), Math.round(o.height / 12)), async () => {
+      await gesture("move title", async () => app.drag(await app.find("overlay-box"), Math.round(o.width / 10), Math.round(o.height / 12)), async () => {
         const t = (await tf("title1")).transform ?? {};
         assert.ok((t.x ?? 0) > 20, JSON.stringify(t));
         return t;

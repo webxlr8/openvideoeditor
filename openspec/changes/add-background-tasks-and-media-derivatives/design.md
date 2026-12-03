@@ -260,3 +260,16 @@ Limits: the skim timing is the page's side (the event to the next animation fram
 already decoded could not be read (the custom protocol does not appear in resource timing). Finding: after the folder
 was moved, the reopened project still listed all 200 files as online until the relink; offline files are only
 noticed when something reads them.
+
+7.1a "background 4K: …" (release build). A 62 s 3840×2160 30 fps HEVC Main 10 clip on Main, 200 more files (above)
+after it; the visual search model installed, so opening queues footage indexing (P3 tasks, image encoder in the model
+worker) for 201 files. Proxies off. Each run plays the first 60 s:
+
+| Run | Index tasks | Presented | Dropped |
+| --- | --- | --- | --- |
+| Quiet: indexing held by the person's pause | 198 waiting | 1,845 | 0 |
+| Default: indexing running, then paused by playback | 187 left, sampled paused throughout | 1,832 | 0 |
+| Run anyway (playback pause off): indexing runs during playback | 186 at the start, 0 at the end | 1,847 | 0 |
+
+No frame dropped in any run, also with indexing (decode of frames in the editor and inference in the worker) running
+through the whole 60 s.

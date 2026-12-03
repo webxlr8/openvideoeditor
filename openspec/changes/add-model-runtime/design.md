@@ -257,9 +257,11 @@ reports the search model missing.
 | Editor after 150 s idle | 514.4 MB (+212 MB over the start) |
 
 The worker side meets the design (it holds the large model and exits after 120 s), but the editor grows far more
-than 50 MB. The flow does not separate how much comes from the indexing frame decodes in the editor (4K frames are
-decoded in the editor and sent to the worker) and how much from the speaker pass; the next run logs memory after each
-step. 5.2a stays open.
+than 50 MB. A second run logged each step: 351 MB before, 620.6 MB after Find speakers (+270 MB), 551 MB after
+indexing, 481 MB after 150 s idle (worker exited after 118 s). So the speaker pass is the cause, not the large model:
+its voice-activity step (`ove_tools::tools::deadair::compute_mask`) loads ONNX Runtime and the Silero model inside the
+editor process (`OnnxBackend::load`), and the runtime stays loaded; only the speaker embeddings go to the worker.
+Moving voice activity into the worker is a design change for this change's owner. 5.2a stays open.
 
 5.3a (not met as worded). Installer of `dev` (B2 report, tools/package.sh, 2026-12-03): NSIS 36,408,898 bytes;
 previous release 0.1.0-alpha.1: `OpenVideoEditor_0.1.0_x64-setup.exe` 28,612,249 bytes, so 7.8 MB larger. The growth

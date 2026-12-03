@@ -57,5 +57,9 @@
 - [ ] 5.1 On built apps on macOS and Windows, install the extension in Claude Desktop and connect Cursor through its
       link. Each client lists the editor's tools and makes one edit that appears in the open project. Record the
       results.
+      Open (2026-12-03, Windows): Claude Desktop is not installed on the Windows machine; Cursor is installed but the
+      check needs both clients (and connecting Cursor changes the owner's Cursor settings).
 - [ ] 5.2 On both OSes, install a catalog skill from a test catalog, export it to Claude Code, and invoke it there as a
       slash prompt. Record the results.
+      Open (2026-12-03, Windows): not run in batch B8c (scoped to Claude Desktop or Cursor); Claude Code is installed,
+      but the export writes into the owner's ~/.claude/skills, so it waits for the coordinator's go-ahead.

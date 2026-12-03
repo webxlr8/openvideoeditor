@@ -224,3 +224,26 @@ Measured on Windows 11 x64 (32 cores, `CARGO_BUILD_JOBS=8`), unless a line says 
   renderer does not draw (expressions, 3D layers, cameras, external images) are kept in the media's
   `data.unsupported`; `source check` warns `lottie.unsupported` at the item and verify reports the same lint.
 - Open: the M1 timing (≤ 4 ms per 1080p frame), the licence-checked corpus SSIM, and the macOS build of task 5.1.
+
+### Built app on Windows (task 6.1a), 2026-12-03 (batch B8c)
+
+App e2e flow "viewer title: …" (`apps/desktop/e2e-app/flows-verify.mjs`), passed on the debug and the release build. A
+4 s clip, a 2 s Lottie animation after it and a 120 px title "Big title" over the clip:
+
+- Select by click: a click on the letters of the title in the viewer selects the title (the viewer picks by drawn
+  pixels: a click in the gap between the words selects the clip under it).
+- Move (drag of the selection box), rotate (rotate handle, 55.1°) and tilt (tilt handle, rotationY 29.5°): one
+  revision each.
+- Crop: titles have no crop handle by design (the renderer draws text without a crop, `handlesFor`), so the crop
+  handle was dragged on the clip: right 12.5 %, one revision.
+- Guides (title-safe) on: no revision. Full screen at 1.25× for 3 s (release): 113 timeline frames, 116 presented
+  (30 fps × 1.25 × 3 s = 112.5). The Lottie item plays: 44 frames presented in 1.5 s (release).
+- Export (Social 720p preset) with the guides on and again with them off: SSIM 1.000 between the two
+  files, so no guide reaches the export.
+
+| Drag latency (a transient preview of the title to the next presented viewer frame, 10 moves) | Median | Max |
+| --- | --- | --- |
+| Release build | 75 ms | 93 ms |
+| Debug build | 212 ms | 247 ms |
+
+A whole WebDriver drag (8 pointer steps) to its revision took 470–540 ms; that is the driver's pacing, not the app.

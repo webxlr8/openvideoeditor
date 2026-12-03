@@ -190,3 +190,14 @@ the app's install command).
   FFmpeg (the subtitle readers that mpv, VLC and other common players are built on) read each back with 30 cues whose
   text and times match the caption items to the millisecond. An SRT file imported as a new caption track: one
   revision, two captions at 1–2.5 s and 3–4.25 s. Opening the files in a player's window was not done (shared PC).
+
+- 4.2a, the translation (release build, installed Claude Code as the chat assistant, `OVE_E2E_REAL_AGENTS=1`):
+  Captions panel → Ask the assistant → Translate the captions; the chat opens with the request and the caption track
+  as a chip, Send; after 22 s "Changed 14 items": a second caption track with 14 captions at the same times, first
+  "Este proyecto tiene un final". `export_subtitles` wrote it as SRT and FFmpeg read it back.
+- 4.2a, a common player: VLC 3.0.24 (installed on the machine) opened a black 60 s video with the exported
+  `captions.srt` and `captions.vtt` as subtitle files and burnt them in (`--sout transcode{soverlay}`). Frames
+  at each cue's middle show text for 30 of 30 cues (SRT) and 29 of 30 (WebVTT; the 0.5 s cue at 13.96 s missed);
+  in 11 of 13 gaps between cues no text shows; in the 0.7 s and 0.9 s gaps after the cues ending at 4.44 s and 8.62 s
+  VLC kept the previous caption on screen (both formats; the files end those cues at those times, as FFmpeg reads
+  them).
