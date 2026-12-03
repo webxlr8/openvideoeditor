@@ -332,3 +332,25 @@ ones change appearance once, which is the bug fix in fix-render-and-edit-correct
   else a folder) and returns it to agents; `--scope histogram2` exits 1 and lists the valid names.
 - Flaky under full parallel load (passes alone and on repeat): the app's `scrub::tests::scrub_latency_and_edits`
   (a latency bound).
+
+### Group 7: integration checks (Windows halves, 2026-12-03, batch B3)
+
+- Machine: the Windows 11 worker PC (NVIDIA GeForce RTX 4070, 32-core CPU). It is not a reference machine (those are
+  an M1 and a laptop with Intel Iris Xe), so 4.4a and 7.2a stay open whatever the numbers.
+- App e2e flow "gpu compositor" (`apps/desktop/e2e-app/flows.mjs`), on an optimized build of the app with debug
+  assertions on (release builds ignore the scripted file dialogs the suite needs; the debug build composites at
+  165 ms per frame and is not a fair measure). Project: four 1080p30 H.264 layers of 62 s (a graded base; a
+  half-size layer with tilt-shift; a half-size rotated layer with VHS and an item blur of 4; a full-frame green
+  screen plate with the chroma key on top).
+  - Works: GPU compositing is chosen after the self-test; "Sample from viewer" on the chroma key sets the key colour
+    as one revision (sampled 0.067, 0.624, 0.192: the plate is untagged H.264, decoded as BT.709); the timeline
+    preview composites 1080 lines.
+  - Fails 7.1 and 4.4: 60.9 s of playback presented 3 frames and dropped 1,197; the overlay reports 58 ms per frame
+    (46 ms in another run). The player drops every frame that is late, so a project that renders below the frame
+    rate freezes instead of playing slowly; the live scopes, fed by presented frames, stop with it. Two problems to
+    follow up: the cost per frame (four 1080p decodes, uploads, four effects and a readback for the viewer; not
+    profiled here) and the drop policy.
+  - 7.2 numbers: the project cut to 10 s and exported with the "YouTube 4K" preset (H.264, 2160 lines): GPU
+    backend 189.4 s (0.05× realtime), CPU backend 179 s (0.06×); SSIM between the two files 1.00000. The GPU backend
+    does not speed the export up, so the time goes elsewhere (decoding, 4K scaling or the H.264 encoder of the LGPL
+    build); not profiled here. The speed gate (≥ 1.5× realtime) fails.

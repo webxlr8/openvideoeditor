@@ -2959,10 +2959,12 @@ export const FLOWS = [
         const presented = after.viewer.presentedFrames - before.viewer.presentedFrames;
         ctx.log(`    scopes: waveform frames ${s0} -> ${s1} in 2 s, vectorscope ${s2}`);
         ctx.log(`    played ${played.toFixed(1)} s: ${presented} frames presented, ${dropped} dropped; ${after.decodePath}; viewer ${after.viewer.frameWidth}x${after.viewer.frameHeight}`);
-        assert.ok(s1 > s0 && s2 > s1, "the scopes follow playback");
+        // Playback problems are collected so the export timings below still run; the flow fails at the end.
+        const problems = [];
+        if (!(s1 > s0 && s2 > s1)) problems.push(`the scopes did not follow playback (${s0}, ${s1}, ${s2})`);
         assert.ok(/GPU/.test(after.decodePath), `the timeline compositor runs on the GPU: ${after.decodePath}`);
         assert.equal(after.viewer.frameHeight, 1080, "the GPU preview composites 1080 lines");
-        assert.equal(dropped, 0, `no dropped frames (${dropped})`);
+        if (dropped !== 0) problems.push(`${dropped} dropped frames, ${presented} presented`);
         assert.equal(await app.count("region-error"), 0);
 
         // 7.2 timings on this machine: a 10 s 4K export with each backend, and how alike the two files are.
@@ -2976,6 +2978,7 @@ export const FLOWS = [
         const same = ssim(gpu.file, cpu.file, 0, 10);
         ctx.log(`    4K export of 10 s: GPU ${gs} s (${(10 / gs).toFixed(2)}x realtime), CPU ${cs} s (${(10 / cs).toFixed(2)}x); SSIM GPU vs CPU ${same.toFixed(5)}`);
         assert.ok(same > 0.99, `the GPU and CPU files show the same picture (SSIM ${same})`);
+        assert.deepEqual(problems, [], "playback on the GPU compositor");
       } finally {
         await app.invoke("set_gpu_compositing", { enabled: was.gpuEnabled !== false });
       }

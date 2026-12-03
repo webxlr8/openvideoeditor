@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **414 done**, **202 open**.
+Tasks across all changes: **414 done**, **205 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -78,7 +78,7 @@ Tasks across all changes: **414 done**, **202 open**.
 | 🟡 | Distribution | `add-distribution` | 3 | 2 |
 | 🟡 | Edit planners and links | `add-edit-planners-and-links` | 20 | 3 |
 | 🟡 | Effects and color | `add-effects-and-color` | 2 | 3 |
-| 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 19 | 3 |
+| 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 19 | 6 |
 | 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 20 | 3 |
 | 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 20 | 1 |
 | 🟡 | Model runtime | `add-model-runtime` | 14 | 5 |
@@ -215,9 +215,12 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### GPU compositor and scopes (`add-gpu-compositor-and-scopes`)
 
-- [ ] 4.4 Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s for the four-layer project on the reference machines and record numbers in Results.
-- [ ] 7.1 Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers in …
-- [ ] 7.2 Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the CPU and GPU files match within the parity tolerance.
+- [ ] 4.4a (Windows) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s for the four-layer project on the reference machines and record numbers in Results. …
+- [ ] 4.4b (macOS) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s for the four-layer project on the reference machines and record numbers in Results.
+- [ ] 7.1a (Windows) Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers …
+- [ ] 7.1b (macOS) Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers in …
+- [ ] 7.2a (Windows) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the CPU and GPU files match within the parity tolerance. Status (open): measured on the …
+- [ ] 7.2b (macOS) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the CPU and GPU files match within the parity tolerance.
 
 #### Local agents and onboarding (`add-local-agents-and-onboarding`)
 

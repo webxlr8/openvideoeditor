@@ -41,8 +41,12 @@
       Done: all 42 effects (the 41 of the catalogue and the chroma key) and the four transition masks are native;
       every transition (motion, mask, post effect) runs on the GPU with no CPU fallback. Parity per effect, at its
       defaults and with moved parameters, on the RTX 4070 and on WARP: design.md Results, Group 4.
-- [ ] 4.4 Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s for the
-      four-layer project on the reference machines and record numbers in Results.
+- [ ] 4.4a (Windows) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s
+      for the four-layer project on the reference machines and record numbers in Results.
+      Status (open): needs the Windows reference laptop (Intel Iris Xe); on the worker PC (RTX 4070) the gate fails
+      (design.md Results, Group 7).
+- [ ] 4.4b (macOS) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s
+      for the four-layer project on the reference machines and record numbers in Results.
 
 ## 5. Chroma key
 
@@ -65,7 +69,15 @@
 
 ## 7. Integration checks
 
-- [ ] 7.1 Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a green-screen clip
-      with the sampler, read scopes; verify no dropped frames and record numbers in design.md Results.
-- [ ] 7.2 Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the CPU and GPU
-      files match within the parity tolerance.
+- [ ] 7.1a (Windows) Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a
+      green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers in design.md Results.
+      Status (open): the key sampler and the GPU backend work in the built app, but playback fails the gate: 58 ms per
+      frame and 1,197 of 1,200 frames dropped (design.md Results, Group 7).
+- [ ] 7.1b (macOS) Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a
+      green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers in design.md Results.
+- [ ] 7.2a (Windows) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the
+      CPU and GPU files match within the parity tolerance.
+      Status (open): measured on the worker PC (not a reference machine): GPU 0.05× realtime, so the speed gate fails;
+      the files match (design.md Results, Group 7).
+- [ ] 7.2b (macOS) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the
+      CPU and GPU files match within the parity tolerance.
