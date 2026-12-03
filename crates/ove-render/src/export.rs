@@ -469,6 +469,9 @@ pub fn export_with_backend(
         let name = backend.as_ref().map(|b| b.name()).unwrap_or("cpu");
         used = Some(used.unwrap_or_else(|| format!("{name}: the backend the caller chose")));
         let transparent = p.plan.video.as_ref().is_some_and(|v| v.alpha);
+        // An 8-bit 4:2:0 SDR picture for an encoder that takes NV12 is converted by the backend (on the GPU: a third
+        // of the readback, no conversion on the CPU); anything else is read back as RGBA and converted here.
+        let nv12 = p.plan.hdr.is_none() && p.plan.video.as_ref().is_some_and(|v| takes_nv12(v, &p.choice));
         // Compositing runs on a thread of its own, a few frames ahead of the colour conversion and the encoder on
         // this one (at 2160 lines they took 11 ms of every 63 ms frame when they ran one after the other). Frames
         // come over still being read back: this thread waits for the pixels and converts them straight from the
@@ -485,7 +488,8 @@ pub fn export_with_backend(
                 renderer.set_read_ahead(crate::sources::READ_AHEAD_FRAMES);
                 for t in times {
                     // The receiver is gone when the export stopped (cancel, error): stop rendering.
-                    if tx.send((t, renderer.render_later(doc, t))).is_err() {
+                    let frame = if nv12 { renderer.render_later_nv12(doc, t) } else { renderer.render_later(doc, t) };
+                    if tx.send((t, frame)).is_err() {
                         break;
                     }
                 }
@@ -522,6 +526,19 @@ pub fn export_with_backend(
         });
     }
     Ok(result)
+}
+
+/// True when the first video encoder of `choice` would take NV12 pictures for `v` (an 8-bit 4:2:0 picture
+/// without alpha for an encoder that lists NV12 first among the plan's formats).
+fn takes_nv12(v: &VideoPlan, choice: &Choice) -> bool {
+    if v.alpha || v.bit_depth != 8 {
+        return false;
+    }
+    let Some(name) = choice.video.first() else { return false };
+    let Ok(cname) = CString::new(name.as_str()) else { return false };
+    // SAFETY: the name is a valid C string; the returned codec is null or a static FFmpeg encoder.
+    let codec = unsafe { ffi::avcodec_find_encoder_by_name(cname.as_ptr()) };
+    !codec.is_null() && choose_pix_fmt(codec, name, v) == Some(ffi::AVPixelFormat::NV12)
 }
 
 /// Frames the export's renderer may finish ahead of the encoder (32 MB each at 2160 lines).
@@ -932,11 +949,13 @@ impl Converter {
                 self.pixels(ffi::AVPixelFormat::RGBA64LE, &data, w as usize * 8, spare)
             }
             Picture::Pending(p) if p.size() == (w, h) => {
+                let fmt = match p.layout() {
+                    crate::backend::ReadLayout::Rgba => ffi::AVPixelFormat::RGBA,
+                    crate::backend::ReadLayout::Nv12 => ffi::AVPixelFormat::NV12,
+                };
                 let mut r = Err(bad());
                 let mut spare = spare;
-                p.with_pixels(&mut |data, stride| {
-                    r = self.pixels(ffi::AVPixelFormat::RGBA, data, stride, spare.take())
-                });
+                p.with_pixels(&mut |data, stride| r = self.pixels(fmt, data, stride, spare.take()));
                 r
             }
             _ => Err(bad()),
@@ -952,7 +971,8 @@ impl Converter {
         spare: Option<Frame>,
     ) -> Result<Frame, ExportError> {
         let (w, h) = (self.width, self.height);
-        if data.len() < stride * h as usize {
+        let rows = if src_fmt == ffi::AVPixelFormat::NV12 { h as usize * 3 / 2 } else { h as usize };
+        if data.len() < stride * rows {
             return Err(ExportError::Ffmpeg(format!("a rendered frame is not {w}x{h}")));
         }
         // SAFETY: the converter is (re)made for exactly the `w`×`h` `src_fmt` → output conversion; the output frame
@@ -969,10 +989,14 @@ impl Converter {
                     return Err(ExportError::Ffmpeg("no colour converter".into()));
                 }
                 self.src = src_fmt;
+                // RGB sources are full range; an NV12 source (converted by the backend) is already the output's
+                // matrix and limited range.
+                let (src_cs, src_full) =
+                    if src_fmt == ffi::AVPixelFormat::NV12 { (self.matrix, 0) } else { (SWS_CS_ITU601, 1) };
                 ffi::sws_setColorspaceDetails(
                     self.sws,
-                    ffi::sws_getCoefficients(SWS_CS_ITU601),
-                    1,
+                    ffi::sws_getCoefficients(src_cs),
+                    src_full,
                     ffi::sws_getCoefficients(self.matrix),
                     0,
                     0,
@@ -1009,6 +1033,19 @@ impl Converter {
                 }
             };
             let converting = std::time::Instant::now();
+            if src_fmt == ffi::AVPixelFormat::NV12 && (*self.template).format == ffi::AVPixelFormat::NV12.0 {
+                // Already the encoder's format (converted by the backend): copy the planes.
+                for (plane, first, n) in [(0usize, 0usize, h as usize), (1, h as usize, h as usize / 2)] {
+                    let dst = (*out.0).data[plane];
+                    let ls = (*out.0).linesize[plane] as usize;
+                    for y in 0..n {
+                        let row = &data[(first + y) * stride..(first + y) * stride + w as usize];
+                        ptr::copy_nonoverlapping(row.as_ptr(), dst.add(y * ls), w as usize);
+                    }
+                }
+                stages::record(Stage::ColourConvert, converting.elapsed().as_secs_f64() * 1e3);
+                return Ok(out);
+            }
             // The picture as a frame that borrows `data` (a buffer with a no-op free: `data` outlives the call), so
             // the threaded converter reads it without a copy.
             let src = Frame(ffi::av_frame_alloc());
@@ -1027,6 +1064,10 @@ impl Converter {
             }
             (*src.0).data[0] = data.as_ptr().cast_mut();
             (*src.0).linesize[0] = stride as i32;
+            if src_fmt == ffi::AVPixelFormat::NV12 {
+                (*src.0).data[1] = data.as_ptr().add(stride * h as usize).cast_mut();
+                (*src.0).linesize[1] = stride as i32;
+            }
             (*src.0).width = w as i32;
             (*src.0).height = h as i32;
             (*src.0).format = src_fmt.0;

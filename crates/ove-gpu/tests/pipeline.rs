@@ -76,3 +76,46 @@ fn batched_frames_read_back_later_match_the_cpu() {
     g.release(canvas);
     assert_eq!(g.held(), 0, "every image was released");
 }
+
+#[test]
+fn frames_read_back_as_nv12_follow_bt709_limited_range() {
+    let Some(mut g) = gpu() else { return };
+    let (w, h) = (64u32, 36u32);
+    let img = Arc::new(ove_render::parity::mosaic(w, h));
+    let t = g.upload(&img);
+    let pending = g.read_later_nv12(t).expect("a 64x36 picture converts");
+    assert_eq!(pending.layout(), ove_render::backend::ReadLayout::Nv12);
+    let px = |x: u32, y: u32| {
+        let i = ((y * w + x) * 4) as usize;
+        [f64::from(img.data[i]) / 255.0, f64::from(img.data[i + 1]) / 255.0, f64::from(img.data[i + 2]) / 255.0]
+    };
+    let luma = |c: [f64; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let mut worst = 0i32;
+    pending.with_pixels(&mut |data, stride| {
+        for y in 0..h {
+            for x in 0..w {
+                let want = (16.0 + 219.0 * luma(px(x, y))).round() as i32;
+                worst = worst.max((i32::from(data[y as usize * stride + x as usize]) - want).abs());
+            }
+        }
+        for cy in 0..h / 2 {
+            for cx in 0..w / 2 {
+                let (x, y) = (cx * 2, cy * 2);
+                let c: Vec<f64> = (0..3)
+                    .map(|k| (px(x, y)[k] + px(x + 1, y)[k] + px(x, y + 1)[k] + px(x + 1, y + 1)[k]) / 4.0)
+                    .collect();
+                let l = luma([c[0], c[1], c[2]]);
+                let cb = (128.0 + 224.0 * (c[2] - l) / 1.8556).round() as i32;
+                let cr = (128.0 + 224.0 * (c[0] - l) / 1.5748).round() as i32;
+                let at = (h as usize + cy as usize) * stride + cx as usize * 2;
+                worst = worst.max((i32::from(data[at]) - cb).abs()).max((i32::from(data[at + 1]) - cr).abs());
+            }
+        }
+    });
+    assert!(worst <= 1, "NV12 differs from the formula by {worst} code values");
+    // Sizes the pass does not take are read back as RGBA by the caller.
+    let odd = g.create(62, 36, [0, 0, 0, 255]);
+    assert!(g.read_later_nv12(odd).is_none());
+    g.release(odd);
+    g.release(t);
+}

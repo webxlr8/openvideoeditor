@@ -955,15 +955,28 @@ impl Renderer {
     /// caller that reads frames in order (export) handles one frame while the backend works on the next.
     pub fn render_later(&mut self, doc: &Document, t_us: Micros) -> Box<dyn crate::backend::PendingRead> {
         let started = std::time::Instant::now();
-        let pending = self.render_later_once(doc, t_us);
+        let pending = self.render_later_once(doc, t_us, false);
         stage_ms(Stage::Frame, started);
         pending
     }
 
-    fn render_later_once(&mut self, doc: &Document, t_us: Micros) -> Box<dyn crate::backend::PendingRead> {
+    /// [`Renderer::render_later`], converted to NV12 by the backend when it can (an opaque frame for an encoder that
+    /// takes NV12); see [`Backend::read_later_nv12`].
+    pub fn render_later_nv12(&mut self, doc: &Document, t_us: Micros) -> Box<dyn crate::backend::PendingRead> {
+        let started = std::time::Instant::now();
+        let pending = self.render_later_once(doc, t_us, !self.transparent);
+        stage_ms(Stage::Frame, started);
+        pending
+    }
+
+    fn render_later_once(&mut self, doc: &Document, t_us: Micros, nv12: bool) -> Box<dyn crate::backend::PendingRead> {
         self.recover();
         let canvas = self.compose(doc, t_us, false);
-        let pending = self.backend.read_later(canvas);
+        let converted = if nv12 { self.backend.read_later_nv12(canvas) } else { None };
+        let pending = match converted {
+            Some(p) => p,
+            None => self.backend.read_later(canvas),
+        };
         self.backend.release(canvas);
         // A frame made while the device was lost is not trusted: render it again on the CPU.
         if self.recover() {

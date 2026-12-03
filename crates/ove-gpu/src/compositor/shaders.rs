@@ -372,6 +372,60 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 "#;
 
+/// RGBA → NV12 (BT.709, limited range) for export: each invocation converts a 4×2 block, writing whole 32-bit
+/// words (two rows of four luma bytes, and two Cb/Cr pairs, each averaged over 2×2 pixels).
+const NV12: &str = r#"
+@group(0) @binding(0) var<uniform> dims: vec4<u32>;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> out: array<u32>;
+
+fn luma(c: vec3<f32>) -> f32 {
+    return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+}
+fn byte(x: f32) -> u32 {
+    return u32(clamp(floor(x + 0.5), 0.0, 255.0));
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let w = dims.x;
+    let h = dims.y;
+    let x0 = gid.x * 4u;
+    let y0 = gid.y * 2u;
+    if (x0 >= w || y0 >= h) {
+        return;
+    }
+    var rows = array<u32, 2>(0u, 0u);
+    var uv = 0u;
+    for (var r = 0u; r < 2u; r = r + 1u) {
+        var word = 0u;
+        for (var i = 0u; i < 4u; i = i + 1u) {
+            let c = textureLoad(src, vec2<i32>(i32(x0 + i), i32(y0 + r)), 0).rgb;
+            word = word | (byte(16.0 + 219.0 * luma(c)) << (8u * i));
+        }
+        rows[r] = word;
+    }
+    for (var j = 0u; j < 2u; j = j + 1u) {
+        let x = x0 + 2u * j;
+        let c = (textureLoad(src, vec2<i32>(i32(x), i32(y0)), 0).rgb
+            + textureLoad(src, vec2<i32>(i32(x + 1u), i32(y0)), 0).rgb
+            + textureLoad(src, vec2<i32>(i32(x), i32(y0 + 1u)), 0).rgb
+            + textureLoad(src, vec2<i32>(i32(x + 1u), i32(y0 + 1u)), 0).rgb) * 0.25;
+        let y = luma(c);
+        let cb = 128.0 + 224.0 * (c.b - y) / 1.8556;
+        let cr = 128.0 + 224.0 * (c.r - y) / 1.5748;
+        uv = uv | (byte(cb) << (16u * j)) | (byte(cr) << (16u * j + 8u));
+    }
+    out[(y0 * w + x0) / 4u] = rows[0];
+    out[((y0 + 1u) * w + x0) / 4u] = rows[1];
+    out[(w * h + (y0 / 2u) * w + x0) / 4u] = uv;
+}
+"#;
+
+pub fn nv12() -> String {
+    NV12.to_string()
+}
+
 pub fn fill() -> String {
     FILL.to_string()
 }

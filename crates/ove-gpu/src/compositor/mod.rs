@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
-use ove_render::backend::{Backend, PendingRead, Ready, Slab, Tex};
+use ove_render::backend::{Backend, PendingRead, ReadLayout, Ready, Slab, Tex};
 use ove_render::canvas::{DrawParams, Place, Rgba};
 use ove_render::color::Lut;
 use ove_render::eval::{Blend, Grade};
@@ -168,6 +168,9 @@ pub struct GpuBackend {
     /// batch copies from.
     staging: Vec<Staging>,
     staging_used: Vec<Staging>,
+    /// The RGBA → NV12 pass, built on first use (inner `None`: rejected by the driver), and its output buffer.
+    nv12_pipe: Option<Option<wgpu::ComputePipeline>>,
+    nv12_out: Option<wgpu::Buffer>,
 }
 
 /// A buffer the CPU writes a picture into and the GPU copies to a texture. It is written while mapped, copied by
@@ -203,6 +206,8 @@ impl GpuBackend {
             read_pool: Arc::default(),
             staging: Vec::new(),
             staging_used: Vec::new(),
+            nv12_pipe: None,
+            nv12_out: None,
         }
     }
 
@@ -496,6 +501,93 @@ impl GpuBackend {
         b
     }
 
+    /// Converts `tex` to NV12 into a pooled readback buffer, maps it, and returns at once; `None` when the size does
+    /// not suit the pass (width a multiple of 4, even height) or the driver rejected it.
+    fn read_texture_later_nv12(&mut self, tex: &wgpu::Texture, w: u32, h: u32) -> Option<Box<dyn PendingRead>> {
+        if w == 0 || h == 0 || !w.is_multiple_of(4) || !h.is_multiple_of(2) {
+            return None;
+        }
+        let pipe = match &self.nv12_pipe {
+            Some(p) => p.clone()?,
+            None => {
+                let p = checked_pipeline(&self.ctx.device, "export nv12", shaders::nv12());
+                self.nv12_pipe = Some(p.clone());
+                p?
+            }
+        };
+        let size = u64::from(w) * u64::from(h) * 3 / 2;
+        let out = match &self.nv12_out {
+            Some(b) if b.size() == size => b.clone(),
+            _ => {
+                let b = self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("export nv12"),
+                    size,
+                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+                    mapped_at_creation: false,
+                });
+                self.nv12_out = Some(b.clone());
+                b
+            }
+        };
+        let dims = self.uniform(&[w, h, 0, 0].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
+        let view = tex.create_view(&Default::default());
+        let group = self.ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("export nv12"),
+            layout: &pipe.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: dims.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
+                wgpu::BindGroupEntry { binding: 2, resource: out.as_entire_binding() },
+            ],
+        });
+        {
+            let mut cpass = self.enc().begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("export nv12"),
+                timestamp_writes: None,
+            });
+            cpass.set_pipeline(&pipe);
+            cpass.set_bind_group(0, &group, &[]);
+            cpass.dispatch_workgroups((w / 4).div_ceil(8), (h / 2).div_ceil(8), 1);
+        }
+        self.counters.passes.fetch_add(1, Ordering::Relaxed);
+        let buffer = self.pooled_readback(size);
+        self.enc().copy_buffer_to_buffer(&out, 0, &buffer, 0, size);
+        let index = self.submit();
+        let (tx, rx) = std::sync::mpsc::channel();
+        buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
+        self.counters.readback_bytes.fetch_add(size, Ordering::Relaxed);
+        Some(Box::new(GpuRead {
+            device: self.ctx.device.clone(),
+            buffer: Some(buffer),
+            index,
+            mapped: rx,
+            w,
+            h,
+            stride: w as usize,
+            layout: ReadLayout::Nv12,
+            pool: self.read_pool.clone(),
+        }))
+    }
+
+    /// A readback buffer of `size` bytes from the pool of frames read back later, else a new one.
+    fn pooled_readback(&mut self, size: u64) -> wgpu::Buffer {
+        let pooled = {
+            let mut pool = self.read_pool.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            pool.retain(|b| b.size() == size);
+            pool.pop()
+        };
+        pooled.unwrap_or_else(|| {
+            self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("compositor readback (pooled)"),
+                size,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            })
+        })
+    }
+
     /// Copies `tex` into a pooled readback buffer, maps it, and returns at once (see [`GpuRead`]).
     fn read_texture_later(&mut self, tex: &wgpu::Texture, w: u32, h: u32) -> Box<dyn PendingRead> {
         if w == 0 || h == 0 {
@@ -504,19 +596,7 @@ impl GpuBackend {
         let row = w * 4;
         let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let size = u64::from(padded) * u64::from(h);
-        let pooled = {
-            let mut pool = self.read_pool.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            pool.retain(|b| b.size() == size);
-            pool.pop()
-        };
-        let buffer = pooled.unwrap_or_else(|| {
-            self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("compositor readback (pooled)"),
-                size,
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            })
-        });
+        let buffer = self.pooled_readback(size);
         self.enc().copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: tex,
@@ -544,6 +624,7 @@ impl GpuBackend {
             w,
             h,
             stride: padded as usize,
+            layout: ReadLayout::Rgba,
             pool: self.read_pool.clone(),
         })
     }
@@ -732,6 +813,7 @@ struct GpuRead {
     w: u32,
     h: u32,
     stride: usize,
+    layout: ReadLayout,
     pool: Arc<std::sync::Mutex<Vec<wgpu::Buffer>>>,
 }
 
@@ -740,15 +822,20 @@ impl PendingRead for GpuRead {
         (self.w, self.h)
     }
 
+    fn layout(&self) -> ReadLayout {
+        self.layout
+    }
+
     fn with_pixels(mut self: Box<Self>, f: &mut dyn FnMut(&[u8], usize)) {
         let Some(buffer) = self.buffer.take() else { return };
         let waiting = std::time::Instant::now();
         let poll = self.device.poll(wgpu::PollType::Wait { submission_index: Some(self.index.clone()), timeout: None });
         let ok = poll.is_ok() && matches!(self.mapped.recv(), Ok(Ok(())));
         ove_render::stages::record(ove_render::stages::Stage::Readback, waiting.elapsed().as_secs_f64() * 1e3);
+        let rows = if self.layout == ReadLayout::Nv12 { self.h as usize * 3 / 2 } else { self.h as usize };
         if !ok {
             tracing::error!("GPU readback failed");
-            let black = vec![0u8; self.stride * self.h as usize];
+            let black = vec![0u8; self.stride * rows];
             f(&black, self.stride);
             return;
         }
@@ -758,7 +845,7 @@ impl PendingRead for GpuRead {
                 Ok(mapped) => f(&mapped, self.stride),
                 Err(e) => {
                     tracing::error!("GPU readback failed: {e}");
-                    f(&vec![0u8; self.stride * self.h as usize], self.stride);
+                    f(&vec![0u8; self.stride * rows], self.stride);
                 }
             }
         }
@@ -879,6 +966,7 @@ impl Backend for GpuBackend {
         self.pool.clear();
         self.readback = None;
         self.blur_mid = None;
+        self.nv12_out = None;
         self.read_pool.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
     }
 
@@ -916,6 +1004,12 @@ impl Backend for GpuBackend {
         let Some(img) = self.images.get(t) else { return Box::new(Ready(Arc::new(Rgba::new(0, 0)))) };
         let (tex, w, h) = (img.tex.clone(), img.w, img.h);
         self.read_texture_later(&tex, w, h)
+    }
+
+    fn read_later_nv12(&mut self, t: Tex) -> Option<Box<dyn PendingRead>> {
+        let img = self.images.get(t)?;
+        let (tex, w, h) = (img.tex.clone(), img.w, img.h);
+        self.read_texture_later_nv12(&tex, w, h)
     }
 
     fn cpu(&mut self, t: Tex, f: &mut dyn FnMut(&mut Rgba)) {

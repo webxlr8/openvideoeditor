@@ -23,6 +23,10 @@ use crate::transitions::TransState;
 pub trait PendingRead: Send {
     /// The image size.
     fn size(&self) -> (u32, u32);
+    /// How the pixels are laid out: RGBA, or NV12 when the read was made with [`Backend::read_later_nv12`].
+    fn layout(&self) -> ReadLayout {
+        ReadLayout::Rgba
+    }
     /// Waits for the pixels and gives them to `f` as `h` rows of `stride` bytes (each row starts with `w` RGBA
     /// pixels; `stride` ≥ 4·`w`). A failed read gives transparent black.
     fn with_pixels(self: Box<Self>, f: &mut dyn FnMut(&[u8], usize));
@@ -40,6 +44,16 @@ pub trait PendingRead: Send {
         });
         out
     }
+}
+
+/// The layout of pixels read back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadLayout {
+    /// `h` rows of straight-alpha RGBA.
+    Rgba,
+    /// BT.709 limited-range Y'CbCr 4:2:0: `h` rows of luma, then `h / 2` rows of interleaved Cb and Cr, `stride`
+    /// bytes each (the alpha is ignored; the canvas is opaque).
+    Nv12,
 }
 
 /// Pixels that are already in memory.
@@ -101,6 +115,14 @@ pub trait Backend: Send {
     /// right after.
     fn read_later(&mut self, t: Tex) -> Box<dyn PendingRead> {
         Box::new(Ready(Arc::new(self.read(t))))
+    }
+
+    /// [`Backend::read_later`] converted to NV12 by the backend ([`ReadLayout::Nv12`]); `None` when it does not
+    /// convert (the caller converts the RGBA). The GPU backend converts on the GPU: a third of the bytes to read
+    /// back and no conversion on the CPU.
+    fn read_later_nv12(&mut self, t: Tex) -> Option<Box<dyn PendingRead>> {
+        let _ = t;
+        None
     }
 
     /// A copy of `t` as a new image.
