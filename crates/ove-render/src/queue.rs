@@ -93,6 +93,10 @@ pub struct ExportJob {
     pub worker_pid: Option<u32>,
     /// Starts so far (a crashed worker's job restarts from the beginning).
     pub attempt: u32,
+    /// What a running job does before it renders, for people ("Cleaning the sound of talk.mov"); `None` while it
+    /// renders (add-audio-intelligence D9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
     /// Set for a project package job (improve-interchange-and-packaging, design D7): the worker packages the project
     /// instead of rendering it. `out` is then `<dest>.partial`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -151,6 +155,7 @@ fn new_job(
         finished_at: None,
         worker_pid: None,
         attempt: 0,
+        step: None,
         package: None,
     }
 }
@@ -480,7 +485,27 @@ pub enum CancelError {
 
 /// What a job renders: the document at its pinned revision, or why it cannot be had (then the job fails with that
 /// message).
-pub type Loaded = Result<(Document, Option<PathBuf>), String>;
+pub type Loaded = Result<(Document, Option<PathBuf>), LoadError>;
+
+/// Why a job's project could not be made ready to render: the job fails (or is cancelled) with this code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadError {
+    /// `export.revision` (the project or revision is gone), `export.denoise`, `export.cancelled`, …
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl From<String> for LoadError {
+    fn from(message: String) -> Self {
+        LoadError { code: "export.revision", message }
+    }
+}
+
+impl From<&str> for LoadError {
+    fn from(message: &str) -> Self {
+        LoadError::from(message.to_string())
+    }
+}
 
 /// A package job's runner: the job, its cancel flag and a progress callback (0–1).
 pub type PackageRunner<'a> = dyn FnMut(&ExportJob, &AtomicBool, &mut dyn FnMut(f64)) -> PackageOutcome + 'a;
@@ -526,6 +551,7 @@ fn run_job(
     job.updated_at = now;
     job.progress = 0.0;
     job.error = None;
+    job.step = None;
     queue.save(&job)?;
     tracing::info!(job = %job.id, attempt = job.attempt, out = %job.out.display(), "export started");
 
@@ -582,10 +608,11 @@ fn run_job(
         return Ok(());
     }
     let outcome = match load(&job) {
-        Err(message) => Err(("export.revision", message)),
+        Err(e) => Err((e.code, e.message)),
         Ok((doc, bundle)) => {
             let mut last_write = Instant::now() - PROGRESS_INTERVAL;
             let mut live = job.clone();
+            live.step = None;
             let r = crate::export::export(&doc, bundle.as_deref(), &job.out, &job.settings, &cancel, |p: Progress| {
                 live.progress = p.fraction;
                 live.frame = p.frame;

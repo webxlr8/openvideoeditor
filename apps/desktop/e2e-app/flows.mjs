@@ -9,6 +9,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
+import { RATE, add, clickTrack, levelDb, musicBed, noise, readWav, resampled, speechLike, writeWav } from "./lib/audio.mjs";
 import { By, Key, sleep } from "./lib/session.mjs";
 import { WINDOWS, bundleItems, captureScreen, ffprobe, logRecords, makeSpeech, revisionFiles, ssim, which } from "./lib/support.mjs";
 
@@ -234,6 +235,20 @@ function decodeErrors(file) {
   return r.status === 0 ? (r.stderr ?? "").trim() : `exit ${r.status}: ${(r.stderr ?? "").slice(-400)}`;
 }
 
+/**
+ * Windows only: plays `file` muted for about a second through Windows' own media pipeline (the engine of the Media
+ * Player app; `os-play.ps1`) and returns its one-line verdict ("…: PLAYS (…)"), or null on other systems.
+ */
+function osPlay(file) {
+  if (!WINDOWS) return null;
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "os-play.ps1");
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, file], {
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  return `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").pop() ?? "";
+}
+
 /** Moves a file, also across drives (the runner's temp folder and the workspace can be on different drives). */
 function moveFile(from, to) {
   try {
@@ -367,6 +382,103 @@ const path = ["C:", "Users", "firstname.lastname.of.a.long.account", "AppData", 
 for (const el of document.querySelectorAll("[data-testid^='agent-instructions-'], [data-testid^='connector-snippet-']"))
   el.textContent += " " + path;
 `;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Audio checks (add-audio-intelligence 5.1 and 5.2, add-audio-mixing-and-monitoring 7.1 and 7.2)
+
+/** Whether the app's model store (`OVE_MODELS_DIR`) holds these files of a model; the model steps run only then. */
+function modelFiles(id, files) {
+  const root = process.env.OVE_MODELS_DIR;
+  return Boolean(root) && files.every((f) => filesNamed(path.join(root, id), f).length > 0);
+}
+
+/** Ctrl-clicks `el` at an offset from its centre. Pointer events with the modifier set, sent to the element: on
+ * Windows, WebDriver's modifier keys do not reach the page's pointer events in the app's WebView2. */
+async function ctrlClick(app, el, x = 0, y = 0) {
+  await app.scrollIntoView(el);
+  await app.driver.executeScript(
+    `const el = arguments[0];
+     const r = el.getBoundingClientRect();
+     const o = { bubbles: true, cancelable: true, button: 0, ctrlKey: true, pointerId: 1,
+       clientX: r.left + r.width / 2 + arguments[1], clientY: r.top + r.height / 2 + arguments[2] };
+     el.dispatchEvent(new PointerEvent("pointerdown", o));
+     window.dispatchEvent(new PointerEvent("pointerup", o));`,
+    el,
+    x,
+    y,
+  );
+}
+
+/** Right-clicks a timeline clip and picks a menu entry. */
+async function clipMenu(app, id, entry) {
+  const el = await app.find(`[data-testid="clip"][data-id="${id}"]`);
+  await app.scrollIntoView(el);
+  const r = await app.rect(el);
+  await app.driver
+    .actions({ async: true })
+    .move({ origin: "viewport", x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) })
+    .contextClick()
+    .perform();
+  await app.click(`menu-${entry}`);
+}
+
+/** Integrated loudness and true peak of a file with a full FFmpeg's EBU R128 filter. */
+function ebur128(file) {
+  const bin = process.env.OVE_FIXTURE_FFMPEG || which("ffmpeg");
+  assert.ok(bin, "a full ffmpeg is needed to measure loudness: set OVE_FIXTURE_FFMPEG");
+  const r = spawnSync(bin, ["-hide_banner", "-nostats", "-i", file, "-af", "ebur128=peak=true", "-f", "null", "-"], {
+    encoding: "utf8",
+  });
+  const i = [...(r.stderr ?? "").matchAll(/I:\s+(-?[\d.]+) LUFS/g)].pop();
+  const tp = [...(r.stderr ?? "").matchAll(/Peak:\s+(-?[\d.]+) dBFS/g)].pop();
+  return { lufs: i ? Number(i[1]) : null, truePeak: tp ? Number(tp[1]) : null };
+}
+
+/** `ove audio loudness` of a file, through the command line under test. */
+function oveLoudness(ctx, project, file) {
+  const r = spawnSync(ctx.ove, ["--library", ctx.library, "--json", "audio", "loudness", project, file], {
+    encoding: "utf8",
+    env: ctx.env,
+  });
+  assert.equal(r.status, 0, `ove audio loudness: ${r.stderr}`);
+  return JSON.parse(r.stdout.trim().split("\n").pop());
+}
+
+/** Exports the open project from the Export dialog with a preset and an optional loudness target; returns the file. */
+async function exportAudio(ctx, project, preset, ext, name, loudness = null, timeout = 8 * 60 * 1000) {
+  const { app } = ctx;
+  await openExportDialog(app);
+  await app.click(`export-preset-${preset}`);
+  if (loudness !== null) await app.select("export-loudness", String(loudness));
+  const summary = await exportSummary(app);
+  const t0 = Date.now();
+  await app.click("export-start");
+  const done = await app.find("export-done", timeout);
+  const seconds = (Date.now() - t0) / 1000;
+  const line = (await app.textOf(done)).split("\n")[0];
+  await app.clickText("Done", "export-dialog");
+  await app.waitGone("export-dialog");
+  const written = path.join(ctx.dialogs, "save", `${project}.${ext}`);
+  assert.ok(fs.existsSync(written), `${written} exists`);
+  const to = path.join(ctx.out, name);
+  moveFile(written, to);
+  return { file: to, line, summary, seconds };
+}
+
+/** Where a clip's source second `s` is on the timeline, and back: start, trim and speed of an item detail. */
+const sourceAt = (d, t) => (d.trimStart ?? 0) + (t - d.startTime) * (d.playbackSpeed ?? 1);
+
+/** Makes a video file with a test pattern and this sound (16-bit WAV; `null`: no sound) with a full FFmpeg. */
+function videoWithSound(ffmpeg, wav, out, seconds) {
+  const sound = wav ? ["-i", wav, "-c:a", "pcm_s16le", "-shortest"] : ["-an"];
+  const r = spawnSync(
+    ffmpeg,
+    ["-v", "error", "-y", "-f", "lavfi", "-i", `testsrc2=s=320x180:r=10:d=${seconds}`, ...sound, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", out],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `ffmpeg: ${r.stderr}`);
+  return out;
+}
 
 export const FLOWS = [
   {
@@ -1132,9 +1244,44 @@ export const FLOWS = [
           ext: "wav",
           ok: (p) => !p.video && p.audio?.codec_name === "pcm_s24le" && Number(p.audio.sample_rate) === 48000,
         },
+        // Encoders that a build or computer may lack: exported where the preset can be chosen, logged otherwise.
+        {
+          preset: "dnxhr-hq-master",
+          ext: "mov",
+          optional: true,
+          ok: (p) => p.video?.codec_name === "dnxhd" && /DNXHR HQ$/i.test(p.video.profile) && p.video.pix_fmt === "yuv422p",
+        },
+        {
+          preset: "hevc-10-bit",
+          ext: "mp4",
+          optional: true,
+          ok: (p) => p.video?.codec_name === "hevc" && /Main 10/i.test(p.video.profile) && /10le$/.test(p.video.pix_fmt),
+        },
+        {
+          preset: "web-vp9",
+          ext: "webm",
+          optional: true,
+          ok: (p) => p.video?.codec_name === "vp9" && p.audio?.codec_name === "opus",
+        },
+        {
+          preset: "av1-hardware",
+          ext: "mp4",
+          optional: true,
+          ok: (p) => p.video?.codec_name === "av1",
+        },
       ];
       const speeds = [];
       for (const c of cases) {
+        if (c.optional) {
+          await openExportDialog(app);
+          const enabled = await (await app.find(`export-preset-${c.preset}`)).isEnabled();
+          await app.clickText("Close", "export-dialog");
+          await app.waitGone("export-dialog");
+          if (!enabled) {
+            ctx.log(`    ${c.preset}: skipped (no encoder for it in this build or on this computer)`);
+            continue;
+          }
+        }
         const r = await exportWithPreset(ctx, project, c.preset, c.ext, `formats-${c.preset}.${c.ext}`);
         const p = probeFile(r.file);
         assert.ok(p, "ffprobe is needed for this flow");
@@ -1148,6 +1295,13 @@ export const FLOWS = [
         assert.ok(Math.abs(p.duration - 4) < 0.5, `${c.preset} duration ${p.duration}`);
         const errors = decodeErrors(r.file);
         assert.equal(errors, "", `${c.preset} decodes without errors`);
+        // The OS player: Windows has no ProRes or DNxHR decoder (those play without a picture), and HEVC, VP9 and AV1
+        // need Microsoft's codec extensions, so only H.264 and WAV must play everywhere.
+        const os = osPlay(r.file);
+        if (os !== null) {
+          ctx.log(`    OS player: ${os}`);
+          if (c.ext === "wav" || p.video?.codec_name === "h264") assert.match(os, /: PLAYS/, `${c.preset} plays in Windows`);
+        }
       }
       fs.writeFileSync(path.join(ctx.out, "export-speeds.json"), JSON.stringify(speeds, null, 2));
     },
@@ -2281,4 +2435,420 @@ export const FLOWS = [
       assert.deepEqual(problems, [], problems.join(String.fromCharCode(10)));
     },
   },
+  {
+    // add-audio-intelligence 5.1 and 5.2 (Windows halves) in the built app. The beat and denoise steps need their
+    // models in the app's model store (OVE_MODELS_DIR) and say "skipped" without them; the sync steps always run.
+    name: "audio intelligence: sync a camera and a drifting recorder, snap cuts to downbeats, denoise an interview at 70 and export it cleaned",
+    timeoutMs: 30 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const ffmpeg = process.env.OVE_FIXTURE_FFMPEG || which("ffmpeg");
+      assert.ok(ffmpeg, "a full ffmpeg is needed to make the camera file: set OVE_FIXTURE_FFMPEG");
+      const dir = path.join(ctx.work, "audio-intel");
+      fs.mkdirSync(dir, { recursive: true });
+
+      // 5.1. One talk, recorded by a camera that started 3.25 s late and by a recorder whose clock runs 100 ppm
+      // fast, 8 minutes. Talk time s: the camera's file time is s − 3.25, the recorder's is s × k.
+      const L = 480;
+      const lead = 3.25;
+      const k = 1 + 100e-6;
+      const talk = speechLike(L + lead + 10, 7);
+      const camSound = add(resampled(talk, L, 1, -lead), noise(L * RATE, 0.02, 3));
+      const camera = videoWithSound(ffmpeg, writeWav(path.join(dir, "camera.wav"), camSound), path.join(dir, "Camera.mov"), L);
+      const recLength = (L + lead + 5) * k;
+      const recorder = writeWav(
+        path.join(dir, "Recorder.wav"),
+        add(resampled(talk, recLength, 1 / k, 0), noise(Math.round(recLength * RATE), 0.01, 4)),
+      );
+      await newProject(app, "Sync E2E");
+      let view = await importWithButton(ctx, [camera, recorder]);
+      // The camera's sound comes in as a linked audio item; it is the reference.
+      const cam = view.items.find((i) => i.kind === "audio" && i.name.startsWith("Camera"));
+      const rec = view.items.find((i) => i.kind === "audio" && i.name.startsWith("Recorder"));
+      assert.ok(cam && rec, `the camera's sound and the recorder: ${JSON.stringify(view.items.map((i) => [i.kind, i.name]))}`);
+      // The recorder on a track of its own (on the camera's track, sync refuses the overlap it would make).
+      const withRec = await app.invoke("add_track", { kind: "audio", name: "Recorder" });
+      const recTrack = withRec.tracks.find((t) => t.name === "Recorder");
+      await app.invoke("update_item", {
+        id: rec.id,
+        setJson: JSON.stringify({ trackId: recTrack.id }),
+        unset: [],
+        summary: "recorder on its own track",
+      });
+      await app.waitFor(async () => (await app.project()).items.find((i) => i.id === rec.id)?.trackId === recTrack.id, "the recorder on its track");
+      // Playback before the sync, for comparison with after it.
+      const ps = () => app.invoke("playback_state");
+      // Plays for `ms`, sampling the position every half second; returns the frames played.
+      const presented = async () => (await app.invoke("diagnostics")).viewer.presentedFrames;
+      const playFor = async (ms) => {
+        const before = (await ps()).frame;
+        const shown0 = await presented();
+        await app.click("play");
+        const samples = [];
+        for (let t = 0; t < ms; t += 500) {
+          await sleep(500);
+          const p = await ps();
+          samples.push(`${p.frame - before}${p.playing ? "" : "(paused)"}`);
+        }
+        const st = await ps();
+        const shown = (await presented()) - shown0;
+        await app.invoke("transport", { command: { kind: "pause" } });
+        ctx.log(`    playback from frame ${before}: ${samples.join(" ")}; viewer presented ${shown} frames`);
+        return st.frame - before;
+      };
+      // Seeks first, and the position settled there, then three seconds of play from it.
+      const seekTo = async (frame) => {
+        await app.invoke("transport", { command: { kind: "seekFrame", frame } });
+        await app.waitFor(async () => Math.abs((await ps()).frame - frame) <= 1, `the playhead at frame ${frame}`);
+      };
+      await seekTo(0);
+      const before = await playFor(3000);
+      ctx.log(`    before the sync: ${before} frames in 3 s`);
+      await clickClip(app, cam.id, 0.3);
+      // On the clip's name strip: a click on its waveform selects that clip alone.
+      const recEl = await app.find(`[data-testid="clip"][data-id="${rec.id}"]`);
+      await ctrlClick(app, recEl, 0, -Math.round((await app.rect(recEl)).height / 2) + 4);
+      await app.waitFor(async () => (await recEl.getAttribute("class")).includes("selected"), "the recorder added to the selection");
+      await clipMenu(app, cam.id, "sync");
+      const t0 = Date.now();
+      const summaryEl = await app.find("sync-summary", 5 * 60 * 1000);
+      const summary = (await app.textOf(summaryEl)).split("\n")[0];
+      ctx.log(`    sync took ${((Date.now() - t0) / 1000).toFixed(1)} s: ${summary}`);
+      assert.ok(summary.includes("Synchronised 1 of 1 item"), summary);
+      const camD = await detail(app, cam.id);
+      const recD = await detail(app, rec.id);
+      // Talk time heard from each clip at timeline time T, and their difference.
+      const errMs = (T) => (sourceAt(recD, T) / k - (sourceAt(camD, T) + lead)) * 1000;
+      const head = Math.max(camD.startTime, recD.startTime) + 0.5;
+      const tail = Math.min(camD.endTime, recD.endTime) - 0.5;
+      const speed = recD.playbackSpeed ?? 1;
+      ctx.log(
+        `    camera ${camD.startTime.toFixed(3)}–${camD.endTime.toFixed(3)} s; recorder start ${recD.startTime.toFixed(4)} s, ` +
+          `trim ${(recD.trimStart ?? 0).toFixed(4)} s, speed ${speed} (${((speed - 1) * 1e6).toFixed(1)} ppm; true +100 ppm)`,
+      );
+      ctx.log(`    offset error at the head ${errMs(head).toFixed(2)} ms, at the tail ${errMs(tail).toFixed(2)} ms`);
+      assert.ok(Math.abs(errMs(head)) <= 1, `head error ${errMs(head)} ms`);
+      assert.ok(Math.abs(errMs(tail)) <= 2, `tail error ${errMs(tail)} ms`);
+      // Play across the start and the end.
+      await seekTo(0);
+      const startFrames = await playFor(6000);
+      const st = await ps();
+      await seekTo(Math.max(0, st.totalFrames - Math.round((st.frameRate ?? 30) * 8)));
+      const endFrames = await playFor(6000);
+      ctx.log(`    played ${startFrames} frames at the start and ${endFrames} at the end (audio output: ${st.audioAvailable})`);
+      // Recorded, not asserted: on the Windows test machine (2026-12-03) the debug app's playback position stops after
+      // a few frames under WebDriver for every clip, the stock sample too, with or without this change; that is
+      // followed up on its own. The mix the playback hears is checked below, as export writes it.
+      if (!(startFrames > 10 && endFrames > 10)) ctx.log("    playback position did not advance (see the note above)");
+      await app.click("sync-summary-close");
+
+      // Echo check on the synced mix as export writes it (the mixer playback uses): in the first and last 20 s, the
+      // mix against the talk has one correlation peak, at lag 0; an echo would put a second peak 1–50 ms away.
+      const mixOut = await exportAudio(ctx, "Sync E2E", "audio-wav-24-bit", "wav", "sync-mix.wav");
+      const mix = readWav(mixOut.file);
+      const left = mix.samples[0];
+      const camD2 = await detail(app, cam.id);
+      // The talk's own correlation (its voiced bursts repeat at their pitch period) is the reference: an echo adds a
+      // peak above it.
+      const echo = (from, to, sig = left) => {
+        // Talk time at timeline time T is T − camera start + lead (camera trim 0).
+        const shift = Math.round((lead - camD2.startTime) * RATE);
+        const at = (i) => (sig === left ? left[i] : talk[i + shift]);
+        const corr = (lag) => {
+          let sum = 0;
+          for (let i = Math.round(from * RATE); i < Math.round(to * RATE); i += 2) {
+            const j = i + shift + lag;
+            if (j >= 0 && j < talk.length) sum += at(i) * talk[j];
+          }
+          return sum;
+        };
+        const peak = corr(0);
+        let worst = 0;
+        let worstLag = 0;
+        for (let lag = 48; lag <= 2400; lag += 12) {
+          for (const l of [lag, -lag]) {
+            const c = Math.abs(corr(l));
+            if (c > worst) [worst, worstLag] = [c, l];
+          }
+        }
+        let best = 0;
+        for (let l = -3; l <= 3; l++) if (corr(l) > corr(best)) best = l;
+        return { best, ratioDb: 20 * Math.log10(worst / Math.abs(peak)), worstMs: (worstLag / RATE) * 1000 };
+      };
+      const windows = [
+        ["start", camD2.startTime + 1, camD2.startTime + 21],
+        ["end", camD2.endTime - 21, camD2.endTime - 1],
+      ];
+      for (const [where, a, b] of windows) {
+        const m = echo(a, b);
+        const ref = echo(a, b, talk);
+        ctx.log(
+          `    exported mix at the ${where}: correlation peak at lag ${m.best} samples; strongest other peak 1–50 ms away ` +
+            `${m.ratioDb.toFixed(1)} dB at ${m.worstMs.toFixed(1)} ms (the talk alone: ${ref.ratioDb.toFixed(1)} dB)`,
+        );
+        assert.ok(Math.abs(m.best) <= 1, `the mix lines up with the talk at the ${where}`);
+        assert.ok(m.ratioDb <= ref.ratioDb + 1, `no echo in the mix at the ${where}`);
+      }
+
+      // 5.2, beats: a 120 BPM click track (downbeats every 2 s) and a 30 s clip cut in three; each clip's end is
+      // dragged to just past a downbeat with "Snap to beats" on.
+      if (!modelFiles("beat-this-small", ["beat_this_frontend.onnx", "beat_this_small0.onnx"])) {
+        ctx.log("    beats: skipped (the beat model is not in OVE_MODELS_DIR)");
+      } else {
+        const music = writeWav(path.join(dir, "Music.wav"), add(clickTrack(40, 120), musicBed(40, 0.08)));
+        const clip = videoWithSound(ffmpeg, null, path.join(dir, "Clip.mov"), 30);
+        await newProject(app, "Beats E2E");
+        view = await importWithButton(ctx, [clip, music]);
+        const [first] = mainClips(view);
+        await clickClip(app, first.id, 1 / 3);
+        await app.click("split");
+        const second = mainClips(
+          await app.waitFor(async () => {
+            const p = await app.project();
+            return mainClips(p).length === 2 ? p : null;
+          }, "the first split"),
+        )[1];
+        await clickClip(app, second.id, 0.5);
+        await app.click("split");
+        view = await app.waitFor(async () => {
+          const p = await app.project();
+          return mainClips(p).length === 3 ? p : null;
+        }, "three clips");
+        await app.click("snap-beats");
+        await app.waitFor(async () => (await app.count("downbeat-mark")) > 0, "downbeat marks", 120000);
+        const beats = await app.invoke("timeline_beats");
+        const downbeats = beats.items.flatMap((b) => b.downbeats);
+        ctx.log(`    ${downbeats.length} downbeats detected: ${downbeats.slice(0, 6).map((d) => d.toFixed(3)).join(", ")} …`);
+        const landed = [];
+        for (const c of mainClips(view)) {
+          const el = await app.find(`[data-testid="clip"][data-id="${c.id}"]`);
+          const pps = (await app.rect(el)).width / (c.end - c.start);
+          const target = downbeats.filter((d) => d < c.end - 0.5 && d > c.start + 0.5).at(-1);
+          assert.ok(target !== undefined, `a downbeat inside clip ${c.id}`);
+          await clickClip(app, c.id, 0.5);
+          const handle = await app.find(`[data-testid="clip"][data-id="${c.id}"] [data-testid="trim-end"]`);
+          await app.drag(handle, Math.round((target + 0.12 - c.end) * pps), 0);
+          const now = await app.waitFor(async () => {
+            const it = (await app.project()).items.find((i) => i.id === c.id);
+            return it && Math.abs(it.end - c.end) > 0.05 ? it : null;
+          }, `clip ${c.id} trimmed`);
+          landed.push(Math.abs(now.end - target));
+          ctx.log(`    clip ${c.id}: end ${c.end.toFixed(3)} → ${now.end.toFixed(3)} s (downbeat ${target.toFixed(3)} s)`);
+        }
+        // Edit points sit on the frame grid: a snapped cut is the downbeat's frame, within half a frame of it (the drop
+        // point was 0.12 s past it).
+        const fps = (await app.invoke("playback_state")).frameRate ?? 30;
+        assert.ok(landed.every((d) => d <= 0.5 / fps + 1e-6), `every cut on a downbeat's frame: ${landed}`);
+      }
+
+      // 5.2, denoise: a recorded voice in steady noise, denoise 70 in the Inspector, then a WAV export.
+      if (!modelFiles("deepfilternet3", ["enc.onnx", "erb_dec.onnx", "df_dec.onnx"])) {
+        ctx.log("    denoise: skipped (the speech clean-up model is not in OVE_MODELS_DIR)");
+        return;
+      }
+      const voice = readWav(path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "speech.wav"));
+      const rate = voice.rate;
+      const v = voice.samples[0];
+      const gap = 2 * rate;
+      const x = new Float32Array(v.length * 2 + gap * 3);
+      x.set(v, gap);
+      x.set(v, gap * 2 + v.length);
+      const steady = noise(x.length, 0.03, 9);
+      for (let i = 0; i < x.length; i++) x[i] += steady[i];
+      const interview = writeWav(path.join(dir, "Interview.wav"), x, rate);
+      await newProject(app, "Denoise E2E");
+      view = await importWithButton(ctx, [interview]);
+      const item = view.items[0];
+      await clickClip(app, item.id, 0.5);
+      await app.click("insp-tab-audio");
+      const tSet = Date.now();
+      await app.setRange("insp-denoise", 70);
+      await app.waitFor(async () => (await detail(app, item.id)).denoise === 70, "denoise 70 stored");
+      const states = new Set();
+      await app.waitFor(
+        async () => {
+          const chip = (await app.exists("denoise-chip")) ? await app.text("denoise-chip") : "";
+          if (chip) states.add(chip.replace(/\d+%/, "N%"));
+          return chip.startsWith("Cleaned sound ready");
+        },
+        "the cleaned sound",
+        5 * 60 * 1000,
+        200,
+      );
+      ctx.log(`    chip: ${[...states].join(" → ")} (${((Date.now() - tSet) / 1000).toFixed(1)} s after the slider)`);
+      const out = await exportAudio(ctx, "Denoise E2E", "audio-wav-24-bit", "wav", "denoise-70.wav");
+      const ex = readWav(out.file);
+      const mono = ex.samples[0];
+      const er = ex.rate;
+      const noiseBefore = levelDb(x, 0.3, 1.7, rate);
+      const noiseAfter = levelDb(mono, 0.3, 1.7, er);
+      const speechBefore = levelDb(v, 0, v.length / rate, rate);
+      const speechAfter = levelDb(mono, gap / rate, (gap + v.length) / rate, er);
+      ctx.log(
+        `    exported ${out.line}: noise-only part ${noiseBefore.toFixed(1)} → ${noiseAfter.toFixed(1)} dB ` +
+          `(${(noiseBefore - noiseAfter).toFixed(1)} dB quieter), speech part ${speechAfter.toFixed(1)} dB (voice alone ${speechBefore.toFixed(1)} dB)`,
+      );
+      // Amount 70: the noise keeps 30 % of its level (−10.5 dB) when the model removes it fully.
+      assert.ok(noiseBefore - noiseAfter >= 8, `the exported sound is cleaned: ${noiseBefore} → ${noiseAfter} dB`);
+    },
+  },
+
+  {
+    // add-audio-mixing-and-monitoring 7.1 and 7.2 (Windows halves) in the built app.
+    name: "audio mixing: a long interview's waveform, gain line, volume keyframe, scrub, meters and ducking, each undone; -14 LUFS exports measured",
+    timeoutMs: 40 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const ffmpeg = process.env.OVE_FIXTURE_FFMPEG || which("ffmpeg");
+      assert.ok(ffmpeg, "a full ffmpeg is needed to make the interview file: set OVE_FIXTURE_FFMPEG");
+      const dir = path.join(ctx.work, "audio-mix");
+      fs.mkdirSync(dir, { recursive: true });
+      const minutes = 10;
+      const L = minutes * 60;
+      const talkWav = writeWav(path.join(dir, "interview.wav"), add(speechLike(L, 21), noise(L * RATE, 0.01, 5)));
+      const interview = videoWithSound(ffmpeg, talkWav, path.join(dir, "Long interview.mov"), L);
+      const music = writeWav(path.join(dir, "Music bed.wav"), musicBed(60, 0.3));
+      const project = "Mixing E2E";
+      await newProject(app, project);
+      const tImport = Date.now();
+      let view = await importWithButton(ctx, [interview, music]);
+      const imported = Date.now();
+      const talk = view.items.find((i) => i.kind === "audio" && i.name.startsWith("Long interview"));
+      let bed = view.items.find((i) => i.kind === "audio" && i.name.startsWith("Music"));
+      assert.ok(talk && bed, `the interview's sound and the music: ${JSON.stringify(view.items.map((i) => [i.kind, i.name]))}`);
+      // The music lands after the interview on the Audio track; put it on a Music track under the start of the talk.
+      const withMusic = await app.invoke("add_track", { kind: "audio", name: "Music" });
+      const musicTrack = withMusic.tracks.find((t) => t.name === "Music");
+      await app.invoke("update_item", {
+        id: bed.id,
+        setJson: JSON.stringify({ trackId: musicTrack.id, startTime: 0, endTime: bed.end - bed.start }),
+        unset: [],
+        summary: "music under the talk",
+      });
+      bed = (await app.project()).items.find((i) => i.id === bed.id);
+      assert.equal(bed.trackId, musicTrack.id);
+      const clipSel = (id) => `[data-testid="clip"][data-id="${id}"]`;
+      const wave = await app.waitFor(
+        async () => {
+          const el = await app.find(`${clipSel(talk.id)} [data-testid="clip-audio"]`);
+          return (await el.getAttribute("data-wave")) === "ready" ? el : null;
+        },
+        "the interview's waveform",
+        3 * 60 * 1000,
+        100,
+      );
+      const waveMs = Date.now() - imported;
+      const cols = await (await app.find(`${clipSel(talk.id)} [data-testid="waveform"]`)).getAttribute("data-cols");
+      ctx.log(`    ${minutes}-minute interview: imported in ${((imported - tImport) / 1000).toFixed(1)} s, waveform ${waveMs} ms after (${cols} columns)`);
+      void wave;
+      const timings = [];
+      // Each gesture, then one undo, which must restore the state before it (one revision per gesture).
+      const timed = async (what, act, check, undoCheck) => {
+        const t = Date.now();
+        await act();
+        await app.waitFor(check, what, 30000, 50);
+        const ms = Date.now() - t;
+        const tu = Date.now();
+        await app.click("undo");
+        await app.waitFor(undoCheck, `one undo of ${what}`, 30000, 50);
+        timings.push(`${what} ${ms} ms`);
+        ctx.log(`    ${what}: ${ms} ms; one undo restored it in ${Date.now() - tu} ms`);
+      };
+
+      // Gain line: a drag down lowers the static volume.
+      await clickClip(app, talk.id, 0.5);
+      const hit = async () => app.find(`${clipSel(talk.id)} [data-testid="gain-hit"]`);
+      await timed(
+        "gain line drag",
+        async () => app.drag(await hit(), 0, 14),
+        async () => ((await detail(app, talk.id)).volume ?? 100) < 100,
+        async () => ((await detail(app, talk.id)).volume ?? 100) === 100,
+      );
+      // Alt-click on the line adds a volume keyframe.
+      const keys = async () => Number((await (await app.find(`${clipSel(talk.id)} [data-testid="gain-line"]`)).getAttribute("data-keys")) ?? 0);
+      await timed(
+        "volume keyframe (Alt-click)",
+        // Alt-click a point on the line, a third of the way in (pointer events at the path's own coordinates: WebDriver's
+        // Alt-click does not reach the page: on Windows the Alt key goes to the window's menu first).
+        async () =>
+          app.driver.executeScript(
+            `const p = arguments[0];
+             const pt = p.getPointAtLength(p.getTotalLength() / 3);
+             const m = p.getScreenCTM();
+             const x = m.a * pt.x + m.c * pt.y + m.e;
+             const y = m.b * pt.x + m.d * pt.y + m.f;
+             const o = { bubbles: true, cancelable: true, button: 0, altKey: true, clientX: x, clientY: y, pointerId: 1 };
+             p.dispatchEvent(new PointerEvent("pointerdown", o));
+             window.dispatchEvent(new PointerEvent("pointerup", o));`,
+            await hit(),
+          ),
+        async () => (await keys()) === 1,
+        async () => (await keys()) === 0,
+      );
+
+      // Scrub: drag along the ruler; each move asks for a grain of the mix at the new time.
+      const ruler = await app.find("ruler");
+      const tScrub = Date.now();
+      await app.drag(ruler, 240, 0, { x: -200, y: 0 });
+      ctx.log(`    scrub: a 240 px ruler drag in ${Date.now() - tScrub} ms; playhead now at frame ${(await app.invoke("playback_state")).frame}`);
+
+      // Meters: play the interview and read the loudness readout.
+      await app.invoke("transport", { command: { kind: "goToStart" } });
+      await app.click("play");
+      const momentary = await app.waitFor(
+        async () => {
+          const m = await app.text("meter-m");
+          return /-?\d/.test(m) ? m : null;
+        },
+        "the meters to read",
+        20000,
+        100,
+      );
+      await sleep(1500);
+      ctx.log(`    meters while playing: ${momentary}, then ${await app.text("meter-m")}, true peak ${await app.text("meter-tp")}`);
+      await app.invoke("transport", { command: { kind: "pause" } });
+
+      // Ducking: the music bed on the Audio track goes down under the interview on Main.
+      const points = async () => (await app.all(`${clipSel(bed.id)} [data-testid="gain-point"]`)).length;
+      await timed(
+        "duck music under dialogue",
+        async () => {
+          await app.click("rail-audio");
+          await app.click("audio-duck-open");
+          await app.find("duck-popover");
+          await app.select("duck-music", bed.trackId);
+          await app.select("duck-under", talk.trackId);
+          await app.click("duck-apply");
+          await app.waitGone("duck-popover", 120000);
+        },
+        async () => (await points()) > 0,
+        async () => (await points()) === 0,
+      );
+      ctx.log(`    7.1 timings: ${timings.join("; ")}`);
+
+      // 7.2: a short timeline exported at −14 LUFS as MP4, WAV and m4a, each measured by `ove audio loudness` and
+      // FFmpeg's ebur128.
+      const shortTalk = videoWithSound(ffmpeg, writeWav(path.join(dir, "short.wav"), add(speechLike(30, 33), musicBed(30, 0.05))), path.join(dir, "Short talk.mov"), 30);
+      const loud = "Loudness E2E";
+      await newProject(app, loud);
+      await importWithButton(ctx, [shortTalk]);
+      const results = [];
+      for (const [preset, ext] of [["youtube-1080p", "mp4"], ["audio-wav-24-bit", "wav"], ["audio-m4a", "m4a"]]) {
+        const out = await exportAudio(ctx, loud, preset, ext, `loudness-14.${ext}`, -14);
+        const ove = oveLoudness(ctx, loud, out.file);
+        const ff = ebur128(out.file);
+        const line =
+          `${ext}: ove ${ove.integratedLufs?.toFixed(1)} LUFS / ${ove.truePeakDbtp?.toFixed(1)} dBTP, ` +
+          `ffmpeg ${ff.lufs} LUFS / ${ff.truePeak} dBTP (${out.seconds.toFixed(1)} s)`;
+        results.push(line);
+        ctx.log(`    ${line}`);
+        assert.ok(Math.abs(ove.integratedLufs + 14) <= 0.5, `${ext}: ${ove.integratedLufs} LUFS`);
+        assert.ok(ff.lufs !== null && Math.abs(ff.lufs + 14) <= 0.5, `${ext}: ffmpeg ${ff.lufs} LUFS`);
+        assert.ok(Math.abs(ove.integratedLufs - ff.lufs) <= 0.2, `${ext}: ove and ffmpeg agree`);
+        // PCM keeps the limiter's ceiling exactly; a lossy codec may overshoot it a little.
+        assert.ok(ove.truePeakDbtp <= (ext === "wav" ? -1.0 : -0.5), `${ext}: true peak ${ove.truePeakDbtp} dBTP`);
+      }
+    },
+  },
+
 ];

@@ -55,10 +55,11 @@ OUT_DIR="${CARGO_TARGET_DIR:-$ROOT/target}${CROSS:+/$CROSS}/$CLI_PROFILE"
 TARGET_ARGS=(); [ -z "$CROSS" ] || TARGET_ARGS=(--target "$CROSS")
 
 shipped() {
-  # The shipped FFmpeg libraries for this target with dav1d and OpenH264 when built (real files, not symlinks; never libavfilter
-  # or the CLI).
+  # The shipped FFmpeg libraries for this target: dav1d, OpenH264 when built, and the opus and vpx DLLs that a native
+  # Windows build copies from vcpkg (vcpkg's libvpx is static, so only opus.dll is there today). Real files, not
+  # symlinks; never libavfilter or the CLI.
   find "$FFMPEG_OUT/lib" "$FFMPEG_OUT/bin" -maxdepth 1 -type f \( -name '*.dylib' -o -name '*.dll' -o -name '*.so.*' \) 2>/dev/null \
-    | grep -E 'avcodec|avformat|avutil|swscale|swresample|dav1d|openh264' | sort | native_paths
+    | grep -E 'avcodec|avformat|avutil|swscale|swresample|dav1d|openh264|opus|vpx' | sort | native_paths
 }
 
 native_paths() {

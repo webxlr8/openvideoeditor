@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **392 done**, **209 open**.
+Tasks across all changes: **408 done**, **207 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -69,12 +69,12 @@ Tasks across all changes: **392 done**, **209 open**.
 | 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 9 | 2 |
 | 🟡 | Agent skills and connectors | `add-agent-skills-and-connectors` | 14 | 4 |
 | 🟡 | AI generation | `add-ai-generation` | 5 | 1 |
-| 🟡 | Audio intelligence | `add-audio-intelligence` | 12 | 6 |
-| 🟡 | Audio mixing and monitoring | `add-audio-mixing-and-monitoring` | 18 | 3 |
+| 🟡 | Audio intelligence | `add-audio-intelligence` | 17 | 5 |
+| 🟡 | Audio mixing and monitoring | `add-audio-mixing-and-monitoring` | 21 | 3 |
 | 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 16 | 4 |
 | 🟡 | Captions | `add-captions` | 3 | 2 |
 | ⬜ | Color management and subject mattes | `add-color-management-and-subject-mattes` | 0 | 19 |
-| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 6 | 18 |
+| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 7 | 18 |
 | 🟡 | Distribution | `add-distribution` | 3 | 2 |
 | 🟡 | Edit planners and links | `add-edit-planners-and-links` | 20 | 3 |
 | 🟡 | Effects and color | `add-effects-and-color` | 2 | 3 |
@@ -95,8 +95,8 @@ Tasks across all changes: **392 done**, **209 open**.
 | 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 14 | 6 |
 | ⬜ | Workspace modes and background access | `add-workspace-modes-and-background-access` | 0 | 25 |
 | ⬜ | Extend AI generation actions | `extend-ai-generation-actions` | 0 | 20 |
-| 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 14 | 7 |
-| 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 11 | 5 |
+| 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 18 | 6 |
+| 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 14 | 5 |
 | 🟡 | Harden for alpha | `harden-for-alpha` | 30 | 2 |
 | 🟡 | Improve interchange and packaging | `improve-interchange-and-packaging` | 11 | 3 |
 | 🟡 | Unify agent tool layer | `unify-agent-tool-layer` | 20 | 3 |
@@ -129,18 +129,17 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Audio intelligence (`add-audio-intelligence`)
 
-- [ ] 4.2 Integrate the speech enhancement library and model through the model runtime, record the weight licence, and render the delay-compensated cleaned FLAC as a background task; verify the …
-- [ ] 4.3 Blend original and cleaned sound in the mixer by the amount, with original-only playback and a progress chip until ready; verify a test that amount 50 equals the average of both and that the …
-- [ ] 4.4 Add the export rule (render missing copies, refuse on failure, `--allow-unprocessed`); expose `ove audio denoise`, MCP `denoise_audio` and the Inspector slider; verify export tests for the …
-- [ ] 5.1 In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result summary, play back across the whole length and confirm no audible echo at start and end; record …
-- [ ] 5.2 In the built app on macOS and Windows: detect beats on a music clip, cut three clips to downbeats with "Snap to beats", denoise a noisy interview at 70, export, and confirm the exported sound is …
-- [ ] 5.3 Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.
+- [ ] 4.2b (macOS) Integrate the speech enhancement library and model through the model runtime, record the weight licence, and render the delay-compensated cleaned FLAC as a background task; verify the …
+- [ ] 5.1a (Windows) In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result summary, play back across the whole length and confirm no audible echo at start and …
+- [ ] 5.1b (macOS) In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result summary, play back across the whole length and confirm no audible echo at start and end; …
+- [ ] 5.2b (macOS) In the built app on macOS and Windows: detect beats on a music clip, cut three clips to downbeats with "Snap to beats", denoise a noisy interview at 70, export, and confirm the exported …
+- [ ] 5.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.
 
 #### Audio mixing and monitoring (`add-audio-mixing-and-monitoring`)
 
-- [ ] 7.1 In the built app on macOS and Windows: import a long interview, see waveforms appear, drag gain lines, add volume keyframes, scrub, watch the meters, duck music under dialogue, and undo each …
-- [ ] 7.2 In the built app on macOS and Windows: export at −14 LUFS and as audio-only WAV and m4a; verify loudness and true peak with `ove audio loudness` and FFmpeg `ebur128`, and record results.
-- [ ] 7.3 Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.
+- [ ] 7.1b (macOS) In the built app on macOS and Windows: import a long interview, see waveforms appear, drag gain lines, add volume keyframes, scrub, watch the meters, duck music under dialogue, and undo …
+- [ ] 7.2b (macOS) In the built app on macOS and Windows: export at −14 LUFS and as audio-only WAV and m4a; verify loudness and true peak with `ove audio loudness` and FFmpeg `ebur128`, and record results.
+- [ ] 7.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.
 
 #### Background tasks and media derivatives (`add-background-tasks-and-media-derivatives`)
 
@@ -194,7 +193,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 5.3 If candidate 1 fails any placement or performance scenario on an OS, implement candidate 2, then candidate 3, for that OS behind the same viewer interface; verify the same tests. Record each …
 - [ ] 5.4 Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar, timecode entry, loop) and the diagnostics overlay; verify every media-playback transport …
 - [ ] 6.1 Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md Results and …
-- [ ] 6.2 Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
+- [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
 - [ ] 6.3 Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start.
 
 #### Distribution (`add-distribution`)
@@ -381,20 +380,19 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Extend export formats and queue (`extend-export-formats-and-queue`)
 
-- [ ] 1.1 Enable the HEVC, ProRes, DNxHD/DNxHR, libvpx-vp9, libopus and hardware AV1 encoders and the MOV, Matroska, WebM, iPod, WAV and FLAC muxers in `tools/ffmpeg/build.sh` for macOS and Windows; verify …
+- [ ] 1.1b (macOS) Enable the HEVC, ProRes, DNxHD/DNxHR, libvpx-vp9, libopus and hardware AV1 encoders and the MOV, Matroska, WebM, iPod, WAV and FLAC muxers in `tools/ffmpeg/build.sh` for macOS and …
 - [ ] 1.2 Add a run-time encoder inventory to `ove doctor`; verify it lists the expected encoders on the macOS and Windows reference machines. Open: implemented and checked on Windows (see design.md …
-- [ ] 2.3 Implement ProRes (all profiles), DNxHR (all profiles), HEVC 8/10-bit, VP9 and hardware AV1 encoding paths; verify an ffprobe matrix test (codec, profile, pixel format, colour tags) and luma SSIM …
-- [ ] 2.4 Implement alpha export for ProRes 4444 and VP9 with a transparent canvas; verify the alpha scenarios with a text-only timeline. Open: ProRes 4444 alpha verified; VP9 alpha needs libvpx and the …
-- [ ] 6.1 In the built app on macOS and Windows: export ProRes 422 HQ, DNxHR HQ, HEVC 10-bit (where an encoder exists), VP9 WebM, ProRes 4444 with alpha and 24-bit WAV from the sample project; verify each …
+- [ ] 2.3b (macOS) Implement ProRes (all profiles), DNxHR (all profiles), HEVC 8/10-bit, VP9 and hardware AV1 encoding paths; verify an ffprobe matrix test (codec, profile, pixel format, colour tags) and …
+- [ ] 6.1b (macOS) In the built app on macOS and Windows: export ProRes 422 HQ, DNxHR HQ, HEVC 10-bit (where an encoder exists), VP9 WebM, ProRes 4444 with alpha and 24-bit WAV from the sample project; …
 - [ ] 6.2 In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record encode speed (× realtime) per codec at 1080p in design.md Results. Open: Windows half done (e2e …
 - [ ] 6.3 Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on both OSes. Open: Windows half done (e2e flow "agent export"); macOS half not available here.
 
 #### Fix render and edit correctness (`fix-render-and-edit-correctness`)
 
 - [ ] 1.3 Make the effect golden tests compare with a tolerance (max channel difference ≤ 1) and run them on macOS, Windows and Linux; verify `cargo test -p ove-render` passes on all three. (Implemented; …
-- [ ] 3.1 Enable NVENC, AMF and QSV encoders (with their MIT headers / dispatcher) on Windows and OpenH264 on both systems in `tools/ffmpeg/build.sh`; extend `check-license.sh`; verify the licence check …
-- [ ] 3.2 Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB. (Needs the rebuild from 3.1.)
-- [ ] 3.3 Export with each encoder forced on the Windows test machine and with all hardware encoders disabled; verify H.264 output and no fallback warning while OpenH264 is present. (Needs the rebuild from …
+- [ ] 3.1b (macOS) Enable the VideoToolbox encoders in `tools/ffmpeg/build.sh`; verify the licence check passes and `ffmpeg -encoders` lists them on the macOS build machine. Open: needs the macOS build …
+- [ ] 3.2b (macOS) Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB. Open: needs the macOS build machine.
+- [ ] 3.3b (Windows, AMF and QSV) Export with `h264/hevc/av1_amf` and `h264/hevc/av1_qsv` forced; verify their codec's output and no fallback warning. Open: the test PC has an NVIDIA RTX 4070 only; needs a …
 - [ ] 6.1 In the built app on macOS and Windows: render the blend-mode fixture, split and trim a reversed, sped-up, keyframed clip, export with the hardware encoder disabled, close the app during a …
 
 #### Harden for alpha (`harden-for-alpha`)

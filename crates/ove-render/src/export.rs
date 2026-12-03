@@ -81,6 +81,10 @@ pub struct ExportResult {
     /// audio-only exports.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backend: Option<String>,
+    /// Items with a denoise amount exported with their original sound, because their cleaned sound was missing and
+    /// the settings allowed unprocessed sound (add-audio-intelligence D9).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unprocessed: Vec<String>,
 }
 
 /// What loudness normalisation did (design D8): the mix measured before (pass 1) and as written (pass 2).
@@ -97,6 +101,14 @@ pub struct LoudnessReport {
     pub gain_db: f64,
     /// The mix had no audible sound, so no gain was applied.
     pub silent: bool,
+}
+
+/// An item whose cleaned sound is missing, as an export message names it: its id and media file name.
+fn uncleaned_name(doc: &Document, u: &crate::audio::Uncleaned) -> String {
+    match doc.project.media.get(&u.media_id).and_then(|m| m.file_name()) {
+        Some(f) => format!("item {} (“{f}”)", u.item),
+        None => format!("item {}", u.item),
+    }
 }
 
 /// Measures the mix of `[start, end)` as it would export without normalisation (pass 1: audio only, no video).
@@ -401,6 +413,19 @@ pub fn export_with_backend(
     mut progress: impl FnMut(Progress),
 ) -> Result<ExportResult, ExportError> {
     let p = prepare(doc, bundle, settings)?;
+    // Never ship sound the person cleaned in preview without its clean-up (add-audio-intelligence D9): the caller
+    // makes missing cleaned copies first (the export worker does); what is still missing refuses the export unless
+    // unprocessed sound is allowed.
+    if p.plan.audio.is_some() && !settings.allow_unprocessed {
+        let missing = crate::audio::uncleaned(doc, bundle, p.start, p.end);
+        if !missing.is_empty() {
+            let names = missing.iter().map(|u| uncleaned_name(doc, u)).collect::<Vec<_>>().join(", ");
+            return Err(ExportError::Refused(format!(
+                "the cleaned sound (denoise) of {names} is not ready; wait for it, or export with unprocessed sound \
+                 allowed (--allow-unprocessed) to use the original sound"
+            )));
+        }
+    }
     let mut mixer = Mixer::new(bundle);
     // Loudness target: pass 1 measures the mix, pass 2 writes it with one static gain before the limiter.
     let before = match p.plan.loudness {
@@ -452,6 +477,7 @@ pub fn export_with_backend(
         r
     };
     result.backend = used;
+    result.unprocessed = mixer.unprocessed();
     if let (Some(target), Some(b)) = (p.plan.loudness, before) {
         let a = after.summary();
         result.loudness = Some(LoudnessReport {
@@ -626,6 +652,7 @@ fn run(
         seconds_taken: started.elapsed().as_secs_f64(),
         loudness: None,
         backend: None,
+        unprocessed: Vec::new(),
     })
 }
 

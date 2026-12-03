@@ -2,11 +2,17 @@
 
 ## 1. FFmpeg build
 
-- [ ] 1.1 Enable the HEVC, ProRes, DNxHD/DNxHR, libvpx-vp9, libopus and hardware AV1 encoders and the MOV, Matroska,
-      WebM, iPod, WAV and FLAC muxers in `tools/ffmpeg/build.sh` for macOS and Windows; verify `check-license.sh` passes
-      (no GPL or nonfree component) and record the installer size per platform in `sizes.txt` (≤ 60 MB).
-      Open: flags added and the licence check passes on the current build; the rebuild (MSYS2, vcpkg libvpx, opus,
-      ffnvcodec, amd-amf, libvpl) and installer sizes need the build machines.
+- [x] 1.1a (Windows) Enable the HEVC, ProRes, DNxHD/DNxHR, libvpx-vp9, libopus and hardware AV1 encoders and the MOV,
+      Matroska, WebM, iPod, WAV and FLAC muxers in `tools/ffmpeg/build.sh` for macOS and Windows; verify
+      `check-license.sh` passes (no GPL or nonfree component) and record the installer size per platform in
+      `sizes.txt` (≤ 60 MB).
+      Note: rebuilt on the Windows reference PC without OpenH264 (owner decision); licence check passes on
+      `ffmpeg -buildconf`; shipped libraries 12.6 MB, NSIS 34.7 MB, MSI 48.6 MB (design.md Results).
+- [ ] 1.1b (macOS) Enable the HEVC, ProRes, DNxHD/DNxHR, libvpx-vp9, libopus and hardware AV1 encoders and the MOV,
+      Matroska, WebM, iPod, WAV and FLAC muxers in `tools/ffmpeg/build.sh` for macOS and Windows; verify
+      `check-license.sh` passes (no GPL or nonfree component) and record the installer size per platform in
+      `sizes.txt` (≤ 60 MB).
+      Open: needs the macOS build machine.
 - [ ] 1.2 Add a run-time encoder inventory to `ove doctor`; verify it lists the expected encoders on the macOS and
       Windows reference machines.
       Open: implemented and checked on Windows (see design.md Results); macOS reference machine not available.
@@ -17,21 +23,26 @@
       for each refused combination (codec/container, alpha, bit depth, range).
 - [x] 2.2 Implement per-codec encoder candidate lists with run-time filtering and reporting of the chosen encoder;
       verify a test with a mocked inventory picks the expected encoder and refuses HEVC when none exists.
-- [ ] 2.3 Implement ProRes (all profiles), DNxHR (all profiles), HEVC 8/10-bit, VP9 and hardware AV1 encoding paths;
-      verify an ffprobe matrix test (codec, profile, pixel format, colour tags) and luma SSIM ≥ 0.99 (ProRes Proxy ≥ 0.98)
-      against the H.264 golden export on a 10 s test timeline.
-      Open: ProRes (all profiles) verified; HEVC, DNxHR, VP9 and AV1 paths are implemented but this build or machine has
-      no encoder for them, so their matrix cases are skipped.
-- [ ] 2.4 Implement alpha export for ProRes 4444 and VP9 with a transparent canvas; verify the alpha scenarios with a
+- [x] 2.3a (Windows) Implement ProRes (all profiles), DNxHR (all profiles), HEVC 8/10-bit, VP9 and hardware AV1
+      encoding paths; verify an ffprobe matrix test (codec, profile, pixel format, colour tags) and luma SSIM ≥ 0.99
+      (ProRes Proxy ≥ 0.98) against the H.264 golden export on a 10 s test timeline.
+      Note: all 15 cases ran on the Windows reference PC (NVENC for HEVC and AV1), none skipped; DNxHR LB, the other
+      offline profile, is held to the Proxy floor (0.9876). See design.md Results.
+- [ ] 2.3b (macOS) Implement ProRes (all profiles), DNxHR (all profiles), HEVC 8/10-bit, VP9 and hardware AV1
+      encoding paths; verify an ffprobe matrix test (codec, profile, pixel format, colour tags) and luma SSIM ≥ 0.99
+      (ProRes Proxy ≥ 0.98) against the H.264 golden export on a 10 s test timeline.
+      Open: needs the macOS build (VideoToolbox HEVC; AV1 is refused there) and the macOS machine.
+- [x] 2.4 Implement alpha export for ProRes 4444 and VP9 with a transparent canvas; verify the alpha scenarios with a
       text-only timeline.
-      Open: ProRes 4444 alpha verified; VP9 alpha needs libvpx and the WebM muxer (not in this build).
+      Note: both verified on Windows with the rebuilt FFmpeg; the two encoders (`prores_ks`, `libvpx-vp9`) are the same
+      on macOS.
 - [x] 2.5 Implement the HDR tag path (10-bit conversion, BT.2020, PQ/HLG, mastering metadata) behind a check that the
       timeline produces HDR frames; verify the refusal scenario now and the tag scenario with a synthetic HDR frame
       source.
-      Note: tags verified on ProRes; HEVC 10-bit PQ has no encoder on this machine.
+      Note: tags verified on ProRes, and on HEVC 10-bit PQ through NVENC after the FFmpeg rebuild.
 - [x] 2.6 Implement audio-only export (M4A AAC with priming edit list, WAV 16/24-bit, FLAC) and range export; verify
       the WAV-matches-mix, AAC duration and range scenarios.
-      Note: the FLAC path has no encoder or muxer in this build; WAV, M4A and range verified.
+      Note: WAV, M4A and range verified; FLAC verified after the FFmpeg rebuild (encoder and muxer now in the build).
 - [x] 2.7 Update `docs/cli/export.md` with the settings model, presets and examples; verify the examples are executed by
       the CLI integration tests.
 
@@ -65,12 +76,17 @@
 
 ## 6. Integration checks
 
-- [ ] 6.1 In the built app on macOS and Windows: export ProRes 422 HQ, DNxHR HQ, HEVC 10-bit (where an encoder exists),
-      VP9 WebM, ProRes 4444 with alpha and 24-bit WAV from the sample project; verify each file plays in the OS player
-      and probes as expected.
-      Open: Windows half done for ProRes 422 HQ, ProRes 4444 with alpha, H.264 and 24-bit WAV (probe and full decode);
-      DNxHR, VP9 and HEVC have no encoder in this build or machine; OS-player playback and the macOS half need a person
-      and the macOS machine.
+- [x] 6.1a (Windows) In the built app on macOS and Windows: export ProRes 422 HQ, DNxHR HQ, HEVC 10-bit (where an
+      encoder exists), VP9 WebM, ProRes 4444 with alpha and 24-bit WAV from the sample project; verify each file plays
+      in the OS player and probes as expected.
+      Note: e2e flow "export formats" on the Windows reference PC, all of them plus H.264 and AV1: each probes as
+      expected and decodes without errors; Windows' own player (Media Foundation, `e2e-app/os-play.ps1`) plays H.264,
+      HEVC 10-bit, VP9, AV1 with picture and the WAV. Windows has no ProRes or DNxHR decoder: those files play their
+      sound only, which no stock Windows can change.
+- [ ] 6.1b (macOS) In the built app on macOS and Windows: export ProRes 422 HQ, DNxHR HQ, HEVC 10-bit (where an
+      encoder exists), VP9 WebM, ProRes 4444 with alpha and 24-bit WAV from the sample project; verify each file plays
+      in the OS player and probes as expected.
+      Open: needs the macOS build and machine.
 - [ ] 6.2 In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record encode speed
       (× realtime) per codec at 1080p in design.md Results.
       Open: Windows half done (e2e flow "export queue"; debug-build speeds in Results); macOS half not available here.

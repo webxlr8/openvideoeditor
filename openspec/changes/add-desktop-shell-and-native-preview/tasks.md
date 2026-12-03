@@ -75,6 +75,10 @@
 - [ ] 6.1 Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the
       UI idle and with a panel animating; record all numbers in design.md Results and compare to the
       media-playback performance requirement.
-- [ ] 6.2 Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
+- [x] 6.2a (Windows) Measure the release build installer size and idle RAM with one file open on both OSes; record in
+      Results. Windows half: measured on the reference PC 2026-12-03 (design.md Results, "Idle memory budget");
+      checked in CI by `tools/idle-memory.py` (release workflow, real-Windows job).
+- [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in
+      Results.
 - [ ] 6.3 Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the
       owner for sign-off before changes 5–7 start.

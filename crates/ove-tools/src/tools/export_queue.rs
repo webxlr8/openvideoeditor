@@ -173,12 +173,17 @@ pub(crate) fn wait_job(
     limit: std::time::Duration,
 ) -> Result<ExportJob, Fail> {
     let mut last = -1i64;
+    let mut last_step = None;
     let job = q
         .wait(id, limit, |j| {
             let pct = (j.progress * 100.0) as i64;
-            if j.status == JobStatus::Running && pct != last {
+            if j.status == JobStatus::Running && (pct != last || j.step != last_step) {
+                last_step = j.step.clone();
                 last = pct;
-                let detail = json!({"jobId": j.id, "frame": j.frame, "totalFrames": j.total_frames, "fraction": j.progress, "encoder": j.encoder});
+                let mut detail = json!({"jobId": j.id, "frame": j.frame, "totalFrames": j.total_frames, "fraction": j.progress, "encoder": j.encoder});
+                if let Some(step) = &j.step {
+                    detail["step"] = json!(step);
+                }
                 ctx.progress(pct, &detail);
             }
             // A worker that died while we wait: recover the job and start another.
@@ -311,7 +316,8 @@ pub fn run_worker(q: &Queue) -> std::io::Result<usize> {
                 return Err(format!(
                     "project not found: {} (moved or deleted?); open it and export again",
                     job.project.display()
-                ));
+                )
+                .into());
             }
             let clock: std::sync::Arc<dyn ove_core::Clock> = std::sync::Arc::new(ove_core::SystemClock);
             let p = ove_store::Project::open(&job.project, ove_store::Mode::ReadOnly, clock)
@@ -322,6 +328,24 @@ pub fn run_worker(q: &Queue) -> std::io::Result<usize> {
                      export again",
                     job.rev
                 )
+            })?;
+            drop(p);
+            // Missing speech clean-ups are made first, shown as the job's step (add-audio-intelligence D9).
+            let mut live = job.clone();
+            let mut last_write = std::time::Instant::now() - std::time::Duration::from_secs(1);
+            super::audio_intel::clean_for_export(&doc, &job.project, &job.settings, &mut |f, step| {
+                if live.step.as_deref() != Some(step) || last_write.elapsed() >= std::time::Duration::from_millis(250) {
+                    last_write = std::time::Instant::now();
+                    live.step = Some(step.to_string());
+                    live.progress = f;
+                    live.updated_at = ove_render::queue::now_ms();
+                    let _ = q.save(&live);
+                }
+                !q.cancel_requested(&job.id)
+            })
+            .map_err(|e| ove_render::queue::LoadError {
+                code: if e.code == "export.cancelled" { "export.cancelled" } else { "export.denoise" },
+                message: e.message,
             })?;
             Ok((doc, Some(job.project.clone())))
         },

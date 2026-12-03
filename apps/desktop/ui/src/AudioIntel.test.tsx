@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
+import { commands } from "./bridge";
 
 const clips = () => screen.queryAllByTestId("clip");
 
@@ -103,5 +104,66 @@ describe("snap to beats", () => {
     expect(end).not.toBe(56);
     expect(end).not.toBe(56.5);
     expect(screen.queryAllByTestId("downbeat-mark").length).toBe(0);
+  });
+});
+
+describe("denoise", () => {
+  const mock = () => window.__oveMock!;
+  const task = (progress: number) => ({
+    tasks: [{ id: 1, kind: "denoise", label: "Denoise: Sample clip.mov", project: "/lib/Demo.ove", priority: "analysis",
+      state: "running", pauseReason: null, progress, runningAlone: false }],
+    paused: [],
+    runAnyway: [],
+  });
+  async function inspectorAudio() {
+    render(<App />);
+    fireEvent.click(screen.getByTestId("home-open"));
+    await screen.findByTestId("editor");
+    await waitFor(() => expect(clips().length).toBe(1));
+    const clip = clips()[0];
+    fireEvent.pointerDown(clip, { button: 0, clientX: 300 });
+    fireEvent.pointerUp(window);
+    await screen.findByTestId("inspector");
+    fireEvent.click(screen.getByTestId("insp-tab-audio"));
+    return screen.findByTestId<HTMLInputElement>("insp-denoise");
+  }
+  async function amount(): Promise<unknown> {
+    const v = await commands.projectView();
+    const id = v.status === "ok" && v.data ? v.data.items[0].id : "";
+    const d = await commands.itemDetail(id);
+    return d.status === "ok" ? (JSON.parse(d.data) as Record<string, unknown>).denoise : undefined;
+  }
+
+  it("sets the amount as one revision, shows progress until the cleaned sound is ready, and undoes", async () => {
+    mock().denoise = { state: "cleaning", progress: 0.4, error: null };
+    const slider = await inspectorAudio();
+    expect(screen.queryByTestId("denoise-chip")).toBeNull();
+    fireEvent.change(slider, { target: { value: "70" } });
+    fireEvent.pointerUp(slider);
+    await waitFor(async () => expect(await amount()).toBe(70));
+    const chip = await screen.findByTestId("denoise-chip");
+    expect(chip.textContent).toContain("Cleaning sound 40%: original sound until ready");
+    // A background task update asks again: now it is ready.
+    mock().denoise = { state: "ready", progress: null, error: null };
+    act(() => mock().setTasks(task(1)));
+    await waitFor(() => expect(screen.getByTestId("denoise-chip").textContent).toBe("Cleaned sound ready"));
+    fireEvent.click(screen.getByTestId("undo"));
+    await waitFor(async () => expect(await amount()).toBeUndefined());
+    await waitFor(() => expect(screen.queryByTestId("denoise-chip")).toBeNull());
+  });
+
+  it("says when cleaning failed and tries again", async () => {
+    mock().denoise = { state: "failed", progress: null, error: "the model could not be loaded" };
+    const slider = await inspectorAudio();
+    fireEvent.change(slider, { target: { value: "50" } });
+    fireEvent.pointerUp(slider);
+    const chip = await screen.findByTestId("denoise-chip");
+    await waitFor(() => expect(chip.textContent).toContain("Could not clean the sound: the model could not be loaded"));
+    fireEvent.click(screen.getByTestId("denoise-retry"));
+    await waitFor(() => expect(screen.getByTestId("denoise-chip").textContent).toContain("Waiting to clean the sound"));
+    // Off clears the amount.
+    fireEvent.change(screen.getByTestId("insp-denoise"), { target: { value: "0" } });
+    fireEvent.pointerUp(screen.getByTestId("insp-denoise"));
+    await waitFor(async () => expect(await amount()).toBeUndefined());
   });
 });

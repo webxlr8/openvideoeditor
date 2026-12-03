@@ -152,6 +152,33 @@ fn composites_cuts_crossfades_text_and_adjustments() {
 }
 
 #[test]
+fn decoders_of_clips_left_behind_are_closed_and_reopen_when_needed() {
+    let Some(f) = fixture() else { return };
+    let mut r = Renderer::new(None, 180);
+    // Play 0..3 s at 25 fps: red [0,1), blue [1,2) (crossfade), the green still [2,3).
+    let mut open_at_0_9 = 0;
+    for i in 0..75 {
+        r.render(&f.doc, i * 40_000);
+        if i == 22 {
+            open_at_0_9 = r.sources.len();
+        }
+    }
+    assert!(open_at_0_9 >= 1, "the red clip's decoder is open while it plays");
+    // Hold on the still until the blue clip ended more than KEEP_DECODER_FRAMES frames ago: only the still is open.
+    for _ in 0..10 {
+        r.render(&f.doc, 2_960_000);
+    }
+    assert_eq!(r.sources.len(), 1, "decoders of clips no longer used are closed");
+    // Going back reopens the red clip's decoder and shows its frame.
+    assert!(near(r.render(&f.doc, 500_000).px(10, 10), [255, 0, 0], 30));
+    // An idle preview gives everything back; the next frame is still right.
+    r.release_media();
+    assert!(r.sources.is_empty());
+    assert!(near(r.render(&f.doc, 1_600_000).px(10, 10), [0, 0, 255], 30));
+    assert_eq!(ove_render::render::KEEP_DECODER_FRAMES, 30);
+}
+
+#[test]
 fn preview_render_speed() {
     let Some(f) = fixture() else { return };
     let mut r = Renderer::new(None, 540);

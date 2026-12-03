@@ -163,7 +163,7 @@ ove source print Nope                              # exit 1
 | `measure_loudness` |  | mcp, pinned | read | `project`? `media`? `timeline`? |
 | `look` |  | in-app, mcp, pinned | read | `project`? `at`? `every`? `count`? `width`? `stats`? `grid`? `storyboard`? `overlay`? `backend`? `view`? `scope`? |
 | `screenshot` |  | mcp, pinned | read, app | `width`? |
-| `export_video` |  | mcp, pinned | write | `project`? `out` `preset`? `format`? `quality`? `resolution`? `height`? `frameRate`? `fps`? `range`? `videoCodec`? `profile`? `bitDepth`? `alpha`? `videoBitrate`? `audioCodec`? `audioBitDepth`? `settings`? `audioOnly`? `loudness`? `wait`? `backend`? |
+| `export_video` |  | mcp, pinned | write | `project`? `out` `preset`? `format`? `quality`? `resolution`? `height`? `frameRate`? `fps`? `range`? `videoCodec`? `profile`? `bitDepth`? `alpha`? `videoBitrate`? `audioCodec`? `audioBitDepth`? `settings`? `audioOnly`? `loudness`? `wait`? `backend`? `allowUnprocessed`? |
 | `export_timeline_file` |  | mcp, pinned | read | `project`? `file` `fps`? `target`? `version`? |
 | `import_timeline_file` |  | mcp, pinned | write | `project`? `file` `fps`? `target`? `version`? |
 | `package_project` |  | mcp, pinned | write | `project`? `dest` `trim_to_used`? `handles`? `include_proxies`? `zip`? `strict`? `wait`? |
@@ -244,4 +244,5 @@ ove source print Nope                              # exit 1
 | `import_subtitles` |  | in-app, mcp, pinned | write | `project`? `file` `trackName`? `offset`? `preset`? |
 | `export_subtitles` |  | in-app, mcp, pinned | write | `project`? `out` `format`? `track`? `wordTimestamps`? |
 | `translate_captions` |  | in-app, mcp, pinned | write | `project`? `language` `track`? `translations`? |
+| `denoise_audio` |  | in-app, mcp, pinned | write | `project`? `items` `amount`? `off`? |
 <!-- tools:end -->

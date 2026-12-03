@@ -19,6 +19,7 @@ ove media extract-audio <project> <media> [--format wav|flac]
 ove audio duck <project> --music <items|tracks> --under <items|tracks> [--depth <dB>] [--attack <s>] [--release <s>] [--hold <s>] [--source transcript|level|auto] [--merge|--replace] [--dry-run]
 ove audio sync <project> --ref <item> --targets <items|tracks> [--mode auto|timecode|audio] [--window <s>] [--min-confidence <0-1>] [--drift auto|off] [--dry-run]
 ove audio beats <project> <item|media> [--from <s>] [--to <s>]
+ove audio denoise <project> <items|tracks> --amount <0-100> | --off
 ```
 
 `<media>` is a media id, a file name or a path already in the project; the analysis commands also take any file.
@@ -81,6 +82,15 @@ ove audio beats <project> <item|media> [--from <s>] [--to <s>]
   not placed. When no target is placed the command exits 1 with `sync.unmatched` and the same details. MCP:
   `sync_items`. In the app: select the clips, right-click the reference clip, then Synchronise selection; a summary
   shows what moved.
+- **denoise** sets the speech clean-up amount (`denoise`, 0–100) of video and audio items as one revision, or
+  clears it with `--off`. It prints in `timeline.tsx` as `denoise={70}`. The item's sound is then
+  original × (1 − amount) + cleaned × amount. The cleaned copy is made once per media file with the local
+  DeepFilterNet3 model (MIT or Apache-2.0, 8.6 MB, downloaded on first use) and cached in the bundle as
+  `cache/audio/<contentId>_dfn3.flac`, aligned to the sample with the original. The app makes it in the background
+  and shows its progress in the Inspector; until it is ready, playback uses the original sound. Export makes any
+  missing copy before it renders. If a copy cannot be made, the export fails with `export.denoise` and names the
+  item, unless `ove export --allow-unprocessed` (MCP `export_video` `allowUnprocessed`): then the item exports with
+  its original sound and the result lists it in `unprocessed`. MCP: `denoise_audio` (`items`, `amount`, `off`).
 - **beats** detects beats, downbeats, bars, the meter (`meter`: beats per bar) and tempo (`bpm`, the median, and
   `tempo`, one value per 8 s) with the local beat model (Beat This small, MIT; no network). For a media file the
   times are source seconds. For an item they are also given as `timelineBeats` and `timelineDownbeats` in

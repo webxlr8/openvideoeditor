@@ -7,7 +7,9 @@ pub mod analysis;
 pub mod audio;
 pub mod beats;
 pub mod color_stats;
+pub mod denoise;
 pub mod duck;
+pub mod flac;
 /// The BS.1770 core, shared with the meters and export (design D8).
 pub use ove_render::loudness;
 pub mod grid;

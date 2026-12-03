@@ -72,13 +72,22 @@ fn stream<'a>(info: &'a Value, kind: &str) -> &'a Value {
 
 /// Mean SSIM of `b` against `a` in 4:2:0: (luma, all planes). Chroma is compared after a second subsampling for
 /// 4:2:2 and 4:4:4 files, so luma is the measure of picture fidelity.
+/// SSIM of `b` against `a`, frame by frame in decode order. Both files run at the timeline's 24 fps; their timestamps are
+/// replaced by frame numbers because WebM stores milliseconds: frame 2 at 83 ms falls before the reference's 83.3 ms,
+/// and pairing by timestamp then compares it with the reference's frame 1.
 fn ssim(a: &Path, b: &Path) -> (f64, f64) {
     let o = Command::new(ffmpeg())
         .args(["-hide_banner", "-nostats", "-i"])
         .arg(b)
         .arg("-i")
         .arg(a)
-        .args(["-lavfi", "[0:v]format=yuv420p[x];[1:v]format=yuv420p[y];[x][y]ssim", "-f", "null", "-"])
+        .args([
+            "-lavfi",
+            "[0:v]format=yuv420p,settb=1/24,setpts=N[x];[1:v]format=yuv420p,settb=1/24,setpts=N[y];[x][y]ssim",
+            "-f",
+            "null",
+            "-",
+        ])
         .output()
         .unwrap();
     let err = String::from_utf8_lossy(&o.stderr);
@@ -288,14 +297,7 @@ fn codec_matrix_probes_as_expected_and_matches_the_h264_export() {
         assert!(r.video_encoder.is_some() && r.encoder_label.is_some());
         // ProRes Proxy and DNxHR LB are the offline-editing profiles, at about a fifth of the top profiles' data rate:
         // their floor is lower.
-        // VP9 is a lossy delivery codec at a web bitrate, not an intermediate: its floor is lower still.
-        let floor = if case.name == "VP9" {
-            0.96
-        } else if case.name.contains("Proxy") || case.name.contains(" LB") {
-            0.98
-        } else {
-            0.99
-        };
+        let floor = if case.name.contains("Proxy") || case.name.contains(" LB") { 0.98 } else { 0.99 };
         assert!(s >= floor, "{}: SSIM {s} against the H.264 export", case.name);
     }
     eprintln!("skipped (no encoder in this build or on this computer): {skipped:?}");

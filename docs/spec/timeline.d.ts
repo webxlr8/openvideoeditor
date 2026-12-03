@@ -134,7 +134,7 @@ interface ClipProps extends ItemBase {
   playbackSpeed?: number;
   /** Playback direction. */
   playbackDirection?: "forward" | "reverse";
-  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. */
+  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. The cleaned copy is made once per media file in the background; until it is ready playback uses the original sound, and export makes it first. */
   denoise?: number;
 }
 
@@ -242,7 +242,7 @@ interface AudioProps extends ItemBase {
   playbackSpeed?: number;
   /** Playback direction. */
   playbackDirection?: "forward" | "reverse";
-  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. */
+  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. The cleaned copy is made once per media file in the background; until it is ready playback uses the original sound, and export makes it first. */
   denoise?: number;
 }
 
@@ -661,7 +661,7 @@ interface NestProps extends ItemBase {
   playbackSpeed?: number;
   /** Playback direction. */
   playbackDirection?: "forward" | "reverse";
-  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. */
+  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. The cleaned copy is made once per media file in the background; until it is ready playback uses the original sound, and export makes it first. */
   denoise?: number;
 }
 
@@ -732,7 +732,7 @@ interface MulticamProps extends ItemBase {
   playbackSpeed?: number;
   /** Playback direction. */
   playbackDirection?: "forward" | "reverse";
-  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. */
+  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. The cleaned copy is made once per media file in the background; until it is ready playback uses the original sound, and export makes it first. */
   denoise?: number;
 }
 
