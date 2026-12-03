@@ -492,7 +492,14 @@ pub static TOOLS: &[ToolSpec] = &[
         name: "open_in_app",
         aliases: &[],
         about: "Open a project in the running app.",
-        args: &[PROJECT],
+        args: &[
+            PROJECT,
+            arg(
+                "background",
+                Bool,
+                "Open it without bringing a window forward; with no window open (background mode), it opens headless",
+            ),
+        ],
         annotations: APP_WRITE,
         surfaces: SERVERS,
         run: app::open_in_app,
@@ -515,7 +522,7 @@ pub static TOOLS: &[ToolSpec] = &[
         args: &[arg(
             "rate",
             Num,
-            "Playback rate: 0.5, 1, 1.25, 1.5 or 2 (default: keep the current one); audio plays resampled",
+            "Playback rate: 0.5, 1, 1.25, 1.5 or 2 (default: keep the current one); audio is muted at rates other than 1",
         )],
         annotations: APP_WRITE,
         surfaces: SERVERS,

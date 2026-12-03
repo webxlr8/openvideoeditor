@@ -102,6 +102,21 @@ describe("full-screen viewer (2.1)", () => {
   });
 });
 
+describe("agent access from the editor (3.3)", () => {
+  it("pauses and resumes agent access", async () => {
+    await openEditor();
+    const button = () => screen.getByTestId("agent-access");
+    await waitFor(() => expect(button().getAttribute("data-paused")).toBe("false"));
+    fireEvent.click(button());
+    await waitFor(() => expect(button().getAttribute("data-paused")).toBe("true"));
+    expect(window.__oveMock!.agentPaused).toBe(true);
+    expect(button().textContent).toContain("Agents paused");
+    fireEvent.click(button());
+    await waitFor(() => expect(button().getAttribute("data-paused")).toBe("false"));
+    expect(window.__oveMock!.agentPaused).toBe(false);
+  });
+});
+
 describe("layout math", () => {
   it("clamps drags and keeps other presets' sizes", () => {
     expect(dragSize("chat", 300, -2000, 1000, -1)).toBe(550);

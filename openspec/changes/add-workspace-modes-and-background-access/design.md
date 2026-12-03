@@ -152,3 +152,28 @@ document change.
   Checked by `audio_is_muted_at_rates_other_than_one_but_keeps_the_retimed_length` (1.5× among them) and the rate
   test above. A pitch-kept stretcher waits for a licence decision; when one is approved, `playback_audio` is the one
   place to call it.
+
+### Group 3: background access (2026-12-03, Windows 11)
+
+- Native: `keep_running.rs` (background mode, tray, pause, headless open), `os_notify.rs` (finish notifications),
+  `control.rs` (pause refusal, `open { background }`, `project.locked`, context `window` / `backgroundMode` /
+  `agentAccessPaused`). Tauri's `tray-icon` feature is on; toasts use the `windows` crate's WinRT toast API (already a
+  dependency, three more features). `cargo deny check`: advisories, bans, licences and sources ok.
+- Decision: background mode never starts by itself. The setting is off by default; `--background` (from
+  `ove app start --background`) starts without a window only when the person turned the setting on, otherwise the app
+  opens its window and the command says so. Pause agent access lasts for the run (not stored).
+- Decision: closing the window in background mode lets Tauri destroy the window and its web view; `RunEvent::
+  ExitRequested` without an exit code is then prevented, so the process, control link and open project stay. Quit in
+  the tray calls `app.exit(0)`, whose `RunEvent::Exit` closes the project as before. A second launch, Open in the tray
+  or a recent project makes the window again; the new window asks `project_view` and shows the open project.
+- Decision: "write" methods refused while paused: open, apply, restore, undo, seek, play, pause, rate, confirm_spend
+  and task cancel. Reads (`context`, task list and wait, `notify`) go on.
+- Decision: exports run in `ove` worker processes, so a watcher thread reads the shared export queue every 2 s and
+  notifies once per job that finishes during the run; clicking an export toast opens its folder. A cancel is not
+  notified. The "still running" notice is sent once even with notifications off.
+- `cargo test -p ove-desktop --lib`: `keep_running` (write methods), `os_notify` (export done/failed once, cancel
+  silent; generation done/failed; nothing with the switch off). `cargo test -p ove-cli --test background`: 4 passed
+  (open in the background, edit through the app, reopen with the window and the edit in the history; `project.locked`
+  naming the holder; `agent.paused` with the document unchanged, then resumed; `ove app start` with the app running
+  and with no app program). `Workspace.test.tsx`: pause and resume from the editor. `clipColors.test.tsx`:
+  notifications on by default and switchable, background mode off by default.

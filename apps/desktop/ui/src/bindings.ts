@@ -436,6 +436,10 @@ export const commands = {
 	keymapFileOpen: () => typedError<string | null, AppError>(__TAURI_INVOKE("keymap_file_open")),
 	/**  The window reports the keymap's accelerators and the system language; the app menu follows them. */
 	appMenuSync: (accelerators: { [key in string]: string }, systemLanguage: string | null) => typedError<null, AppError>(__TAURI_INVOKE("app_menu_sync", { accelerators, systemLanguage })),
+	/**  Agent access for the editor. */
+	agentAccess: () => typedError<AgentAccess_Serialize, AppError>(__TAURI_INVOKE("agent_access")),
+	/**  Pauses or resumes agent access from the editor. */
+	setAgentAccess: (paused: boolean) => typedError<AgentAccess_Serialize, AppError>(__TAURI_INVOKE("set_agent_access", { paused })),
 	/**  "Try the sample": copies the sample project into the library and opens it in the editor. */
 	createSampleProject: () => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("create_sample_project")),
 	/**  Every known model, with what is installed. Speech models saved by earlier versions are recorded on first look. */
@@ -551,6 +555,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	agentAccessChanged: makeEvent<AgentAccessChanged_Serialize, AgentAccessChanged_Deserialize>("agent-access-changed"),
 	agentActivity: makeEvent<AgentActivity_Serialize, AgentActivity_Deserialize>("agent-activity"),
 	agentUiEvent: makeEvent<AgentUiEvent_Serialize, AgentUiEvent_Deserialize>("agent-ui-event"),
 	appErrorRaised: makeEvent<AppErrorRaised, AppErrorRaised>("app-error-raised"),
@@ -575,6 +580,32 @@ export const events = {
 };
 
 /* Types */
+/**  The state of agent access, for the editor. */
+export type AgentAccess = AgentAccess_Serialize | AgentAccess_Deserialize;
+
+/**  Agent access changed (paused or resumed from the tray or the editor). */
+export type AgentAccessChanged = AgentAccessChanged_Serialize | AgentAccessChanged_Deserialize;
+
+/**  Agent access changed (paused or resumed from the tray or the editor). */
+export type AgentAccessChanged_Deserialize = AgentAccess_Deserialize;
+
+/**  Agent access changed (paused or resumed from the tray or the editor). */
+export type AgentAccessChanged_Serialize = AgentAccess_Serialize;
+
+/**  The state of agent access, for the editor. */
+export type AgentAccess_Deserialize = {
+	paused: boolean,
+	/**  The project an agent changed while no window was open (shown in the tray). */
+	agentProject?: string | null,
+};
+
+/**  The state of agent access, for the editor. */
+export type AgentAccess_Serialize = {
+	paused: boolean,
+	/**  The project an agent changed while no window was open (shown in the tray). */
+	agentProject: string | null,
+};
+
 /**  One thing an agent did on the timeline. */
 export type AgentActivity = AgentActivity_Serialize | AgentActivity_Deserialize;
 

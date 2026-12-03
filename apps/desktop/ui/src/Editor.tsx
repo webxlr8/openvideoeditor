@@ -53,6 +53,7 @@ import { Shortcuts } from "./Shortcuts";
 import { RateMenu } from "./overlay/RateMenu";
 import { type SelectMode, Timeline } from "./Timeline";
 import { LayoutMenu, VerticalSuggestion, useWorkspace } from "./workspace/Workspace";
+import { AgentAccessToggle } from "./workspace/AgentAccess";
 import { TimelineTabs } from "./TimelineTabs";
 import { AngleGrid } from "./AngleGrid";
 import { INITIAL_TABS, MAIN_TIMELINE, closeTab, openTab, programAt, pruneTabs, scopeProject, type TabState } from "./timelines";
@@ -500,6 +501,7 @@ export function Editor({
       >
         Saved · rev {String(project.rev ?? 0).slice(-6)}
       </span>
+      <AgentAccessToggle />
       {barExtras}
     </div>
   );

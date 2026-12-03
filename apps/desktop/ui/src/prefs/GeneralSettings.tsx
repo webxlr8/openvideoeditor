@@ -1,8 +1,8 @@
 // Settings → General (add-preferences-i18n-and-keymaps 7.3): the interface language and notifications.
 // Only reviewed languages are listed; until a translation is reviewed that is English alone.
+// Background mode (add-workspace-modes-and-background-access D3) lives here too, off by default.
 
 import { SHIPPED_LANGUAGES, useT } from "../i18n";
-import { COMING_LATER } from "../Menu";
 import { updatePreferences, usePreferences } from "./store";
 
 /** A language's name in itself. */
@@ -37,10 +37,25 @@ export function GeneralSettings() {
         </select>
       </label>
       <p className="muted small">{t("settings.language.more")}</p>
-      <label className="gen-check" title={COMING_LATER}>
-        <input type="checkbox" checked={prefs.notifications} disabled data-testid="notifications-toggle" />{" "}
+      <label className="gen-check">
+        <input
+          type="checkbox"
+          checked={prefs.notifications}
+          data-testid="notifications-toggle"
+          onChange={(e) => updatePreferences({ notifications: e.target.checked })}
+        />{" "}
         {t("settings.notifications")}
       </label>
+      <label className="gen-check">
+        <input
+          type="checkbox"
+          checked={prefs.backgroundMode}
+          data-testid="background-toggle"
+          onChange={(e) => updatePreferences({ backgroundMode: e.target.checked })}
+        />{" "}
+        {t("settings.background")}
+      </label>
+      <p className="muted small">{t("settings.background.hint")}</p>
     </section>
   );
 }

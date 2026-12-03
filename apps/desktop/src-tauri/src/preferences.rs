@@ -570,6 +570,8 @@ fn on_changed(app: &AppHandle, prefs: &Preferences) {
     let _ = PreferencesChanged(prefs.clone()).emit(app);
     // Native strings follow the language at once: the app menu is rebuilt, with no restart.
     crate::app_menu::language_preference_changed(app, &prefs.language);
+    // Background mode turned on or off: the tray icon follows.
+    crate::keep_running::preference_changed(app);
 }
 
 #[cfg(test)]

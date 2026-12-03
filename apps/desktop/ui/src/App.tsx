@@ -9,7 +9,7 @@ import type {
   TransportCommand,
   ViewerBackend,
 } from "./bindings";
-import { commands, events } from "./bridge";
+import { commands, events, isTauri } from "./bridge";
 import { setPendingDraft } from "./ChatPanel";
 import { setTimelineFps } from "./edit";
 import { Editor, type Layout } from "./Editor";
@@ -491,6 +491,16 @@ export function App() {
       })
       .catch(logError);
     runCommand(commands.listProjects(), setProjects, showError);
+    // Background mode: the window was closed while a project stayed open (agents may have edited it); a new window
+    // shows that project. (Only the native app has background mode; the browser mock starts without a project.)
+    if (isTauri())
+      runCommand(
+        commands.projectView(),
+        (v) => {
+          if (v) openProjectView(v);
+        },
+        logError,
+      );
     // No choice yet: show the assistant to people who have set it up, not a key prompt to everyone else.
     if (storedChatOpen() === null)
       runCommand(

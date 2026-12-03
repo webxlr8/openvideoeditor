@@ -199,6 +199,8 @@ export interface MockControl {
   preferences: Preferences_Serialize;
   /** Set to simulate an unreadable preferences file: where its copy was kept; read once. */
   preferencesRecovered?: string | null;
+  /** Agent access paused (background mode). */
+  agentPaused?: boolean;
   /** Whether an onboarding file exists (an older install) when the old web-storage keys are moved in. */
   olderInstall?: boolean;
   /** What the window last sent the native app menu (macOS menu bar): accelerators and the system language. */
@@ -3851,6 +3853,15 @@ function createMock(): {
       track("keymapFileOpen");
       return ok<string | null>(control.keymapFiles?.open ?? null);
     },
+    // Background mode: agent access paused or not (keep_running.rs).
+    agentAccess: () => ok({ paused: !!control.agentPaused, agentProject: null }),
+    setAgentAccess: (paused: boolean) => {
+      track(`setAgentAccess:${paused}`);
+      control.agentPaused = paused;
+      const v = { paused, agentProject: null };
+      emit("agent-access-changed", v);
+      return ok(v);
+    },
     appMenuSync: (accelerators: Record<string, string>, systemLanguage: string | null) => {
       control.appMenu = { accelerators: { ...accelerators }, systemLanguage };
       return ok(null);
@@ -3950,6 +3961,7 @@ function createMock(): {
     playbackChanged: makeEvent("playback-changed"),
     preferencesChanged: makeEvent("preferences-changed"),
     menuAction: makeEvent("menu-action"),
+    agentAccessChanged: makeEvent("agent-access-changed"),
     projectChanged: makeEvent("project-changed"),
     remoteOpened: makeEvent("remote-opened"),
     generationUpdated: makeEvent("generation-updated"),

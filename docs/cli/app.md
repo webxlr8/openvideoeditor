@@ -2,7 +2,8 @@
 
 ```sh
 ove app context
-ove app open <project>
+ove app open <project> [--background]
+ove app start [--background]
 ove app seek <seconds>
 ove app play [--rate <0.5|1|1.25|1.5|2>]
 ove app pause
@@ -18,7 +19,8 @@ the selected clip ids and the viewer mode. **screenshot** renders the composited
 `--width` (default 1280).
 
 **play --rate** sets the playback rate first (MCP: `play` with `rate`; control method `rate`). The app plays at 0.5×,
-1×, 1.25×, 1.5× and 2×, with the audio resampled (it sounds higher or lower). Any other rate is refused with code
+1×, 1.25×, 1.5× and 2×. Audio is heard at 1× only: at the other rates it is muted (a pitch-kept stretcher waits for a
+licence decision) and the rate menu says so. Any other rate is refused with code
 `rate.unsupported` and a message that lists the supported rates; nothing starts playing.
 
 **Edits while the app has the project open.** The app holds the project's write lock. Every editing command
@@ -37,5 +39,32 @@ client. Reads are reported with the control method `notify` (`{bundle, actor, ac
 end?}}`): `print_timeline` with `from`/`lines` reports the items on those lines, a full print the whole timeline, `look`
 the times it renders and `get_transcript` the clips it reads. `notify` is fire and forget: without the app, or with an
 app that does not know it, nothing happens.
+
+**Background mode.** Settings → General → "Keep running when the window is closed" is off by default, and only the
+person turns it on. With it on, closing the window keeps the app, its control link and the open project running, with
+a tray icon (Open, Recent projects, the project an agent is editing, Pause agent access, Quit). The first close shows
+one OS notification that says so. Nothing is sent off the computer: the control link listens on loopback only.
+
+- `ove app start --background` starts the app with no window when it is not running, and waits until it answers.
+  When background mode is off, the app opens its window instead and the command says so. When the app already runs,
+  it reports that (JSON: `started`, `window`, `backgroundMode`). It finds the app next to `ove`, or at `OVE_APP_BIN`;
+  without one it is refused with `app.notFound`.
+- `ove app open <project> --background` (MCP: `open_in_app` with `background: true`) opens the project without
+  bringing a window forward; with no window open, the project opens headless. Edits then go through the app as
+  revisions, and the window shows them when the person opens it. A project another process holds is refused with
+  `project.locked`, and the message names the holder.
+- **context** also returns `window` (a window is open), `backgroundMode` and `agentAccessPaused`.
+- **Pause agent access** (the tray menu, or the pause button in the editor's project bar) makes the app refuse every
+  request that changes something (open, apply, undo, restore, seek, play, pause, rate, spending, task cancel) with
+  `agent.paused` until the person resumes. Reads such as `context` go on.
+
+```sh
+ove app start --background            # "the app started in the background (tray icon only)"
+ove app open Demo --background
+ove project rename Demo "Demo cut"    # "… (in the app)"
+ove app context --json                # {"window": false, "backgroundMode": true, ...}
+```
+
+These examples run in `crates/ove-cli/tests/background.rs` against a stand-in app.
 
 Exit code 3 means the app is not running.

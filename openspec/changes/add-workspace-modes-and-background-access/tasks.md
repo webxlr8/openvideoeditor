@@ -20,14 +20,18 @@
 
 ## 3. Background access
 
-- [ ] 3.1 Add the background-mode setting, tray icon and menu, web view teardown on close and the macOS accessory
-      policy; verify on both OSes that `ove app context` works with the window closed and quit works from the tray.
-- [ ] 3.2 Add `background: true` to the control-link `open` method and `ove app start --background`; verify CLI tests
+- [ ] 3.1a (Windows) Add the background-mode setting, tray icon and menu, web view teardown on close and the macOS
+      accessory policy; verify on both OSes that `ove app context` works with the window closed and quit works from the
+      tray.
+- [ ] 3.1b (macOS) Add the background-mode setting, tray icon and menu, web view teardown on close and the macOS
+      accessory policy; verify on both OSes that `ove app context` works with the window closed and quit works from the
+      tray.
+- [x] 3.2 Add `background: true` to the control-link `open` method and `ove app start --background`; verify CLI tests
       for open, edit, reopen with window, and lock-held refusal.
-- [ ] 3.3 Add Pause agent access with refusal of write methods; verify a control-link test for paused and resumed.
-- [ ] 3.4 Add finish notifications with the General switch; verify notification calls in tests for export and
+- [x] 3.3 Add Pause agent access with refusal of write methods; verify a control-link test for paused and resumed.
+- [x] 3.4 Add finish notifications with the General switch; verify notification calls in tests for export and
       generation success and failure, and none when switched off.
-- [ ] 3.5 Document background mode and the new CLI flag in `docs/cli/`; verify the examples run in the CLI tests.
+- [x] 3.5 Document background mode and the new CLI flag in `docs/cli/`; verify the examples run in the CLI tests.
 
 ## 4. Aspect-mismatch prompt
 
