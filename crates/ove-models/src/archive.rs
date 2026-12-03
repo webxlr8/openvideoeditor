@@ -1,4 +1,5 @@
-//! Files that arrive inside a zip archive (a Python wheel, for the inference runtime): the archive is verified as a
+//! Files that arrive inside a zip archive (a Python wheel, for the inference runtime) or a .tar.gz archive (a model
+//! release): the archive is verified as a
 //! download first, then each member is streamed out into `<name>.part`, hashed while it is written, and renamed only
 //! when its size and SHA-256 match the member's pins. Only stored and deflated members are read.
 
@@ -44,6 +45,25 @@ pub fn extract_member(model: &str, archive: &Path, file: &ModelFile, dest: &Path
     };
     let corrupt = || ModelError::Corrupt { model: model.into(), file: file.name.clone() };
     let f = File::open(archive).map_err(|e| io_err("read", archive, e))?;
+    if archive.to_string_lossy().ends_with(".tar.gz") {
+        let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(f));
+        for entry in tar.entries().map_err(|_| corrupt())? {
+            let entry = entry.map_err(|_| corrupt())?;
+            let path = entry.path().map_err(|_| corrupt())?.to_string_lossy().replace('\\', "/");
+            if path != member.path {
+                continue;
+            }
+            if entry.size() != file.bytes {
+                return Err(corrupt());
+            }
+            let limited = entry.take(file.bytes + 1);
+            return write_verified(model, &file.name, limited, file.bytes, &file.sha256, dest, &mut |_| {});
+        }
+        return Err(ModelError::Download(format!(
+            "the archive for {model} has no {} (it should hold {})",
+            member.path, file.name
+        )));
+    }
     let mut zip = zip::ZipArchive::new(f).map_err(|_| corrupt())?;
     let entry = zip.by_name(&member.path).map_err(|_| {
         ModelError::Download(format!("the archive for {model} has no {} (it should hold {})", member.path, file.name))

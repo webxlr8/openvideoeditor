@@ -695,6 +695,7 @@ function QueuedJob({
           ) : (
             <>
               {Math.round((job.progress ?? 0) * 100)}%{" "}
+              {job.step && <span className="muted">{job.step} </span>}
               {job.totalFrames > 0 && (
                 <span className="muted">
                   frame {job.frame} / {job.totalFrames}

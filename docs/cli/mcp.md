@@ -62,6 +62,7 @@ Tools:
 | extract_audio | `media extract-audio` |
 | sync_items | `audio sync` |
 | detect_beats | `audio beats` |
+| denoise_audio | `audio denoise` |
 | look, screenshot | `look`, `screenshot` |
 | inspect_color | `color inspect` (colour readout, reference gap and a suggested grade patch) |
 | export_video, export_timeline_file, import_timeline_file | `export`, `timeline export / import` |

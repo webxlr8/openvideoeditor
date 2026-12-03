@@ -115,6 +115,10 @@ pub struct ExportArgs {
     /// Compositing backend: auto (the GPU when its self-test passes), cpu or gpu.
     #[arg(long)]
     pub backend: Option<String>,
+    /// Export items whose denoise clean-up cannot be made with their original sound (the result lists them as
+    /// unprocessed), instead of failing.
+    #[arg(long)]
+    pub allow_unprocessed: bool,
 }
 
 /// `START-END` (also `START,END` or `START:END`) in seconds.
@@ -167,6 +171,9 @@ pub fn tool_args(a: &ExportArgs) -> Result<Map<String, Value>, Fail> {
     }
     if let Some(b) = &a.backend {
         put("backend", json!(b));
+    }
+    if a.allow_unprocessed {
+        put("allowUnprocessed", json!(true));
     }
     Ok(m)
 }

@@ -57,6 +57,8 @@ interface TrackProps {
   role?: "angle" | "mic" | "both";
   /** Multicam member label shown in the angle grid. */
   label?: string;
+  /** Caption track language (ISO 639-1), set on translated caption tracks. */
+  language?: string;
   children?: unknown;
   [attribute: string]: unknown;
 }
@@ -132,7 +134,7 @@ interface ClipProps extends ItemBase {
   playbackSpeed?: number;
   /** Playback direction. */
   playbackDirection?: "forward" | "reverse";
-  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. */
+  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. The cleaned copy is made once per media file in the background; until it is ready playback uses the original sound, and export makes it first. */
   denoise?: number;
 }
 
@@ -240,7 +242,7 @@ interface AudioProps extends ItemBase {
   playbackSpeed?: number;
   /** Playback direction. */
   playbackDirection?: "forward" | "reverse";
-  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. */
+  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. The cleaned copy is made once per media file in the background; until it is ready playback uses the original sound, and export makes it first. */
   denoise?: number;
 }
 
@@ -659,7 +661,7 @@ interface NestProps extends ItemBase {
   playbackSpeed?: number;
   /** Playback direction. */
   playbackDirection?: "forward" | "reverse";
-  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. */
+  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. The cleaned copy is made once per media file in the background; until it is ready playback uses the original sound, and export makes it first. */
   denoise?: number;
 }
 
@@ -682,6 +684,8 @@ interface MulticamProps extends ItemBase {
   angle?: string;
   /** Track ids of the members whose sound plays; absent means the angle's. */
   audio?: string[];
+  /** Id of the program item an angle switch split this one from; a later switch joins them again when they match. */
+  seam?: string;
   /** Position, scale, rotation, flip. */
   transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
@@ -728,7 +732,7 @@ interface MulticamProps extends ItemBase {
   playbackSpeed?: number;
   /** Playback direction. */
   playbackDirection?: "forward" | "reverse";
-  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. */
+  /** Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. The cleaned copy is made once per media file in the background; until it is ready playback uses the original sound, and export makes it first. */
   denoise?: number;
 }
 

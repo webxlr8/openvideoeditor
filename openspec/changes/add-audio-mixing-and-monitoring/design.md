@@ -213,3 +213,39 @@ and the built app (group 7) are not measured yet.
   Extract audio of a 3 s talk clip gives a 3.0 s WAV media entry; undo removes it; a video without audio is
   refused with `media.noAudio`. The export dialog's loudness and audio-only choices are left to the export dialog
   owner (extend-export-formats-and-queue); CLI and MCP have them.
+
+### Integration checks in the built app (tasks 7.1 and 7.2, Windows 11 x64, 2026-12-03)
+
+The app e2e flow "audio mixing" (`apps/desktop/e2e-app/flows.mjs`) drives the debug build of the app through
+WebDriver, with a 10-minute interview video (speech-like sound in light noise, made by the flow) and a music bed on
+a Music track under it. Run: `pnpm e2e:app -- --only "audio mixing"`; passed.
+
+| Check (7.1) | Measured (debug build) |
+| --- | --- |
+| Import of the 10-minute interview | 0.3 s; its waveform drawn 34.7 s later (1,003 columns) |
+| Gain line drag (down 14 px) | volume lowered in 547 ms; one undo restored it in 114 ms |
+| Volume keyframe by Alt-click on the line | 124 ms; one undo removed it in 74 ms |
+| Scrub: a 240 px drag along the ruler | 509 ms, no errors |
+| Meters while playing | −18.9 M, then −18.4 M; true peak −8.5 dBTP |
+| Duck the music under the dialogue (Duck popover, Audio panel) | 108.8 s for 10 minutes of dialogue (level gate, debug build); one undo removed the keyframes in 105 ms |
+
+The Alt-click is sent as pointer events with the modifier set: on Windows, WebDriver's Alt key does not reach the
+page in the app's WebView2. Task 7.1 is split: 7.1a (Windows) is done; 7.1b (macOS) is open.
+
+| Check (7.2): 30 s talk with music, exported at −14 LUFS | `ove audio loudness` | FFmpeg `ebur128=peak=true` | Time |
+| --- | --- | --- | --- |
+| MP4 (YouTube 1080p preset, AAC) | −14.0 LUFS, −0.8 dBTP | −14 LUFS, −0.8 dBTP | 136.4 s |
+| WAV 24-bit, sound only | −14.0 LUFS, −1.0 dBTP | −14 LUFS, −0.9 dBTP | 34.2 s |
+| M4A, sound only (AAC) | −14.0 LUFS, −0.8 dBTP | −14 LUFS, −0.8 dBTP | 41.7 s |
+
+The limiter's ceiling holds for PCM by our meter (−1.0 dBTP; FFmpeg's true-peak estimate reads 0.1 dB higher). AAC
+encoding adds 0.2 dB of overshoot above the ceiling in both files. Task 7.2 is split: 7.2a (Windows) is done; 7.2b
+(macOS) is open.
+
+### Checks on Windows (task 7.3, Windows 11 x64, 2026-12-03, branch at 895453a)
+
+`cargo fmt --all --check` clean; `cargo clippy --workspace --all-targets --all-features -- -D warnings` clean;
+`cargo test --workspace --all-features --no-fail-fast` with full property-test counts: 1409 passed, 0 failed, 36
+ignored (model tests ran with `OVE_MODELS_DIR` and `OVE_ONNXRUNTIME_LIB` set); `cargo deny check`: advisories,
+bans, licenses and sources ok; UI typecheck clean, lint clean, `vitest`: 54 files, 317 tests passed. The macOS
+and Linux CI targets are not run here (7.3b).

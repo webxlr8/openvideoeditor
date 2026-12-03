@@ -535,3 +535,22 @@ pub fn check_touched(
     }
     out
 }
+
+#[cfg(test)]
+mod denoise_tests {
+    use serde_json::json;
+
+    use crate::model::Document;
+    use crate::ops::{Op, apply_batch};
+
+    #[test]
+    fn a_denoise_amount_gives_no_warning() {
+        let ops: Vec<Op> = serde_json::from_value(json!([
+            {"op": "addTrack", "track": {"id": "a", "name": "A", "order": 0, "type": "audio"}},
+            {"op": "addItem", "item": {"id": "x", "trackId": "a", "type": "audio", "startTime": 0, "endTime": 2, "denoise": 70}}
+        ]))
+        .unwrap();
+        let r = apply_batch(&Document::new("p", "t", 1), &ops).unwrap();
+        assert!(r.warnings.iter().all(|w| !w.code.starts_with("denoise")), "{:?}", r.warnings);
+    }
+}

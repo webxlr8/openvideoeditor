@@ -352,7 +352,7 @@ const SOUND: &[Field] = &[
         "denoise",
         num(0.0, 100.0),
         Def::Num(0.0),
-        "Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original.",
+        "Speech clean-up amount in percent: the sound is this blend of a cleaned copy and the original. The cleaned copy is made once per media file in the background; until it is ready playback uses the original sound, and export makes it first.",
     ),
 ];
 

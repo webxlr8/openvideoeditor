@@ -23,6 +23,7 @@ import {
   itemDetail,
   updateItem,
 } from "./edit";
+import { DenoiseChip } from "./DenoiseSection";
 import { useCatalog } from "./fx";
 import {
   ColorGradeEditor,
@@ -831,6 +832,24 @@ export function Inspector({
                 onChange={(v) => set({ muted: v }, v ? "mute" : "unmute")}
               />
             </Section>
+            {(item.kind === "video" || item.kind === "audio") && (
+              <Section title="Speech clean-up">
+                <Slider
+                  label="Denoise"
+                  value={num(d.denoise, 0)}
+                  min={0}
+                  max={100}
+                  format={(v) => (v > 0 ? `${Math.round(v)}` : "Off")}
+                  testId="insp-denoise"
+                  onCommit={(v) =>
+                    v > 0
+                      ? set({ denoise: Math.round(v) }, "denoise")
+                      : unset(["denoise"], "denoise off")
+                  }
+                />
+                <DenoiseChip itemId={item.id} amount={num(d.denoise, 0)} rev={project.rev ?? 0} />
+              </Section>
+            )}
             <Section title="Fades">
               <Slider
                 label="Fade in"

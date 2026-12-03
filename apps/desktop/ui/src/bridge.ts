@@ -29,6 +29,7 @@ import type {
   FeedbackDraft_Serialize,
   AppInfo_Serialize,
   AudioMeter,
+  DenoiseStatus_Serialize as DenoiseStatus,
   DuckRequest,
   SyncRequest,
   Diagnostics_Serialize,
@@ -153,6 +154,9 @@ export interface MockControl {
   transcript: { words: MockWord[]; pauses: { start: number; end: number }[] };
   /** The Speakers section's stand-in: whether the speaker model is installed, and what `identify_speakers` finds
    * (speakers, and per media the ranges `[start, end, speaker]` in source seconds). */
+  /** The speech clean-up bake of every item with a denoise amount (the Inspector's chip); `retryDenoise` sets it
+   * to waiting. */
+  denoise: DenoiseStatus;
   speakers: {
     modelInstalled: boolean;
     found: { speakers: { id: string; name: string; color: string }[]; media: Record<string, [number, number, string][]> };
@@ -848,6 +852,7 @@ function createMock(): {
     runtime: { installed: false, stepMs: 20 },
     transcript: { words: [], pauses: [] },
     speakers: { modelInstalled: true, found: { speakers: [], media: {} } },
+    denoise: { state: "ready", progress: null, error: null },
     localAgents: [],
     onboarding: { ...SETTLED },
     skills: initialSkills(),
@@ -1316,6 +1321,8 @@ function createMock(): {
       finishedAt: null,
       secondsTaken: null,
       loudness: null,
+      step: null,
+      unprocessed: [],
       form,
       package: null,
     };
@@ -2456,6 +2463,19 @@ function createMock(): {
           return { item: i.id, beats, downbeats: beats.filter((_, k) => k % 4 === 0) };
         });
       return ok({ items, modelMissing: false });
+    },
+    // Speech clean-up stand-in: items with an amount report `control.denoise`, others "off".
+    denoiseStatus: (itemId: string) => {
+      const i = mock(itemId);
+      if (!i) return fail("not_found", `No item ${itemId}.`);
+      const amount = typeof i.fields.denoise === "number" ? i.fields.denoise : 0;
+      return ok(amount > 0 ? { ...control.denoise } : { state: "off", progress: null, error: null });
+    },
+    retryDenoise: (itemId: string) => {
+      track("retryDenoise");
+      if (!mock(itemId)) return fail("not_found", `No item ${itemId}.`);
+      control.denoise = { state: "waiting", progress: null, error: null };
+      return ok({ ...control.denoise });
     },
     // Sound sync stand-in: every sound target lines up 1.5 s after the reference starts.
     syncItems: async (request: SyncRequest) => {

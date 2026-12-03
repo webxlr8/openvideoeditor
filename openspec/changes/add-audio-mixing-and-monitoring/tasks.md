@@ -68,9 +68,17 @@
 
 ## 7. Integration checks
 
-- [ ] 7.1 In the built app on macOS and Windows: import a long interview, see waveforms appear, drag gain lines, add
-      volume keyframes, scrub, watch the meters, duck music under dialogue, and undo each step; record timings in
-      design.md Results.
-- [ ] 7.2 In the built app on macOS and Windows: export at −14 LUFS and as audio-only WAV and m4a; verify loudness and
-      true peak with `ove audio loudness` and FFmpeg `ebur128`, and record results.
-- [ ] 7.3 Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.
+- [x] 7.1a (Windows) In the built app on macOS and Windows: import a long interview, see waveforms appear, drag gain
+      lines, add volume keyframes, scrub, watch the meters, duck music under dialogue, and undo each step; record
+      timings in design.md Results.
+- [ ] 7.1b (macOS) In the built app on macOS and Windows: import a long interview, see waveforms appear, drag gain
+      lines, add volume keyframes, scrub, watch the meters, duck music under dialogue, and undo each step; record
+      timings in design.md Results.
+- [x] 7.2a (Windows) In the built app on macOS and Windows: export at −14 LUFS and as audio-only WAV and m4a; verify
+      loudness and true peak with `ove audio loudness` and FFmpeg `ebur128`, and record results.
+- [ ] 7.2b (macOS) In the built app on macOS and Windows: export at −14 LUFS and as audio-only WAV and m4a; verify
+      loudness and true peak with `ove audio loudness` and FFmpeg `ebur128`, and record results.
+- [x] 7.3a (Windows) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all
+      CI targets.
+- [ ] 7.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI
+      targets.

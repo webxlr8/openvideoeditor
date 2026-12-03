@@ -8,6 +8,8 @@
 //!   with speed (pitch preservation is not implemented).
 //! - Volume keyframes (percent, like `volume`) are interpolated in dB with a -60 dB floor, evaluated every 32 samples
 //!   on a grid fixed to timeline time, so preview and export give the same samples (design D1).
+//! - An item with a `denoise` amount blends its original sound with the cleaned copy in the bundle cache
+//!   ([`clean_sound_path`], mono, aligned to the sample) by that amount; until the copy exists it plays the original.
 //! - The sum goes through a true-peak look-ahead limiter with a -1 dBTP ceiling instead of being clipped; audio
 //!   under the ceiling passes through unchanged.
 
@@ -176,6 +178,71 @@ fn has_sound(doc: &Document, item: &Item) -> bool {
             .unwrap_or(false),
         _ => false,
     }
+}
+
+/// Where a media file's cleaned sound (speech clean-up, add-audio-intelligence D8) is cached in a project bundle:
+/// mono 48 kHz FLAC, aligned to the sample with the original.
+pub fn clean_sound_path(bundle: &Path, content_id: &str) -> PathBuf {
+    bundle.join("cache").join("audio").join(format!("{content_id}_dfn3.flac"))
+}
+
+/// An item's denoise amount as a fraction, 0–1 (0 when unset or not a sound item).
+pub fn denoise_amount(item: &Item) -> f32 {
+    if !matches!(item.kind.as_str(), "video" | "audio") {
+        return 0.0;
+    }
+    item.fields.get("denoise").and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 100.0) as f32 / 100.0
+}
+
+/// The cleaned-sound file an item with a denoise amount plays from (it may not exist yet). `None` when the item has
+/// no amount, or the project has no bundle or the media no content id (then it cannot be cleaned).
+pub fn clean_sound_for(doc: &Document, bundle: Option<&Path>, item: &Item) -> Option<PathBuf> {
+    if denoise_amount(item) <= 0.0 {
+        return None;
+    }
+    let cid = doc.registry.get(item.media_id()?)?.fields.get("contentId")?.as_str()?;
+    Some(clean_sound_path(bundle?, cid))
+}
+
+/// An item with a denoise amount whose cleaned sound is not there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Uncleaned {
+    /// The item's id (in a nested timeline: the id inside it).
+    pub item: String,
+    pub media_id: String,
+    /// The cleaned-sound file it needs; `None` when it cannot have one (no bundle or no content id).
+    pub clean: Option<PathBuf>,
+}
+
+/// The audible items in `[t0, t1)` (nested timelines included) that have a denoise amount and no cleaned sound yet,
+/// one entry per item, in timeline order.
+pub fn uncleaned(doc: &Document, bundle: Option<&Path>, t0: Micros, t1: Micros) -> Vec<Uncleaned> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out = Vec::new();
+    for (_, item) in crate::nest::audible(doc, t0, t1) {
+        let item: &Item = &item;
+        if denoise_amount(item) <= 0.0 || !plays(doc, item) || !seen.insert(item.id.clone()) {
+            continue;
+        }
+        let Some(mid) = item.media_id() else { continue };
+        let clean = clean_sound_for(doc, bundle, item);
+        if clean.as_ref().is_some_and(|p| p.is_file()) {
+            continue;
+        }
+        out.push(Uncleaned { item: item.id.clone(), media_id: mid.to_string(), clean });
+    }
+    out
+}
+
+/// Whether an item's sound is in the mix: it has sound, is not pending or muted, plays forwards, and its volume is
+/// above 0.
+fn plays(doc: &Document, item: &Item) -> bool {
+    let f = &item.fields;
+    !item.is_pending()
+        && has_sound(doc, item)
+        && f.get("muted").and_then(Value::as_bool) != Some(true)
+        && f.get("playbackDirection").and_then(Value::as_str) != Some("reverse")
+        && f.get("volume").and_then(Value::as_f64).unwrap_or(100.0) > 0.0
 }
 
 fn fade_gain(item: &Item, t: Micros) -> f32 {
@@ -382,6 +449,8 @@ pub struct Mixer {
     next_t0: Option<Micros>,
     /// Static gain before the limiter (loudness normalisation), linear.
     gain: f32,
+    /// Items with a denoise amount that played their original sound because the cleaned sound was not ready.
+    unprocessed: std::collections::BTreeSet<String>,
 }
 
 impl Mixer {
@@ -393,7 +462,14 @@ impl Mixer {
             limiter: Limiter::default(),
             next_t0: None,
             gain: 1.0,
+            unprocessed: Default::default(),
         }
+    }
+
+    /// The ids of items with a denoise amount that were mixed with their original sound only (no cleaned sound yet),
+    /// since the mixer was made.
+    pub fn unprocessed(&self) -> Vec<String> {
+        self.unprocessed.iter().cloned().collect()
     }
 
     /// A static gain applied to the whole mix before the limiter (loudness normalisation on export).
@@ -461,13 +537,48 @@ impl Mixer {
                 }
                 let Some(mid) = item.media_id() else { continue };
                 let Some(path) = media_path(doc, self.bundle.as_deref(), mid) else { continue };
+                let at = source_time(item, a);
+                let read = |src: &mut Source| {
+                    if (speed - 1.0).abs() < 1e-9 { src.read(at, n) } else { src.read_speed(a, at, n, speed) }
+                };
+                // Speech clean-up (add-audio-intelligence D8): original × (1 − amount) + cleaned × amount. The cleaned
+                // copy is aligned to the sample and read at the same source time and speed; until it exists the item
+                // plays its original sound.
+                let amount = denoise_amount(item);
+                let clean_key = format!("{key}#clean");
+                let clean = if amount <= 0.0 {
+                    None
+                } else if self.sources.contains_key(&clean_key) {
+                    // A copy that could not be decoded is retried once it has dropped out of the cache.
+                    self.sources.get_mut(&clean_key).filter(|s| s.dec.is_some())
+                } else {
+                    match clean_sound_for(doc, self.bundle.as_deref(), item).filter(|p| p.is_file()) {
+                        Some(p) => {
+                            let s = Source::open(&p);
+                            if s.dec.is_none() {
+                                tracing::warn!(path = %p.display(), "cannot decode the cleaned sound");
+                            }
+                            self.sources.insert(clean_key.clone(), s);
+                            self.sources.get_mut(&clean_key).filter(|s| s.dec.is_some())
+                        }
+                        None => None,
+                    }
+                };
+                let wet = clean.map(|s| {
+                    s.used = self.tick;
+                    read(s)
+                });
+                if amount > 0.0 && wet.is_none() {
+                    self.unprocessed.insert(item.id.clone());
+                }
                 let src = self.sources.entry(key.into_owned()).or_insert_with(|| Source::open(&path));
                 src.used = self.tick;
-                let samples = if (speed - 1.0).abs() < 1e-9 {
-                    src.read(source_time(item, a), n)
-                } else {
-                    src.read_speed(a, source_time(item, a), n, speed)
-                };
+                let mut samples = read(src);
+                if let Some(wet) = wet {
+                    for (s, w) in samples.iter_mut().zip(&wet) {
+                        *s = *s * (1.0 - amount) + *w * amount;
+                    }
+                }
                 let curve = VolumeCurve::of(item);
                 let mut keyed = curve.as_ref().map(|c| BlockGain::new(c, item.start));
                 for i in 0..n {
