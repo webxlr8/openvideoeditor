@@ -157,8 +157,12 @@ impl FfmpegVideoDecoder {
             },
         };
 
-        // SAFETY: `ctx` is still the valid, unopened codec context we own; `thread_count` is read when it is opened.
-        unsafe { (*ctx.as_mut_ptr()).thread_count = decoder_threads(hw.is_some()) };
+        // SAFETY: `ctx` is still the valid, unopened codec context we own; `width`/`height` were copied from the
+        // stream parameters and `thread_count` is read when it is opened.
+        unsafe {
+            let c = ctx.as_mut_ptr();
+            (*c).thread_count = decoder_threads(hw.is_some(), i64::from((*c).width) * i64::from((*c).height));
+        }
         // On the hardware path, open the decoder the device's configuration was found on (see `hw_decoder_name`).
         let hw_codec =
             hw.as_ref().and(hw_decoder_name(codec_id.into())).and_then(ffmpeg_the_third::decoder::find_by_name);
@@ -571,11 +575,17 @@ impl VideoDecoder for FfmpegVideoDecoder {
 /// - software, 8 threads: peak 550 → 357 MB, seek p50 77 → 57 ms; fewer CPUs keep their own count;
 /// - hardware, 2 threads: peak 614 → 383 MB, seek p50 132 → 91 ms. The GPU decodes; the second thread overlaps the
 ///   copy back to memory (14.9 → 11.1 ms per frame against one thread), more threads only add latency and memory.
-fn decoder_threads(hardware: bool) -> i32 {
+///
+/// Above 1920×1080 software decode uses at most 4 threads: each thread holds frames of the full size, so at 4K
+/// 8 → 4 threads lowers peak memory 358 → 261 MB (and the app's idle memory with a 4K clip open by about 100 MB)
+/// for the same seek p50 (60 ms; p95 75 → 84 ms) and no dropped frames at 4K60. Smaller frames keep 8 threads: the
+/// memory is small and seeks are faster (HEVC 720p p50 23–27 → 29–32 ms with 4).
+fn decoder_threads(hardware: bool, pixels: i64) -> i32 {
     if hardware {
         return 2;
     }
-    std::thread::available_parallelism().map_or(0, |n| n.get().min(8) as i32)
+    let cap = if pixels > 1920 * 1080 { 4 } else { 8 };
+    std::thread::available_parallelism().map_or(0, |n| n.get().min(cap) as i32)
 }
 
 /// The decoder to use with a hardware device when it is not FFmpeg's default for the codec. AV1's default is libdav1d
