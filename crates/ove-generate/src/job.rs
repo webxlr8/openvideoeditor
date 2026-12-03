@@ -111,6 +111,57 @@ pub struct Job {
     /// undo reverts placeholder and fill together. Absent in jobs started by a person and in older job files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actor: Option<ove_core::revision::Actor>,
+    /// Over a budget: the job waits (queued, nothing placed, nothing sent) until the person confirms it in the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub awaiting: Option<Awaiting>,
+}
+
+/// Why a job waits for the person.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Awaiting {
+    /// The budgets it would exceed, in words.
+    pub reasons: Vec<String>,
+    /// The quote an agent confirmed, when an agent asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote_id: Option<String>,
+}
+
+/// A job waiting for the person's confirmation is given up (cancelled) after this long.
+pub const AWAIT_EXPIRES_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// The person confirmed a waiting job: it becomes an ordinary queued job (the caller places its placeholder and
+/// starts its worker). Refused when the job is not waiting.
+pub fn confirm(bundle: &Path, id: &str, now_ms: i64) -> std::io::Result<Job> {
+    let mut job =
+        load(bundle, id).ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, format!("no job {id}")))?;
+    if job.awaiting.is_none() || job.status != Status::Queued {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("job {id} is not waiting for confirmation"),
+        ));
+    }
+    job.awaiting = None;
+    job.updated_at = now_ms;
+    save(bundle, &job)?;
+    Ok(job)
+}
+
+/// The person declined a waiting job: it is cancelled and nothing is spent.
+pub fn decline(bundle: &Path, id: &str, now_ms: i64) -> std::io::Result<Job> {
+    let mut job =
+        load(bundle, id).ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, format!("no job {id}")))?;
+    if job.awaiting.is_none() || job.status != Status::Queued {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("job {id} is not waiting for confirmation"),
+        ));
+    }
+    job.status = Status::Cancelled;
+    job.error = Some(crate::spend::ledger::DECLINED.into());
+    job.updated_at = now_ms;
+    save(bundle, &job)?;
+    Ok(job)
 }
 
 /// A request already queued at the provider (fal): where to poll, read the result and cancel. The URLs come from the
@@ -298,6 +349,18 @@ pub fn reap_stale_jobs(bundle: &Path, now_ms: i64) -> Reaped {
     let mut reaped = Reaped::default();
     for mut job in list(bundle).into_iter().filter(|j| !j.status.done()) {
         let idle = now_ms - job.updated_at;
+        if job.awaiting.is_some() {
+            // Waiting for the person: nothing runs, so nothing is stale until the wait expires.
+            if idle > AWAIT_EXPIRES_MS {
+                job.status = Status::Cancelled;
+                job.error = Some("not confirmed within a day; nothing was spent".into());
+                job.updated_at = now_ms;
+                if save(bundle, &job).is_ok() {
+                    reaped.failed.push(job);
+                }
+            }
+            continue;
+        }
         let dead_pid = job.worker_pid.filter(|_| job.status == Status::Running && idle > DEAD_WORKER_GRACE_MS);
         let dead = dead_pid.is_some_and(|p| !process_alive(p));
         let stale = idle > STALE_AFTER_MS;
@@ -355,6 +418,7 @@ mod tests {
             worker_pid: None,
             details: Value::Null,
             actor: None,
+            awaiting: None,
         }
     }
 

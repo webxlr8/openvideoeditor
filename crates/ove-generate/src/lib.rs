@@ -45,6 +45,7 @@ pub fn new_job(plan: &Plan, req: &Request, id: &str, now_ms: i64) -> Job {
         worker_pid: None,
         details: serde_json::Value::Null,
         actor: None,
+        awaiting: None,
     }
 }
 
@@ -79,6 +80,13 @@ pub fn execute_with(
 ) -> Result<(), GenError> {
     // The id names the output file.
     job::check_id(&job.id).map_err(|e| GenError::new("job.invalid", e.to_string()))?;
+    // Over a budget: nothing runs until the person confirms it in the app.
+    if job.awaiting.is_some() {
+        return Err(GenError::new(
+            "spend.needsConfirmation",
+            "this job waits for the person's confirmation in the app",
+        ));
+    }
     let model = catalog::find(Some(&job.model), job.kind).map_err(|e| GenError::new("model.unknown", e))?;
     let res = (|| -> Result<(), GenError> {
         let (key, _) = store.get(model.provider).ok_or_else(|| {

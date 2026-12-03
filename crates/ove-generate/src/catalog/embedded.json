@@ -144,7 +144,6 @@
       "maxSeconds": 10,
       "aspects": ["16:9", "9:16", "1:1"],
       "price": {"per": "second", "usd": 0.056},
-      "actions": ["transition"],
       "modes": [
         {
           "mode": "text",

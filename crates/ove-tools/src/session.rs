@@ -241,6 +241,17 @@ impl Session {
         Ok(s.spent_usd)
     }
 
+    /// Uses up a quote without spending: its request went over a budget and now waits for the person in the app.
+    pub fn hold(&self, id: &str) -> Result<(), Fail> {
+        let mut s = self.lock();
+        let q = s.quotes.get_mut(id).ok_or_else(|| Fail::new("quote.unknown", format!("there is no quote {id}")))?;
+        if q.used {
+            return Err(Fail::new("quote.used", format!("quote {id} was already spent")));
+        }
+        q.used = true;
+        Ok(())
+    }
+
     /// Takes back a committed quote's estimate when its job could not start (nothing was spent). The quote stays used.
     pub fn refund(&self, id: &str) {
         let mut s = self.lock();

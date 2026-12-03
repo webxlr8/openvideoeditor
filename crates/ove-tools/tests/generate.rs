@@ -360,36 +360,69 @@ fn an_expired_quote_is_refused_and_nobody_is_asked() {
 }
 
 #[test]
-fn the_session_cap_refuses_spending_above_it() {
+fn over_budget_requests_wait_for_the_person_in_the_app() {
+    // extend-ai-generation-actions D5: a request over the session's cap or the project's budget is not refused and not
+    // run: it waits, with nothing placed or sent, until the person confirms it in the app.
     let f = fixture();
     set_spend_cap_usd(&f.config, 0.04).unwrap();
     let cards = Arc::new(Mutex::new(Vec::new()));
     let mut ctx = agent(&f, clock());
     ctx.confirm = Some(approving(&cards));
     ctx.runner = Some(worker(&f));
-    let one = |ctx: &mut BundleCtx, prompt: &str| -> Result<Receipt, Fail> {
+    let quote = |ctx: &mut BundleCtx, prompt: &str| -> Result<(Value, Receipt), Fail> {
         let req = json!({"project": "Demo", "prompt": prompt});
         let q = call(ctx, "generate_image", req.clone())?;
         let mut c = req;
         c["confirm"] = q.json["quoteId"].clone();
-        call(ctx, "generate_image", c)
+        Ok((c, q))
     };
-    one(&mut ctx, "first (cap test)").unwrap();
-    // 0.025 + 0.025 > 0.04: refused at the quote, nothing spent.
-    let e = one(&mut ctx, "second (cap test)").unwrap_err();
-    assert_eq!(e.code, "spend.cap");
-    assert_eq!(e.details["capUsd"], 0.04);
-    assert_eq!(submitted("second (cap test)"), 0);
-    // A quote made under a higher cap is refused when the cap is lowered before it is confirmed.
+    // Within the cap: the person approves the price card and it runs.
+    let (c, q) = quote(&mut ctx, "first (cap test)").unwrap();
+    assert_eq!(q.json["needsConfirmation"], false);
+    call(&mut ctx, "generate_image", c).unwrap();
+    assert_eq!(cards.lock().unwrap().len(), 1);
+    // 0.025 + 0.025 > 0.04: the quote says so, and the confirmed call waits for the person.
+    let (c, q) = quote(&mut ctx, "second (cap test)").unwrap();
+    assert_eq!(q.json["needsConfirmation"], true);
+    assert!(q.json["overBudget"][0].as_str().unwrap().contains("cap of $0.04"));
+    let r = call(&mut ctx, "generate_image", c.clone()).unwrap();
+    assert_eq!(r.json["status"], "needsConfirmation");
+    assert_eq!(r.json["spent"], false);
+    let id = r.json["jobId"].as_str().unwrap().to_string();
+    assert_eq!(submitted("second (cap test)"), 0, "nothing sent");
+    assert_eq!(cards.lock().unwrap().len(), 1, "the agent's client could not approve it");
+    let waiting = ove_generate::job::load(&f.bundle, &id).unwrap();
+    assert!(waiting.awaiting.is_some());
+    assert!(ove_store::project::Project::open(&f.bundle, ove_store::project::Mode::ReadOnly, clock())
+        .unwrap()
+        .doc()
+        .item(waiting.item_id.as_deref().unwrap())
+        .is_none(), "no placeholder while it waits");
+    let st = call(&mut ctx, "generation_status", json!({"id": id})).unwrap();
+    assert_eq!(st.json["awaiting"]["reasons"][0].as_str().map(|s| s.contains("cap")), Some(true));
+    assert!(st.text.contains("needsConfirmation"), "{}", st.text);
+    assert_eq!(call(&mut ctx, "generate_image", c).unwrap_err().code, "quote.used", "the quote is used up");
+    assert_eq!(ctx.session.spent_usd(), 0.025, "nothing spent by the session");
+    // A quote made under a higher cap waits too when the cap is lowered before it is confirmed.
     set_spend_cap_usd(&f.config, 1.0).unwrap();
-    let req = json!({"project": "Demo", "prompt": "third (cap test)"});
-    let q = call(&mut ctx, "generate_image", req.clone()).unwrap();
+    let (c, q) = quote(&mut ctx, "third (cap test)").unwrap();
+    assert_eq!(q.json["needsConfirmation"], false);
     set_spend_cap_usd(&f.config, 0.03).unwrap();
-    let mut c = req;
-    c["confirm"] = q.json["quoteId"].clone();
-    assert_eq!(call(&mut ctx, "generate_image", c).unwrap_err().code, "spend.cap");
-    assert_eq!(cards.lock().unwrap().len(), 1, "only the first request reached the person");
-    assert_eq!(ctx.session.spent_usd(), 0.025);
+    assert_eq!(call(&mut ctx, "generate_image", c).unwrap().json["status"], "needsConfirmation");
+    // A project budget works the same way, whatever the session's cap.
+    set_spend_cap_usd(&f.config, 5.0).unwrap();
+    let project_id = ove_store::project::Project::open(&f.bundle, ove_store::project::Mode::ReadOnly, clock())
+        .unwrap()
+        .doc()
+        .project
+        .id
+        .clone();
+    ove_generate::spend::ledger::set_project_budget(&f.config, &project_id, Some(0.03)).unwrap();
+    let (c, q) = quote(&mut ctx, "fourth (budget test)").unwrap();
+    assert!(q.json["overBudget"][0].as_str().unwrap().contains("project"));
+    assert_eq!(call(&mut ctx, "generate_image", c).unwrap().json["status"], "needsConfirmation");
+    assert_eq!(cards.lock().unwrap().len(), 1, "only the first request reached the price card");
+    assert_eq!(submitted("fourth (budget test)"), 0);
 }
 
 #[test]

@@ -40,19 +40,9 @@ pub fn job_json(j: &Job) -> Value {
     serde_json::to_value(j).unwrap_or(Value::Null)
 }
 
-fn status_word(s: Status) -> &'static str {
-    match s {
-        Status::Queued => "queued",
-        Status::Running => "running",
-        Status::Succeeded => "done",
-        Status::Failed => "failed",
-        Status::Cancelled => "cancelled",
-    }
-}
-
 /// One line about a job: id, kind, status, model, progress, output or error.
 pub fn job_text(j: &Job) -> String {
-    let mut s = format!("{} {} {} ({})", j.id, j.kind.as_str(), status_word(j.status), j.model);
+    let mut s = format!("{} {} {} ({})", j.id, j.kind.as_str(), ove_generate::spend::ledger::status_word(j), j.model);
     if let Some(p) = j.progress.filter(|_| !j.status.done()) {
         s.push_str(&format!(" {:.0}%", p * 100.0));
     }
@@ -194,12 +184,20 @@ fn capitalized(s: &str) -> String {
 
 /// `generate_image`, `generate_video`, `generate_voice`, `generate_music`, `generate_sfx`.
 fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<Receipt, Fail> {
-    let session = session_of(ctx)?;
     let req = request(a, kind)?;
+    paid(ctx, a, kind, req, tool)
+}
+
+/// A paid call in two steps (quote, then confirm with a person's approval), shared by the generation tools and the
+/// AI actions on clips. Over a budget (the project's or the session's), the confirmed request waits for the person in
+/// the app instead (extend-ai-generation-actions D5): a job is saved without a placeholder and nothing is sent, and
+/// the agent gets a "needs confirmation" result it can follow with `generation_status`.
+pub(crate) fn paid(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, req: Request, tool: &str) -> Result<Receipt, Fail> {
+    let session = session_of(ctx)?;
     let bundle = ctx.bundle(a.project())?;
-    let (plan, project_name) = read(ctx, &bundle, |p| {
-        let plan = ove_generate::plan(p.doc(), kind, &req, "i_gen_quote").map_err(invalid)?;
-        Ok((plan, p.doc().project.name.clone()))
+    let (plan, project_name, project_id) = read(ctx, &bundle, |p| {
+        let plan = ove_generate::place::plan_job(p.doc(), kind, &req, "i_gen_quote").map_err(invalid)?;
+        Ok((plan, p.doc().project.name.clone(), p.doc().project.id.clone()))
     })?;
     let estimate = plan.estimate_usd.filter(|v| v.is_finite() && *v >= 0.0).ok_or_else(|| {
         Fail::new(
@@ -220,10 +218,22 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
         "seconds": plan.seconds,
         "track": plan.track_id,
         "start": plan.start,
+        "action": req.action.as_ref().map(|x| x.kind.clone()),
+        "sourceItemId": req.action.as_ref().map(|x| x.item_id.clone()),
+        "priceAsOf": plan.model.price_as_of,
     });
+    let budget = |s: &Session| {
+        ove_generate::spend::ledger::check(
+            &bundle,
+            s.config(),
+            &project_id,
+            estimate,
+            Some((s.spent_usd(), s.cap_usd())),
+        )
+    };
     let Some(quote_id) = a.str("confirm") else {
         // Step 1: a quote. Nothing is spent and nothing changes.
-        session.check_cap(estimate)?;
+        let check = budget(&session);
         let card = json!({
             "tool": tool,
             "kind": kind.as_str(),
@@ -243,11 +253,23 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
                 "plan": plan_v,
                 "spentUsd": session.spent_usd(),
                 "capUsd": session.cap_usd(),
+                "projectSpentUsd": check.project_spent_usd,
+                "projectBudgetUsd": check.project_budget_usd,
+                "needsConfirmation": check.over_budget(),
+                "overBudget": check.over,
                 "spent": false,
-                "next": format!(
-                    "Nothing was spent. To go ahead, call {tool} again with the same arguments and confirm: \"{}\". A person then approves the price; the quote lasts 10 minutes.",
-                    q.id
-                ),
+                "next": if check.over_budget() {
+                    format!(
+                        "Nothing was spent. This is over budget ({}). Calling {tool} again with confirm: \"{}\" makes it wait for the person to confirm it in the app; nothing runs until they do.",
+                        check.over.join("; "),
+                        q.id
+                    )
+                } else {
+                    format!(
+                        "Nothing was spent. To go ahead, call {tool} again with the same arguments and confirm: \"{}\". A person then approves the price; the quote lasts 10 minutes.",
+                        q.id
+                    )
+                },
             }),
             format!(
                 "quote {}: {} with {} ({}, {:.1} s) ≈ {}, billed to the {} account; nothing spent",
@@ -263,7 +285,6 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
     };
     // Step 2: the quote must be this request's, still valid, and within the cap; then a person decides.
     let q = session.redeem(quote_id, &hash)?;
-    session.check_cap(q.estimate_usd)?;
     if session.keys().get(plan.model.provider).is_none() {
         return Err(Fail::new(
             "key.missing",
@@ -271,6 +292,34 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
                 "no {} API key: the person adds it in Settings → API keys (or `ove generate key set {}`); nothing was spent",
                 plan.model.provider.label(),
                 plan.model.provider.id()
+            ),
+        ));
+    }
+    let check = budget(&session);
+    if check.over_budget() {
+        // Over a budget: the request waits for the person in the app, whatever the quote says.
+        session.hold(&q.id)?;
+        let awaiting = ove_generate::job::Awaiting { reasons: check.over.clone(), quote_id: Some(q.id.clone()) };
+        let job = save_waiting(ctx, &bundle, kind, &req, &session, awaiting)?;
+        let _ = ctx.app("generation_waiting", json!({"bundle": bundle, "jobId": job.id}));
+        return Ok(Receipt::new(
+            json!({
+                "jobId": job.id,
+                "status": "needsConfirmation",
+                "needsConfirmation": true,
+                "overBudget": check.over,
+                "estimateUsd": q.estimate_usd,
+                "spent": false,
+                "spentUsd": session.spent_usd(),
+                "capUsd": session.cap_usd(),
+                "projectSpentUsd": check.project_spent_usd,
+                "projectBudgetUsd": check.project_budget_usd,
+                "next": "The person confirms or declines this in the app; nothing runs until then. Follow it with generation_status (wait: true).",
+            }),
+            format!(
+                "needs confirmation: job {} is over budget ({}) and waits for the person in the app; nothing was spent",
+                job.id,
+                check.over.join("; ")
             ),
         ));
     }
@@ -293,7 +342,7 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
                 .to_string();
             let mut v = json!({
                 "jobId": job.id,
-                "status": status_word(job.status),
+                "status": ove_generate::spend::ledger::status_word(&job),
                 "itemId": job.item_id,
                 "line": line,
                 "rev": rev,
@@ -320,6 +369,28 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
     }
 }
 
+/// Saves a job that waits for the person's confirmation: planned on the current document (its estimate and item id),
+/// but nothing is placed and no worker starts.
+fn save_waiting(
+    ctx: &mut dyn ToolCtx,
+    bundle: &Path,
+    kind: Kind,
+    req: &Request,
+    session: &Session,
+    awaiting: ove_generate::job::Awaiting,
+) -> Result<Job, Fail> {
+    let now = session.now();
+    let job_id = ove_generate::job::new_id(now);
+    let item_id = format!("i_gen_{}", job_id.trim_start_matches("g_"));
+    let actor = ctx.actor();
+    let plan = read(ctx, bundle, |p| ove_generate::place::plan_job(p.doc(), kind, req, &item_id).map_err(invalid))?;
+    let mut job = ove_generate::new_job(&plan, req, &job_id, now);
+    job.actor = actor;
+    job.awaiting = Some(awaiting);
+    ove_generate::job::save(bundle, &job).map_err(|e| Fail::new("file.unwritable", e.to_string()))?;
+    Ok(job)
+}
+
 /// Places the placeholder and saves the job (one revision, the caller's), then starts the worker. When the worker
 /// cannot start, the job fails and its placeholder is removed again.
 fn place_and_start(
@@ -335,7 +406,7 @@ fn place_and_start(
     let actor = ctx.actor();
     let (job, rev, receipt) = edit(ctx, bundle, |w| {
         let before = w.doc().clone();
-        let plan = ove_generate::plan(w.doc(), kind, req, &item_id).map_err(invalid)?;
+        let plan = ove_generate::place::plan_job(w.doc(), kind, req, &item_id).map_err(invalid)?;
         let mut job = ove_generate::new_job(&plan, req, &job_id, now);
         job.actor = actor.clone();
         let rev = w.apply(plan.ops.clone(), format!("generate {}: placeholder", kind.as_str()))?;

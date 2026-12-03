@@ -22,18 +22,18 @@
       the two-references, missing-reference and upload-reused scenarios against a stand-in server.
 - [x] 2.3 Implement preprocessing through range export (trimmed range, timeline span, downscale, transcode, cleanup);
       verify the trimmed-range and timeline-span scenarios by probing the uploaded files.
-- [ ] 2.4 Implement price rules, the spend ledger and budgets with the confirmation rule; verify unit tests per price
+- [x] 2.4 Implement price rules, the spend ledger and budgets with the confirmation rule; verify unit tests per price
       rule and the agent-over-budget and ledger scenarios.
 
 ## 3. AI actions
 
-- [ ] 3.1 Implement the action table and take / replace / audio-lane placement; verify the take, replace-keeps-edits
+- [x] 3.1 Implement the action table and take / replace / audio-lane placement; verify the take, replace-keeps-edits
       and provider-failure scenarios against stand-in servers, each as one revision with one undo step.
-- [ ] 3.2 Implement upscale, reframe / extend, lip sync, prompt edit, rerun and draft to enhance; verify a stand-in test
+- [x] 3.2 Implement upscale, reframe / extend, lip sync, prompt edit, rerun and draft to enhance; verify a stand-in test
       per action.
-- [ ] 3.3 Implement video to sound effects, video to music, dubbing (polled), voice cleanup, voice changer and voice
+- [x] 3.3 Implement video to sound effects, video to music, dubbing (polled), voice cleanup, voice changer and voice
       clone with consent; verify a stand-in test per action and the clone-without-consent scenario.
-- [ ] 3.4 Implement AI transitions (gap and cut, fit by speed or trim, take fallback); verify the gap-by-trim,
+- [x] 3.4 Implement AI transitions (gap and cut, fit by speed or trim, take fallback); verify the gap-by-trim,
       gap-too-long and gap-filled-meanwhile scenarios; the fitted duration equals the gap to the frame.
 
 ## 4. Surfaces

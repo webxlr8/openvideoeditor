@@ -116,7 +116,7 @@ fn a_trimmed_range_and_a_timeline_span_are_what_is_uploaded() {
     // SAFETY: this binary has one test, so nothing reads the environment concurrently.
     unsafe { std::env::set_var("OVE_FAL_REST_URL", &base) };
 
-    let library = ove_store::Library::open(&d.path().join("lib"), Arc::new(ove_core::SystemClock)).unwrap();
+    let library = ove_store::Library::open(d.path().join("lib"), Arc::new(ove_core::SystemClock)).unwrap();
     let mut p = library.create("Prep").unwrap();
     let ops: Vec<Op> = serde_json::from_value(json!([
         {"op": "addMedia", "media": {"id": "m_f", "createdAt": 1, "addedAt": 1,

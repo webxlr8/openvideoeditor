@@ -144,6 +144,14 @@ pub fn plan(doc: &Document, kind: Kind, req: &Request, item_id: &str) -> Result<
     })
 }
 
+/// Plans any job: an AI action on a clip ([`crate::actions::plan`]) or a generation from a prompt ([`plan`]).
+pub fn plan_job(doc: &Document, kind: Kind, req: &Request, item_id: &str) -> Result<Plan, String> {
+    match &req.action {
+        Some(_) => crate::actions::plan(doc, kind, req, item_id),
+        None => plan(doc, kind, req, item_id),
+    }
+}
+
 /// What the finished file is, from probing it (the caller probes; this crate does not decode media).
 #[derive(Debug, Clone, Default)]
 pub struct Probed {
@@ -165,6 +173,9 @@ pub fn lineage(job: &Job) -> Value {
             if let Some(range) = x.range {
                 v["range"] = json!(range);
             }
+            if x.audio {
+                v["audio"] = true.into();
+            }
             v
         })
         .collect();
@@ -180,6 +191,7 @@ pub fn lineage(job: &Job) -> Value {
     put("resolution", json!(r.resolution));
     put("duration", json!(r.duration));
     put("aspect", json!(r.aspect));
+    put("language", json!(r.language));
     if r.draft {
         put("draft", true.into());
     }
@@ -214,6 +226,10 @@ pub fn finish_ops(doc: &Document, job: &Job, rel_path: &str, probed: &Probed, no
             json!({"mediaId": media_id, "nativePath": rel_path, "ownedByBundle": true, "probeStatus": "probed"}),
         ),
     }];
+    if job.request.action.is_some() {
+        ops.extend(crate::actions::finish_ops(doc, job, &media_id, probed.duration_us));
+        return ops;
+    }
     if let Some(item) = job.item_id.as_deref().and_then(|id| doc.item(id)) {
         let mut set = Map::new();
         set.insert("pending".into(), false.into());
