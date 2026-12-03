@@ -45,7 +45,7 @@ impl std::fmt::Display for AdapterSummary {
 /// Options for opening the GPU.
 #[derive(Debug, Clone, Default)]
 pub struct GpuOptions {
-    /// Allow a software adapter (lavapipe / WARP). Used by headless tests.
+    /// Allow a software adapter (WARP on Windows). Used by headless tests.
     pub allow_software: bool,
 }
 
@@ -149,7 +149,7 @@ impl GpuContext {
         Ok(s.hand_out())
     }
 
-    /// Opens the software adapter only (WARP on Windows, lavapipe on Linux): CI-like runs and parity checks on
+    /// Opens the software adapter only (WARP on Windows): CI-like runs and parity checks on
     /// machines without a usable GPU.
     pub fn software() -> Result<Self, GpuError> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {

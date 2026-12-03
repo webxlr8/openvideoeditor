@@ -119,9 +119,8 @@ non-overlapping; `newText: ""` deletes; anchor + new JSX inserts.
 ## Verify (lint)
 
 Overlaps, gaps, off-screen text, clips past their source (holds last frame), missing media, pending items, invalid
-compositions, item edges off the frame grid (`time.offFrame`), single-member link groups (`link.single`), link
-groups whose members drifted apart (`link.offset`, in frames), and keyframes for a property that is not rendered yet
-(`keyframe.notRendered`: `gaussianBlur`).
+compositions, item edges off the frame grid (`time.offFrame`), single-member link groups (`link.single`), and link
+groups whose members drifted apart (`link.offset`, in frames).
 
 ## Chat log records (`agent/chats/<id>.jsonl`)
 

@@ -147,6 +147,8 @@ pub struct GpuBackend {
     mask: Option<Option<wgpu::ComputePipeline>>,
     /// The scope binning pipeline, built on first use.
     scope_pipe: Option<Option<wgpu::ComputePipeline>>,
+    /// The two Gaussian blur passes, built on first use (inner `None`: rejected by the driver; CPU fallback).
+    blur_pipes: Option<Option<(wgpu::ComputePipeline, wgpu::ComputePipeline)>>,
     pub counters: Arc<Counters>,
 }
 
@@ -163,6 +165,7 @@ impl GpuBackend {
             fx: HashMap::new(),
             mask: None,
             scope_pipe: None,
+            blur_pipes: None,
             counters: Arc::new(Counters::default()),
         }
     }
@@ -748,6 +751,68 @@ impl Backend for GpuBackend {
         self.replace(dst, out);
     }
 
+    fn blur(&mut self, t: Tex, sigma: f32) {
+        let Some(k) = ove_render::blur::kernel(sigma) else { return };
+        let Some(img) = self.images.get(t) else { return };
+        let (w, h) = (img.w, img.h);
+        if w == 0 || h == 0 {
+            return;
+        }
+        let pipes = match &self.blur_pipes {
+            Some(p) => p.clone(),
+            None => {
+                let d = &self.ctx.device;
+                let ph = checked_pipeline(d, "blur horizontal", effects::BLUR_H.to_string());
+                let pv = checked_pipeline(d, "blur vertical", format!("{}{}", effects::BLUR_V, effects::CDIV));
+                let p = ph.zip(pv);
+                self.blur_pipes = Some(p.clone());
+                p
+            }
+        };
+        let Some((ph, pv)) = pipes else {
+            self.cpu(t, &mut |img| ove_render::blur::gaussian(img, sigma));
+            return;
+        };
+        let n = (k.len() / 2) as u32;
+        let head = self.uniform(&[w, h, n, 0u32].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
+        let weights = self.storage(&f32s(&k));
+        let mid = self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("blur mid"),
+            size: u64::from(w) * u64::from(h) * 16,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        let view = img.tex.create_view(&Default::default());
+        let group = self.ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("blur horizontal"),
+            layout: &ph.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: head.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
+                wgpu::BindGroupEntry { binding: 2, resource: mid.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 3, resource: weights.as_entire_binding() },
+            ],
+        });
+        let mut encoder = self.ctx.device.create_command_encoder(&Default::default());
+        {
+            let mut cpass = encoder
+                .begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("blur"), timestamp_writes: None });
+            cpass.set_pipeline(&ph);
+            cpass.set_bind_group(0, &group, &[]);
+            cpass.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
+        }
+        self.ctx.queue.submit([encoder.finish()]);
+        self.counters.passes.fetch_add(1, Ordering::Relaxed);
+        let out = self.pass(
+            Pipe::Other(pv),
+            &[(0, Bind::Buffer(&head)), (1, Bind::Buffer(&mid)), (3, Bind::Buffer(&weights))],
+            2,
+            w,
+            h,
+        );
+        self.replace(t, out);
+    }
+
     fn opaque(&mut self, t: Tex) {
         self.unary(t, Pipe::Opaque, None, None);
     }
@@ -781,7 +846,9 @@ impl Backend for GpuBackend {
         if amount <= 0.0 || w == 0 || h == 0 {
             return true;
         }
-        let mut packed = ove_render::effects::Params::resolve(spec, values).packed(spec);
+        let params = ove_render::effects::Params::resolve(spec, values);
+        let mut packed = params.packed(spec);
+        packed.extend(effects::extra(id, &params));
         packed.push(0.0); // a storage buffer is never empty
         let time = if time.is_finite() { time } else { 0.0 };
         let generator = spec.group == ove_render::effects::Group::Background;

@@ -1,5 +1,5 @@
 //! The shared GPU device (`GpuContext::shared`): the viewer and the compositor use one device, it closes when nobody
-//! uses it, and a lost device is replaced once for both. Runs on any adapter (WARP or lavapipe is fine); skipped with
+//! uses it, and a lost device is replaced once for both. Runs on any adapter (WARP is fine); skipped with
 //! a message when none exists, unless `OVE_REQUIRE_GPU=1`.
 //!
 //! One test function: the shared device is process-wide, so parallel tests would see each other's contexts.

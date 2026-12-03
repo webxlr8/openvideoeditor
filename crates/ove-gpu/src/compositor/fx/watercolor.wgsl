@@ -1,0 +1,39 @@
+// stylize::watercolor
+// Rust f32::round: halves away from zero (WGSL round goes to even).
+fn rround(x: f32) -> f32 {
+    let t = trunc(x);
+    if (abs(x - t) >= 0.5) {
+        return t + sign(x);
+    }
+    return t;
+}
+
+fn pool(x: f32) -> f32 {
+    return rd(cdiv(rround(x * 6.0), 6.0) * 0.6) + rd(x * 0.4);
+}
+
+fn effect(u: f32, v: f32) -> vec3<f32> {
+    let r = p_brushSize() * 2.0;
+    var acc = vec3<f32>(0.0);
+    let n = 8u;
+    let j = noise2(cdiv(u * info.w, 7.0), cdiv(v * info.h, 7.0), 11u) * TAU;
+    for (var i = 0u; i < n; i = i + 1u) {
+        let a = j + rd(f32(i) * 2.399963);
+        let rr = r * sqrt(cdiv(f32(i) + 0.5, f32(n)));
+        let sc = psincos(a);
+        acc = acc + samplex(u + cdiv(sc.y * rr, info.w), v + cdiv(sc.x * rr, info.h));
+    }
+    let m = acc * (1.0 / f32(n));
+    let wash = vec3<f32>(pool(m.x), pool(m.y), pool(m.z));
+    let e = cdiv(1.5, info.h);
+    let eu = cdiv(e * info.h, info.w);
+    let g = abs(luma(samplex(u + eu, v)) - luma(samplex(u - eu, v)))
+        + abs(luma(samplex(u, v + e)) - luma(samplex(u, v - e)));
+    let pooled = wash * (1.0 - min(g * p_bleed() * 1.2, 0.35));
+    let grain = fbm(u * info.aspect * 120.0, v * 120.0, 3u, 5u);
+    let paper = p_paper();
+    let tex = 1.0 - paper * 0.25 * (grain - 0.5) * 2.0;
+    let lit = sstep(0.75, 1.0, luma(pooled)) * paper;
+    let out = lerp3(pooled * tex, p_paperColor(), lit);
+    return lerp3(samplex(u, v), out, p_strength());
+}

@@ -47,9 +47,11 @@ at 1080p: max channel difference ≤ 2/255, mean ≤ 0.25/255, CIEDE2000 p99 ≤
 reachable across GPU vendors).
 
 ### D4. CI on software GPUs, real GPUs nightly
-Parity tests run on WARP (Windows) and lavapipe (Linux) in CI. A nightly job runs them on real Apple and Windows GPUs
-and records timings. The existing Linux-only effect golden hashes are replaced by the tolerance harness, which runs on
-all three operating systems. Alternative: GPU tests only on developer machines (regressions found late).
+Parity tests run in CI on WARP (Windows runners) and on the runner's Metal device (macOS runners). Linux is not a
+platform (openspec/config.yaml), so there is no lavapipe job. A nightly job runs them on real Apple and Windows GPUs
+and records timings; it is written but runs only once the owner names runners with a hardware GPU (no self-hosted
+runner is added by this change). The old effect comparison is replaced by the tolerance harness, which runs on both
+operating systems. Alternative: GPU tests only on developer machines (regressions found late).
 
 ### D5. RGBA effect contract and keyframable parameters
 The per-pixel effect function returns RGBA instead of RGB, so keys and mattes can write alpha. Existing effects return
@@ -148,6 +150,20 @@ ones change appearance once, which is the bug fix in fix-render-and-edit-correct
 - Tasks 2.2 and 2.3 stay open until a CI run: the harness runs in the workspace test step on Linux, macOS and Windows
   and the new "GPU parity (software adapter)" step and nightly `gpu-parity` job are written, but no CI run was made
   from this worker (no push). Local results are under Group 3.
+- 2.2 and 2.3 closed (2026-12-03, Windows-phase batch B3). CI run 47060640443 (`claude/integrate-dev` at 3472308,
+  now in `dev`), step "GPU parity (software adapter)", 960×540:
+  - Windows (`windows-2025`): Microsoft Basic Render Driver (WARP; Dx12, Cpu, driver 10.0.26100.33648): 116 cases,
+    worst max 1/255, CPU 3104 ms, GPU 23268 ms; whole-project parity 54 frames at 360p, worst max 1/255.
+  - macOS (`macos-15`): Apple Paravirtual device (Metal): 116 cases, worst max 1/255, CPU 3177 ms, GPU 2797 ms;
+    whole project worst max 1/255, worst mean 0.001/255.
+  - Both: the wrong-shader test failed exactly "blend difference" (max 25/255, mean 3.222/255, CIEDE2000 p99 5.347)
+    and "blend difference, transformed" (max 21/255) and passed as a test.
+  - Locally with WARP (`OVE_GPU_SOFTWARE=1`, Microsoft Basic Render Driver, driver 10.0.26100.10021): the same two
+    cases fail with the same numbers.
+- Linux and lavapipe are dropped (not a platform). The nightly real-GPU job stays a design: it runs only where the
+  owner sets `OVE_RUNNER_GPU_MACOS` / `OVE_RUNNER_GPU_WINDOWS`; no self-hosted runner was added.
+- The harness now also runs every effect with moved parameters (each number halfway to the far end of its range,
+  toggles flipped, points and colours moved), so branches the defaults never reach are compared: 158 cases.
 
 ### Group 3: GPU compositor core (Windows 11 worker; adapters named per measurement)
 
@@ -215,6 +231,41 @@ ones change appearance once, which is the bug fix in fix-render-and-edit-correct
     arithmetic shared by both sides before they can move.
   - The effect noise uses the existing integer hash (`util::hash21`), ported bit for bit, rather than a new PCG
     hash: it is already an integer hash on both sides, and changing it would change every noise effect's look.
+- 4.3 closed (2026-12-03, batch B3): the other 38 effects are native, so every effect and every transition runs on
+  the GPU with no CPU fallback (`GPU passes 199 · CPU fallbacks 0` over the 158 parity cases). The WGSL in
+  `ove-gpu/src/compositor/fx/` started from the per-effect shaders of an earlier experiment (commit 01d1797, its own
+  device and buffers) and was moved into this compositor's prelude (textures, packed parameters, generated `p_<name>()`
+  accessors). The CPU code is unchanged.
+  - What made the hard steps match (halftone cells, CRT stripes, Voronoi ownership, watercolor's pigment pools, a
+    rotated screen edge): GPU division is not correctly rounded (D3D allows 2.5 ulp), and the pixel coordinate itself
+    is a division (`u = (x + 0.5) / w`), so pixel centres that lie exactly on a step landed on the other side.
+    `cdiv` (long division of the significands in integers, round to nearest even) is now used for the coordinates
+    and at step-deciding sites; `samplex` rounds the final `/ 255` the same way; sine, cosine, arcsine and arctangent
+    use 1-ulp polynomials instead of the GPU's approximations; products before a sum are rounded first (`rd`, a
+    uniform zero, against fused multiply-add); halftone's four screen angles get their sine and cosine from the host
+    (`extra`), computed by Rust. Watercolor, which failed before (max 27/255), now passes.
+  - Parity at 1920×1080, every effect at its defaults and with moved parameters (each number halfway to the far end
+    of its range, toggles flipped, points and colours moved), as max/255 · mean/255 · CIEDE2000 p99, NVIDIA GeForce
+    RTX 4070 (Dx12, driver 32.0.16.1088) | WARP (driver 10.0.26100.10021):
+    - max 0 on both: posterize, solarize, dither, mirror, stripes (defaults and moved).
+    - max ≤ 1, mean 0.000, p99 0.000 on both adapters, defaults and moved, except where noted: duotone, tritone, gradient-map, halftone,
+      engraving, watercolor, chromatic-aberration, glitch, vhs, crt-screen (moved: mean 0.002 | 0.001), light-leak,
+      lens-flare, zoom-blur (mean 0.001 | 0.000), tilt-shift, bulge, spherize, lens-distortion, twirl,
+      wave-distortion, kaleidoscope, polar-coordinates, fluted-glass, glass-tiles (moved: mean 0.001 | 0.000),
+      aurora, mesh-gradient, flowing-gradient, plasma, swirl, marble, spiral, conic-gradient, voronoi,
+      studio-background, chroma-key.
+    - pixelate: 1 · 0.023 · 0.505 | 0 · 0.000 · 0.000 (moved: 1 · 0.001 · 0.000 | 0); godrays: 1 · 0.002 · 0.000 on
+      both; sunburst: 1 · 0.003 · 0.207 on both.
+    - chroma-key with moved parameters (an orange key): 2 · 0.000 · 0.000 on both; the blue-key and matte-view
+      cases 1 · 0.000 · 0.000.
+    - The background generators' moved cases are max 0 on both.
+  - Whole run: 158 cases, worst max 2/255 on both adapters; CPU 3.9 s, GPU 6.4 s on the RTX 4070 (first-use shader
+    builds included), GPU 97 s on WARP. Whole-project parity (`render_parity`, 54 frames at 360p) on WARP: worst max
+    1/255, worst mean 0.003/255.
+  - Cost per 1080p frame, native shader including the call's buffers (`costs.rs`, RTX 4070, median of 5; CPU in
+    brackets): watercolor 22.1 (76.8) ms, chroma-key 10.9 (126.0), tilt-shift 9.6 (59.0), aurora 8.3 (53.6),
+    voronoi 7.7 (34.3), godrays 5.3, zoom-blur 5.1 (70.1), flowing-gradient 4.2 (33.8); all others 0.4–3.7 ms.
+    Tilt-shift went from 3.0 to 9.6 ms with the exact helpers; still 6× faster than the CPU.
 - 4.4 (open): the timeline preview composites at 1080 lines when the GPU backend is active (540 on the CPU). The
   gate (0 dropped frames over 60 s for the four-layer project) needs the reference machines (M1 with an 8-core GPU,
   a laptop with Intel Iris Xe) and the built app; not measured here.
@@ -234,6 +285,20 @@ ones change appearance once, which is the bug fix in fix-render-and-edit-correct
     max 1/255 on the RTX 4070 and on WARP. FXC rejected a dynamic vector write in the first shader; pipelines of
     ported effects and masks are now built inside a validation error scope, and a shader the driver rejects falls
     back to the CPU instead of producing empty frames.
+- 5.1 closed (2026-12-03, batch B3) on synthetic plates. A search for CC0 or public-domain green-screen plates with
+  ground-truth mattes found none with a confirmed licence (the matting datasets found state no licence or a
+  research-only one), so no third-party media is in the repository. A second, harder synthetic plate
+  (`plate_hard`, 384×216, green): dark hair with 24 strands thinner than a pixel, a shoulder edge motion-blurred over
+  12 pixels, spill on every edge, uneven lighting and ±3 code values of sensor noise:
+  - mean matte error 0.0126, edge spill 0.0066, interior CIEDE2000 of the hair 0.000 (against the plate's own pixels,
+    because of the noise);
+  - finding: the off-white shirt (green 0.02 above the mean of red and blue) shifts by mean CIEDE2000 2.351 at the
+    default `spill` 1 and 0.766 at `spill` 0.5. Spill suppression works over a wide band of key distance, so an opaque
+    colour with a slight green cast loses it. Narrower bands were tried (falloff width 0.25, 0.6, 0.8 instead of 1,
+    alone and with the matte as a second weight): none kept the blue plate's edge spill under 0.02 and the shirt
+    under 1 at once, so the algorithm is unchanged. A spill range control is a candidate for a later change; the test
+    bounds the shift (< 2.5) so it cannot grow.
+- With every effect native (4.3), the chroma key's parity also covers moved parameters (an orange key): max 2/255.
 - 5.2: `Renderer::sample_source` averages the source (before grade and effects) under a viewer point (3×3 source
   pixels) or rectangle (up to 64×64 samples), with the layer's own placement (shared `media_placement`); a point
   outside the layer gives nothing. The app's `sample_key_color` sets the key colour as one revision ("sample key
@@ -267,3 +332,25 @@ ones change appearance once, which is the bug fix in fix-render-and-edit-correct
   else a folder) and returns it to agents; `--scope histogram2` exits 1 and lists the valid names.
 - Flaky under full parallel load (passes alone and on repeat): the app's `scrub::tests::scrub_latency_and_edits`
   (a latency bound).
+
+### Group 7: integration checks (Windows halves, 2026-12-03, batch B3)
+
+- Machine: the Windows 11 worker PC (NVIDIA GeForce RTX 4070, 32-core CPU). It is not a reference machine (those are
+  an M1 and a laptop with Intel Iris Xe), so 4.4a and 7.2a stay open whatever the numbers.
+- App e2e flow "gpu compositor" (`apps/desktop/e2e-app/flows.mjs`), on an optimized build of the app with debug
+  assertions on (release builds ignore the scripted file dialogs the suite needs; the debug build composites at
+  165 ms per frame and is not a fair measure). Project: four 1080p30 H.264 layers of 62 s (a graded base; a
+  half-size layer with tilt-shift; a half-size rotated layer with VHS and an item blur of 4; a full-frame green
+  screen plate with the chroma key on top).
+  - Works: GPU compositing is chosen after the self-test; "Sample from viewer" on the chroma key sets the key colour
+    as one revision (sampled 0.067, 0.624, 0.192: the plate is untagged H.264, decoded as BT.709); the timeline
+    preview composites 1080 lines.
+  - Fails 7.1 and 4.4: 60.9 s of playback presented 3 frames and dropped 1,197; the overlay reports 58 ms per frame
+    (46 ms in another run). The player drops every frame that is late, so a project that renders below the frame
+    rate freezes instead of playing slowly; the live scopes, fed by presented frames, stop with it. Two problems to
+    follow up: the cost per frame (four 1080p decodes, uploads, four effects and a readback for the viewer; not
+    profiled here) and the drop policy.
+  - 7.2 numbers: the project cut to 10 s and exported with the "YouTube 4K" preset (H.264, 2160 lines): GPU
+    backend 189.4 s (0.05× realtime), CPU backend 179 s (0.06×); SSIM between the two files 1.00000. The GPU backend
+    does not speed the export up, so the time goes elsewhere (decoding, 4K scaling or the H.264 encoder of the LGPL
+    build); not profiled here. The speed gate (≥ 1.5× realtime) fails.

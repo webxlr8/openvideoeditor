@@ -165,6 +165,30 @@ Measured on the Windows 11 build machine (debug build, `cargo test`).
 - Commands: `ove edit keyframes <project> --item … --property … --set|--add|--remove`, and the MCP tool
   `edit_keyframes`, both through `ove_edit::keyframes::plan_keyframes`. A keyframe outside the item is refused with
   `keyframe.outOfRange` (exit 1). The documented examples in `docs/cli/edit.md` run in the CLI doc test.
+- 3.5 (2026-12-03, Windows-phase batch B3): `gaussianBlur` renders, static and keyframed (`eval::Layer::blur`, the
+  same keyframe evaluator as the transform). The radius is the standard deviation of a Gaussian in reference
+  pixels, as a CSS `blur()` length (scaled by canvas height ÷ 1080). Decision: a visual layer is drawn on its own
+  canvas-sized layer, blurred there, then composited with its opacity and blend mode, so the blur softens the
+  item's edges into what is under it (like a CSS filter); an adjustment layer blurs what is under it; shader items
+  are not blurred. Alternatives: blurring the decoded source before the transform (edges stay hard; radius would
+  follow the source size, not the frame) and a box-blur approximation (cheaper, but its running sums cannot be
+  repeated exactly on the GPU).
+  - `ove_render::blur`: separable, premultiplied alpha, taps out to 3σ with host-computed weights, outside the frame
+    transparent. The GPU backend runs the same two passes (`BLUR_H` into a float buffer, `BLUR_V` with correctly
+    rounded unpremultiply). A layer without blur draws exactly as before (test `no_blur_draws_exactly_as_before`).
+  - Golden frames (`ove-render/tests/blur_golden.rs`, `tests/golden/blur-160x90.pam`, checked by eye): a white
+    square with a static blur of 24 and keyframes 0 → 48 over 2 s, rendered at 0.5, 1 and 1.5 s at 90 lines; the
+    10–90 % edge rise is within 0.35 px of 2.563 σ (σ = 1, 2, 3); the static frame at 180 lines (export at twice
+    the size) rises 2.563 × 4 px within 0.5 px.
+  - CPU/GPU parity: three cases in the harness (σ 1.5, 6 and 24 at 1080 lines, over the mosaic with its alpha
+    checker) and a static and a keyframed item blur over a transformed clip in the whole-project test. NVIDIA
+    GeForce RTX 4070: blur cases max 1/255, mean 0.000/255, CIEDE2000 p99 0.000; whole project worst max 1/255
+    (56 frames at 360p). WARP (driver 10.0.26100.10021): blur cases max 0/255; whole project worst max 1/255, worst
+    mean 0.003/255.
+  - The `keyframe.notRendered` lint, its findings in `edit_keyframes` and `apply_timeline` receipts and the
+    sentence in the tool description are removed; `ove verify` gives no keyframe finding for blur keyframes (CLI
+    test `blur_keyframes_are_saved_without_a_warning`). `docs/spec/document-model.md` and `projection-format.md`
+    updated; tool goldens regenerated.
 
 ### Group 4: versions and scoped undo
 
@@ -213,3 +237,15 @@ Measured on the Windows 11 build machine (debug build, `cargo test`).
   86 ms, later median 69 ms; `version diff` v0 to v19 (950 changes) 185 ms, v10 to the current timeline (450 changes)
   173 ms.
 - 5.1 needs the built app on macOS and Windows and is not done in this session.
+- 5.1a (Windows, 2026-12-03, batch B3): app e2e flow "markers, lanes, versions" on the debug build of the app
+  (Windows 11, merged with dev 865388e), passed in 6.2 s:
+  - Alt+M adds a marker as one revision; one Undo removes it, Redo restores it.
+  - An MCP session (`ove mcp`, client "e2e-reviewer") lists the marker, adds its own, sets the person's marker to
+    review; setting it to resolved is refused with `marker.resolveByAgent`. The agent's keyframe edit and its
+    marker changes are taken back by `undo_my_changes` (three revisions undone in one step); the person's marker
+    stays. The person resolves the marker in the popover: one revision.
+  - Keyframe lanes: the opacity lane opens from the track head; an Alt-click between two keyframes adds one (one
+    revision) and Delete on it removes it (one revision).
+  - History → Versions: "before trim" saved, the clip trimmed, Restore brings the saved items back as one revision,
+    and one Undo takes the restore back.
+  - Finding while writing the flow: the add-marker shortcut is Alt+M in the keymap merged from dev (M before).

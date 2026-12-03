@@ -125,6 +125,20 @@ fn project(dir: &Path) -> (Document, Vec<(f64, String)>) {
     );
     checks.push((t + 0.05, "grade and LUT".into()));
     t += 0.1;
+    // An item blur, static over a transformed clip, and keyframed (markers 3.5).
+    clip(&mut ops, "main", "under-blur".into(), t, t + 0.2, json!({}));
+    clip(
+        &mut ops,
+        "over",
+        "blurred".into(),
+        t,
+        t + 0.2,
+        json!({"gaussianBlur": 12, "opacity": 0.9, "transform": {"x": 80, "y": 40, "scale": 0.6, "rotation": -4},
+               "keyframeTracks": [{"property": "gaussianBlur", "keyframes": [{"time": 0.1, "value": 12}, {"time": 0.2, "value": 30}]}]}),
+    );
+    checks.push((t + 0.05, "static item blur".into()));
+    checks.push((t + 0.15, "keyframed item blur".into()));
+    t += 0.2;
     // A wipe join between two clips, sampled mid-transition.
     clip(&mut ops, "main", "out".into(), t, t + 0.5, json!({}));
     clip(
