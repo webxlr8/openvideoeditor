@@ -761,6 +761,16 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
             };
         }
         let snap = snapshot(session.as_ref(), volume, muted, audio_available);
+        if last_sent.as_ref().is_some_and(|l| l.playing && !snap.playing) {
+            // The counts so far, for performance checks of a release build (the overlay shows them live).
+            let d = relock(&shared.diag);
+            tracing::info!(
+                presented = d.presented_frames,
+                dropped = d.dropped_frames,
+                path = %d.decode_path,
+                "playback stopped"
+            );
+        }
         if last_sent.as_ref() != Some(&snap) {
             *relock(&shared.state) = snap.clone();
             let _ = PlaybackChanged(snap.clone()).emit(&app);
