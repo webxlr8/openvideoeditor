@@ -91,6 +91,13 @@ jobs:
           source tools/ffmpeg/env.sh
           mkdir -p gpu-out
           OVE_REQUIRE_GPU=1 cargo test --release -p ove-gpu --test parity --test render_parity -- --nocapture 2>&1 | tee gpu-out/parity.log
+      # Preview and export budgets (add-gpu-compositor-and-scopes, Results "Preview and export performance"): the
+      # four-layer 1080p preview, the 10 s 4K export on both backends with SSIM between them, and a resumed 4K preview.
+      # Fails when a budget is exceeded; needs a full ffmpeg CLI on the runner for the clips (as render_parity does).
+      - name: preview and export budgets on the hardware GPU
+        run: |
+          source tools/ffmpeg/env.sh
+          OVE_REQUIRE_GPU=1 cargo test --release -p ove-gpu --test perf_budget -- --ignored --nocapture --test-threads 1 2>&1 | tee gpu-out/perf-budget.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

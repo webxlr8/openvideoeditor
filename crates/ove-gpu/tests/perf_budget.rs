@@ -49,8 +49,13 @@ const PREVIEW_MEDIAN_MS: f64 = 16.0;
 const PREVIEW_P95_MS: f64 = 33.0;
 /// A 10 s export at ≥ 1.5× realtime.
 const GPU_EXPORT_S: f64 = 6.7;
-/// The CPU export may not get slower than the time recorded before the pipeline work (179 s, with margin for load).
+/// The CPU export may not get slower than it was before the pipeline work: 169-179 s on the RTX 4070 PC (a 16-core
+/// CPU). Another machine sets its own figure with `OVE_PERF_CPU_EXPORT_S`.
 const CPU_EXPORT_S: f64 = 180.0;
+
+fn cpu_export_budget() -> f64 {
+    std::env::var("OVE_PERF_CPU_EXPORT_S").ok().and_then(|v| v.parse().ok()).unwrap_or(CPU_EXPORT_S)
+}
 const MIN_SSIM: f64 = 0.99;
 
 fn ffmpeg() -> Option<String> {
@@ -272,8 +277,9 @@ fn preview_and_export_budgets() {
     }
     if std::env::var_os("OVE_PERF_SKIP_CPU_EXPORT").is_none() {
         let cs = export(&doc10, Some(Box::new(ove_render::CpuBackend::new())), &cpu_file, "CPU 2160p");
-        if cs > CPU_EXPORT_S {
-            failures.push(format!("CPU export of 10 s at 2160 lines: {cs:.2} s (budget {CPU_EXPORT_S} s)"));
+        let budget = cpu_export_budget();
+        if cs > budget {
+            failures.push(format!("CPU export of 10 s at 2160 lines: {cs:.2} s (budget {budget} s)"));
         }
         let same = ssim(&gpu_file, &cpu_file);
         eprintln!("SSIM GPU vs CPU export: {same:.5}");
