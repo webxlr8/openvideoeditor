@@ -130,6 +130,22 @@ export const commands = {
 	setCatalogSettings: (settings: ModelCatalogSettings) => typedError<ModelCatalogView, AppError>(__TAURI_INVOKE("set_catalog_settings", { settings })),
 	/**  Checks for a newer catalog now (the person asked). Answers the result message. */
 	refreshCatalog: () => typedError<string, AppError>(__TAURI_INVOKE("refresh_catalog")),
+	/**  The AI actions for a clip of the open project, each available or with the reason it is not (JSON array). */
+	clipActions: (itemId: string) => typedError<string, AppError>(__TAURI_INVOKE("clip_actions", { itemId })),
+	/**
+	 *  The person's answer to a job waiting over a budget: confirmed, its placeholder is placed (as the job's actor, so
+	 *  an agent's undo covers it) and it starts; declined, it is cancelled. Answers the job as JSON.
+	 */
+	answerWaitingGeneration: (id: string, approve: boolean) => typedError<string, AppError>(__TAURI_INVOKE("answer_waiting_generation", { id, approve })),
+	/**
+	 *  The open project's generation spend: the ledger (estimates and outcomes of its jobs), the totals, the project's
+	 *  budget and each provider's usage page (JSON).
+	 */
+	generationLedger: () => typedError<string, AppError>(__TAURI_INVOKE("generation_ledger")),
+	/**  Sets (or with `None` removes) the open project's generation budget. Returns it as saved. */
+	setProjectBudget: (usd: number | null) => typedError<number | null, AppError>(__TAURI_INVOKE("set_project_budget", { usd })),
+	/**  Clones the voice of a clip of the open project (the person's consent is required). Answers the new voice (JSON). */
+	cloneVoiceFromClip: (itemId: string, name: string, consent: boolean) => typedError<string, AppError>(__TAURI_INVOKE("clone_voice_from_clip", { itemId, name, consent })),
 	/**
 	 *  Searches Pexels: `kind` is `photo` or `video`; `orientation` is `landscape`, `portrait` or `square`. JSON
 	 *  `{items, total, page, more}`.
