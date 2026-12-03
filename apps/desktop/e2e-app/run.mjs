@@ -36,6 +36,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { FLOWS } from "./flows.mjs";
+import { WORKSPACE_FLOWS } from "./flows-workspace.mjs";
 import { AppSession } from "./lib/session.mjs";
 import {
   ALLOWED_ERRORS,
@@ -213,6 +214,19 @@ const ctx = {
   async relaunch() {
     ctx.app = await newSession().start();
   },
+  /** The app binary under test (its processes are matched by this path). */
+  appPath: APP,
+  /** Measured numbers, kept in summary.json. */
+  measurements: {},
+  measure(name, value) {
+    ctx.measurements[name] = value;
+  },
+  /** Closes the app, then launches it with the welcome left up, noting the launch time (`launchedAt`). */
+  async restartTimed() {
+    await closeApp();
+    ctx.launchedAt = Date.now();
+    ctx.app = await newSession().start({ dismissWelcome: false });
+  },
 };
 
 /** Closes the window as the person would; the app shuts down normally (final save, lock released). */
@@ -242,7 +256,7 @@ const results = [];
 // Launches in a row that the driver could not turn into a session. After two, the rest would fail the same way
 // (a minute each), so they are reported as not run.
 let launchFailures = 0;
-const selected = FLOWS.filter((f) => !only || only.some((o) => f.name.toLowerCase().includes(o)));
+const selected = [...FLOWS, ...WORKSPACE_FLOWS].filter((f) => !only || only.some((o) => f.name.toLowerCase().includes(o)));
 log(`app: ${APP}\nwork: ${work}\nartefacts: ${OUT}\n`);
 try {
   for (const [i, flow] of selected.entries()) {
@@ -328,7 +342,7 @@ try {
   pexels.close();
   if (appRunning(APP)) killApp(APP);
   copyAppLog(OUT);
-  fs.writeFileSync(path.join(OUT, "summary.json"), JSON.stringify({ app: APP, results, allowedLogErrors: ALLOWED_ERRORS.map((a) => a.why) }, null, 2));
+  fs.writeFileSync(path.join(OUT, "summary.json"), JSON.stringify({ app: APP, results, measurements: ctx.measurements, allowedLogErrors: ALLOWED_ERRORS.map((a) => a.why) }, null, 2));
   if (!keep) fs.rmSync(work, { recursive: true, force: true });
 }
 

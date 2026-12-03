@@ -261,6 +261,40 @@ pub fn on_menu(app: &AppHandle, id: &str) {
     }
 }
 
+/// The app end-to-end suite (a debug build run with `OVE_E2E_DIALOGS`) drives the tray menu through the control link
+/// method `debug.tray`, since the OS tray cannot be clicked from WebDriver: `{"id": "tray.open" | "tray.pause" |
+/// "tray.quit" | "tray.recent:<bundle>"}` runs that entry as a click would, and `{"id": "state"}` reads the tray back.
+pub fn test_hooks_enabled() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("OVE_E2E_DIALOGS").is_some()
+}
+
+/// What the tray shows now (the end-to-end suite).
+pub fn debug_state(app: &AppHandle) -> serde_json::Value {
+    let access = view(app);
+    let k = app.try_state::<KeepRunning>();
+    let tray = k.as_ref().and_then(|k| relock(&k.tray).as_ref().map(|t| t.id().as_ref().to_string()));
+    let labels: Vec<String> = build_menu(app)
+        .ok()
+        .and_then(|m| m.items().ok())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|i| match i {
+            tauri::menu::MenuItemKind::MenuItem(m) => m.text().ok(),
+            tauri::menu::MenuItemKind::Check(c) => c.text().ok().map(|t| format!("{t}{}", if access.paused { " [x]" } else { "" })),
+            tauri::menu::MenuItemKind::Submenu(s) => s.text().ok(),
+            _ => None,
+        })
+        .collect();
+    serde_json::json!({
+        "tray": tray,
+        "menu": labels,
+        "tooltip": tooltip(app),
+        "paused": access.paused,
+        "agentProject": access.agent_project,
+        "window": app.get_webview_window("main").is_some(),
+    })
+}
+
 /// Agent access for the editor.
 #[tauri::command]
 #[specta::specta]

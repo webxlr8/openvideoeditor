@@ -4,8 +4,12 @@
 
 - [x] 1.1 Add the four layout presets, splitters with per-preset sizes in preferences, and maximise/restore; verify UI
       tests for size memory per preset and maximise twice.
-- [ ] 1.2 Throttle native viewer rect updates during splitter drags to one per animation frame, and freeze the frame on
-      the stream backend while dragging; verify frame drops during a scripted drag and record them in design.md Results.
+- [ ] 1.2a (Windows) Throttle native viewer rect updates during splitter drags to one per animation frame, and freeze
+      the frame on the stream backend while dragging; verify frame drops during a scripted drag and record them in
+      design.md Results.
+- [ ] 1.2b (macOS) Throttle native viewer rect updates during splitter drags to one per animation frame, and freeze the
+      frame on the stream backend while dragging; verify frame drops during a scripted drag and record them in design.md
+      Results.
 - [x] 1.3 Suggest the Vertical preset once for 9:16 projects; verify a UI test for accept and decline.
 
 ## 2. Full-screen viewer and rates
@@ -72,9 +76,21 @@ Group 5 is after alpha.3 (CEO decision, 2026-12-03): 5.1 and 5.2 stay open; 8.4 
 
 ## 8. Integration checks
 
-- [ ] 8.1 In the built app on macOS and Windows: close the window in background mode, have an MCP agent open a project
-      and edit it, see the tray entry, pause access, then reopen the window; verify each step behaves as specified.
-- [ ] 8.2 In the built app on macOS and Windows: play 4K media in the full-screen viewer at 1× and 1.5×; verify frame
-      drops and record them in design.md Results.
-- [ ] 8.3 Measure idle RAM with no window in background mode on both reference machines; verify ≤ 120 MB and record it.
-- [ ] 8.4 First run on clean profiles on both OSes, timed from start to first export; record the time in Results.
+- [ ] 8.1a (Windows) In the built app on macOS and Windows: close the window in background mode, have an MCP agent
+      open a project and edit it, see the tray entry, pause access, then reopen the window; verify each step behaves as
+      specified.
+- [ ] 8.1b (macOS) In the built app on macOS and Windows: close the window in background mode, have an MCP agent open
+      a project and edit it, see the tray entry, pause access, then reopen the window; verify each step behaves as
+      specified.
+- [ ] 8.2a (Windows) In the built app on macOS and Windows: play 4K media in the full-screen viewer at 1× and 1.5×;
+      verify frame drops and record them in design.md Results.
+- [ ] 8.2b (macOS) In the built app on macOS and Windows: play 4K media in the full-screen viewer at 1× and 1.5×;
+      verify frame drops and record them in design.md Results.
+- [ ] 8.3a (Windows) Measure idle RAM with no window in background mode on both reference machines; verify ≤ 120 MB and
+      record it.
+- [ ] 8.3b (macOS) Measure idle RAM with no window in background mode on both reference machines; verify ≤ 120 MB and
+      record it.
+- [ ] 8.4a (Windows) First run on clean profiles on both OSes, timed from start to first export; record the time in
+      Results.
+- [ ] 8.4b (macOS) First run on clean profiles on both OSes, timed from start to first export; record the time in
+      Results.

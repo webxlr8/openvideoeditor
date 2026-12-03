@@ -266,6 +266,14 @@ fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_con
             emit(app, Some(p));
             Ok(json!({"rev": rev}))
         }
+        // The end-to-end suite only (debug build, OVE_E2E_DIALOGS): the tray menu, which WebDriver cannot click.
+        "debug.tray" if crate::keep_running::test_hooks_enabled() => {
+            let id = params.get("id").and_then(Value::as_str).unwrap_or("state");
+            if id != "state" {
+                crate::keep_running::on_menu(app, id);
+            }
+            Ok(crate::keep_running::debug_state(app))
+        }
         other => Err(refusal("method.unknown", format!("unknown method {other}"))),
     }
 }
