@@ -169,3 +169,31 @@ Notes: the system allocator made in-memory work several times slower than on Lin
 mimalloc (commit "mimalloc as the global allocator"). The apply p95 is bound by `FlushFileBuffers` and varies run to
 run on this disk; the one run over budget had a 480 ms single outlier. Not done here: SMB share (5.1), 30-minute fuzz
 (2.4), macOS.
+
+### Nightly Windows failure of `large_project_open_and_apply` (triage, 2026-12-03)
+
+Every Windows nightly since 2026-11-25 failed at `crates/ove-store/tests/perf.rs:109` (apply p95 over 10 ms); macOS
+failed once (13.5 ms). The nightly runs on GitHub's hosted runners, not on a reference machine. Numbers from the logs:
+
+| Run (Windows, hosted) | Durable record write alone, p50 / p95 | 1-op apply p50 / p95 | In-memory apply p95 |
+|---|---|---|---|
+| 45821196649 (11-26) | 42.2 / 75.6 ms | 15.7 / 47.5 ms | 0.13 ms |
+| 46141452416 (11-28) | 31.2 / 75.3 ms | 12.0 / 41.7 ms | 0.16 ms |
+| 46745322266 (12-01) | 35.2 / 100.0 ms | 15.2 / 66.5 ms | 0.11 ms |
+| 47018760550 (12-03) | 33.0 / 63.7 ms | 16.5 / 45.1 ms | 0.10 ms |
+
+Cause: the runner's disk. An apply is one durable record write (`FlushFileBuffers`) plus about 2.5 ms of other work
+(in-memory apply under 0.2 ms, the projection written without a flush); one `FlushFileBuffers` alone takes 31-42 ms
+(p50) on these runners, against about 3 ms on the reference PC's NVMe (quiet machine; 7-9 ms while other builds run).
+`FILE_FLAG_WRITE_THROUGH` instead of the flush is no faster on the reference PC (3.5 against 3.2 ms p50), so there is
+no cheaper durable write to switch to. The 10 ms spec budget cannot be met on that runner whatever the code does.
+
+Change (proposed, in its own commit so it can be reverted alone): the test now times the disk's own durable write
+next to every apply. On a disk whose durable write p95 is at most 5 ms (reference class) it enforces the spec budget
+as before. On a slower disk it prints that the spec budget was not judged and enforces apply p95 <= disk p95 + 10 ms
+(our work on top of the disk). With the disk numbers of the same runs, the four hosted runs above would pass. The
+spec budget itself is unchanged and still has to be measured on the reference machines (6.1, open). On the reference
+PC on 2026-12-03, with two other workers building, the disk measured 9.6-30 ms p95, so the budget was not judged
+there either: apply p95 12.5 and 13.7 ms passed the disk rule, and one run during a parallel build of this worktree
+failed it (46.5 ms against 30.2 + 10 ms).
+
