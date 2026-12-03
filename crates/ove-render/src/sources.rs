@@ -46,13 +46,25 @@ struct Entry {
     eof: bool,
     /// Not read or sought yet: positioned at the start of the stream.
     fresh: bool,
+    /// The frame (see [`Sources::next_frame`]) this decoder was last used in.
     used: u64,
+}
+
+/// Closes decoders on a short-lived thread of their own: closing one joins FFmpeg's frame threads and frees its frames
+/// (about 100 MB at 4K), which must not hold up the frame being rendered.
+fn close_off_thread(closed: Vec<Entry>) {
+    if closed.is_empty() {
+        return;
+    }
+    // When no thread can be started, the refused closure is dropped here, and the decoders with it.
+    let _ = std::thread::Builder::new().name("close decoders".into()).spawn(move || drop(closed));
 }
 
 /// Cache of open decoders keyed by item and decode height.
 pub struct Sources {
     entries: HashMap<(String, u32), Entry>,
-    tick: u64,
+    /// Frames rendered so far ([`Sources::next_frame`]); decoders remember the frame they were last used in.
+    frame: u64,
     /// How far ahead (µs) decoding forward is preferred over seeking.
     pub forward_window: Micros,
     pub hwaccel: HwAccel,
@@ -60,15 +72,14 @@ pub struct Sources {
 
 impl Default for Sources {
     fn default() -> Self {
-        Sources { entries: HashMap::new(), tick: 0, forward_window: 2_000_000, hwaccel: HwAccel::Off }
+        Sources { entries: HashMap::new(), frame: 0, forward_window: 2_000_000, hwaccel: HwAccel::Off }
     }
 }
 
 impl Sources {
     /// Frame of `path` for item `key` at source time `src_us`, decoded to fit `max_h` pixels high.
     pub fn frame(&mut self, key: &str, path: &Path, src_us: Micros, max_h: u32, image: bool) -> Option<Arc<Rgba>> {
-        self.tick += 1;
-        let tick = self.tick;
+        let tick = self.frame;
         let hw = self.hwaccel.clone();
         let e = self.entries.entry((key.to_string(), max_h)).or_insert_with(|| {
             let opts = DecoderOptions {
@@ -123,10 +134,23 @@ impl Sources {
         e.current.as_ref().map(|c| c.2.clone())
     }
 
-    /// Drops decoders not used during the last `keep` frame requests.
+    /// Starts the next output frame: decoders used from now on count as used in it.
+    pub fn next_frame(&mut self) {
+        self.frame += 1;
+    }
+
+    /// Closes the decoders not used in the last `keep` frames (least recently used first goes). Each open decoder
+    /// holds its own frames: a 4K H.264 decoder about 100 MB, so a timeline of 4K clips played through would otherwise
+    /// keep one per clip.
     pub fn trim(&mut self, keep: u64) {
-        let tick = self.tick;
-        self.entries.retain(|_, e| tick - e.used <= keep);
+        let frame = self.frame;
+        let closed: Vec<Entry> = self.entries.extract_if(|_, e| frame - e.used > keep).map(|(_, e)| e).collect();
+        close_off_thread(closed);
+    }
+
+    /// Closes every decoder (an idle preview gives their memory back; the next frame reopens what it needs).
+    pub fn clear(&mut self) {
+        close_off_thread(self.entries.drain().map(|(_, e)| e).collect());
     }
 
     pub fn len(&self) -> usize {

@@ -3,18 +3,21 @@
 
 Starts the app with a fresh library holding one project with one clip, opens the project through `ove app open`,
 waits for background tasks, idles, then reads the private working set (the "Memory" column of Task Manager) of
-`ove-desktop.exe` and of the WebView2 processes it started. Exits 1 when a budget is exceeded.
+`ove-desktop.exe` and of the WebView2 processes it started. Exits 1 when a budget is exceeded. The default 15 s of
+idle is past the app's 10 s park timeout (the preview closes its decoders and drops its prefetched frames), so this
+measures the parked state, which is how an idle app stays; --idle 5 measures the state before it.
 
     python tools/idle-memory.py --app <ove-desktop.exe> --ove <ove.exe> --media <clip> \
         [--idle 15] [--app-budget 250] [--total-budget 300] [--json out.json]
 
 Budgets (MB, 1 MB = 2^20 bytes):
   --app-budget    ove-desktop.exe alone. The product budget (openspec/config.yaml: idle RAM <= 250 MB with one project
-                  open). Reference PC (Ryzen 9 5950X, RTX 4070), 320x180 clip: 153-156 MB; it was 418 MB before the
-                  shared GPU device and the wgpu memory hints. A 3840x2160 clip still takes 267 MB.
-  --total-budget  ove-desktop.exe plus its WebView2 processes. A ratchet just above the measured 264-268 MB, not the
-                  product budget: WebView2 alone holds about 80 MB on Home and 110 MB with a project open
-                  (add-desktop-shell-and-native-preview design.md Results).
+                  open). Reference PC (Ryzen 9 5950X, RTX 4070), parked: 320x180 clip 104-112 MB, 3840x2160 clip
+                  111-113 MB. Before the park timeout: 167 and 291 MB. It was 418 MB (320x180) before the shared
+                  GPU device and the wgpu memory hints.
+  --total-budget  ove-desktop.exe plus its WebView2 processes. A ratchet, not the product budget (measured parked:
+                  216-225 MB; 264-268 MB before the park existed): WebView2 alone holds about 80 MB on Home and
+                  110 MB with a project open (add-desktop-shell-and-native-preview design.md Results).
 
 Windows only (uses PROCESS_MEMORY_COUNTERS_EX2, Windows 10 build 20348 / Windows 11 and later).
 """

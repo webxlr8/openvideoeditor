@@ -27,6 +27,11 @@ use crate::{AppErrorRaised, PlaybackChanged};
 
 /// Audio kept decoded ahead of the play head.
 const AUDIO_AHEAD_US: i64 = 600_000;
+/// A timeline preview left alone this long (paused, nothing waiting, no request) gives its memory back
+/// ([`TimelineSource::park`]): with a 4K clip open the app's idle memory falls from 267–270 to 111–113 MB (Windows,
+/// RTX 4070). The next transport command resumes it: the first frame waits for a decoder to open (57–69 ms at 4K), and
+/// a play request waits until the renderer is ahead again.
+const PARK_AFTER: Duration = Duration::from_secs(10);
 
 pub enum EngineMsg {
     Open(PathBuf, Sender<AppResult<MediaInfo>>),
@@ -604,12 +609,23 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
     // Frames still to step (positive forward, negative back); any other transport command cancels them.
     let mut pending_steps: i64 = 0;
     let mut meters = crate::meters::Meters::default();
+    // When the engine last had something to do (a request, playback, a seek or step waiting for its frame).
+    let mut active = Instant::now();
+    // Set while a parked timeline preview resumes: when the resume began, to log the first frame's latency.
+    let mut resumed: Option<Instant> = None;
+    // A play request that resumed a parked preview, held until the renderer has frames ahead (at most RESUME_WAIT).
+    let mut deferred: Option<(TransportCommand, Instant)> = None;
     loop {
         shared.beat();
         let busy = pending_steps != 0
+            || deferred.is_some()
             || session.as_ref().is_some_and(|s| s.player.transport().is_playing() || !s.player.is_settled());
         let timeout = if busy { Duration::from_millis(4) } else { Duration::from_millis(20) };
-        match rx.recv_timeout(timeout) {
+        let msg = rx.recv_timeout(timeout);
+        if busy || msg.is_ok() {
+            active = Instant::now();
+        }
+        match msg {
             Ok(EngineMsg::Open(path, reply)) => {
                 let opened = Session::open(&path, &time, &mut audio_available);
                 let result = opened.map(|s| {
@@ -678,18 +694,20 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
             Ok(EngineMsg::Transport(cmd)) => {
                 if let Some(s) = session.as_mut() {
                     let now = time.now_us();
-                    match cmd {
-                        TransportCommand::Step { frames } => {
-                            if s.player.transport().is_playing() {
-                                s.player.command(Command::Pause, now);
-                            }
-                            pending_steps += i64::from(frames);
-                        }
-                        TransportCommand::SetLoop { .. } | TransportCommand::SetRate { .. } => {}
-                        _ => pending_steps = 0,
+                    let was_parked = unpark(s, now);
+                    if was_parked {
+                        resumed = Some(Instant::now());
                     }
-                    for c in map_command(cmd, s) {
-                        s.player.command(c, now);
+                    if was_parked && starts_playback(cmd) {
+                        // Nothing is rendered ahead yet: starting the clock now would drop the frames still being
+                        // rendered. The request plays once the renderer is ahead (below).
+                        deferred = Some((cmd, Instant::now()));
+                    } else {
+                        // Any other command replaces a deferred play; a second toggle cancels it.
+                        let cancelled = deferred.take().is_some() && cmd == TransportCommand::TogglePlay;
+                        if !cancelled {
+                            transport(s, cmd, now, &mut pending_steps);
+                        }
                     }
                 }
             }
@@ -704,6 +722,14 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
             Err(RecvTimeoutError::Disconnected) => return,
         }
         if let Some(s) = session.as_mut() {
+            if let Some((cmd, since)) = deferred
+                && (since.elapsed() >= RESUME_WAIT
+                    || matches!(s.player.source_mut(), AnySource::Timeline(t) if t.is_ahead()))
+            {
+                deferred = None;
+                tracing::info!(waited_ms = since.elapsed().as_millis() as u64, "timeline preview resumed: playing");
+                transport(s, cmd, time.now_us(), &mut pending_steps);
+            }
             if pending_steps != 0 && s.player.is_settled() {
                 let (cmd, delta) =
                     if pending_steps > 0 { (Command::StepForward, -1) } else { (Command::StepBackward, 1) };
@@ -723,6 +749,14 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
                 Some(AnyFrame::Timeline(f)) => Some(crate::timeline::to_viewer(&f)),
                 None => None,
             };
+            if shown.is_some()
+                && let Some(started) = resumed.take()
+            {
+                tracing::info!(
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    "timeline preview resumed: first frame"
+                );
+            }
             if let Some(f) = shown {
                 let _ = viewer.send(ViewerMsg::Frame(f));
             }
@@ -752,6 +786,18 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
                     t.render_ms.load(std::sync::atomic::Ordering::Relaxed)
                 ),
             };
+            if !busy
+                && active.elapsed() >= PARK_AFTER
+                && let AnySource::Timeline(t) = s.player.source_mut()
+            {
+                if !t.is_parked() {
+                    tracing::info!(
+                        idle_s = PARK_AFTER.as_secs(),
+                        "timeline preview parked: decoders and frames released"
+                    );
+                }
+                t.park();
+            }
             *relock(&shared.diag) = EngineDiag {
                 decode_path: path,
                 dropped_frames: d.dropped_frames,
@@ -777,6 +823,48 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
             last_sent = Some(snap);
         }
     }
+}
+
+/// How long a play request waits for a resumed preview to render ahead before it plays anyway.
+const RESUME_WAIT: Duration = Duration::from_secs(1);
+
+/// True for the commands that start the clock.
+fn starts_playback(cmd: TransportCommand) -> bool {
+    matches!(
+        cmd,
+        TransportCommand::Play
+            | TransportCommand::TogglePlay
+            | TransportCommand::ShuttleForward
+            | TransportCommand::ShuttleReverse
+    )
+}
+
+/// Applies a transport command to the session (steps are queued and issued by the engine loop).
+fn transport(s: &mut Session, cmd: TransportCommand, now_us: i64, pending_steps: &mut i64) {
+    match cmd {
+        TransportCommand::Step { frames } => {
+            if s.player.transport().is_playing() {
+                s.player.command(Command::Pause, now_us);
+            }
+            *pending_steps += i64::from(frames);
+        }
+        TransportCommand::SetLoop { .. } | TransportCommand::SetRate { .. } => {}
+        _ => *pending_steps = 0,
+    }
+    for c in map_command(cmd, s) {
+        s.player.command(c, now_us);
+    }
+}
+
+/// Resumes a parked timeline preview before a transport command: a seek to the frame shown, so the source renders
+/// again and the player waits for that frame before its clock runs. True when it was parked.
+fn unpark(s: &mut Session, now_us: i64) -> bool {
+    let parked = matches!(s.player.source_mut(), AnySource::Timeline(t) if t.is_parked());
+    if parked {
+        let at = s.player.transport().position;
+        s.player.command(Command::Seek(at), now_us);
+    }
+    parked
 }
 
 /// Validates the path (plain-language errors for missing, folder, unsupported, empty) before decoding.
