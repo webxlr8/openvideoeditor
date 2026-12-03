@@ -627,3 +627,57 @@ fn two_parallel_confirms_cannot_both_pass_the_project_budget() {
     assert!(ove_generate::spend::ledger::spent_usd(&f.bundle) <= 0.04 + 1e-9);
     assert!(!ove_generate::job::jobs_dir(&f.bundle).join("budget.lock").exists(), "the lock is released");
 }
+
+/// Security review: an agent sends only the project's own media or files inside the project folder, and the price card
+/// names what is sent.
+#[test]
+fn agents_send_only_project_files_and_the_card_names_them() {
+    let f = fixture();
+    // A clip with a media file in the project, and files inside and outside the project folder.
+    std::fs::create_dir_all(f.bundle.join("media")).unwrap();
+    std::fs::write(f.bundle.join("media").join("frame.png"), b"\x89PNG inside the project").unwrap();
+    std::fs::write(f.bundle.join("media").join("clip.mp4"), b"video").unwrap();
+    let outside = f._dir.path().join("secret-notes.png");
+    std::fs::write(&outside, b"\x89PNG private").unwrap();
+    {
+        let mut p = ove_store::project::Project::open(&f.bundle, ove_store::project::Mode::Write, clock()).unwrap();
+        let ops: Vec<Op> = serde_json::from_value(json!([
+            {"op": "addMedia", "media": {"id": "m_clip", "createdAt": 1, "addedAt": 1,
+                "data": {"type": "video", "fileName": "clip.mp4", "duration": 10, "hasAudio": true}},
+                "entry": {"mediaId": "m_clip", "nativePath": "media/clip.mp4", "ownedByBundle": true}},
+            {"op": "addItem", "item": {"id": "v1", "trackId": "t_main", "type": "video", "mediaItemId": "m_clip",
+                "startTime": 2, "endTime": 4}}
+        ]))
+        .unwrap();
+        p.apply(ops, Source::Gui, None).unwrap();
+        p.close().unwrap();
+    }
+    let cards = Arc::new(Mutex::new(Vec::new()));
+    let mut ctx = agent(&f, clock());
+    ctx.confirm = Some(approving(&cards));
+    // Outside the project: refused before a quote.
+    let e = call(&mut ctx, "generate_video", json!({"project": "Demo", "prompt": "x", "image": outside})).unwrap_err();
+    assert_eq!(e.code, "file.outsideProject");
+    let e = call(
+        &mut ctx,
+        "ai_clip_action",
+        json!({"project": "Demo", "action": "lipsync", "item": "v1", "audio": outside}),
+    )
+    .unwrap_err();
+    assert_eq!(e.code, "file.outsideProject");
+    // Inside the project folder: quoted, and the card names the file.
+    let inside = f.bundle.join("media").join("frame.png");
+    let req = json!({"project": "Demo", "prompt": "the same scene (upload test)", "image": inside});
+    let q = call(&mut ctx, "generate_video", req.clone()).unwrap();
+    assert_eq!(q.json["uploads"], json!(["frame.png"]));
+    let mut c = req;
+    c["confirm"] = q.json["quoteId"].clone();
+    ctx.runner = Some(worker(&f));
+    call(&mut ctx, "generate_video", c).unwrap();
+    let card = cards.lock().unwrap()[0].clone();
+    let text = ove_tools::tools::generate::card_text(&card);
+    assert!(text.contains("Sends to fal.ai: frame.png"), "{text}");
+    // An action names the clip it sends.
+    let q = call(&mut ctx, "ai_clip_action", json!({"project": "Demo", "action": "upscale", "item": "v1"})).unwrap();
+    assert_eq!(q.json["uploads"], json!(["clip.mp4 (the clip's range)"]));
+}

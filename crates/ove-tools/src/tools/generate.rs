@@ -176,7 +176,89 @@ pub fn card_text(card: &Value) -> String {
         card["prompt"].as_str().unwrap_or_default(),
         usd("spentUsd"),
         usd("capUsd"),
-    )
+    ) + &uploads_line(card)
+}
+
+/// The files a request sends to the provider, as the price card names them (empty: none).
+fn uploads_line(card: &Value) -> String {
+    let names: Vec<&str> =
+        card["uploads"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    if names.is_empty() {
+        return String::new();
+    }
+    format!("\nSends to {}: {}", card["plan"]["provider"].as_str().unwrap_or("the provider"), names.join(", "))
+}
+
+/// Checks the files an agent's request sends (the legacy `image` and the references) and names them for the price
+/// card. An agent may send only the project's own media (by media id, or by its file's path) or files inside the
+/// project folder; anything else is refused before a quote (`file.outsideProject`). A path that is a project media
+/// file becomes a reference to that media.
+pub fn agent_files(doc: &ove_core::model::Document, bundle: &Path, req: &mut Request) -> Result<Vec<String>, Fail> {
+    let root = dunce::canonicalize(bundle).unwrap_or_else(|_| bundle.to_path_buf());
+    let media_file = |id: &str| -> Option<PathBuf> {
+        let e = doc.registry.get(id)?;
+        let p = PathBuf::from(&e.native_path);
+        let p = if p.is_relative() { bundle.join(p) } else { p };
+        Some(dunce::canonicalize(&p).unwrap_or(p))
+    };
+    let media_name = |id: &str| -> String {
+        doc.project
+            .media
+            .get(id)
+            .and_then(|m| m.data().and_then(|d| d.get("fileName")).and_then(Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| id.to_string())
+    };
+    // Which media a path is, when it is one; else whether it is inside the project folder.
+    let allowed = |path: &Path| -> Result<(PathBuf, Option<String>), Fail> {
+        let c =
+            dunce::canonicalize(path).map_err(|e| Fail::new("file.notFound", format!("{}: {e}", path.display())))?;
+        let media = doc.registry.keys().find(|id| media_file(id).as_deref() == Some(c.as_path())).cloned();
+        if media.is_none() && !c.starts_with(&root) {
+            return Err(Fail::new(
+                "file.outsideProject",
+                format!(
+                    "{} is not media of this project nor a file in its folder; an agent sends only the project's own media (add the file with add_media first); nothing was spent",
+                    path.display()
+                ),
+            ));
+        }
+        Ok((c, media))
+    };
+    let name_of = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let mut names = Vec::new();
+    if let Some(img) = &req.image {
+        let (c, media) = allowed(img)?;
+        names.push(media.map(|m| media_name(&m)).unwrap_or_else(|| name_of(&c)));
+        req.image = Some(c);
+    }
+    for r in &mut req.refs {
+        match (&r.path, &r.media) {
+            (Some(p), _) => {
+                let (c, media) = allowed(p)?;
+                names.push(media.as_deref().map(media_name).unwrap_or_else(|| name_of(&c)));
+                if r.media.is_none() {
+                    r.media = media;
+                }
+                r.path = Some(c);
+            }
+            (None, Some(m)) => {
+                if !doc.registry.contains_key(m) {
+                    return Err(Fail::new("media.notFound", format!("there is no media {m} in the project")));
+                }
+                names.push(media_name(m));
+            }
+            (None, None) => {}
+        }
+    }
+    // The clip an action sends (prepared from its media).
+    if let Some(a) = &req.action
+        && let Some(item) = doc.item(&a.item_id)
+        && let Some(m) = item.media_id()
+    {
+        let name = media_name(m);
+        names.push(if a.range_only { format!("{name} (the clip's range)") } else { name });
+    }
+    Ok(names)
 }
 
 fn capitalized(s: &str) -> String {
@@ -197,10 +279,14 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
 pub(crate) fn paid(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, req: Request, tool: &str) -> Result<Receipt, Fail> {
     let session = session_of(ctx)?;
     let bundle = ctx.bundle(a.project())?;
-    let (plan, project_name, project_id) = read(ctx, &bundle, |p| {
+    let mut req = req;
+    let (plan, project_name, project_id, uploads) = read(ctx, &bundle, |p| {
+        // An agent sends only the project's own media or files inside the project folder.
+        let uploads = agent_files(p.doc(), &bundle, &mut req)?;
         let plan = ove_generate::place::plan_job(p.doc(), kind, &req, "i_gen_quote").map_err(invalid)?;
-        Ok((plan, p.doc().project.name.clone(), p.doc().project.id.clone()))
+        Ok((plan, p.doc().project.name.clone(), p.doc().project.id.clone(), uploads))
     })?;
+    let req = req;
     // An action's kind is its model's.
     let kind = plan.kind;
     let estimate = plan.estimate_usd.filter(|v| v.is_finite() && *v >= 0.0).ok_or_else(|| {
@@ -247,12 +333,14 @@ pub(crate) fn paid(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, req: Request, to
             "estimateUsd": estimate,
             "requestHash": hash,
             "actor": ctx.actor(),
+            "uploads": uploads,
         });
         let q = session.quote(hash, estimate, card);
         return Ok(Receipt::new(
             json!({
                 "quoteId": q.id,
                 "estimateUsd": estimate,
+                "uploads": uploads,
                 "expiresAt": q.expires_ms(),
                 "plan": plan_v,
                 "spentUsd": session.spent_usd(),

@@ -372,11 +372,16 @@ fn transition(ctx: &Ctx, a: &TransitionArgs) -> Out {
 fn start_with(ctx: &Ctx, kind: Kind, project: &str, req: Request, f: Flags) -> Out {
     let item_id = format!("i_gen_{:x}", now_ms());
     let p = ctx.read(project)?;
+    // The command line is an agent's way in too: it sends only the project's own media or files in its folder.
+    let mut req = req;
+    let uploads = ove_tools::tools::generate::agent_files(p.doc(), &ctx.find(project)?, &mut req)?;
+    let req = req;
     let plan =
         ove_generate::place::plan_job(p.doc(), kind, &req, &item_id).map_err(|e| Fail::new("generate.invalid", e))?;
     let project_id = p.doc().project.id.clone();
     let kind = plan.kind;
-    let plan_v = serde_json::to_value(&plan).unwrap_or(Value::Null);
+    let mut plan_v = serde_json::to_value(&plan).unwrap_or(Value::Null);
+    plan_v["uploads"] = json!(uploads);
     let summary = format!(
         "{} with {} ({}, {:.1} s) on {} at {:.2} s — {} (billed by {})",
         kind.as_str(),
@@ -387,7 +392,11 @@ fn start_with(ctx: &Ctx, kind: Kind, project: &str, req: Request, f: Flags) -> O
         plan.start,
         money(plan.estimate_usd),
         plan.model.provider.label()
-    );
+    ) + &if uploads.is_empty() {
+        String::new()
+    } else {
+        format!("; sends {} to {}", uploads.join(", "), plan.model.provider.label())
+    };
     let check = ove_generate::spend::ledger::check(
         &ctx.find(project)?,
         ove_tools::session::config_dir().as_deref(),

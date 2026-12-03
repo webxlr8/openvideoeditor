@@ -133,6 +133,33 @@ fn action_and_transition_commands_check_before_spending() {
     let (code, _, e) = ove(&lib, &config, &env, &["generate", "action", "dub", "Promo", "--item", "i_clip", "--yes"]);
     assert_eq!(code, Some(1));
     assert!(e["error"]["message"].as_str().unwrap().contains("language"), "{e}");
+    // The command line sends only the project's own media or files in its folder.
+    let outside = d.path().join("private.png");
+    std::fs::write(&outside, b"\x89PNG private").unwrap();
+    let (code, _, e) = ove(
+        &lib,
+        &config,
+        &env,
+        &["generate", "video", "Promo", "x", "--image", outside.to_str().unwrap(), "--dry-run"],
+    );
+    assert_eq!((code, e["error"]["code"].as_str()), (Some(1), Some("file.outsideProject")), "{e}");
+    let (code, _, e) = ove(
+        &lib,
+        &config,
+        &env,
+        &[
+            "generate",
+            "action",
+            "lipsync",
+            "Promo",
+            "--item",
+            "i_clip",
+            "--audio",
+            outside.to_str().unwrap(),
+            "--dry-run",
+        ],
+    );
+    assert_eq!((code, e["error"]["code"].as_str()), (Some(1), Some("file.outsideProject")), "{e}");
     // A 20 s gap is too long.
     let (code, _, e) =
         ove(&lib, &config, &env, &["generate", "transition", "Promo", "--track", "t_v", "--at", "20", "--yes"]);
