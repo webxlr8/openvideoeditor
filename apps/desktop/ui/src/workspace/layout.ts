@@ -59,8 +59,9 @@ export const LIMITS: Record<keyof PanelSizes, [number, number]> = {
   timeline: [80, 650],
 };
 
-/** Smallest region sizes in CSS pixels (what a splitter stops at whatever the window size). */
-export const MIN_PX: Record<keyof PanelSizes, number> = { panel: 240, chat: 300, timeline: 120 };
+/** Smallest region sizes in CSS pixels, whatever the window size: the side panel and the chat never get narrower than
+ * their old fixed widths, which their contents are laid out for (the 1280×800 layout check). */
+export const MIN_PX: Record<keyof PanelSizes, number> = { panel: 320, chat: 384, timeline: 120 };
 
 export function presetOf(id: string | undefined): LayoutPreset {
   return PRESETS.find((p) => p.id === id) ?? PRESETS[0];

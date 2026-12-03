@@ -129,7 +129,9 @@ document change.
   second press at the same height; Mod+3 and Mod+1 switch presets; Vertical suggested once for a 9:16 project,
   accept switches to Vertical, decline keeps Edit and never asks again for that project.
 - Decision: sizes are thousandths of the window (`--panel-w`, `--chat-w`, `--timeline-h` on `.editor`), with a
-  minimum in pixels per region, so a small window never hides a region. The Edit defaults reproduce the old fixed
+  minimum in pixels per region (the old fixed widths for the side panel and the chat, 320 and 384 px, which their
+  contents are laid out for: the 1280×800 layout check found the inspector overflowing a narrower panel), so a small
+  window never hides or squeezes a region. The Edit defaults reproduce the old fixed
   sizes on a 1920×1080 window (320 px panel, 384 px chat, 236 px timeline).
 - Decision: Windows has no menu bar, so the presets are in a Layout menu in the transport bar; the macOS View menu
   runs the same keymap actions (`layoutEdit` … `layoutVertical`, `maximizePanel`). Under Premiere-style, backtick
