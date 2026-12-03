@@ -93,3 +93,26 @@
 .editor.ws {
   position: relative;
 }
+
+/* The aspect-mismatch prompt: inline over the timeline, never modal. */
+.aspect-prompt {
+  position: absolute;
+  top: 36px;
+  right: 12px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 8px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+/* Agent access paused: a pill in the project bar. */
+.agent-paused {
+  color: var(--text);
+  background: var(--bg-3);
+  gap: 6px;
+}

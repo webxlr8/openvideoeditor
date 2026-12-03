@@ -29,7 +29,10 @@ ove audio denoise <project> <items|tracks> --amount <0-100> | --off
   project is reused. Images get `--image-duration` (5 s). Lottie animations (`.json`, `.lottie`) become `lottie` items
   as long as the animation; a file that is not a Lottie animation is refused (`media.unsupported`) and nothing is
   added. Features the renderer does not draw (such as expressions) are listed in the media record, and `verify` and
-  `source check` warn `lottie.unsupported`.
+  `source check` warn `lottie.unsupported`. **add** never asks about the aspect ratio: when the first picture clip of
+  a timeline that had none has another shape than the project, the project keeps its aspect ratio and the result names
+  the mismatch (`aspectMismatch: {project, clip, file, message}`, and a note in the text output). The app's own import
+  adopts the clip's shape, or offers to, instead.
 - **probe** prints container, streams, duration and frame rate. When the file carries a start timecode (a QuickTime
   timecode track, MXF, Broadcast WAV `time_reference` or iXML), it also prints `sourceTimecode`: `frames` since
   midnight, the exact rate as `rateNum`/`rateDen`, `dropFrame`, and for Broadcast WAV the exact start in `samples`

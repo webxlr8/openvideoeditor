@@ -201,6 +201,8 @@ export interface MockControl {
   preferencesRecovered?: string | null;
   /** Agent access paused (background mode). */
   agentPaused?: boolean;
+  /** What the import dialog picks (default: one 16:9 sample clip). */
+  importDialogPaths?: string[];
   /** Whether an onboarding file exists (an older install) when the old web-storage keys are moved in. */
   olderInstall?: boolean;
   /** What the window last sent the native app menu (macOS menu bar): accelerators and the system language. */
@@ -1100,8 +1102,9 @@ function createMock(): {
             path,
             kind: audio ? "audio" : /\.(png|jpe?g|webp)$/i.test(path) ? "image" : "video",
             durationSeconds: 60,
-            width: audio ? null : 1920,
-            height: audio ? null : 1080,
+            // A file named "vertical…" is a 9:16 phone clip (the aspect-mismatch tests).
+            width: audio ? null : /vertical/i.test(name) ? 1080 : 1920,
+            height: audio ? null : /vertical/i.test(name) ? 1920 : 1080,
             status: "online",
             thumbnail: null,
             skim: null,
@@ -2023,7 +2026,7 @@ function createMock(): {
       });
     },
     importMedia: (paths: string[]) => importPaths(paths),
-    importMediaDialog: () => importPaths(["/mock/Sample clip.mov"]),
+    importMediaDialog: () => importPaths(control.importDialogPaths ?? ["/mock/Sample clip.mov"]),
     moveItem: (id: string, start: number | null, trackId: string | null, linked: boolean | null) =>
       editProject("move clip", (p) => {
         const i = findItem(id);

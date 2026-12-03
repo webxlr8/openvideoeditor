@@ -54,6 +54,7 @@ import { RateMenu } from "./overlay/RateMenu";
 import { type SelectMode, Timeline } from "./Timeline";
 import { LayoutMenu, VerticalSuggestion, useWorkspace } from "./workspace/Workspace";
 import { AgentAccessToggle } from "./workspace/AgentAccess";
+import { AspectPrompt, markAspectChosen } from "./workspace/Aspect";
 import { TimelineTabs } from "./TimelineTabs";
 import { AngleGrid } from "./AngleGrid";
 import { INITIAL_TABS, MAIN_TIMELINE, closeTab, openTab, programAt, pruneTabs, scopeProject, type TabState } from "./timelines";
@@ -492,7 +493,10 @@ export function Editor({
         items={["16:9", "9:16", "1:1", "4:5", "4:3", "3:4"].map((a) => ({
           id: a,
           label: a,
-          onSelect: () => onEdit(commands.setAspectRatio(a)),
+          onSelect: () => {
+            markAspectChosen(project.id);
+            onEdit(commands.setAspectRatio(a));
+          },
         }))}
       />
       <span
@@ -644,6 +648,7 @@ export function Editor({
                 onNew={() => onEdit(commands.timelineNew("Timeline", null))}
               />
             )}
+            <AspectPrompt projectId={project?.id} onEdit={onEdit} />
             {liveTabs.active === MAIN_TIMELINE && <AngleGrid project={project} playhead={playhead} onSwitch={switchAngle} />}
             <Timeline
               project={shownProject}

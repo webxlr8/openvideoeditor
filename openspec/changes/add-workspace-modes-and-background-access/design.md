@@ -177,3 +177,18 @@ document change.
   naming the holder; `agent.paused` with the document unchanged, then resumed; `ove app start` with the app running
   and with no app program). `Workspace.test.tsx`: pause and resume from the editor. `clipColors.test.tsx`:
   notifications on by default and switchable, background mode off by default.
+
+### Group 4: aspect-mismatch prompt (2026-12-03, Windows 11)
+
+- 4.1: `ui/src/workspace/Aspect.test.tsx`, 4 passed: a never-chosen 16:9 project becomes 9:16 on its first vertical
+  clip with no prompt; with the aspect chosen in the aspect menu, the prompt shows over the timeline while the clip is
+  already placed, Switch makes the project 9:16 in one revision and Ctrl+Z returns it to 16:9 with the clip kept; Keep
+  leaves 16:9; Don't ask again stops the prompt for later projects; the decision rules (adopt, prompt, none for a
+  second picture clip, same shape or audio only).
+- Decision: "chosen" means the person picked the aspect in the aspect menu, or the project was created with a shape
+  or from a template. It is kept as a list of project ids in `preferences.json` (`aspectChosen`), never in the
+  document. A shape outside the six project aspects (within 2 %) does not prompt.
+- 4.2: `cargo test -p ove-cli --features media --test aspect`, 2 passed: `ove media add` of a 180×320 clip into a
+  16:9 project succeeds, keeps 16:9 and returns `aspectMismatch {project: "16:9", clip: "9:16", file}`; a second
+  picture clip and a same-shape clip return none; the MCP `add_media` result carries the same `aspectMismatch` and
+  its text says the project stays 16:9. Tool goldens regenerated (the `add_media` description names the hint).

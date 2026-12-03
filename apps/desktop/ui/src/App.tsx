@@ -31,6 +31,7 @@ import { Checklist } from "./onboarding/Checklist";
 import type { HelpActions } from "./onboarding/HelpMenu";
 import { useOnboarding } from "./onboarding/useOnboarding";
 import { Welcome } from "./onboarding/Welcome";
+import { afterImport, markAspectChosen } from "./workspace/Aspect";
 import { SpendCards } from "./spend/SpendCard";
 import { FeedbackQueue } from "./feedback/FeedbackQueue";
 import { TasksButton } from "./tasks/TasksPopover";
@@ -317,6 +318,7 @@ export function App() {
         projectRef.current = created.data;
         setRoute("editor");
       }
+      const prior = projectRef.current;
       const before = new Set(projectRef.current?.items.map((i) => i.id));
       const r = paths
         ? await commands.importMedia(paths)
@@ -325,6 +327,16 @@ export function App() {
       if (!r.data) return;
       setProject(r.data);
       projectRef.current = r.data;
+      // The first picture clip: adopt its shape, or offer to (workspace modes D6).
+      afterImport(prior, r.data, (p) =>
+        fire(
+          p.then((a) => {
+            if (a.status === "error") return showError(a.error);
+            setProject(a.data);
+            projectRef.current = a.data;
+          }),
+        ),
+      );
       const added = r.data.items.find((i) => !before.has(i.id) && i.mediaId);
       if (modeRef.current === "timeline") {
         if (added) setSelection([added.id]);
@@ -401,6 +413,8 @@ export function App() {
     const created = await commands.createProject(name, template ?? null);
     if (created.status === "error") return showError(created.error);
     let view = created.data;
+    // A shape or a template chosen at creation: the first clip prompts instead of changing it (workspace modes D6).
+    if (aspect || template) markAspectChosen(view.id);
     if (aspect && aspect !== view.aspectRatio) {
       const r = await commands.setAspectRatio(aspect);
       if (r.status === "ok") view = r.data;

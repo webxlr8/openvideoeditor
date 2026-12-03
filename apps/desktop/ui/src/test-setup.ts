@@ -12,6 +12,7 @@ afterEach(() => {
     window.__oveMock.preferencesRecovered = null;
     window.__oveMock.olderInstall = false;
     window.__oveMock.agentPaused = false;
+    window.__oveMock.importDialogPaths = undefined;
   }
   resetPreferencesForTests();
 });

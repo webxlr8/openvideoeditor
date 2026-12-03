@@ -35,11 +35,13 @@
 
 ## 4. Aspect-mismatch prompt
 
-- [ ] 4.1 Adopt the aspect silently when never chosen; show the inline keep/switch prompt otherwise, with Don't ask
+- [x] 4.1 Adopt the aspect silently when never chosen; show the inline keep/switch prompt otherwise, with Don't ask
       again; verify UI tests for both paths and one-step undo.
-- [ ] 4.2 Return an `aspectMismatch` hint from CLI and MCP imports; verify a CLI test and an MCP contract test.
+- [x] 4.2 Return an `aspectMismatch` hint from CLI and MCP imports; verify a CLI test and an MCP contract test.
 
 ## 5. Onboarding v2
+
+Group 5 is after alpha.3 (CEO decision, 2026-12-03): 5.1 and 5.2 stay open; 8.4 times today's welcome.
 
 - [ ] 5.1 Rebuild the welcome as language, assistant and "the editor you know" screens that set preset and layout
       locally; verify an e2e first-run test on a clean profile and that no request carries the answer.

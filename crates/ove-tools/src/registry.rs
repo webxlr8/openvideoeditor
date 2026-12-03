@@ -212,7 +212,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "add_media",
         aliases: &["import_media"],
-        about: "Add files to a project by absolute path: each is probed, registered and placed as a clip (video/images on Main, audio on Audio, after the last clip unless `at` is given).",
+        about: "Add files to a project by absolute path: each is probed, registered and placed as a clip (video/images on Main, audio on Audio, after the last clip unless `at` is given). Never prompts: when the first picture clip has another shape than the project, the result names it in `aspectMismatch` and the project keeps its aspect ratio.",
         args: &[
             PROJECT,
             req("paths", List, "Absolute file paths"),

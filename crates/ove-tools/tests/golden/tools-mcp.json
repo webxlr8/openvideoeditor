@@ -316,7 +316,7 @@
     },
     {
       "name": "add_media",
-      "description": "Add files to a project by absolute path: each is probed, registered and placed as a clip (video/images on Main, audio on Audio, after the last clip unless `at` is given).",
+      "description": "Add files to a project by absolute path: each is probed, registered and placed as a clip (video/images on Main, audio on Audio, after the last clip unless `at` is given). Never prompts: when the first picture clip has another shape than the project, the result names it in `aspectMismatch` and the project keeps its aspect ratio.",
       "inputSchema": {
         "type": "object",
         "properties": {
