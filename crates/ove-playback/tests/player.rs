@@ -168,10 +168,33 @@ fn late_frames_are_dropped_and_counted() {
     src.decode_us = 50_000; // slower than real time
     let mut p = new_player(src, &time);
     p.command(Command::Play, time.now_us());
-    run(&mut p, &time, 2_000_000);
+    let shown = run(&mut p, &time, 2_000_000);
     let d = p.diagnostics();
     assert!(d.dropped_frames > 10, "{d:?}");
     assert!(d.presented_frames + d.dropped_frames > 20);
+    // The picture and the playhead keep moving at the source's pace: never a gap of more than a few frames, and the
+    // playhead ends near the clock (the source skips ahead when it falls far behind) instead of freezing.
+    let gaps: Vec<Micros> = shown.windows(2).map(|w| w[1].0 - w[0].0).collect();
+    assert!(gaps.iter().all(|&g| g <= 6 * FRAME), "longest gap {:?} µs", gaps.iter().max());
+    assert!(shown.len() >= 20, "{} frames shown in 2 s", shown.len());
+    let last = shown.last().unwrap().1;
+    assert!(last >= 1_300_000, "the playhead reached {last} µs after 2 s");
+}
+
+/// A timeline that renders frames one after another, a little slower than real time (the debug build's compositor),
+/// used to freeze the playhead after a few frames: every frame arrived more than an interval late and was dropped.
+#[test]
+fn a_source_slightly_slower_than_real_time_keeps_playing() {
+    let time = SimTime::new();
+    let mut src = FakeSource::cfr(300, FRAME, &time);
+    src.decode_us = 41_000;
+    let mut p = new_player(src, &time);
+    p.command(Command::Play, time.now_us());
+    let shown = run(&mut p, &time, 6_000_000);
+    let last = shown.last().unwrap().1;
+    assert!(shown.len() >= 6 * 20, "{} frames shown in 6 s", shown.len());
+    assert!((4_500_000..=6_100_000).contains(&last), "the playhead reached {last} µs after 6 s");
+    assert!(p.transport().position >= 4_500_000);
 }
 
 #[test]

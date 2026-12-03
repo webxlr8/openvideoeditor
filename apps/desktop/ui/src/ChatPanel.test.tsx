@@ -45,6 +45,11 @@ describe("ChatPanel", () => {
     expect((await screen.findByTestId("chat-footer")).textContent).toMatch(/uses your Claude plan/);
     // A turn on the person's plan is not spend: no cost line in the header.
     expect(screen.queryByTestId("chat-usage")).toBeNull();
+    // The installed Claude can also be started in a terminal on this project (add-agent-cli-and-mcp 3.5).
+    fireEvent.click(await screen.findByTestId("chat-terminal-button"));
+    expect(screen.queryByTestId("chat-terminal-item-codex")).toBeNull();
+    fireEvent.click(screen.getByTestId("chat-terminal-item-claude"));
+    expect(window.__oveMock!.calls).toContain("openAgentTerminal:claude");
     // Back to the built-in assistant: without a key, the card asks how to chat again.
     fireEvent.click(screen.getByTestId("agent-picker-button"));
     fireEvent.click(screen.getByText("Use the built-in assistant (API key)"));

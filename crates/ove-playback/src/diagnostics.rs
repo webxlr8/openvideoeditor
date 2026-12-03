@@ -59,7 +59,8 @@ pub struct Stats {
 #[derive(Debug, Clone, Default)]
 pub struct Diagnostics {
     pub presented: u64,
-    /// Frames not shown at 1× because they were late by more than one frame interval or superseded.
+    /// Frames not shown at 1× because a newer frame was already due, or skipped when the source fell far behind the
+    /// clock and was sent ahead.
     pub dropped: u64,
     /// Frames skipped on purpose at shuttle speeds other than 1×.
     pub skipped: u64,

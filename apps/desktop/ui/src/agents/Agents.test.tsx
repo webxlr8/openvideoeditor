@@ -72,6 +72,10 @@ describe("AgentsSection", () => {
     // OpenCode is installed, but it is set up in its own settings: no button, what to do.
     expect(screen.queryByTestId("agent-connect-opencode")).toBeNull();
     expect(screen.getByTestId("agent-instructions-opencode").textContent).toContain("add an MCP server named openvideoeditor");
+    // Claude and Codex can be started in a terminal on the project; OpenCode not.
+    fireEvent.click(screen.getByTestId("agent-terminal-codex"));
+    expect(window.__oveMock!.calls).toContain("openAgentTerminal:codex");
+    expect(screen.queryByTestId("agent-terminal-opencode")).toBeNull();
     // Not installed: where to get it.
     expect(screen.getByTestId("agent-get-grok")).toBeTruthy();
     expect(screen.queryByTestId("agent-connect-grok")).toBeNull();

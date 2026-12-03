@@ -577,6 +577,7 @@ impl ToolHost for DesktopHost {
         };
         Some(
             ove_tools::call(&mut ctx, tool.name, args)
+                .map(|r| r.fit_images(ove_tools::receipt::SEEN_MAX_SIDE))
                 .map(|r| ove_agent::tools::ToolOutput { text: tool.model_text(&r), images: r.images })
                 .map_err(|f| f.model_text()),
         )

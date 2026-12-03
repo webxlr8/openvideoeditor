@@ -67,12 +67,16 @@
       tool list, import and export refused with tool.unavailable, another project refused). The control link admits
       an edit carrying the id only during its chat turn, on its project, and records the revision for Undo this turn
       (`local_agent.rs` unit test; app end-to-end, 3.6).
-- [ ] 3.3a Tools for seeing the project in the pinned server and for the built-in assistant: timeline and media
+- [x] 3.3a Tools for seeing the project in the pinned server and for the built-in assistant: timeline and media
       frames, contact sheet, frame statistics, sound levels, silences, loudness, transcripts; pictures as images, at
       most 1280 pixels; media outside the open project refused.
       Done: the seeing tools are on the pinned surface (unify-agent-tool-layer); the chat's sessions are refused media
-      by path (media.notInProject, `mcp_pinned.rs` and the hostile app end-to-end flow). Not done: the 1280-pixel cap
-      on the pinned server's pictures.
+      by path (media.notInProject, `mcp_pinned.rs` and the hostile app end-to-end flow). Pictures: the pinned server
+      and the built-in assistant shrink every picture to at most 1280 pixels on its long side
+      (`ove_tools::receipt::SEEN_MAX_SIDE`, area averaging). Verified on Windows (2026-12-03): `ove-tools`
+      `pictures_fit_the_long_side` (3840×2160 → 1280×720, 1080×1920 → 720×1280, 640×360 unchanged) and
+      `ove-cli/tests/media.rs` (`look` at width 1920: 1920 wide over plain `ove mcp`, 1280 wide over
+      `ove mcp --project`).
 - [x] 3.4 Harmless-agent rules (D6 layers 1 to 4 and 6) and the hostile stand-in agent in the suite on every platform.
       Verified: layers 2 to 6 in the client, the chat's `ove mcp` session and the control link; the hostile stand-in
       in `ove-agents/tests/acp.rs` and in the app end-to-end suite (a shell command, a fetch, a file write, a disguised
@@ -108,7 +112,11 @@
 - [ ] 4.2 Connect buttons for Codex, OpenCode, Hermes, Kimi and Grok as each command is checked against a real
       install.
       Done for Codex: `codex mcp add` / `codex mcp get` were run against codex-cli 0.101.0 on the phase2 branch
-      (2026-11-26): a button. The others are unchanged.
+      (2026-11-26): a button. Checked on Windows 11 (2026-12-03), no button: OpenCode 1.18.15 `opencode mcp add`
+      takes only `--url` for a remote server and asks for a local command at the terminal; Hermes 0.23.4
+      `hermes mcp add openvideoeditor --command <ove> --args mcp` connects, lists the 104 tools and asks "Enable all
+      104 tools? [Y/n/select]", and without a terminal it prints "Cancelled." and saves nothing. Both keep the
+      instruction to copy. Open: Kimi and Grok are not installed here and need accounts.
 - [x] 4.3 Release notes and the in-app "What's new", with the changed privacy text (the assistant sees frames and
       sound measurements; media files stay on the computer).
       Done: `docs/releases/0.1.0-alpha.2.md`, `releaseNotes.ts`, Settings → Privacy and the chat's data list say what

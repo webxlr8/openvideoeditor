@@ -304,11 +304,23 @@ started 3.25 s late and by a recorder whose clock runs 100 ppm fast. The beat an
 | Drift applied to the recorder | speed 1.000100005 (+100.0 ppm; true +100 ppm) |
 | Offset error at the head and the tail (from the placed items against the known talk) | 0.00 ms and 0.00 ms |
 | Echo in the mix, first and last 20 s (exported WAV of the synced timeline, cross-correlated with the talk) | peak at lag 0 samples at both ends; the strongest other peak 1–50 ms away is −6.3 dB / −6.1 dB, the same as the talk's own (its voiced bursts), so no echo |
-| Playback across the start and the end | not verified: the playback position stops after 0–5 frames in this debug build under WebDriver, for every clip (the stock sample too), also in a build with the denoise blend switched off |
+| Playback across the start and the end | first run: the playback position stopped after 0–5 frames in this debug build, for every clip. Rerun after the player fix below (2026-12-03): 160 frames in 6 s from the start and 178 in 6 s from 8 s before the end (30 fps), audio output on |
 
 On the camera's own Audio track, sync refuses the recorder ("the synced position overlaps … on the same track"),
 as task 2.4 specifies; the flow moves the recorder to a track of its own first. Task 5.1 is split: 5.1a (Windows)
-stays open until playback is verified in the built app; 5.1b (macOS) is open.
+is done; 5.1b (macOS) is open.
+
+Why the playhead stopped (found 2026-12-03, batch B8a). It was not WebDriver: the debug app driven with `ove app play`
+stopped at frame 9 too. The timeline preview renders frames one after another, and the debug build's compositor
+needs about 41 ms for a 30 fps frame. Each frame therefore arrived more than one frame interval late, the player
+dropped every late frame, nothing was shown again, and the playhead (the last frame shown) stayed put while the
+transport said "playing". The player now shows the newest frame that is due even when it is late, and sends the
+source ahead to the clock when it falls more than 250 ms behind (`ove-playback` `player.rs`; tests
+`late_frames_are_dropped_and_counted`, `a_source_slightly_slower_than_real_time_keeps_playing`). The flow now asserts
+that the playhead moves more than 90 frames in 6 s at both ends.
+
+"No audible echo" is checked on the mix as export writes it (the mixer playback uses), by cross-correlation in the
+table above, not by listening to the playback.
 
 | Check (5.2) | Measured |
 | --- | --- |

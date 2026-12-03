@@ -193,6 +193,14 @@ VAD 6.x in both forms, one thread, test profile (optimised dependencies).
   whisper.cpp to that binary) is an open packaging decision; without it the tool answers `speech.unavailable`.
 - Task 5.4 (the Transcript panel) was not started in this session.
 
+- With the app open (task 5.1, Windows 11, 2026-12-03): the debug app held a project with a 7.8 s synthesised talk,
+  transcribed by `ove transcript transcribe --model tiny` (16 words). With the app running and the project open in
+  it: `ove transcript` printed the 16 words; `ove transcript search river` found one hit at 3.30–3.66 s;
+  `ove edit remove-words --match "the sea" --dry-run` planned "remove 2 words (1 cut)" and added no revision; the
+  same without `--dry-run` added one revision ("remove 2 words (1 cut)"); `--words m_nope@100` exited 1 with
+  `transcript.wordMissing` naming the id and added nothing; `ove edit remove-silence --dry-run` planned 2 cuts
+  (1.4 s). History afterwards: new project, add 1 file, remove 2 words.
+
 ### R6. Transcript panel (task 5.4)
 
 - The panel runs the registry tools through two app commands: `transcript_query` (read tools, and cutting tools

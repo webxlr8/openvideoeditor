@@ -75,12 +75,13 @@
 
 ## 5. Surfaces
 
-- [ ] 5.1 CLI commands `ove transcript`, `ove transcript search`, `ove edit remove-words`, `ove edit remove-silence`
+- [x] 5.1 CLI commands `ove transcript`, `ove transcript search`, `ove edit remove-words`, `ove edit remove-silence`
       with `--json` and exit codes, documented in `docs/cli/`; verify CLI integration tests for success and refusal
       paths, run with the app closed and with it open.
       Done with the app closed: `ove transcript`, `ove transcript search|fillers|transcribe`, `ove edit remove-words`,
       `ove edit remove-silence`, documented in `docs/cli/transcript.md` with examples run in
-      `crates/ove-cli/tests/docs.rs`. Open: the run with the app open (needs the built app).
+      `crates/ove-cli/tests/docs.rs`. With the app open (Windows, 2026-12-03, debug app holding the project): see
+      design.md R5.
 - [x] 5.2 MCP tools `transcribe_media`, `get_transcript`, `search_transcript`, `remove_words`, `remove_silence` and the
       `detect_silence` mode, matching docs/spec/mcp-tools.md where defined; verify an MCP contract test per tool.
       Done: `crates/ove-cli/tests/mcp_transcript.rs` (plus `find_fillers`). `transcribe_media` needs the `speech`

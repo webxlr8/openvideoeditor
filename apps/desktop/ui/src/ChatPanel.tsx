@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useActionRequest } from "./keymap/actions";
 import type {
+  AgentInfo,
   AgentStatus_Serialize,
   AppError,
   ChatItem_Serialize,
@@ -12,6 +13,7 @@ import type {
   TurnUsageView,
   UsageTotals_Serialize,
 } from "./bindings";
+import { TERMINAL_AGENTS } from "./agents/AgentsSection";
 import { NoKeyCard } from "./agents/NoKeyCard";
 import { commands, events } from "./bridge";
 import { Icon } from "./icons";
@@ -289,6 +291,17 @@ export function ChatPanel({
   /** The chat runs on an agent installed on this computer (no key needed). */
   const local = !!status?.agentName;
   const ready = !!status && (status.hasKey || local);
+
+  // Installed agents the app can start in a terminal on this project (add-agent-cli-and-mcp 3.5): Settings is on
+  // Home, where no project is open, so the editor offers it here.
+  const [terminalAgents, setTerminalAgents] = useState<AgentInfo[]>([]);
+  useEffect(() => {
+    runCommand(
+      commands.detectAgents(),
+      (all) => setTerminalAgents(all.filter((a) => a.state !== "notInstalled" && TERMINAL_AGENTS.includes(a.id))),
+      () => setTerminalAgents([]),
+    );
+  }, []);
 
   const shownProject = useRef(projectId);
   useEffect(() => {
@@ -587,6 +600,18 @@ export function ChatPanel({
           New conversation
         </button>
         <span className="chat-header-tools">
+          {terminalAgents.length > 0 && (
+            <Dropdown
+              testId="chat-terminal"
+              label="Terminal"
+              items={terminalAgents.map((a) => ({
+                id: a.id,
+                label: `Open ${a.name} in a terminal`,
+                title: `Start ${a.name} in a terminal in this project's folder, with the app's editing tools for that session`,
+                onSelect: () => runCommand(commands.openAgentTerminal(a.id), undefined, report),
+              }))}
+            />
+          )}
           <Dropdown
             testId="chat-history"
             label=""

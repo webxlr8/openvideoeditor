@@ -203,3 +203,16 @@ slow-disk path locally. Later the same day the reference PC was quieter: disk du
 budget was judged, and it was met (open p50 47 ms, apply p50 6.0 ms, p95 7.1 ms; one run). Task 6.1 stays open: it
 needs repeated runs on a quiet reference PC and the macOS reference machine.
 
+Batch B8a, 2026-12-03 (same machine):
+
+| Check | Result |
+|---|---|
+| Fuzz, 30 minutes per target (nightly toolchain, `cargo fuzz` with AddressSanitizer, MSVC) | `read_json` 2,074,578 runs, `apply_batch` 5,571,974 runs; no crash, no panic |
+| Nightly CI fuzz (run 47018760550) | `read_json`, `apply_batch`, `parse_projection`: 30 minutes each, green |
+| Crash harness (4.3), 1,000 kills | every reopen valid; 246 s |
+| Sanitisation table, second-writer and stale lock, listing/rename/duplicate/Recycle Bin, `ove-doc` end to end | pass |
+| Library on a local folder | accepted |
+| Library on the SMB share `\\localhost\H$\…` (`--library` and `OVE_LIBRARY`) | refused: `library.network`, "… is on a network drive. Projects must be on a local drive …" |
+
+On Windows, `cargo fuzz` needs the sanitizer: with `-s none` the link fails (`__start___sancov_cntrs` unresolved).
+Run it with the MSVC tools folder (it holds `clang_rt.asan_dynamic-x86_64.dll`) on `PATH`.
