@@ -47,7 +47,11 @@
 
 ## 5. Integration checks
 
-- [ ] 5.1 In the built app on macOS and Windows: marker review round trip with an MCP agent, keyframe lane edits, save
-      and restore a version, agent-only undo; verify each behaves as specified and each gesture is one undo step.
+- [x] 5.1a (Windows) In the built app on macOS and Windows: marker review round trip with an MCP agent, keyframe lane
+      edits, save and restore a version, agent-only undo; verify each behaves as specified and each gesture is one undo
+      step. Verified on Windows (app e2e flow "markers, lanes, versions"; design.md Results, Group 5).
+- [ ] 5.1b (macOS) In the built app on macOS and Windows: marker review round trip with an MCP agent, keyframe lane
+      edits, save and restore a version, agent-only undo; verify each behaves as specified and each gesture is one undo
+      step.
 - [x] 5.2 Size and speed: 20 versions of a 5,000-item project; verify bundle growth and `version diff` time, recorded
       in design.md Results.

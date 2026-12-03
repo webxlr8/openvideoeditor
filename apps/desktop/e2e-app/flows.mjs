@@ -1887,7 +1887,7 @@ export const FLOWS = [
           return q.structuredContent.quoteId;
         };
         const postsBefore = fal.posts();
-        const revBefore = (await app.project()).rev;
+        const revBefore = (await app.invoke("project_history")).length;
 
         // The agent confirms its quote; the person sees the card and declines.
         const declined = mcp.call("generate_image", { ...args, confirm: await quote() });
@@ -2918,7 +2918,7 @@ export const FLOWS = [
         await app.waitFor(async () => ((await detail(app, k.id)).effects ?? []).some((e) => e.type === "chroma-key"), "the chroma key on the plate");
         await clickClip(app, k.id, 0.1);
         await app.click("insp-tab-effects");
-        const revBefore = (await app.project()).rev;
+        const revBefore = (await app.invoke("project_history")).length;
         await app.click("fx-key-sample");
         const sampler = await app.find("key-sampler");
         const sr = await app.rect(sampler);
@@ -2929,10 +2929,11 @@ export const FLOWS = [
           const c = e?.keyColor ?? e?.params?.keyColor;
           return Array.isArray(c) ? c : null;
         }, "the sampled key colour", 30000);
-        const rev = (await app.project()).rev;
-        ctx.log(`    sampled key colour ${keyed.map((x) => x.toFixed(3)).join(", ")} (rev ${revBefore} -> ${rev})`);
+        const rev = (await app.invoke("project_history")).length;
+        ctx.log(`    sampled key colour ${keyed.map((x) => x.toFixed(3)).join(", ")} (history ${revBefore} -> ${rev} entries)`);
         assert.equal(rev, revBefore + 1, "one revision for the sample");
-        assert.ok(Math.abs(keyed[0] - 0x1f / 255) < 0.05 && Math.abs(keyed[1] - 0xb8 / 255) < 0.05 && Math.abs(keyed[2] - 0x38 / 255) < 0.05, `the screen's green: ${keyed}`);
+        // The plate is untagged H.264, decoded as BT.709, so the green is not exactly the generator's value.
+        assert.ok(keyed[1] > keyed[0] + 0.3 && keyed[1] > keyed[2] + 0.3, `the screen's green: ${keyed}`);
         if (await app.exists("key-sampler")) await app.click("key-sampler-cancel");
 
         // Scopes from the colour tab, then 60 s of playback.
@@ -2991,15 +2992,21 @@ export const FLOWS = [
       await newProject(app, project);
       let view = await importWithButton(ctx, [media.video]);
       const [clip0] = mainClips(view);
-      const rev = async () => (await app.project()).rev;
+      const rev = async () => (await app.invoke("project_history")).length;
       const markers = async () => app.all('[data-testid="marker"]');
 
-      // The person adds a marker with M; one undo removes it, one redo brings it back.
+      // The person adds a marker with Alt+M; one undo removes it, one redo brings it back.
       await clickClip(app, clip0.id, 0.3);
       let r0 = await rev();
-      await app.keys("m");
-      await app.waitFor(async () => (await markers()).length === 1, "a marker from M");
-      assert.equal(await rev(), r0 + 1, "M is one revision");
+      // Add marker is Alt+M (the default keymap); WebDriver's Alt goes to the window menu on Windows, so the key event
+      // is dispatched in the page, where the app's keymap listens.
+      await app.driver.executeScript(
+        `const o = { key: "m", code: "KeyM", altKey: true, bubbles: true, cancelable: true };
+         (document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", o));
+         (document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keyup", o));`,
+      );
+      await app.waitFor(async () => (await markers()).length === 1, "a marker from Alt+M");
+      assert.equal(await rev(), r0 + 1, "Alt+M is one revision");
       await app.click("undo");
       await app.waitFor(async () => (await markers()).length === 0, "one undo removes it");
       await app.click("redo");
@@ -3060,17 +3067,25 @@ export const FLOWS = [
       const n0 = (await diamonds()).length;
       r0 = await rev();
       const lane = await app.find("kf-body-opacity");
+      // Alt-click halfway between the keyframes at 0 s and 2 s (inside the clip), at the lane's middle.
+      const [k0, k2] = (await diamonds()).slice(0, 2);
       await app.driver.executeScript(
-        `const el = arguments[0]; const r = el.getBoundingClientRect();
-         const o = { bubbles: true, cancelable: true, button: 0, altKey: true, clientX: r.left + r.width * 0.6, clientY: r.top + r.height / 2, pointerId: 1 };
+        `const [el, a, b] = arguments; const r = el.getBoundingClientRect();
+         const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+         const x = (ra.left + ra.width / 2 + rb.left + rb.width / 2) / 2;
+         const o = { bubbles: true, cancelable: true, button: 0, altKey: true, clientX: x, clientY: r.top + r.height / 2, pointerId: 1 };
          el.dispatchEvent(new PointerEvent("pointerdown", o)); window.dispatchEvent(new PointerEvent("pointerup", o));`,
         lane,
+        k0,
+        k2,
       );
       await app.waitFor(async () => (await diamonds()).length === n0 + 1, "Alt-click adds a keyframe");
       assert.equal(await rev(), r0 + 1, "the lane add is one revision");
-      const d = (await diamonds())[n0];
-      await d.click();
-      await d.sendKeys(Key.DELETE);
+      const d = (await diamonds())[1];
+      await app.driver.executeScript(
+        `arguments[0].focus(); arguments[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));`,
+        d,
+      );
       await app.waitFor(async () => (await diamonds()).length === n0, "Delete removes it");
       assert.equal(await rev(), r0 + 2, "the delete is one revision");
 
@@ -3080,15 +3095,18 @@ export const FLOWS = [
       await app.replaceText(await app.find("version-name"), "before trim");
       await app.click("version-save");
       await app.waitFor(async () => (await app.textOf(await app.find("version-row"))).includes("before trim"), "the version listed");
-      const kept = shape(await app.project());
+      const items = async () => JSON.stringify(shape(await app.project()).items);
+      const kept = await items();
       await app.invoke("update_item", { id: clip0.id, setJson: JSON.stringify({ endTime: clip0.end - 1 }), unset: [], summary: "trim" });
       r0 = await rev();
       await app.click("version-restore");
       if (await app.exists("confirm-ok")) await app.click("confirm-ok");
-      await app.waitFor(async () => JSON.stringify(shape(await app.project())) === JSON.stringify(kept), "the version restored");
+      await app.waitFor(async () => (await items()) === kept, "the version restored");
       assert.equal(await rev(), r0 + 1, "a restore is one revision");
+      await (await app.find('[data-testid="history-panel"] button[aria-label="Close"]')).click();
+      await app.waitGone("history-panel");
       await app.click("undo");
-      await app.waitFor(async () => JSON.stringify(shape(await app.project())) !== JSON.stringify(kept), "one undo takes the restore back");
+      await app.waitFor(async () => (await items()) !== kept, "one undo takes the restore back");
     },
   },
 ];

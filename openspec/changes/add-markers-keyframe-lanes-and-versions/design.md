@@ -237,3 +237,15 @@ Measured on the Windows 11 build machine (debug build, `cargo test`).
   86 ms, later median 69 ms; `version diff` v0 to v19 (950 changes) 185 ms, v10 to the current timeline (450 changes)
   173 ms.
 - 5.1 needs the built app on macOS and Windows and is not done in this session.
+- 5.1a (Windows, 2026-12-03, batch B3): app e2e flow "markers, lanes, versions" on the debug build of the app
+  (Windows 11, merged with dev 865388e), passed in 6.2 s:
+  - Alt+M adds a marker as one revision; one Undo removes it, Redo restores it.
+  - An MCP session (`ove mcp`, client "e2e-reviewer") lists the marker, adds its own, sets the person's marker to
+    review; setting it to resolved is refused with `marker.resolveByAgent`. The agent's keyframe edit and its
+    marker changes are taken back by `undo_my_changes` (three revisions undone in one step); the person's marker
+    stays. The person resolves the marker in the popover: one revision.
+  - Keyframe lanes: the opacity lane opens from the track head; an Alt-click between two keyframes adds one (one
+    revision) and Delete on it removes it (one revision).
+  - History → Versions: "before trim" saved, the clip trimmed, Restore brings the saved items back as one revision,
+    and one Undo takes the restore back.
+  - Finding while writing the flow: the add-marker shortcut is Alt+M in the keymap merged from dev (M before).
