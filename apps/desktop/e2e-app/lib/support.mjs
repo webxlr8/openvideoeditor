@@ -75,34 +75,76 @@ export function stop(child) {
   }
 }
 
-/** Kills every running app process at once, as a crash or power cut would (no shutdown code runs). */
-export function killApp(exeName) {
-  if (WINDOWS) spawnSync("taskkill", ["/F", "/T", "/IM", exeName], { stdio: "ignore" });
-  else spawnSync("pkill", ["-KILL", "-x", exeName.slice(0, 15)], { stdio: "ignore" });
+/**
+ * Process ids of the app under test: processes started from exactly `exePath`. Other copies of the app (another
+ * worktree's build, an installed app, another e2e run on the same machine) have other paths and are never matched.
+ */
+export function appPids(exePath) {
+  const want = path.resolve(exePath);
+  if (WINDOWS) {
+    const name = path.basename(want).replace(/'/g, "''");
+    const ps = `Get-CimInstance Win32_Process -Filter "Name='${name}'" | ForEach-Object { "$($_.ProcessId)|$($_.ExecutablePath)" }`;
+    const r = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { encoding: "utf8" });
+    return (r.stdout ?? "")
+      .split(/\r?\n/)
+      .map((l) => l.trim().split("|"))
+      .filter(([pid, exe]) => pid && exe && path.resolve(exe).toLowerCase() === want.toLowerCase())
+      .map(([pid]) => Number(pid));
+  }
+  const r = spawnSync("pgrep", ["-x", path.basename(want).slice(0, 15)], { encoding: "utf8" });
+  return (r.stdout ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(Number)
+    .filter((pid) => {
+      try {
+        // Linux: the process's executable. Elsewhere `ps` gives the command's path.
+        const exe = fs.existsSync(`/proc/${pid}/exe`)
+          ? fs.readlinkSync(`/proc/${pid}/exe`)
+          : spawnSync("ps", ["-o", "comm=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim();
+        return path.resolve(exe) === want;
+      } catch {
+        return false;
+      }
+    });
+}
+
+/**
+ * Kills the app under test at once (its process tree, by process id), as a crash or power cut would: no shutdown code
+ * runs. Only processes started from `exePath` are touched, never another copy of the app running on the machine.
+ */
+export function killApp(exePath) {
+  for (const pid of appPids(exePath)) {
+    if (WINDOWS) spawnSync("taskkill", ["/F", "/T", "/PID", String(pid)], { stdio: "ignore" });
+    else {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Already gone.
+      }
+    }
+  }
 }
 
 /**
  * Closes the app's window the way the person does (the title bar's close button), so the app shuts down normally.
- * Linux: WM_DELETE_WINDOW through X11 (python3-xlib). Windows: WM_CLOSE to the main window. Returns whether a
- * window was asked to close.
+ * Linux: WM_DELETE_WINDOW through X11 (python3-xlib). Windows: WM_CLOSE to the main window of the app under test
+ * (by process id). Returns whether a window was asked to close.
  */
-export function closeAppWindow(exeName, title) {
+export function closeAppWindow(exePath, title) {
   if (WINDOWS) {
-    const name = exeName.replace(/\.exe$/i, "");
-    const ps = `$n = 0; Get-Process -Name '${name}' -ErrorAction SilentlyContinue | ForEach-Object { if ($_.CloseMainWindow()) { $n++ } }; if ($n -eq 0) { exit 1 }`;
+    const pids = appPids(exePath);
+    if (!pids.length) return false;
+    const ps = `$n = 0; Get-Process -Id ${pids.join(",")} -ErrorAction SilentlyContinue | ForEach-Object { if ($_.CloseMainWindow()) { $n++ } }; if ($n -eq 0) { exit 1 }`;
     return spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { stdio: "inherit" }).status === 0;
   }
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "close_window.py");
   return spawnSync("python3", [script, title], { stdio: "inherit" }).status === 0;
 }
 
-/** Whether an app process is still running. */
-export function appRunning(exeName) {
-  if (WINDOWS) {
-    const r = spawnSync("tasklist", ["/FI", `IMAGENAME eq ${exeName}`, "/NH"], { encoding: "utf8" });
-    return (r.stdout ?? "").toLowerCase().includes(exeName.toLowerCase());
-  }
-  return spawnSync("pgrep", ["-x", exeName.slice(0, 15)], { stdio: "ignore" }).status === 0;
+/** Whether the app under test (started from `exePath`) is still running. */
+export function appRunning(exePath) {
+  return appPids(exePath).length > 0;
 }
 
 export function which(cmd) {
