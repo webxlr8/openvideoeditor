@@ -292,7 +292,15 @@ async function exportWithPreset(ctx, project, preset, ext, name, timeout = 6 * 6
   await app.click(`export-preset-${preset}`);
   const summary = await exportSummary(app);
   await app.click("export-start");
-  const done = await app.find("export-done", timeout);
+  // The dialog ends in a result or an error; an error fails at once with its text instead of waiting out the timeout.
+  const end = await app.waitFor(
+    async () => ((await app.exists("export-done")) ? "done" : (await app.exists("export-error")) ? "error" : null),
+    `export ${preset} to finish`,
+    timeout,
+    500,
+  );
+  if (end === "error") throw new Error(`export ${preset} failed: ${await app.text("export-error")}`);
+  const done = await app.find("export-done");
   const line = (await app.textOf(done)).split("\n")[0];
   await app.clickText("Done", "export-dialog");
   await app.waitGone("export-dialog");
