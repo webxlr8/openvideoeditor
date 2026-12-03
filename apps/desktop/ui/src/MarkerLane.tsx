@@ -1,5 +1,5 @@
 // The marker lane under the ruler: markers as flags (ranges as bars), a status filter, and a popover editor on click.
-// The filter is view state; adding (M), saving and deleting are each one revision.
+// The filter is view state; adding (Alt+M), saving and deleting are each one revision.
 
 import { memo, useState } from "react";
 import "./markers.css";

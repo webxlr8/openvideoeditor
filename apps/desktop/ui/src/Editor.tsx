@@ -30,6 +30,7 @@ import { type EditResult, firstTrack, itemDetail, snapToFrame, updateItems } fro
 import { Inspector } from "./Inspector";
 import { EDIT_ACTIONS, type KeyAction, MOD, type Tool, actionFromId, keyToAction } from "./keys";
 import { onMenuAction, requestAction } from "./keymap/actions";
+import { shortcutOf } from "./keymap/live";
 import { CaptionsPanel } from "./CaptionsPanel";
 import { TranscriptPanel } from "./TranscriptPanel";
 import {
@@ -948,7 +949,7 @@ function TransportBar({
         </button>
         <button
           className="icon-btn"
-          title="Split the selected clip at the playhead (S)"
+          title={`Split the selected clip at the playhead (${shortcutOf("split")})`}
           disabled={!canSplit}
           data-testid="split"
           onClick={onSplit}
@@ -958,9 +959,9 @@ function TransportBar({
         <span className="tool-group" role="group" aria-label="Timeline tool">
           {(
             [
-              ["select", "Select tool: move and trim (V)", "V"],
-              ["blade", "Blade tool: click a clip to cut it (B)", "B"],
-              ["trim", "Trim tool: drag to slip, Alt-drag to slide, drag an edit point to roll (T)", "T"],
+              ["select", `Select tool: move and trim (${shortcutOf("toolSelect")})`, "V"],
+              ["blade", `Blade tool: click a clip to cut it (${shortcutOf("toolBlade")})`, "B"],
+              ["trim", `Trim tool: drag to slip, Alt-drag to slide, drag an edit point to roll (${shortcutOf("toolTrim")})`, "T"],
             ] as const
           ).map(([id, title, label]) => (
             <button
@@ -977,7 +978,7 @@ function TransportBar({
         </span>
         <button
           className={`icon-btn${snap ? " on" : ""}`}
-          title={snap ? "Snapping on" : "Snapping off"}
+          title={`${snap ? "Snapping on" : "Snapping off"} (${shortcutOf("toggleSnapping")})`}
           aria-pressed={snap}
           data-testid="snap-toggle"
           onClick={() => setSnap(!snap)}

@@ -62,17 +62,21 @@
 
 ## 7. Theme tokens and clip colours
 
-- [ ] 7.1 Replace hex colour literals with tokens; verify a lint that finds no hex literal outside the token file and
+- [x] 7.1 Replace hex colour literals with tokens; verify a lint that finds no hex literal outside the token file and
       an unchanged dark-theme screenshot.
-- [ ] 7.2 Add per-kind clip colour tokens, the colour-blind-safe preset and contrast-based label colour; verify an axe
+- [x] 7.2 Add per-kind clip colour tokens, the colour-blind-safe preset and contrast-based label colour; verify an axe
       contrast check passes for every preset and a test that colours persist after restart.
-- [ ] 7.3 Add Settings → General (language, notifications) and Settings → Appearance (clip colours); verify UI tests.
+- [x] 7.3 Add Settings → General (language, notifications) and Settings → Appearance (clip colours); verify UI tests.
 
 ## 8. Integration checks
 
 - [ ] 8.1 In the built app on macOS and Windows: switch between en, de, ja and ar with a project open; verify panels,
       dialogs, menus and the tray strings change without restart and the timeline stays left to right.
-- [ ] 8.2 In the built app on macOS and Windows: apply each preset and press split, export and fullscreen; verify each
-      triggers and no OS shortcut is captured.
-- [ ] 8.3 Measure cold start to Home with the localization runtime loaded on both reference machines; verify it stays
-      ≤ 1.5 s and record the number in design.md Results.
+- [x] 8.2a (Windows) In the built app on macOS and Windows: apply each preset and press split, export and fullscreen;
+      verify each triggers and no OS shortcut is captured.
+- [ ] 8.2b (macOS) In the built app on macOS and Windows: apply each preset and press split, export and fullscreen;
+      verify each triggers and no OS shortcut is captured.
+- [x] 8.3a (Windows) Measure cold start to Home with the localization runtime loaded on both reference machines;
+      verify it stays ≤ 1.5 s and record the number in design.md Results.
+- [ ] 8.3b (macOS) Measure cold start to Home with the localization runtime loaded on both reference machines;
+      verify it stays ≤ 1.5 s and record the number in design.md Results.

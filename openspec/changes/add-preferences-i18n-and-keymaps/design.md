@@ -173,7 +173,17 @@ rename them.
 
 ### Theme tokens
 
-(Group 7.)
+- `ui/src/theme/tokens.css` (imported first in `main.tsx`) holds every colour of the interface on `:root`: the named
+  tokens (`--bg-0` to `--bg-4`, `--viewer-bg`, `--line`, `--text`, `--muted`, `--accent`, `--clip`, `--danger`), then
+  the groups `--surface-N`, `--line-N`, `--text-N`, `--accent-N`, `--state-ok-N`, `--state-warn-N`,
+  `--state-danger-N`, `--clip-N` (timeline decoration) and `--decor-N` (gradients and illustrations), numbered from
+  dark to light. A theme (the light theme of add-workspace-modes-and-background-access) redefines them, for example
+  under `:root[data-theme="light"]`; no other style sheet may contain a hex colour (`theme/tokens.test.ts`).
+- Clip kinds: `--clip-<kind>`, `--clip-<kind>-label` and `--clip-<kind>-shadow` for `video`, `audio`, `image`,
+  `text`, `caption`, `motion` and `generated`. `ui/src/theme/clipColors.ts`: `CLIP_KINDS`, `PALETTES` (`default`,
+  `colorblind`), `clipColors(prefs)`, `labelColor(bg)`, `contrast(a, b)`, `applyClipColors(prefs)` (called by the
+  preferences store on every change), `clipKindOf(item, media)`. Timeline clips carry `data-clip-kind`.
+- A theme that changes the surface behind labels changes `LABEL_LIGHT` and `LABEL_DARK` with it.
 
 ## Results
 
@@ -242,3 +252,37 @@ rename them.
 - The app e2e flows "settings" and "resilience: close and reopen" now bind split to G, check the conflict prompt, and
   check after a relaunch on Windows too (the keymap is in `preferences.json`, not in the web profile the driver
   replaces). `preferences.json` follows `OVE_CONFIG_DIR`, so a run does not touch the person's profile.
+
+### Group 7: theme tokens and clip colours (2026-12-03, Windows 11)
+
+- 7.1: 121 hex colours in 22 style sheets became tokens in `ui/src/theme/tokens.css` (same values). Two old
+  fallbacks named an undefined variable that a new token now defines (`var(--surface-2, …)` in media.css,
+  `var(--text-2, inherit)` in skills.css); they were rewritten to their fallback so nothing changes colour.
+  `ui/src/theme/tokens.test.ts` (2 passed): no hex colour outside the token file; every token used is defined.
+- 7.1 screenshot check (`e2e-app/shots.mjs`, debug builds of b014341 before and d52ae0f after, 1440×900 window,
+  compared with FFmpeg PSNR): Home, Settings → Shortcuts and Settings → Privacy are byte-identical PNGs. The editor,
+  the clip menu and the shortcut list are identical (PSNR inf) outside the viewer frame and the "Saved · rev N"
+  counter; inside the viewer the two runs caught the first video frame at different moments, which no colour token
+  touches.
+- 7.2: `ui/src/theme/clipColors.test.tsx` (8 passed with 7.3): WCAG contrast arithmetic; every label in both
+  palettes and on very light custom colours meets AA (4.5:1); a very light colour gets dark text; tokens.css holds
+  the default palette; clip kinds (generated media first, code and Lottie items are motion); an audio colour applies
+  at once and is back after a restart of the store. The Okabe–Ito blue is darkened from #0072b2 to #006aa6, because
+  its light label reached only 4.40:1.
+- 7.2 axe check in the built app (app e2e flow "appearance", axe-core 4.14.1 run in the app's WebView2, rule
+  `color-contrast`): no violations in the default palette, the colour-blind palette, and with very light custom
+  colours. Timeline labels: 3 pass, 2 not decidable per palette (labels over video thumbnails, whose colours axe
+  cannot read). Settings → Appearance swatches (each kind's label on its plain colour): 7 of 7 pass in each case.
+- 7.3: General offers "Same as system" and English only (the e2e flow checks the built app too); the notifications
+  choice is stored and shown disabled ("Coming in a later version") until background work can notify.
+
+### Group 8: integration checks, Windows (2026-12-03, Windows 11, RTX 4070 desktop)
+
+- 8.2a: app e2e flow "shortcuts": for Default, Premiere-style, Resolve-style, Final Cut-style and CapCut-style,
+  the preset's split chord splits the clip under the playhead (one undo restores it), the export chord opens the
+  Export dialog, and the fullscreen chord fills the window with the viewer (Esc leaves); after each chord the window
+  is still visible and has the keyboard. Passed.
+- 8.3a: cold start of the release build (90d44ca, which loads the localization runtime at start), process start to
+  the app's "ui ready" log line (Home mounted), warm file cache, 7 runs: 471, 471, 484, 486, 499, 500 and 608 ms;
+  median 486 ms (budget 1.5 s).
+- 8.1 waits for reviewed translations (group 5).

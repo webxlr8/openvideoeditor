@@ -35,14 +35,28 @@ delete env.OVE_LIBRARY;
 const log = (s) => console.log(s);
 
 /** The user's Path value as a new process would read it (HKCU\Environment). */
+/** The user's Path value as stored: its type and its text, unexpanded (`%USERPROFILE%` stays as written). */
 const userPath = () =>
-  execFileSync("powershell", ["-NoProfile", "-Command", "[Environment]::GetEnvironmentVariable('Path','User')"], {
-    encoding: "utf8",
-  }).replace(/\r?\n$/, "");
+  execFileSync(
+    "powershell",
+    [
+      "-NoProfile",
+      "-Command",
+      "$k = Get-Item 'HKCU:\\Environment'; $k.GetValueKind('Path').ToString() + '|' + $k.GetValue('Path', $null, 'DoNotExpandEnvironmentNames')",
+    ],
+    { encoding: "utf8" },
+  ).replace(/\r?\n$/, "");
+/** Writes a value read by `userPath` back with its type. */
 const setUserPath = (v) =>
-  execFileSync("powershell", ["-NoProfile", "-Command", `[Environment]::SetEnvironmentVariable('Path', $env:OVE_RESTORE, 'User')`], {
-    env: { ...process.env, OVE_RESTORE: v },
-  });
+  execFileSync(
+    "powershell",
+    [
+      "-NoProfile",
+      "-Command",
+      "$kind, $text = $env:OVE_RESTORE -split '\\|', 2; Set-ItemProperty -Path 'HKCU:\\Environment' -Name Path -Value $text -Type $kind",
+    ],
+    { env: { ...process.env, OVE_RESTORE: v } },
+  );
 
 const port = await freePort();
 const driver = await startTauriDriver({ bin: TAURI_DRIVER, nativeDriver: process.env.OVE_E2E_NATIVE_DRIVER, port, env, logFile: path.join(work, "tauri-driver.log") });

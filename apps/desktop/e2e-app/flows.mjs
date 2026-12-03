@@ -1964,52 +1964,68 @@ export const FLOWS = [
       await newProject(app, "Presets E2E");
       const view = await importWithButton(ctx, [media.video]);
       const [clip] = mainClips(view);
-      const ctrl = (k) => Key.chord(Key.CONTROL, k);
+      // A chord: modifiers held down while the key is pressed.
+      const ctrl = (k) => [[Key.CONTROL], k];
+      const plain = (k) => [[], k];
+      const chord = async ([mods, k]) => {
+        let a = app.driver.actions({ async: true });
+        for (const m of mods) a = a.keyDown(m);
+        a = a.sendKeys(k);
+        for (const m of [...mods].reverse()) a = a.keyUp(m);
+        await a.perform();
+      };
       // Windows chords per preset (docs/keymaps.md); macOS uses Command in their place.
       const PRESETS = {
-        default: { split: ["b"], export: [ctrl("e")], fullscreen: ["f"] },
-        premiere: { split: [ctrl("k")], export: [ctrl("m")], fullscreen: ["`"] },
-        resolve: { split: [ctrl("\\")], export: [ctrl("e")], fullscreen: ["p"] },
-        finalcut: { split: [ctrl("b")], export: [ctrl("e")], fullscreen: [Key.chord(Key.CONTROL, Key.SHIFT, "f")] },
-        capcut: { split: [ctrl("b")], export: [ctrl("e")], fullscreen: ["f"] },
+        default: { split: plain("b"), export: ctrl("e"), fullscreen: plain("f") },
+        premiere: { split: ctrl("k"), export: ctrl("m"), fullscreen: plain("`") },
+        resolve: { split: ctrl("\\"), export: ctrl("e"), fullscreen: plain("p") },
+        finalcut: { split: ctrl("b"), export: ctrl("e"), fullscreen: [[Key.CONTROL, Key.SHIFT], "f"] },
+        capcut: { split: ctrl("b"), export: ctrl("e"), fullscreen: plain("f") },
       };
       const stillOurs = async (what) => {
         // No OS shortcut took the chord: the window is still shown and has the keyboard.
         const state = await app.driver.executeScript("return [document.visibilityState, document.hasFocus()];");
         assert.deepEqual(state, ["visible", true], `${what}: the window lost the keyboard or was hidden`);
       };
-      for (const [preset, keys] of Object.entries(PRESETS)) {
-        await app.invoke("preferences_update", { patch: { keymap: { preset, overrides: {} } } });
-        await sleep(200);
-        // Split: the playhead inside the clip, then the preset's chord.
-        await clickClip(app, clip.id, 0.5);
-        const before = mainClips(await app.project()).length;
-        await app.keys(...keys.split);
-        await app.waitFor(async () => mainClips(await app.project()).length === before + 1, `${preset}: split`);
-        await stillOurs(`${preset} split`);
-        await app.keys(ctrl("z"));
-        await app.waitFor(async () => mainClips(await app.project()).length === before, `${preset}: undo the split`);
-        // Export: the dialog opens; its Close button closes it.
-        await app.keys(...keys.export);
-        await app.find("export-dialog");
-        await stillOurs(`${preset} export`);
-        await app.click('[data-testid="export-dialog"] button[aria-label="Close"]');
-        await app.waitGone("export-dialog");
-        // Fullscreen: the viewer fills the window; Esc leaves.
-        await app.keys(...keys.fullscreen);
-        await app.waitFor(
-          async () => (await (await app.find("viewer-area")).getAttribute("data-full")) === "true",
-          `${preset}: fullscreen`,
-        );
-        await stillOurs(`${preset} fullscreen`);
-        await app.keys(Key.ESCAPE);
-        await app.waitFor(
-          async () => (await (await app.find("viewer-area")).getAttribute("data-full")) === "false",
-          `${preset}: leave fullscreen`,
-        );
-        ctx.log(`    ${preset}: split, export and fullscreen fired`);
+      // The person's keymap (the settings flow rebinds split) comes back at the end, for the restart flow.
+      const saved = (await app.invoke("preferences_get")).preferences.keymap;
+      try {
+        for (const [preset, keys] of Object.entries(PRESETS)) {
+          await app.invoke("preferences_update", { patch: { keymap: { preset, overrides: {} } } });
+          await sleep(200);
+          // Split: the playhead inside the clip, then the preset's chord.
+          await clickClip(app, clip.id, 0.5);
+          // The click seeks; split works once the playhead is inside the clip (the Split button says so).
+          await app.waitFor(async () => (await app.find("split")).isEnabled(), `${preset}: playhead inside the clip`);
+          const before = mainClips(await app.project()).length;
+          await chord(keys.split);
+          await app.waitFor(async () => mainClips(await app.project()).length === before + 1, `${preset}: split`);
+          await stillOurs(`${preset} split`);
+          await chord(ctrl("z"));
+          await app.waitFor(async () => mainClips(await app.project()).length === before, `${preset}: undo the split`);
+          // Export: the dialog opens; its Close button closes it.
+          await chord(keys.export);
+          await app.find("export-dialog");
+          await stillOurs(`${preset} export`);
+          await app.click('[data-testid="export-dialog"] button[aria-label="Close"]');
+          await app.waitGone("export-dialog");
+          // Fullscreen: the viewer fills the window; Esc leaves.
+          await chord(keys.fullscreen);
+          await app.waitFor(
+            async () => (await (await app.find("viewer-area")).getAttribute("data-full")) === "true",
+            `${preset}: fullscreen`,
+          );
+          await stillOurs(`${preset} fullscreen`);
+          await app.keys(Key.ESCAPE);
+          await app.waitFor(
+            async () => (await (await app.find("viewer-area")).getAttribute("data-full")) === "false",
+            `${preset}: leave fullscreen`,
+          );
+          ctx.log(`    ${preset}: split, export and fullscreen fired`);
+        }
+      } finally {
+        await app.invoke("preferences_update", { patch: { keymap: saved } });
       }
-      await app.invoke("preferences_update", { patch: { keymap: { preset: "default", overrides: {} } } });
     },
   },
 
