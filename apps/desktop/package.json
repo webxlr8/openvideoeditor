@@ -13,11 +13,13 @@
     "test": "vitest run",
     "e2e": "node ui/e2e/layout.e2e.mjs",
     "licenses": "node scripts/check-licenses.mjs",
+    "i18n:keys": "node scripts/i18n-keys.mjs",
     "tauri": "tauri",
     "e2e:app": "node e2e-app/run.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.4",
+    "intl-messageformat": "12.1.5",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

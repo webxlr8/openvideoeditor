@@ -107,6 +107,45 @@ an older build after that uses default shortcuts; nothing else is lost.
 - Who reviews each wave-1 locale before release.
 - Whether the keymap file format is published as a public contract for agents.
 
+## APIs for later changes
+
+Later changes (add-workspace-modes-and-background-access first) build on these. Keep them stable; add fields, do not
+rename them.
+
+### Preferences store
+
+- File: `preferences.json` in the app configuration folder (`app_config_dir`), next to `onboarding.json`. Native owner:
+  `apps/desktop/src-tauri/src/preferences.rs`.
+- Shape (`Preferences`, camelCase JSON, every field optional on read): `version` (1), `language` (a tag or `"system"`),
+  `notifications`, `crashReports`, `keymap` (`{ preset, overrides: { actionId: Chord | null } }`), `keymapNotice`
+  (`notNeeded` / `pending` / `done`), `clipColors` (`{ kind: "#rrggbb" }`), `clipPalette` (`default` / `colorblind`),
+  `webStorageMigrated`.
+- Adding a preference: add the field to `Preferences` (with its default in `Default`), to `PreferencesPatch` (as
+  `Option`) and to `Preferences::apply`; mirror it in `ui/src/prefs/mockPrefs.ts` and `DEFAULT_PREFERENCES` in
+  `ui/src/prefs/store.ts`; regenerate `bindings.ts`. Old files without the field read its default.
+- Commands: `preferences_get() -> PreferencesView { preferences, recoveredFrom }` (`recoveredFrom` is set once after an
+  unreadable file was kept aside); `preferences_update(patch: PreferencesPatch) -> Preferences` (every set field
+  replaces the stored one); `preferences_migrate_web(web: WebStorageValues) -> Preferences` (once).
+- Event: `PreferencesChanged(Preferences)` goes to every window after each change that changed something.
+- Native readers: `app.state::<preferences::PreferencesStore>().get()`; writers call `update(patch)` and then emit
+  `PreferencesChanged` (see `preferences_update`).
+- UI: `ui/src/prefs/store.ts`: `initPreferences()` (once, in `App`), `usePreferences()` (hook),
+  `getPreferences()`, `subscribePreferences(cb)`, `updatePreferences(patch)` (applies at once, then the native answer
+  replaces it), `takeRecoveredNotice()`.
+- Writes are atomic (a temporary file unique per process and write, then a rename) and serialised by one lock. A file
+  that does not parse is renamed to `preferences.invalid-<seconds>.json`.
+
 ## Results
 
-(Filled in during apply: measured numbers, screenshots, decisions made.)
+### Group 1: preferences store (2026-12-03, Windows 11)
+
+- `cargo test -p ove-desktop --lib preferences`: 12 passed (write, reload, corrupt input in 5 shapes with the kept
+  copy and a one-time notice, missing and unknown fields, 8 threads writing different preferences, two stores writing
+  one file, migration with valid, missing and corrupt old values, the changed-keys notice once with an onboarding file
+  and with an existing preferences file).
+- `ui/src/prefs/store.test.tsx`: 3 passed (a change in another window appears in two components at once; the web
+  storage keys move in once and are deleted; the unreadable-file notice shows once).
+- Decision: "older install" for the changed-keys notice means old shortcut keys in web storage, or an
+  `onboarding.json` (every install since the welcome shipped has one). A new install sees no notice.
+- Decision: only `ove.shortcuts` and `ove.crashReports` move (D1). Per-window conveniences (chat panel open, reasoning
+  open, speaker tint, overlay guides) stay in web storage.

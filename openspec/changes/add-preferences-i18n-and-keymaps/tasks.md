@@ -2,11 +2,11 @@
 
 ## 1. Preferences store
 
-- [ ] 1.1 Add the native preferences file (atomic write, change events, invalid-file fallback with a kept copy); verify
+- [x] 1.1 Add the native preferences file (atomic write, change events, invalid-file fallback with a kept copy); verify
       unit tests for write, reload, corrupt input and concurrent writes.
-- [ ] 1.2 Move web-storage shortcut and crash opt-in keys into the file on first start and delete the old keys; verify a
+- [x] 1.2 Move web-storage shortcut and crash opt-in keys into the file on first start and delete the old keys; verify a
       migration test with valid, missing and corrupt old values.
-- [ ] 1.3 Expose preferences to the UI through typed commands and a subscription; verify a UI test that a change made
+- [x] 1.3 Expose preferences to the UI through typed commands and a subscription; verify a UI test that a change made
       in one window appears in another.
 
 ## 2. Localization runtime

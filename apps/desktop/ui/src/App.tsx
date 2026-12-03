@@ -25,6 +25,8 @@ import {
 } from "./ExportDialog";
 import { Home } from "./Home";
 import { fire, logError, runCommand, setErrorSink, unlisten } from "./notify";
+import { initPreferences, takeRecoveredNotice } from "./prefs/store";
+import { t } from "./i18n";
 import { Checklist } from "./onboarding/Checklist";
 import type { HelpActions } from "./onboarding/HelpMenu";
 import { useOnboarding } from "./onboarding/useOnboarding";
@@ -160,6 +162,18 @@ export function App() {
     ]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
   }, []);
+  // The preferences file: language, keymap, clip colours (add-preferences-i18n-and-keymaps). An unreadable file
+  // was replaced by defaults: say so once.
+  useEffect(
+    () =>
+      fire(
+        initPreferences().then(() => {
+          const kept = takeRecoveredNotice();
+          if (kept !== null) showInfo(t("prefs.recovered", { path: kept || "—" }));
+        }),
+      ),
+    [showInfo],
+  );
 
   const refreshProjects = useCallback(async () => {
     const r = await commands.listProjects();

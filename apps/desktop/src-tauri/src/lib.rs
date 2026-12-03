@@ -33,6 +33,7 @@ pub mod models;
 pub mod motion;
 pub mod onboarding;
 pub mod overlay;
+pub mod preferences;
 pub mod projects;
 pub mod proxies;
 pub mod sample;
@@ -304,6 +305,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             // Onboarding: the welcome and checklist state, and the sample project.
             onboarding::onboarding_state,
             onboarding::onboarding_update,
+            // The preferences store (add-preferences-i18n-and-keymaps 1.x).
+            preferences::preferences_get,
+            preferences::preferences_update,
+            preferences::preferences_migrate_web,
             sample::create_sample_project,
             // Settings → Storage: local machine-learning models (add-model-runtime).
             models::local_models,
@@ -364,6 +369,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             meters::AudioMeter,
             models::LocalModelInstallProgress,
             background::TasksChanged,
+            preferences::PreferencesChanged,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
@@ -726,6 +732,7 @@ pub fn run() -> ExitCode {
             compositing::init(&handle);
             app.manage(generation::Generation::default());
             app.manage(onboarding::Onboarding::new(app.path().app_config_dir().ok()));
+            app.manage(preferences::PreferencesStore::new(app.path().app_config_dir().ok()));
             app.manage(local_agent::LocalAgents::default());
             local_agent::start_reaper(&handle);
 

@@ -26,6 +26,7 @@ import { copyText } from "./clipboard";
 import { type Catalog, KeyEntry, loadCatalog } from "./Generate";
 import { Icon } from "./icons";
 import { fire, logError, runCommand } from "./notify";
+import { updatePreferences, usePreferences } from "./prefs/store";
 import {
   REBINDABLE,
   RESERVED,
@@ -381,13 +382,7 @@ export function Settings({
   const [reports, setReports] = useState<CrashReport[]>([]);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [checking, setChecking] = useState(false);
-  const [crash, setCrash] = useState(() => {
-    try {
-      return localStorage.getItem("ove.crashReports") === "on";
-    } catch {
-      return false;
-    }
-  });
+  const crash = usePreferences().crashReports;
 
   useEffect(() => {
     runCommand(commands.appInfo(), setInfo, onError);
@@ -764,17 +759,9 @@ export function Settings({
               <input
                 type="checkbox"
                 checked={crash}
-                onChange={(e) => {
-                  setCrash(e.target.checked);
-                  try {
-                    localStorage.setItem(
-                      "ove.crashReports",
-                      e.target.checked ? "on" : "off",
-                    );
-                  } catch {
-                    // not persisted
-                  }
-                }}
+                onChange={(e) =>
+                  updatePreferences({ crashReports: e.target.checked })
+                }
                 data-testid="crash-opt-in"
               />{" "}
               Offer to attach the crash report when I send feedback after a
