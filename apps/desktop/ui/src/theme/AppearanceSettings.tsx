@@ -12,6 +12,18 @@ export function AppearanceSettings() {
   return (
     <section data-testid="appearance-settings">
       <h3>{t("settings.appearance")}</h3>
+      <label className="set-row">
+        <span>{t("settings.theme")}</span>
+        <select
+          data-testid="theme-select"
+          value={prefs.theme === "light" || prefs.theme === "system" ? prefs.theme : "dark"}
+          onChange={(e) => updatePreferences({ theme: e.target.value })}
+        >
+          <option value="dark">{t("settings.theme.dark")}</option>
+          <option value="light">{t("settings.theme.light")}</option>
+          <option value="system">{t("settings.theme.system")}</option>
+        </select>
+      </label>
       <h4>{t("settings.clipColors")}</h4>
       <p className="muted small">{t("settings.clipColors.intro")}</p>
       <label className="set-row">
