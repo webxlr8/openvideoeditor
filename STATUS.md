@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **386 done**, **222 open**.
+Tasks across all changes: **391 done**, **217 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -72,12 +72,12 @@ Tasks across all changes: **386 done**, **222 open**.
 | 🟡 | Audio intelligence | `add-audio-intelligence` | 17 | 5 |
 | 🟡 | Audio mixing and monitoring | `add-audio-mixing-and-monitoring` | 21 | 3 |
 | 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 16 | 4 |
-| 🟡 | Captions | `add-captions` | 3 | 2 |
+| ✅ | Captions | `add-captions` | 5 | 0 |
 | ⬜ | Color management and subject mattes | `add-color-management-and-subject-mattes` | 0 | 19 |
 | 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 6 | 18 |
 | 🟡 | Distribution | `add-distribution` | 3 | 2 |
 | 🟡 | Edit planners and links | `add-edit-planners-and-links` | 20 | 3 |
-| 🟡 | Effects and color | `add-effects-and-color` | 2 | 3 |
+| ✅ | Effects and color | `add-effects-and-color` | 5 | 0 |
 | 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 15 | 7 |
 | 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 20 | 3 |
 | 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 18 | 2 |
@@ -148,11 +148,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 7.2 Start an export during a heavy background load on both OSes; verify the export starts within 1 s.
 - [ ] 7.3 Import 200 files, skim them, build proxies, relink the folder, and reopen the project on both OSes; verify derived data is reused, the first skim tile shows within 16 ms of a pointer move, and …
 
-#### Captions (`add-captions`)
-
-- [ ] 1.4 Behind-subject styles (needs a subject mask).
-- [ ] 1.5 Assistant transcript tool and remove-silences action. Taken over by `add-transcript-editing` (its tasks 5.2, 5.3 and 3.2: `get_transcript`, `remove_silence` and the assistant tools); tracked …
-
 #### Color management and subject mattes (`add-color-management-and-subject-mattes`)
 
 - [ ] 1.1 Add `project.color` (working, output, peak brightness), media `colorSpace`, effect `color-transform` and LUT `space` to the schema, projection and `timeline.d.ts`; verify projection round-trip …
@@ -206,12 +201,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 5.3 Two-up viewer layout fed by the frame-grab path, latest request wins; verify a drag shows both frames within 100 ms on the reference machines (record numbers in Results).
 - [ ] 6.1 Concurrency soak 30 minutes: GUI ripples racing agent print-edit-apply rounds; verify zero lost edits and zero invariant failures against an oracle model.
 - [ ] 6.2 In the built app on macOS and Windows: ripple delete, insert, overwrite, slip, slide, roll, J and L cuts, undo of each; verify each is one undo step and the two-up view appears.
-
-#### Effects and color (`add-effects-and-color`)
-
-- [ ] 1.3 GPU path.
-- [ ] 1.4 Subject/background regions.
-- [ ] 1.5 Waveform and vectorscope scopes.
 
 #### GPU compositor and scopes (`add-gpu-compositor-and-scopes`)
 
@@ -413,7 +402,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Harden for alpha (`harden-for-alpha`)
 
 - [ ] 4.2 Desktop viewer uses the GPU HDR path (`OutputFormat::DisplayHdr` + `upload_with_transfer`). HDR already displays correctly through the CPU path; needs verification on macOS/Windows hardware …
-- [ ] 6.5 One green CI run on all three OSes (blocked: GitHub Actions jobs do not start on this account).
+- [ ] 6.5 One green CI run on macOS and Windows (Ubuntu dropped: v1 ships on macOS and Windows only).
 
 #### Improve interchange and packaging (`improve-interchange-and-packaging`)
 
