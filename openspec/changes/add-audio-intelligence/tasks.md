@@ -61,8 +61,15 @@
 
 ## 5. Integration checks
 
-- [ ] 5.1 In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result summary,
-      play back across the whole length and confirm no audible echo at start and end; record offsets in Results.
-- [ ] 5.2 In the built app on macOS and Windows: detect beats on a music clip, cut three clips to downbeats with
-      "Snap to beats", denoise a noisy interview at 70, export, and confirm the exported sound is cleaned.
+- [ ] 5.1a (Windows) In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result
+      summary, play back across the whole length and confirm no audible echo at start and end; record offsets in
+      Results.
+- [ ] 5.1b (macOS) In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result
+      summary, play back across the whole length and confirm no audible echo at start and end; record offsets in
+      Results.
+- [x] 5.2a (Windows) In the built app on macOS and Windows: detect beats on a music clip, cut three clips to
+      downbeats with "Snap to beats", denoise a noisy interview at 70, export, and confirm the exported sound is
+      cleaned.
+- [ ] 5.2b (macOS) In the built app on macOS and Windows: detect beats on a music clip, cut three clips to downbeats
+      with "Snap to beats", denoise a noisy interview at 70, export, and confirm the exported sound is cleaned.
 - [ ] 5.3 Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.

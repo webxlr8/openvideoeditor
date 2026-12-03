@@ -289,3 +289,32 @@ machine) stays open. Re-run on 2026-12-03 (Windows 11 x64, test profile, after t
 | Export preparation step and cancel (`clean_for_export`) | step shown; cancel writes nothing | one step "Cleaning the sound of talk.wav"; cancel gives `export.cancelled` and no copy |
 | MCP contract (`denoise_audio`, `export_video` `allowUnprocessed`) | schema and receipts | `applied: true`, `item.noSound` refusal, `allowUnprocessed` boolean in the schema |
 | UI (`AudioIntel.test.tsx`) | slider, chip, undo | one revision per release, chip states, Try again, undo clears the amount |
+
+### Integration checks in the built app (tasks 5.1 and 5.2, Windows 11 x64, 2026-12-03)
+
+The app e2e flow "audio intelligence" (`apps/desktop/e2e-app/flows.mjs`) drives the debug build of the app through
+WebDriver. Its recordings are made by the flow (`e2e-app/lib/audio.mjs`): one 8-minute talk heard by a camera that
+started 3.25 s late and by a recorder whose clock runs 100 ppm fast. The beat and denoise steps use the models in
+`OVE_MODELS_DIR`. Run: `pnpm e2e:app -- --only "audio intelligence"` with `OVE_MODELS_DIR` holding
+`deepfilternet3` and `beat-this-small` and `OVE_ONNXRUNTIME_LIB` set; passed.
+
+| Check (5.1) | Measured |
+| --- | --- |
+| Synchronise selection (camera sound as reference, recorder on its own track) | 24.0 s; summary "Synchronised 1 of 1 item · …: drift +100 ppm corrected" |
+| Drift applied to the recorder | speed 1.000100005 (+100.0 ppm; true +100 ppm) |
+| Offset error at the head and the tail (from the placed items against the known talk) | 0.00 ms and 0.00 ms |
+| Echo in the mix, first and last 20 s (exported WAV of the synced timeline, cross-correlated with the talk) | peak at lag 0 samples at both ends; the strongest other peak 1–50 ms away is −6.3 dB / −6.1 dB, the same as the talk's own (its voiced bursts), so no echo |
+| Playback across the start and the end | not verified: the playback position stops after 0–5 frames in this debug build under WebDriver, for every clip (the stock sample too), also in a build with the denoise blend switched off |
+
+On the camera's own Audio track, sync refuses the recorder ("the synced position overlaps … on the same track"),
+as task 2.4 specifies; the flow moves the recorder to a track of its own first. Task 5.1 is split: 5.1a (Windows)
+stays open until playback is verified in the built app; 5.1b (macOS) is open.
+
+| Check (5.2) | Measured |
+| --- | --- |
+| Beats on a 120 BPM 4/4 click track (accented first beat) | 20 downbeats every 2.000 s, at 0.520, 2.520, … s: the beats are 20 ms late and the downbeats are put one beat after the accented clicks |
+| Three cuts dragged to 0.12 s past a downbeat with Snap to beats on | ends 8.533, 18.533, 28.533 s: the frame of each downbeat (30 fps), 13 ms from it |
+| Denoise 70 in the Inspector on a voice in steady noise | chip "Cleaning sound …" then "Cleaned sound ready" 2.4 s after the slider |
+| Export (WAV 24-bit) of that item | noise-only part −35.3 → −48.8 dB (13.6 dB quieter; 10.5 dB is the least at amount 70); speech part −24.0 dB against −20.5 dB for the mono voice alone (−3 dB of that is the mono-to-stereo pan) |
+
+5.2a (Windows) is done; 5.2b (macOS) is open.
