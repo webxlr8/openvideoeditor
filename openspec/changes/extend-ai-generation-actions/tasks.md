@@ -20,7 +20,7 @@
       the result in design.md; verify by a stand-in contract test per endpoint built from those docs.
 - [x] 2.2 Implement `refs`, tag validation, uploads with the content-hash cache and lineage in `data.generated`; verify
       the two-references, missing-reference and upload-reused scenarios against a stand-in server.
-- [ ] 2.3 Implement preprocessing through range export (trimmed range, timeline span, downscale, transcode, cleanup);
+- [x] 2.3 Implement preprocessing through range export (trimmed range, timeline span, downscale, transcode, cleanup);
       verify the trimmed-range and timeline-span scenarios by probing the uploaded files.
 - [ ] 2.4 Implement price rules, the spend ledger and budgets with the confirmation rule; verify unit tests per price
       rule and the agent-over-budget and ledger scenarios.

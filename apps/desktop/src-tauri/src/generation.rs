@@ -272,7 +272,8 @@ fn apply_to(app: &AppHandle, bundle: &Path, ops: Vec<ove_core::ops::Op>, summary
 }
 
 fn run(app: &AppHandle, bundle: &Path, mut job: Job, keys: &dyn KeyStore) {
-    let res = ove_generate::execute(bundle, &mut job, keys, &|| false);
+    let prep = ove_tools::tools::ai_prep::preparer();
+    let res = ove_generate::execute_with(bundle, &mut job, keys, &|| false, prep.as_ref());
     match res {
         Ok(()) => {
             let rel = job.output.clone().unwrap_or_default();

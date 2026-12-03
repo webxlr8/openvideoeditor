@@ -488,7 +488,8 @@ pub fn run_job(
 ) -> Result<Job, Fail> {
     let mut job =
         ove_generate::job::load(bundle, id).ok_or_else(|| Fail::new("job.notFound", format!("no job {id}")))?;
-    let res = ove_generate::execute(bundle, &mut job, keys, &|| false);
+    let prep = crate::tools::ai_prep::preparer();
+    let res = ove_generate::execute_with(bundle, &mut job, keys, &|| false, prep.as_ref());
     let actor = job.actor.clone();
     match res {
         Ok(()) => {
