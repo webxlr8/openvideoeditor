@@ -15,6 +15,7 @@ mod frame;
 mod probe;
 pub mod proxy;
 pub mod skim;
+pub mod stages;
 pub mod timecode;
 pub mod tonemap;
 mod util;

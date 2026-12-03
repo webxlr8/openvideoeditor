@@ -4722,8 +4722,11 @@ dependencies = [
  "libc",
  "ove-core",
  "ove-guard",
+ "ring",
+ "schemars 0.8.22",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
@@ -4735,6 +4738,7 @@ name = "ove-gpu"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "mimalloc",
  "ove-core",
  "ove-media",
  "ove-render",
@@ -4802,6 +4806,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

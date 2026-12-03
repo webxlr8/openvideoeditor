@@ -173,6 +173,8 @@ export interface MockControl {
   feedbackDrafts: FeedbackDraft_Serialize[];
   /** Settings → Generation: the most one agent session may spend (USD). */
   spendCap: number;
+  /** The open project's generation budget (USD); unset: none (extend-ai-generation-actions D5). */
+  projectBudget?: number | null;
   /** What a simulated agent session has spent, and the answers given to its price cards. */
   spend: { spentUsd: number; answers: Record<string, boolean>; refused: string[] };
   /** Simulates an agent asking to spend (the control method `confirm_spend`): over the cap it is refused without a
@@ -736,6 +738,7 @@ function createMock(): {
     error: null;
     estimateUsd: number;
     createdAt: number;
+    awaiting?: { reasons: string[] } | null;
   }[] = [];
   const genCatalog = () => ({
     models: [
@@ -749,6 +752,9 @@ function createMock(): {
         aspects: ["16:9", "9:16", "1:1"],
         default: true,
         price: { per: "image", usd: 0.025 },
+        priceAsOf: "2026-11-11",
+        caps: { maxImages: 1 },
+        modes: [{ mode: "text" }, { mode: "references" }],
       },
       {
         id: "fal:kling-2.1",
@@ -760,6 +766,50 @@ function createMock(): {
         aspects: ["16:9", "9:16", "1:1"],
         default: true,
         price: { per: "second", usd: 0.056 },
+        priceAsOf: "2026-11-11",
+        modes: [{ mode: "text" }, { mode: "firstFrame" }],
+      },
+      {
+        id: "fal:kling-2.1-pro",
+        provider: "fal",
+        kind: "video",
+        label: "Kling 2.1 Pro (first and last frame)",
+        durations: [5, 10],
+        maxSeconds: 10,
+        aspects: ["16:9", "9:16", "1:1"],
+        default: false,
+        price: { per: "second", usd: 0.098 },
+        priceAsOf: "2026-12-03",
+        actions: ["transition"],
+        modes: [{ mode: "firstFrame" }, { mode: "firstLast" }],
+      },
+      {
+        id: "fal:vidu-q1-references",
+        provider: "fal",
+        kind: "video",
+        label: "Vidu Q1 (reference images)",
+        durations: [5],
+        maxSeconds: 5,
+        aspects: ["16:9", "9:16", "1:1"],
+        default: false,
+        price: { per: "second", usd: 0.08 },
+        priceAsOf: "2026-12-03",
+        caps: { maxImages: 7 },
+        modes: [{ mode: "references" }],
+      },
+      {
+        id: "fal:topaz-upscale",
+        provider: "fal",
+        kind: "video",
+        label: "Topaz video upscale",
+        durations: [],
+        maxSeconds: 0,
+        aspects: [],
+        default: false,
+        price: { per: "second", usd: 0.08 },
+        priceAsOf: "2026-12-03",
+        actions: ["upscale"],
+        modes: [{ mode: "sourceVideo" }],
       },
       {
         id: "elevenlabs:multilingual-v2",
@@ -824,6 +874,17 @@ function createMock(): {
       hasKey: genKeys.has(provider),
       source: genKeys.has(provider) ? "keychain" : null,
     })),
+  });
+  let catalogSettingsState: generated.ModelCatalogSettings = { refresh: false, url: "", file: "", trustedKeys: [] };
+  const catalogView = (): generated.ModelCatalogView => ({
+    settings: catalogSettingsState,
+    defaultUrl: "",
+    releaseKeys: 0,
+    models: genCatalog().models.length,
+    priceAsOf: "2026-11-11",
+    lastCheckMs: 0,
+    lastResult: "",
+    source: "",
   });
   const control: MockControl = {
     rects: [],
@@ -2882,6 +2943,23 @@ function createMock(): {
       control.spendCap = Math.round(usd * 100) / 100;
       return ok(control.spendCap);
     },
+    // Model catalog settings (extend-ai-generation-actions 1.4): refresh off, no address, no release key.
+    catalogSettings: () => ok(catalogView()),
+    setCatalogSettings: (settings: generated.ModelCatalogSettings) => {
+      track(`setCatalogSettings:${settings.refresh}`);
+      if (settings.url && !/^https:\/\//.test(settings.url))
+        return fail("invalid_argument", "The catalog address must start with https://");
+      catalogSettingsState = { ...settings };
+      return ok(catalogView());
+    },
+    refreshCatalog: () => {
+      track("refreshCatalog");
+      return ok(
+        catalogSettingsState.url || catalogSettingsState.file
+          ? "the catalog was not used: the signature does not match a trusted key"
+          : "no catalog address or file is set; the embedded catalog is in use",
+      );
+    },
     // Generation (change 14): a catalog, keys in memory, jobs that finish after a moment.
     generationCatalog: () => Promise.resolve(JSON.stringify(genCatalog())),
     setProviderKey: (provider: string, key: string) => {
@@ -2913,7 +2991,29 @@ function createMock(): {
         prompt: string;
         duration?: number | null;
         start?: number | null;
+        action?: { kind: string; itemId: string } | null;
       };
+      if (r.action) {
+        const it = findItem(r.action.itemId);
+        if (!it) return fail("invalid_argument", `there is no item ${r.action.itemId}`);
+        const secs = Math.max(0, (it.end ?? 0) - (it.start ?? 0));
+        const est = Math.round(0.08 * secs * 1000) / 1000;
+        const budget = control.projectBudget ?? null;
+        const spent = genJobs.filter((j) => j.status !== "failed" && j.status !== "cancelled" && !j.awaiting).reduce((a, j) => a + j.estimateUsd, 0);
+        const over = budget != null && spent + est > budget + 1e-9 ? [`the project's spend would be $${(spent + est).toFixed(2)}, above its budget of $${budget.toFixed(2)}`] : [];
+        return ok(
+          JSON.stringify({
+            kind: "video",
+            seconds: secs,
+            estimateUsd: est,
+            trackId: it.trackId,
+            start: it.start,
+            itemId: "preview",
+            model: { id: "fal:topaz-upscale", label: "Topaz video upscale", provider: "fal", priceAsOf: "2026-12-03" },
+            budget: { over, projectSpentUsd: spent, projectBudgetUsd: budget },
+          }),
+        );
+      }
       if (!r.prompt?.trim())
         return fail("invalid_argument", "the prompt is empty");
       const audio = kind === "voice" || kind === "music" || kind === "sfx";
@@ -2950,7 +3050,25 @@ function createMock(): {
         prompt: string;
         start?: number | null;
         duration?: number | null;
+        action?: { kind: string; itemId: string; replace?: boolean } | null;
       };
+      if (r.action) {
+        track(`startAction:${r.action.kind}:${r.action.itemId}${r.action.replace ? ":replace" : ""}`);
+        if (!genKeys.has("fal")) return fail("unsupported", "Add your fal.ai API key in Settings → API keys first.");
+        const job = {
+          id: `g_${++seq}`,
+          kind: "video",
+          model: "fal:topaz-upscale",
+          request: r,
+          status: "running",
+          progress: 0.1,
+          error: null,
+          estimateUsd: 0.32,
+          createdAt: Date.now(),
+        };
+        genJobs.unshift(job);
+        return ok(JSON.stringify(job));
+      }
       const audio = kind === "voice" || kind === "music" || kind === "sfx";
       const provider = audio ? "elevenlabs" : "fal";
       if (!genKeys.has(provider))
@@ -3003,6 +3121,87 @@ function createMock(): {
       return ok(JSON.stringify(job));
     },
     generationJobs: () => ok(JSON.stringify(genJobs)),
+    clipActions: (itemId: string) => {
+      const it = findItem(itemId);
+      if (!it) return fail("invalid_argument", `there is no item ${itemId}`);
+      const table: [string, string, string[]][] = [
+        ["upscale", "Upscale", ["video"]],
+        ["reframe", "Reframe / extend", ["video"]],
+        ["lipsync", "Lip sync", ["video"]],
+        ["edit", "Edit with a prompt", ["video"]],
+        ["rerun", "Rerun", ["video", "image", "audio"]],
+        ["enhance", "Enhance draft", ["video", "image"]],
+        ["v2sfx", "Sound effects for this clip", ["video"]],
+        ["v2music", "Music for this clip", ["video"]],
+        ["dub", "Dub", ["video", "audio"]],
+        ["cleanup", "Clean up voice", ["video", "audio"]],
+        ["voicechange", "Change voice", ["video", "audio"]],
+        ["voiceclone", "Clone this voice", ["video", "audio"]],
+      ];
+      const needs = (a: string[]) =>
+        a.length === 1 ? "needs a video clip" : a.length === 2 && a[1] === "audio" ? "needs a clip with sound" : "needs a video, image or audio clip";
+      return ok(
+        JSON.stringify(
+          table.map(([kind, label, accepts]) => {
+            const reason = !accepts.includes(it.kind)
+              ? needs(accepts)
+              : kind === "rerun" || kind === "enhance"
+                ? "the clip was not generated"
+                : undefined;
+            return { kind, label, available: !reason, reason, models: kind === "upscale" ? ["fal:topaz-upscale"] : [`fal:${kind}`] };
+          }),
+        ),
+      );
+    },
+    answerWaitingGeneration: (id: string, approve: boolean) => {
+      track(`answerWaitingGeneration:${id}:${approve}`);
+      const j = genJobs.find((x) => x.id === id);
+      if (!j?.awaiting) return fail("invalid_argument", "That job is not waiting for confirmation.");
+      j.awaiting = null;
+      if (approve) j.status = "running";
+      else {
+        j.status = "cancelled";
+        j.error = "declined: the person did not confirm this spend" as unknown as null;
+      }
+      emit("generation-updated", JSON.stringify(j));
+      return ok(JSON.stringify(j));
+    },
+    generationLedger: () => {
+      if (!project) return ok(JSON.stringify({ project: null, entries: [] }));
+      const entries = genJobs.map((j) => ({
+        jobId: j.id,
+        kind: j.kind,
+        model: j.model,
+        status: j.awaiting ? "needsConfirmation" : j.status === "succeeded" ? "done" : j.status,
+        estimateUsd: j.estimateUsd,
+        by: "you",
+        createdAt: j.createdAt,
+      }));
+      const spent = entries.filter((e) => ["done", "queued", "running"].includes(e.status)).reduce((a, e) => a + e.estimateUsd, 0);
+      return ok(
+        JSON.stringify({
+          project: project.name,
+          entries,
+          spentUsd: Math.round(spent * 1000) / 1000,
+          notBilledUsd: 0,
+          budgetUsd: control.projectBudget ?? null,
+          sessionCapUsd: control.spendCap,
+          usage: [{ provider: "fal.ai", url: "https://fal.ai/dashboard/usage-billing" }],
+        }),
+      );
+    },
+    setProjectBudget: (v: number | null) => {
+      track(`setProjectBudget:${v}`);
+      if (v != null && (!Number.isFinite(v) || v < 0)) return fail("invalid_argument", "A project budget is an amount from $0 to $100,000.");
+      control.projectBudget = v == null ? null : Math.round(v * 100) / 100;
+      return ok(control.projectBudget);
+    },
+    cloneVoiceFromClip: (itemId: string, name: string, consent: boolean) => {
+      track(`cloneVoiceFromClip:${itemId}:${consent}`);
+      if (!consent)
+        return fail("invalid_argument", "Cloning a voice needs your confirmation that you have the right to use this voice; nothing was uploaded.");
+      return ok(JSON.stringify({ id: "v_clip_clone", name }));
+    },
     cancelGeneration: (id: string) => {
       const j = genJobs.find((x) => x.id === id);
       if (j && j.status === "running") j.status = "cancelled";

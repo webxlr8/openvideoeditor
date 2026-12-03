@@ -211,6 +211,7 @@ impl ViewerThread {
     fn handle(&mut self, msg: ViewerMsg) {
         match msg {
             ViewerMsg::Frame(frame, transfer) => {
+                let started = Instant::now();
                 self.ensure_renderer();
                 if let Some(r) = self.renderer.as_mut()
                     && let Err(e) = r.recover_if_lost(None).and_then(|_| r.upload_with_transfer(&frame, transfer))
@@ -233,6 +234,8 @@ impl ViewerThread {
                 self.last_frame = Some(frame);
                 self.last_transfer = transfer;
                 self.present();
+                // Stage timings (`OVE_STAGE_TIMINGS=1`): the frame's upload to the viewer and its present.
+                ove_render::stages::record(ove_render::stages::Stage::Present, started.elapsed().as_secs_f64() * 1e3);
             }
             ViewerMsg::Rect(rect) => {
                 self.rect = rect;

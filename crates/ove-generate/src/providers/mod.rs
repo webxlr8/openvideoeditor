@@ -278,6 +278,26 @@ pub fn run(model: &Model, req: &Request, aspect: &str, r: &mut Run) -> Result<Ou
     }
 }
 
+/// Runs one request whose inputs are resolved already (uploaded references, prepared source clips).
+pub fn run_with(
+    model: &Model,
+    req: &Request,
+    aspect: &str,
+    inputs: &crate::build::Inputs,
+    r: &mut Run,
+) -> Result<Output> {
+    ove_guard::register_secret(r.key);
+    match model.provider {
+        Provider::Fal => {
+            let remote = fal::submit_with(model, req, aspect, inputs, r.key, crate::now())?;
+            fal::wait(model, &remote, r)
+        }
+        Provider::OpenAi => openai::run_with(model, req, aspect, inputs, r),
+        Provider::ElevenLabs => elevenlabs::run_with(model, req, inputs, r),
+        Provider::Pexels => Err(GenError::new("model.kind", "Pexels has stock media to search, not models to run")),
+    }
+}
+
 /// Tries a key with a free request that only lists something (OpenAI's models, the ElevenLabs account's voices,
 /// one curated Pexels photo).
 /// `Ok(false)`: the provider has no such request (fal.ai), so the key is checked on first use.

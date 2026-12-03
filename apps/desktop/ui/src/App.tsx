@@ -33,6 +33,7 @@ import { useOnboarding } from "./onboarding/useOnboarding";
 import { Welcome } from "./onboarding/Welcome";
 import { afterImport, markAspectChosen } from "./workspace/Aspect";
 import { SpendCards } from "./spend/SpendCard";
+import { AiActionHost } from "./ai/AiActionHost";
 import { FeedbackQueue } from "./feedback/FeedbackQueue";
 import { FeedbackDialog } from "./Support";
 import { WhatsNewSlides, useWhatsNew } from "./whatsNew/WhatsNewSlides";
@@ -743,6 +744,7 @@ export function App() {
       )}
       {/* An agent asks to spend: the person approves or declines the price. */}
       <SpendCards />
+      <AiActionHost />
       {feedbackOpen && (
         <FeedbackQueue onClose={() => setFeedbackOpen(false)} onError={showError} />
       )}

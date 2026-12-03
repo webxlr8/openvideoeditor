@@ -1,0 +1,307 @@
+{
+  "flux-dev default": {
+    "estimateUsd": 0.025,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/fal-ai/flux/dev",
+        "body": {
+          "prompt": "a lighthouse",
+          "image_size": "landscape_16_9",
+          "num_images": 1,
+          "output_format": "png"
+        }
+      }
+    ]
+  },
+  "flux-dev seed negative portrait": {
+    "estimateUsd": 0.025,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/fal-ai/flux/dev",
+        "body": {
+          "prompt": "a fox",
+          "seed": 42,
+          "negative_prompt": "blur",
+          "image_size": "portrait_16_9",
+          "num_images": 1,
+          "output_format": "png"
+        }
+      }
+    ]
+  },
+  "flux-dev reference square": {
+    "estimateUsd": 0.025,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/fal-ai/flux/dev",
+        "body": {
+          "prompt": "the same fox",
+          "image_size": "square_hd",
+          "num_images": 1,
+          "output_format": "png",
+          "image_url": "data:image/png;base64,iVBORw0KGgotZmFrZS1wbmctYnl0ZXMtZm9yLXRlc3RzLTAxMjM0NTY3ODk="
+        }
+      }
+    ]
+  },
+  "flux-schnell 4:3": {
+    "estimateUsd": 0.003,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/fal-ai/flux/schnell",
+        "body": {
+          "prompt": "a quick sketch",
+          "image_size": "landscape_4_3",
+          "num_images": 1,
+          "output_format": "png"
+        }
+      }
+    ]
+  },
+  "flux-schnell 3:4": {
+    "estimateUsd": 0.003,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/fal-ai/flux/schnell",
+        "body": {
+          "prompt": "a tall sketch",
+          "image_size": "portrait_4_3",
+          "num_images": 1,
+          "output_format": "png"
+        }
+      }
+    ]
+  },
+  "imagen4": {
+    "estimateUsd": 0.04,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/fal-ai/imagen4/preview",
+        "body": {
+          "prompt": "a city at night",
+          "aspect_ratio": "16:9"
+        }
+      }
+    ]
+  },
+  "imagen4 reference seed": {
+    "estimateUsd": 0.04,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/fal-ai/imagen4/preview",
+        "body": {
+          "prompt": "again",
+          "seed": 7,
+          "aspect_ratio": "1:1",
+          "image_url": "data:image/png;base64,iVBORw0KGgotZmFrZS1wbmctYnl0ZXMtZm9yLXRlc3RzLTAxMjM0NTY3ODk="
+        }
+      }
+    ]
+  },
+  "gpt-image-1 square": {
+    "estimateUsd": 0.04,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/v1/images/generations",
+        "body": {
+          "model": "gpt-image-1",
+          "prompt": "a poster",
+          "size": "1024x1024",
+          "n": 1
+        }
+      }
+    ]
+  },
+  "gpt-image-1 portrait": {
+    "estimateUsd": 0.04,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/v1/images/generations",
+        "body": {
+          "model": "gpt-image-1",
+          "prompt": "a tall poster",
+          "size": "1024x1536",
+          "n": 1
+        }
+      }
+    ]
+  },
+  "gpt-image-1 landscape": {
+    "estimateUsd": 0.04,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/v1/images/generations",
+        "body": {
+          "model": "gpt-image-1",
+          "prompt": "a wide poster",
+          "size": "1536x1024",
+          "n": 1
+        }
+      }
+    ]
+  },
+  "kling text default": {
+    "estimateUsd": 0.28,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/fal-ai/kling-video/v2.1/master/text-to-video",
+        "body": {
+          "prompt": "waves on rocks",
+          "duration": "5",
+          "aspect_ratio": "16:9"
+        }
+      }
+    ]
+  },
+  "kling first frame 10s": {
+    "estimateUsd": 0.56,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/fal-ai/kling-video/v2.1/standard/image-to-video",
+        "body": {
+          "prompt": "slow push in",
+          "seed": 3,
+          "negative_prompt": "text",
+          "image_url": "data:image/png;base64,iVBORw0KGgotZmFrZS1wbmctYnl0ZXMtZm9yLXRlc3RzLTAxMjM0NTY3ODk=",
+          "duration": "10",
+          "aspect_ratio": "9:16"
+        }
+      }
+    ]
+  },
+  "veo3 text": {
+    "estimateUsd": 3.2,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/fal-ai/veo3/fast",
+        "body": {
+          "prompt": "a drummer",
+          "duration": "8s",
+          "aspect_ratio": "16:9"
+        }
+      }
+    ]
+  },
+  "veo3 first frame": {
+    "estimateUsd": 3.2,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/fal-ai/veo3/fast/image-to-video",
+        "body": {
+          "prompt": "the drummer plays",
+          "image_url": "data:image/png;base64,iVBORw0KGgotZmFrZS1wbmctYnl0ZXMtZm9yLXRlc3RzLTAxMjM0NTY3ODk=",
+          "duration": "8s",
+          "aspect_ratio": "9:16"
+        }
+      }
+    ]
+  },
+  "voice default": {
+    "estimateUsd": 0.006,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/v1/text-to-speech/abcdefghijklmnopqrst?output_format=mp3_44100_128",
+        "body": {
+          "text": "Welcome to the show.",
+          "model_id": "eleven_multilingual_v2",
+          "voice_settings": {
+            "stability": 0.5,
+            "similarity_boost": 0.75,
+            "style": 0.0
+          }
+        }
+      }
+    ]
+  },
+  "voice v3 settings": {
+    "estimateUsd": 0.004,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/v1/text-to-speech/zyxwvutsrqponmlkjihg?output_format=mp3_44100_128",
+        "body": {
+          "text": "Hello again.",
+          "model_id": "eleven_v3",
+          "voice_settings": {
+            "stability": 0.2,
+            "similarity_boost": 0.75,
+            "style": 0.4,
+            "speed": 1.2
+          }
+        }
+      }
+    ]
+  },
+  "music": {
+    "estimateUsd": 0.12,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/v1/music?output_format=mp3_44100_128",
+        "body": {
+          "prompt": "calm piano",
+          "music_length_ms": 12000,
+          "model_id": "music_v1",
+          "force_instrumental": true
+        }
+      }
+    ]
+  },
+  "music long": {
+    "estimateUsd": 3.0,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/v1/music?output_format=mp3_44100_128",
+        "body": {
+          "prompt": "an anthem",
+          "music_length_ms": 600000,
+          "model_id": "music_v1",
+          "force_instrumental": false
+        }
+      }
+    ]
+  },
+  "sfx": {
+    "estimateUsd": 0.016,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/v1/sound-generation?output_format=mp3_44100_128",
+        "body": {
+          "text": "door creak",
+          "prompt_influence": 0.3,
+          "duration_seconds": 4.0
+        }
+      }
+    ]
+  },
+  "sfx no duration": {
+    "estimateUsd": 0.02,
+    "calls": [
+      {
+        "method": "POST",
+        "target": "/v1/sound-generation?output_format=mp3_44100_128",
+        "body": {
+          "text": "thunder",
+          "prompt_influence": 0.3
+        }
+      }
+    ]
+  }
+}

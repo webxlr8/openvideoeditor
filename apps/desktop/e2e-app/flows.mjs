@@ -2261,6 +2261,76 @@ export const FLOWS = [
   },
 
   {
+    // extend-ai-generation-actions task 5.2a (Windows, stand-in provider): an MCP agent upscales a clip within the
+    // session's budget (price card, then a take above the clip); a second action over the budget waits, with nothing
+    // placed or sent, until the person confirms it in the Generate panel.
+    name: "ai actions: an agent's upscale within budget lands as a take; one over budget waits for the person in the app",
+    timeoutMs: 6 * 60 * 1000,
+    async run(ctx) {
+      const { app, fal } = ctx;
+      fal.finish();
+      const project = "AI Actions E2E";
+      await newProject(app, project);
+      const mcp = startMcp(ctx, ["--project", project]);
+      try {
+        await mcp.request("initialize", {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "e2e-agent", version: "1.0" },
+        });
+        const added = await mcp.call("add_media", { paths: [ctx.media.video] });
+        assert.equal(added.isError, false, JSON.stringify(added));
+        const clip = await app.waitFor(async () => (await app.project()).items.find((i) => i.kind === "video"), "the clip on the timeline");
+        const args = { action: "upscale", item: clip.id };
+        const q1 = await mcp.call("ai_clip_action", args);
+        assert.equal(q1.isError, false, JSON.stringify(q1));
+        const estimate = q1.structuredContent.estimateUsd;
+        // The session's budget fits one upscale of the clip, not two.
+        await app.invoke("set_spend_cap", { usd: Math.ceil(estimate * 150) / 100 });
+        const postsBefore = fal.posts();
+
+        // 1. Within budget: the person approves the price card; the take fills on the lane above.
+        const approved = mcp.call("ai_clip_action", { ...args, confirm: q1.structuredContent.quoteId });
+        await app.find("spend-card", 30000);
+        await app.click("spend-approve");
+        const r1 = await approved;
+        assert.equal(r1.isError, false, JSON.stringify(r1));
+        const take = await app.waitFor(async () => {
+          const it = await detail(app, r1.structuredContent.itemId).catch(() => null);
+          return it && !it.pending && it.mediaItemId ? it : null;
+        }, "the take to be filled", 120000);
+        assert.notEqual(take.trackId, clip.trackId, "the take is on its own lane");
+        assert.equal(fal.posts(), postsBefore + 1, "one submission");
+        ctx.log(`    within budget: take ${take.id} on ${take.trackId}, $${estimate}`);
+
+        // 2. Over budget: no price card, nothing placed or sent; the agent is told it waits.
+        const q2 = await mcp.call("ai_clip_action", args);
+        assert.equal(q2.structuredContent.needsConfirmation, true, JSON.stringify(q2));
+        const rev = (await app.project()).rev;
+        const r2 = await mcp.call("ai_clip_action", { ...args, confirm: q2.structuredContent.quoteId });
+        assert.equal(r2.structuredContent.status, "needsConfirmation", JSON.stringify(r2));
+        assert.equal(await app.exists("spend-card"), false, "no price card for an over-budget request");
+        assert.equal(fal.posts(), postsBefore + 1, "nothing sent while it waits");
+        assert.equal((await app.project()).rev, rev, "nothing placed while it waits");
+
+        // The person confirms it in the Generate panel; it runs and fills a take.
+        await app.click("rail-generate");
+        await app.find("gen-job-waiting", 30000);
+        await app.click("gen-approve");
+        const jobId = r2.structuredContent.jobId;
+        await app.waitFor(async () => {
+          const st = await mcp.call("generation_status", { id: jobId });
+          return st.structuredContent.status === "succeeded" ? st : null;
+        }, "the confirmed job to finish", 120000);
+        assert.equal(fal.posts(), postsBefore + 2, "sent once the person confirmed");
+        ctx.log(`    over budget: ${r2.structuredContent.overBudget.join("; ")}; confirmed in the app`);
+      } finally {
+        mcp.close();
+      }
+    },
+  },
+
+  {
     // unify-agent-tool-layer task 7.1.
     name: "feedback: an agent's send_feedback appears in Help > Feedback to edit, copy and delete; no network request",
     timeoutMs: 3 * 60 * 1000,
@@ -3644,6 +3714,56 @@ export const FLOWS = [
       } finally {
         await app.invoke("set_gpu_compositing", { enabled: was.gpuEnabled !== false });
       }
+    },
+  },
+
+  {
+    // add-gpu-compositor-and-scopes, Results "Preview and export performance": the timeline preview of a 4K clip,
+    // parked after 10 s idle (decoders closed), plays again without dropping frames from 1 s after the resume.
+    name: "idle park resume: a 4K timeline preview parked after 10 s idle plays without drops from 1 s after resume",
+    timeoutMs: 10 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const ffmpeg = process.env.OVE_FIXTURE_FFMPEG || which("ffmpeg");
+      assert.ok(ffmpeg, "a full ffmpeg is needed to make the 4K clip: set OVE_FIXTURE_FFMPEG");
+      const dir = path.join(ctx.work, "idle-park");
+      fs.mkdirSync(dir, { recursive: true });
+      // 4K60 with a 2 s keyframe interval, as cameras record; the timeline plays it at 30 fps.
+      const clip = path.join(dir, "UHD 4K60.mp4");
+      if (!fs.existsSync(clip)) {
+        execFileSync(ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=3840x2160:r=60", "-t", "24", "-c:v", "libx264", "-preset", "veryfast", "-g", "120", "-pix_fmt", "yuv420p", clip]);
+      }
+      await newProject(app, "Idle park E2E");
+      const view = await importWithButton(ctx, [clip]);
+      assert.ok(view.items.some((i) => i.kind === "video"), "the clip is on the timeline");
+      const rounds = [];
+      for (const at of [2, 8, 14]) {
+        await app.invoke("transport", { command: { kind: "seekFrame", frame: at * 30 } });
+        // Left alone past the park timeout (10 s); the log says when it parked.
+        const parkedBefore = logRecords(app.info.logDir).filter((r) => /timeline preview parked/.test(r)).length;
+        await app.waitFor(
+          async () => (logRecords(app.info.logDir).filter((r) => /timeline preview parked/.test(r)).length > parkedBefore ? true : null),
+          "the idle preview to park",
+          30000,
+          500,
+        );
+        const d0 = await app.invoke("diagnostics");
+        await app.click("play");
+        await sleep(1000);
+        const d1 = await app.invoke("diagnostics");
+        await sleep(6000);
+        const d2 = await app.invoke("diagnostics");
+        await app.invoke("transport", { command: { kind: "pause" } });
+        const first = d1.droppedFrames - d0.droppedFrames;
+        const after = d2.droppedFrames - d1.droppedFrames;
+        const shown = d2.viewer.presentedFrames - d1.viewer.presentedFrames;
+        rounds.push({ at, first, after, shown, av: d2.avOffsetMs });
+        ctx.log(`    resume at ${at} s: dropped ${first} in the first second, ${after} from 1 s to 7 s (${shown} presented); A/V offset ${d2.avOffsetMs ?? "?"} ms; ${d2.decodePath}`);
+      }
+      const resumes = logRecords(app.info.logDir).filter((r) => /resumed: (first frame|playing)/.test(r));
+      for (const r of resumes.slice(-6)) ctx.log(`    ${r.replace(/^.*?(timeline preview resumed)/, "$1").slice(0, 120)}`);
+      assert.deepEqual(rounds.filter((r) => r.after !== 0), [], "no frame dropped from 1 s after a resume");
+      assert.ok(rounds.every((r) => r.shown >= 170), `about 30 frames a second presented: ${JSON.stringify(rounds)}`);
     },
   },
 

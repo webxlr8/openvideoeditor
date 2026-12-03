@@ -3,9 +3,10 @@
 //! `POST /v1/voices/add` (multipart). Generation returns MP3 bytes.
 
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{GenError, Output, Result, Run, agent, base, download_to, http_error};
+use crate::build::{self, Inputs};
 use crate::catalog::{Kind, Model};
 use crate::job::Request;
 
@@ -161,38 +162,28 @@ pub fn resolve_voice(key: &str, q: Option<&str>) -> Result<(String, String)> {
 }
 
 pub fn run(model: &Model, req: &Request, r: &mut Run) -> Result<Output> {
+    run_with(model, req, &Inputs::default(), r)
+}
+
+/// Runs a catalog mode: the voice (when the endpoint names one) is resolved first, then the body is posted as JSON
+/// and the reply is the audio file.
+pub fn run_with(model: &Model, req: &Request, inputs: &Inputs, r: &mut Run) -> Result<Output> {
     let root = base("OVE_ELEVENLABS_URL", "https://api.elevenlabs.io");
     (r.progress)(Some(0.1), None);
-    let (url, body, details) = match model.kind {
-        Kind::Voice => {
-            let (id, name) = resolve_voice(r.key, req.voice.as_deref())?;
-            let mut settings = json!({"stability": req.stability.unwrap_or(0.5), "similarity_boost": 0.75, "style": req.style.unwrap_or(0.0)});
-            if let Some(s) = req.speed {
-                settings["speed"] = json!(s.clamp(0.7, 1.2));
-            }
-            (
-                format!("{root}/v1/text-to-speech/{id}"),
-                json!({"text": req.prompt, "model_id": model.remote, "voice_settings": settings}),
-                json!({"voiceId": id, "voice": name}),
-            )
-        }
-        Kind::Sfx => {
-            let mut b = json!({"text": req.prompt, "prompt_influence": 0.3});
-            if let Some(d) = req.duration {
-                b["duration_seconds"] = json!(d.clamp(0.5, 30.0));
-            }
-            (format!("{root}/v1/sound-generation"), b, json!({}))
-        }
-        Kind::Music => {
-            let ms = (req.duration.unwrap_or(30.0).clamp(3.0, 600.0) * 1000.0).round() as i64;
-            (
-                format!("{root}/v1/music"),
-                json!({"prompt": req.prompt, "music_length_ms": ms, "model_id": model.remote, "force_instrumental": req.instrumental}),
-                json!({"lengthMs": ms}),
-            )
-        }
-        _ => return Err(GenError::new("model.kind", "ElevenLabs models here make voice, music and sound effects")),
-    };
+    let mode = build::select(model, inputs)?;
+    let mut extra = Map::new();
+    let mut details = json!({});
+    if mode.endpoint.contains("{voice}") || model.kind == Kind::Voice {
+        let (id, name) = resolve_voice(r.key, req.voice.as_deref())?;
+        details = json!({"voiceId": id, "voice": name});
+        extra.insert("voice".into(), id.into());
+    }
+    let c = build::call(model, req, "", inputs, &extra)?;
+    if let Some(ms) = c.body.get("music_length_ms") {
+        details = json!({"lengthMs": ms});
+    }
+    let url = super::openai::url(&root, &c.endpoint);
+    let body = c.body;
     let resp = agent()
         .post(&url)
         .set("xi-api-key", r.key)

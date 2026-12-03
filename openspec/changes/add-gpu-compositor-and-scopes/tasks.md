@@ -43,8 +43,10 @@
       defaults and with moved parameters, on the RTX 4070 and on WARP: design.md Results, Group 4.
 - [ ] 4.4a (Windows) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s
       for the four-layer project on the reference machines and record numbers in Results.
-      Status (open): needs the Windows reference laptop (Intel Iris Xe); on the worker PC (RTX 4070) the gate fails
-      (design.md Results, Group 7).
+      Status (open): needs the Windows reference laptop (Intel Iris Xe). On the worker PC (RTX 4070, a proxy) the gate
+      now passes: 0 of 1,811 frames dropped over 61 s in the built app (e2e), 0 of 1,804 in each of two 60 s runs of
+      the release build, whole frame 11.2-11.4 ms median and 20.7-20.9 ms p95 (design.md Results, "Preview and export
+      performance").
 - [ ] 4.4b (macOS) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s
       for the four-layer project on the reference machines and record numbers in Results.
 
@@ -69,15 +71,17 @@
 
 ## 7. Integration checks
 
-- [ ] 7.1a (Windows) Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a
+- [x] 7.1a (Windows) Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a
       green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers in design.md Results.
-      Status (open): the key sampler and the GPU backend work in the built app, but playback fails the gate: 58 ms per
-      frame and 1,197 of 1,200 frames dropped (design.md Results, Group 7).
+      Done (batch B-PERF): app e2e flow "gpu compositor" in the built app on Windows: the key colour sampled as one
+      revision, 61.1 s played with 1,811 frames presented and 0 dropped, the waveform and vectorscope updating (design.md
+      Results, "Preview and export performance").
 - [ ] 7.1b (macOS) Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a
       green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers in design.md Results.
 - [ ] 7.2a (Windows) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the
       CPU and GPU files match within the parity tolerance.
-      Status (open): measured on the worker PC (not a reference machine): GPU 0.05× realtime, so the speed gate fails;
-      the files match (design.md Results, Group 7).
+      Status (open): needs the reference machines. On the worker PC (a proxy) the release `ove export` takes 5.81-6.26 s
+      for 10 s at 2160 lines on the GPU (1.60-1.72× realtime) and 124 s on the CPU, SSIM 0.99595 between the files
+      (design.md Results, "Preview and export performance").
 - [ ] 7.2b (macOS) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the
       CPU and GPU files match within the parity tolerance.

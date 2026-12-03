@@ -84,6 +84,27 @@ tolerance. Otherwise the CPU backend is used and the diagnostics overlay says wh
 `ove render --backend` overrides. A device loss during preview falls back to the CPU and logs it. Export never changes
 backend in the middle of a job.
 
+### D10. Frame pipeline (batch B-PERF, 2026-12-03)
+Preview and export overlap their stages instead of running them one after the other.
+- Every video layer of playback and export decodes three frames ahead on its own thread (one-off frames still decode
+  on demand), with swscale slice threads for sources above 1080p. Frames a reader skips (a player catching up) are
+  decoded without being converted.
+- The renderer decodes a frame's media layers first and uploads them together: the GPU backend copies each picture
+  into a kept, mapped staging buffer on a thread of its own, and copies the buffers to textures inside the frame's
+  batch. A frame's passes are recorded in one command encoder and submitted once.
+- Export renders on its own thread and hands over frames still being read back (`Backend::read_later`); a second
+  thread converts them to the encoder's format; the encoder runs on the export's own thread. When the encoder takes
+  NV12, the GPU backend converts the frame to NV12 on the GPU (a third of the readback, no CPU conversion); the CPU
+  backend keeps swscale.
+- Compositor pixels are unchanged (the parity harness and the export goldens pass as before); a GPU export file
+  differs from a CPU one only by the NV12 conversion (SSIM 0.9959 against 0.9966 before).
+Alternatives considered: converting Y'CbCr to RGB on the GPU (uploads a third of the bytes, but changes every decoded
+pixel on both backends against the swscale reference); Media Foundation's hardware H.264 path (`hw_encoding`;
+measured: no faster per frame, 14 ms, so not taken and no new encoder path); dropping swscale's accurate rounding
+(about 4× faster conversion, but changes decoded pixels); smaller decode sizes for scaled-down layers (changes the look
+of effects on them); parallel `Queue::write_texture` calls (wgpu holds one lock for their copies, so they ran one
+after the other; hence the staging buffers).
+
 ## Risks / Trade-offs
 
 - [Driver bugs give wrong pixels on some GPUs] → startup self-test against the CPU reference; automatic CPU fallback;
@@ -92,6 +113,9 @@ backend in the middle of a job.
   diagnostics overlay and the nightly benchmark.
 - [Agents overfit to mean values in inspect_color] → report zones and percentiles; cap suggested op strength; detected
   by the mock-agent loop test (task 1.4).
+- [Frames decoded ahead hold memory during playback: 3 frames per layer, 8 MB each at 1080p] → the idle park and
+  the LRU trim close the decoders and their threads; detected by `tools/idle-memory.py` (it measures after the park)
+  and the frame budget test.
 - [IPC bandwidth for live scopes] → binned u8 arrays at 15 Hz; detected by measured IPC bytes per second in the
   diagnostics overlay.
 
@@ -354,3 +378,115 @@ ones change appearance once, which is the bug fix in fix-render-and-edit-correct
     backend 189.4 s (0.05× realtime), CPU backend 179 s (0.06×); SSIM between the two files 1.00000. The GPU backend
     does not speed the export up, so the time goes elsewhere (decoding, 4K scaling or the H.264 encoder of the LGPL
     build); not profiled here. The speed gate (≥ 1.5× realtime) fails.
+
+### Preview and export performance (Windows, batch B-PERF, 2026-12-03)
+
+- Machine: the Windows 11 worker PC (NVIDIA GeForce RTX 4070, driver 32.0.16.1088; Ryzen 9 5950X, 16 cores). It is
+  a proxy, not a reference machine, so 4.4a and 7.2a stay open whatever the numbers. Other workers build and run
+  app e2e suites on this PC; each figure says how loaded it was.
+- Project: the one of the app's "gpu compositor" flow (four 1080p30 H.264 layers: a graded base; a half-size layer
+  with tilt-shift; a half-size rotated layer with VHS and an item blur of 4; a full-frame green-screen plate with the
+  chroma key on top).
+- Stage timings: `ove_media::stages` (also debug `tracing` spans under the target `ove_stage`; the app logs them when
+  playback stops with `OVE_STAGE_TIMINGS=1`). "whole frame" is one renderer call, the overlay's "ms/frame"; work on
+  other threads adds up, so a stage's time per frame can be more than the frame's wall time. The composite stage
+  waits for the GPU only in the preview measurement (with timings on); in export it is the time to hand the work
+  over.
+- Headless method: `ove-gpu` `tests/perf_budget.rs` (`cargo test --release -p ove-gpu --test perf_budget -- --ignored
+  --nocapture --test-threads 1`, mimalloc as the shipped binaries). Export first, in a process that has rendered
+  nothing yet, 10 s at 2160 lines with the "YouTube 4K" preset (H.264 through Media Foundation, AAC) on each backend;
+  then the preview, 300 frames rendered one after another as the preview's render thread does (1080 lines on the GPU,
+  540 on the CPU). "Before" is commit d12c465 (the stage timings only) built the same way, run back to back with an
+  intermediate build of this batch (one other worker's rustc and app e2e running); "after" is the final run (no
+  rustc, one other worker's app e2e running).
+
+Preview, four 1080p layers (ms; whole frame median / p95, then each stage as mean per frame):
+
+| | GPU 1080p before | GPU 1080p after | CPU 540p before | CPU 540p after |
+|---|---|---|---|---|
+| whole frame (median / p95) | 43.7 / 49.2 | **10.3 / 14.6** | 63.0 / 75.1 | 44.3 / 49.5 |
+| frames per second (back to back) | 22.5 | 92.4 | 15.8 | 22.3 |
+| decode (4 layers, in FFmpeg's threads) | 0.3 | 0.8 | 0.4 | 0.8 |
+| scale to RGBA (4 layers) | 23.5, render thread | 33.7, read-ahead threads | 14.5 | 21.0, read-ahead threads |
+| waiting for decoded frames (render thread) | 23.9 | 0.0 | 14.9 | 0.0 |
+| upload (4 layers) | 2.1 | 3.5 | 0 | 0 |
+| composite (incl. waiting for the GPU) | 14.6 | 5.7 (GPU wait 4.3) | 48.3 | 44.7 |
+| readback | 3.8 | 1.7 | 0.1 | 0.2 |
+
+Export, 10 s at 2160 lines (wall time, then ms per frame):
+
+| | GPU before | GPU after | CPU before | CPU after |
+|---|---|---|---|---|
+| wall time | 38.2 s (0.26×) | **6.10 s (1.64×)** | 125.9 s | 113.2 s (99.2 s in an earlier run of this batch, nothing else running) |
+| decode (4 layers) | 0.7 | 1.6 | 0.6 | 1.0 |
+| scale to RGBA (4 layers) | 36.3, render thread | 45.0, read-ahead threads | 38.8 | 44.3, read-ahead threads |
+| waiting for decoded frames | 37.1 | 0.5 | 39.6 | 0.5 |
+| upload | 4.2 | 7.2 (staged, in parallel) | 0 | 0 |
+| composite | 42.3 | 4.1 (hand-over) | 346.6 | 376.4 |
+| readback | 10.6 | 0.1 (NV12 wait, converter thread) | 4.5 | 0 (shared buffer) |
+| colour conversion | 25.4, render thread | 7.9 (NV12 plane copy), converter thread | 22.8 | 5.4, converter thread |
+| encode | 5.4 | 17.6, export thread | 4.7 | 7.8 |
+| whole frame (render thread) | not measured | 14.0 | not measured | 376.9 |
+| SSIM GPU vs CPU file | 0.99660 | 0.99589 | | |
+
+- What cost the time before: on the render thread the four layers were decoded and converted one after another (24
+  ms a frame at 1080p, 37 ms at 2160p); every new GPU image was a CPU picture of the frame's size uploaded (33 MB at
+  2160p); every pass was its own submit (about 0.3 ms of CPU each); the blur made a 33/133 MB buffer per call and the
+  readback a mapped buffer per frame; export read back, converted and encoded on the render thread, and the
+  conversion was single-threaded (25 ms at 2160p). Shader cost was not the problem: back to back, tilt-shift takes
+  0.39 ms, the chroma key 0.50 ms and the blur 1.4 ms at 1080p (`tests/pass_costs.rs`); the 22 ms and 10.9 ms
+  measured per call in Group 4 were one submit and wait each.
+- What changed: design D10 (decode ahead per layer with slice-threaded conversion above 1080p, skipped frames not
+  converted; staged parallel uploads; one submit per frame; a fill pass instead of an uploaded picture; kept readback,
+  blur and staging buffers; export in three stages; NV12 converted on the GPU when the encoder takes it).
+- The export floor is now the encoder: Media Foundation's H.264 encoder takes 17–20 ms per 2160-line frame while the
+  other stages run (6 ms alone). Its hardware mode (`hw_encoding=1`) measured 14.4 ms per frame, no better, so it was
+  not taken (no new encoder path, no licence question). If a reference machine misses 1.5×, the options are fewer
+  CPU-heavy stages beside the encoder (Y'CbCr uploads with the conversion to RGB on the GPU, which changes decoded
+  pixels on both backends) or an encoder with less per-frame latency (a licence decision).
+- CPU preview at 540p stays below real time for this project (44 ms per frame): its compositing is the CPU effects
+  (tilt-shift, VHS, chroma key, blur), unchanged here. The GPU preview is the default when the self-test passes.
+
+Release build of the app and of `ove` (LTO, as shipped), the same project (kept from an app e2e run, 62 s):
+
+- Preview, 60 s played through the control link (`ove app play` / `pause`), `OVE_STAGE_TIMINGS=1`, no rustc running:
+  two runs, **1,804 frames presented and 0 dropped** in each; A/V offset 7.8 ms; whole frame median 11.4 / 11.2 ms,
+  p95 20.9 / 20.7 ms; composite 7.3 / 7.0 ms median (GPU wait 5.9 / 5.8), uploads 2.7 / 2.8, readback 1.3 / 1.3,
+  present 3.9 / 4.0 ms median. An earlier build (before the parallel uploads), three runs: 1 frame dropped in the
+  first (a rustc started during it), 0 in the next two.
+- Export through `ove export … --preset "YouTube 4K" --range 0-10` (each a new process, the export worker's
+  situation): GPU 6.26 s (one other worker's rustc running), 5.81 s and 6.12 s (another worker's app e2e running):
+  **1.60–1.72× realtime**; CPU 124.0 s (another worker's app e2e and cargo running); SSIM between the GPU and CPU files
+  0.99595.
+
+Built app with the app e2e suite (an optimized build with debug assertions on, the build the suite drives; release
+builds ignore its scripted dialogs), `OVE_STAGE_TIMINGS=1`, one other worker's rustc running:
+
+- "gpu compositor" (7.1a): GPU compositing after the self-test; the key colour sampled as one revision (0.067,
+  0.624, 0.192); **61.1 s played, 1,811 frames presented, 0 dropped**; the scopes followed playback (waveform frames
+  1 → 23 in 2 s, vectorscope 36); the viewer showed 1080 lines. Stage timings of that playback (median / p95):
+  composite 11.3 / 17.6 ms (GPU wait 6.4 / 13.5), uploads 4 × 2.1 ms, readback 2.3 / 4.3 ms, present 10.8 / 15.9 ms,
+  decode wait 0. Its 4K export through the app's export queue (`ove export --worker`, the same build): GPU 7.9 s.
+- Two app problems found and fixed on the way (both made the preview fall behind only in the app; before them the
+  flow presented 165–221 of about 1,810 frames):
+  - The colour panel's histogram rendered the timeline again for every playhead change with a new renderer (four
+    decoder opens and exact seeks per tick while playing): it now reads the frame the viewer presents
+    (`scopes::remember`) and renders only for a time the viewer does not show.
+  - A player that fell behind sent the source ahead, and each layer's read-ahead decoder then converted every frame
+    in between to RGBA (6 ms each): the decoders now drop frames that end before the requested time without
+    converting them (`VideoDecoder::next_frame_from`, `DecodeWorker::skip_before`).
+- "idle park resume" (new flow; a 4K60 clip with a 2 s keyframe interval in a 30 fps timeline, parked after 10 s idle,
+  played from 2, 8 and 14 s): **0 frames dropped in the first second and 0 from 1 s to 7 s** in every round (181
+  presented each); A/V offset 7.6–8.0 ms; first frame 68–74 ms after the request, playing 142–159 ms after it (the
+  4-frame queue filled). Headless (`a_resumed_4k_preview_keeps_up`, decoders closed as by the park, a 4K60 clip with
+  keyframes every 250 frames): first frame 0.4–1.3 s (the seek from the keyframe), then median 10.0–14.3 ms and p95
+  20.7–24.7 ms per frame; a player with a 4-frame lead drops none (before the slice threads: 27 / 46 ms).
+- Finding, not fixed here: queued exports (presets, the export dialog) do not pass the app's "GPU compositing"
+  setting to the worker, which chooses by itself (`auto`, the GPU here). So the flow's "CPU" export ran on the GPU too
+  (6.8 s, SSIM 1.00000 against the GPU file); the Group 7 figures (189 s GPU, 179 s CPU, SSIM 1.00000) may have been
+  the same backend twice. The CPU export is measured headless and with `ove export --backend cpu` instead.
+
+Budget tests (nightly, `gpu-parity` job): `preview_and_export_budgets` (GPU preview median ≤ 16 ms and p95 ≤ 33 ms;
+GPU export ≤ 6.7 s; CPU export ≤ 180 s, `OVE_PERF_CPU_EXPORT_S` on other machines; SSIM ≥ 0.99) and
+`a_resumed_4k_preview_keeps_up` (no simulated drop from 1 s after a resume). They fail on a hardware GPU when a budget
+is exceeded and only print on a software adapter.

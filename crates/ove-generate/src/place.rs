@@ -25,6 +25,9 @@ pub struct Plan {
     /// Placeholder (and track) ops: one revision.
     #[serde(skip)]
     pub ops: Vec<Op>,
+    /// The request as it will run: references by media id resolved to their files.
+    #[serde(skip)]
+    pub request: Request,
 }
 
 fn us(s: f64) -> i64 {
@@ -33,10 +36,15 @@ fn us(s: f64) -> i64 {
 
 /// Plans a request on `doc`: model, aspect, length, estimate, track and placeholder.
 pub fn plan(doc: &Document, kind: Kind, req: &Request, item_id: &str) -> Result<Plan, String> {
-    if req.prompt.trim().is_empty() {
+    if req.prompt.trim().is_empty() && req.action.is_none() {
         return Err("the prompt is empty".into());
     }
     let model = crate::catalog::find(req.model.as_deref(), kind)?;
+    let mut req = req.clone();
+    // Tags and limits are checked before anything is placed, uploaded or spent.
+    crate::refs::validate(&model, &req.prompt, &req.refs).map_err(|e| e.message)?;
+    crate::refs::attach_media(doc, &mut req.refs).map_err(|e| e.message)?;
+    let req = &req;
     let aspect = req.aspect.clone().unwrap_or_else(|| doc.project.aspect_ratio.clone());
     if !model.aspects.is_empty() && !model.aspects.contains(&aspect) {
         return Err(format!("{} supports aspect ratios {}; pass --aspect", model.label, model.aspects.join(", ")));
@@ -63,7 +71,15 @@ pub fn plan(doc: &Document, kind: Kind, req: &Request, item_id: &str) -> Result<
         return Err("the duration must be positive".into());
     }
     let chars = req.prompt.chars().count();
-    let estimate_usd = crate::catalog::estimate(&model, if kind == Kind::Image { 0.0 } else { seconds }, chars, 1);
+    let units = crate::spend::Units {
+        seconds: if kind == Kind::Image { 0.0 } else { seconds },
+        chars,
+        count: 1,
+        resolution: req.resolution.clone(),
+        audio_off: req.audio == Some(false),
+        draft: req.draft,
+    };
+    let estimate_usd = crate::spend::estimate(&model.price, &units);
 
     let mut ops = Vec::new();
     let audio = !matches!(kind, Kind::Image | Kind::Video);
@@ -114,7 +130,26 @@ pub fn plan(doc: &Document, kind: Kind, req: &Request, item_id: &str) -> Result<
             "pendingDescription": format!("Generating {} with {}: {}", kind.as_str(), model.label, req.prompt),
         }),
     });
-    Ok(Plan { kind, model, aspect, seconds, estimate_usd, track_id, start, item_id: item_id.into(), ops })
+    Ok(Plan {
+        kind,
+        model,
+        aspect,
+        seconds,
+        estimate_usd,
+        track_id,
+        start,
+        item_id: item_id.into(),
+        ops,
+        request: req.clone(),
+    })
+}
+
+/// Plans any job: an AI action on a clip ([`crate::actions::plan`]) or a generation from a prompt ([`plan`]).
+pub fn plan_job(doc: &Document, kind: Kind, req: &Request, item_id: &str) -> Result<Plan, String> {
+    match &req.action {
+        Some(_) => crate::actions::plan(doc, kind, req, item_id),
+        None => plan(doc, kind, req, item_id),
+    }
 }
 
 /// What the finished file is, from probing it (the caller probes; this crate does not decode media).
@@ -124,6 +159,47 @@ pub struct Probed {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub has_audio: bool,
+}
+
+/// What the generated media records about how it was made (D3): model, mode, prompt, references by media id and
+/// range, seed and settings, and the source clip of an action, so rerun and agents can rebuild the request.
+pub fn lineage(job: &Job) -> Value {
+    let r = &job.request;
+    let refs: Vec<Value> = r
+        .refs
+        .iter()
+        .map(|x| {
+            let mut v = json!({"role": x.role(), "media": x.media});
+            if let Some(range) = x.range {
+                v["range"] = json!(range);
+            }
+            if x.audio {
+                v["audio"] = true.into();
+            }
+            v
+        })
+        .collect();
+    let mut g = json!({"jobId": job.id, "model": job.model, "prompt": r.prompt});
+    let mut put = |k: &str, v: Value| {
+        if !v.is_null() && v != json!([]) && v != json!({}) {
+            g[k] = v;
+        }
+    };
+    put("refs", Value::Array(refs));
+    put("seed", json!(r.seed));
+    put("settings", Value::Object(r.settings.clone()));
+    put("resolution", json!(r.resolution));
+    put("duration", json!(r.duration));
+    put("aspect", json!(r.aspect));
+    put("language", json!(r.language));
+    if r.draft {
+        put("draft", true.into());
+    }
+    if let Some(a) = &r.action {
+        put("action", json!(a.kind));
+        put("sourceItemId", json!(a.item_id));
+    }
+    g
 }
 
 /// Registers the output (owned by the bundle) and fills the placeholder: one revision.
@@ -143,13 +219,17 @@ pub fn finish_ops(doc: &Document, job: &Job, rel_path: &str, probed: &Probed, no
     if job.kind != Kind::Image {
         data.insert("hasAudio".into(), (probed.has_audio || job.kind.item_type() == "audio").into());
     }
-    data.insert("generated".into(), json!({"jobId": job.id, "model": job.model, "prompt": job.request.prompt}));
+    data.insert("generated".into(), lineage(job));
     let mut ops = vec![Op::AddMedia {
         media: json!({"id": media_id, "createdAt": now_ms, "addedAt": now_ms, "data": Value::Object(data)}),
         entry: Some(
             json!({"mediaId": media_id, "nativePath": rel_path, "ownedByBundle": true, "probeStatus": "probed"}),
         ),
     }];
+    if job.request.action.is_some() {
+        ops.extend(crate::actions::finish_ops(doc, job, &media_id, probed.duration_us));
+        return ops;
+    }
     if let Some(item) = job.item_id.as_deref().and_then(|id| doc.item(id)) {
         let mut set = Map::new();
         set.insert("pending".into(), false.into());
@@ -168,7 +248,12 @@ pub fn finish_ops(doc: &Document, job: &Job, rel_path: &str, probed: &Probed, no
 /// under a retry. The job record keeps the error.
 pub fn failed_ops(doc: &Document, job: &Job) -> Vec<Op> {
     match job.item_id.as_deref().and_then(|id| doc.item(id)) {
-        Some(item) if item.is_pending() => vec![Op::RemoveItems { ids: vec![item.id.clone()] }],
+        Some(item) if item.is_pending() => {
+            let mut ops = vec![Op::RemoveItems { ids: vec![item.id.clone()] }];
+            // A transition at a cut gives its handles back.
+            ops.extend(crate::actions::failed_ops(doc, job));
+            ops
+        }
         _ => vec![],
     }
 }

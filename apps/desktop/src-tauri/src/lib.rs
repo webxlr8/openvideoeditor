@@ -3,6 +3,7 @@
 
 pub mod activity;
 pub mod agents;
+pub mod ai_actions;
 pub mod app_menu;
 pub mod assistant;
 pub mod audio_intel;
@@ -205,6 +206,14 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             generation::generation_jobs,
             generation::cancel_generation,
             generation::list_voices,
+            ai_actions::catalog_settings,
+            ai_actions::set_catalog_settings,
+            ai_actions::refresh_catalog,
+            ai_actions::clip_actions,
+            ai_actions::answer_waiting_generation,
+            ai_actions::generation_ledger,
+            ai_actions::set_project_budget,
+            ai_actions::clone_voice_from_clip,
             stock::stock_search,
             stock::stock_import,
             voice_clone::clone_voice,
@@ -709,6 +718,11 @@ pub fn run() -> ExitCode {
             if let Some(g) = guard {
                 app.manage(Mutex::new(g));
             }
+            // Per-stage timings of preview and export (decode, scale, upload, composite, readback, present, …), logged
+            // when playback stops: for performance checks of a built app.
+            if std::env::var_os("OVE_STAGE_TIMINGS").is_some() {
+                ove_render::stages::enable(true);
+            }
 
             let (viewer_tx, viewer_rx) = std::sync::mpsc::channel();
             let stream = Arc::new(viewer::stream::StreamSink::default());
@@ -776,6 +790,7 @@ pub fn run() -> ExitCode {
             control::start(&handle);
             compositing::init(&handle);
             app.manage(generation::Generation::default());
+            ai_actions::init_catalog();
             app.manage(onboarding::Onboarding::new(app.path().app_config_dir().ok()));
             let prefs = preferences::PreferencesStore::new(preferences::config_dir(app.path().app_config_dir().ok()));
             let language = i18n::NativeLanguage::default();

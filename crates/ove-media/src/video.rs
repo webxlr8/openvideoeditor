@@ -21,6 +21,13 @@ use crate::util::{Micros, NOPTS, Rational, check_online, open_input, ts_to_us, u
 /// after it in order.
 pub trait VideoDecoder: Send {
     fn next_frame(&mut self) -> Result<Option<VideoFrame>>;
+    /// The next frame whose interval ends after `min_end_us`: frames that end at or before it may be decoded and
+    /// dropped without being converted (a reader that jumped ahead does not pay for the frames it skips). Frames of
+    /// unknown duration are returned, and so is the last frame of the stream when every frame left was skipped.
+    fn next_frame_from(&mut self, min_end_us: Micros) -> Result<Option<VideoFrame>> {
+        let _ = min_end_us;
+        self.next_frame()
+    }
     fn seek(&mut self, t_us: Micros) -> Result<()>;
     fn decode_path(&self) -> DecodePath;
 }
@@ -467,9 +474,9 @@ impl FfmpegVideoDecoder {
                 return Ok((PixelFormat::Rgba8, vec![plane]));
             }
         }
-        let target = ffi::AVPixelFormat::RGBA;
-        let out = self.sws.convert(frame, src_fmt, target, ow, oh)?;
-        Ok((PixelFormat::Rgba8, pack_planes(&out, target)?))
+        let data = self.sws.convert_rgba(frame, src_fmt, ow, oh)?;
+        let plane = Plane { data, stride: ow as usize * 4, width: ow, height: oh };
+        Ok((PixelFormat::Rgba8, vec![plane]))
     }
 
     fn next_raw(&mut self) -> Result<Option<RawFrame>> {
@@ -509,18 +516,35 @@ impl FfmpegVideoDecoder {
 
 impl VideoDecoder for FfmpegVideoDecoder {
     fn next_frame(&mut self) -> Result<Option<VideoFrame>> {
-        if let Some(k) = self.opts.inject_hw_failure_after
-            && self.hw_active
-            && self.frames_out >= k
-        {
-            return Err(MediaError::Hardware(format!("injected failure after {k} frames")));
+        self.next_frame_from(Micros::MIN)
+    }
+
+    fn next_frame_from(&mut self, min_end_us: Micros) -> Result<Option<VideoFrame>> {
+        use crate::stages::{Stage, time};
+        // The last frame skipped: returned after all at the end of the stream, where readers hold the last frame.
+        let mut skipped: Option<RawFrame> = None;
+        loop {
+            if let Some(k) = self.opts.inject_hw_failure_after
+                && self.hw_active
+                && self.frames_out >= k
+            {
+                return Err(MediaError::Hardware(format!("injected failure after {k} frames")));
+            }
+            let Some(raw) = time(Stage::Decode, || self.next_raw())? else {
+                return match skipped {
+                    Some(last) => time(Stage::Scale, || self.convert(last)).map(Some),
+                    None => Ok(None),
+                };
+            };
+            self.last_pts = Some(raw.pts_us);
+            self.frames_out += 1;
+            if raw.dur_us > 0 && raw.pts_us.saturating_add(raw.dur_us) <= min_end_us {
+                skipped = Some(raw);
+                continue;
+            }
+            // The copy back from a hardware decoder happens in `convert` and is counted as scaling.
+            return time(Stage::Scale, || self.convert(raw)).map(Some);
         }
-        let Some(raw) = self.next_raw()? else {
-            return Ok(None);
-        };
-        self.last_pts = Some(raw.pts_us);
-        self.frames_out += 1;
-        self.convert(raw).map(Some)
     }
 
     fn seek(&mut self, t_us: Micros) -> Result<()> {
@@ -686,10 +710,58 @@ const SWS_FLAGS: i32 = 0x2 | 0x40000;
 const SWS_CS_ITU709: i32 = 1;
 const SWS_CS_ITU601: i32 = 5;
 
+/// Slice threads of a converter for frames above 1920×1088: a 4K frame converted to RGBA took 10–17 ms on one thread,
+/// on the decoder's read-ahead thread, which also decodes (two source frames per output frame for 60 fps clips in a
+/// 30 fps timeline).
+const CONVERT_THREADS: i64 = 4;
+
+/// The free callback of a buffer that borrows memory it does not own.
+unsafe extern "C" fn borrowed_free(_opaque: *mut libc::c_void, _data: *mut u8) {}
+
+/// A converter for `key` (source width, height, format, output width, height, format) with `threads` slice
+/// threads. Each slice reads the whole source, so the output is the single-threaded output. Null on failure.
+///
+/// # Safety
+/// The returned context is owned by the caller and freed with `sws_freeContext`.
+unsafe fn make_context(
+    key: [i32; 6],
+    from: ffi::AVPixelFormat,
+    to: ffi::AVPixelFormat,
+    threads: i64,
+) -> *mut ffi::SwsContext {
+    // SAFETY: `sws_alloc_context` returns null or a context we own; options are set by name (independent of the
+    // binding's field layout); a failed init frees the context before null is returned.
+    unsafe {
+        let c = ffi::sws_alloc_context();
+        if c.is_null() {
+            return c;
+        }
+        let set = |k: &std::ffi::CStr, v: i64| ffi::av_opt_set_int(c.cast(), k.as_ptr(), v, 0) >= 0;
+        #[allow(clippy::unnecessary_cast, reason = "C enums are i32 under MSVC and u32 elsewhere")]
+        let ok = set(c"srcw", i64::from(key[0]))
+            && set(c"srch", i64::from(key[1]))
+            && set(c"src_format", from.0 as i64)
+            && set(c"dstw", i64::from(key[3]))
+            && set(c"dsth", i64::from(key[4]))
+            && set(c"dst_format", to.0 as i64)
+            && set(c"sws_flags", i64::from(SWS_FLAGS))
+            && set(c"threads", threads);
+        if !ok || ffi::sws_init_context(c, ptr::null_mut(), ptr::null_mut()) < 0 {
+            ffi::sws_freeContext(c);
+            return ptr::null_mut();
+        }
+        c
+    }
+}
+
 /// Cached swscale context for format conversion (and scaling).
 #[derive(Default)]
 struct Sws {
     ctx: Option<*mut ffi::SwsContext>,
+    /// (source width, height, format, output width, height, format) the context was made for.
+    key: Option<[i32; 6]>,
+    /// Slice threads for a source of this many pixels or more; `None`: the default (above 1920×1088).
+    threads_from: Option<i64>,
 }
 
 // SAFETY: an SwsContext has no thread affinity. `Sws` owns its context exclusively (not `Clone`, never shared) and
@@ -720,7 +792,8 @@ impl Sws {
         self.convert_with(src, from, to, out_w, out_h, true)
     }
 
-    fn convert_with(
+    /// The cached context for `src` → `out_w`×`out_h` in `to`, with the colour matrix and range set.
+    fn context(
         &mut self,
         src: &AvFrame,
         from: ffi::AVPixelFormat,
@@ -728,32 +801,29 @@ impl Sws {
         out_w: u32,
         out_h: u32,
         keep_yuv: bool,
-    ) -> Result<AvFrame> {
+    ) -> Result<*mut ffi::SwsContext> {
         let (w, h) = (src.width() as i32, src.height() as i32);
         let (ow, oh) = (out_w as i32, out_h as i32);
-        // SAFETY: `sws_getCachedContext` takes ownership of the previous context (reusing or freeing it) and
-        // returns null or a context we own, which replaces it in `self.ctx`. `src` is a valid CPU frame of
-        // `w`×`h` in format `from`, and `out` is allocated by `AvFrame::new` as `ow`×`oh` in `to`, so `sws_scale`
-        // reads and writes only within the planes of the two frames. The coefficient tables are static.
+        #[allow(clippy::unnecessary_cast, reason = "C enums are i32 under MSVC and u32 elsewhere")]
+        let key = [w, h, from.0 as i32, ow, oh, to.0 as i32];
+        // SAFETY: a context is replaced only by one made for the new key (the old one is freed first, once);
+        // `make_context` returns null or a context we own. `src` is a valid frame (only its colour fields are read
+        // here). The coefficient tables are static.
         unsafe {
-            let ctx = ffi::sws_getCachedContext(
-                self.ctx.unwrap_or(ptr::null_mut()),
-                w,
-                h,
-                from,
-                ow,
-                oh,
-                to,
-                SWS_FLAGS,
-                ptr::null_mut(),
-                ptr::null_mut(),
-                ptr::null(),
-            );
-            if ctx.is_null() {
-                self.ctx = None;
-                return Err(MediaError::Decode("no pixel format converter".into()));
+            if self.key != Some(key) || self.ctx.is_none() {
+                if let Some(c) = self.ctx.take() {
+                    ffi::sws_freeContext(c);
+                }
+                self.key = None;
+                let big = i64::from(w) * i64::from(h) >= self.threads_from.unwrap_or(1920 * 1088 + 1);
+                let c = make_context(key, from, to, if big { CONVERT_THREADS } else { 1 });
+                if c.is_null() {
+                    return Err(MediaError::Decode("no pixel format converter".into()));
+                }
+                self.ctx = Some(c);
+                self.key = Some(key);
             }
-            self.ctx = Some(ctx);
+            let ctx = self.ctx.unwrap_or(ptr::null_mut());
             let sp = src.as_ptr();
             // Colour matrix and range from the frame; BT.709 for HD and up when unspecified.
             let space = match (*sp).colorspace {
@@ -774,18 +844,64 @@ impl Sws {
             let (dst_coeffs, dst_full) =
                 if keep_yuv { (coeffs, full) } else { (ffi::sws_getCoefficients(SWS_CS_ITU601), 1) };
             ffi::sws_setColorspaceDetails(ctx, coeffs, full, dst_coeffs, dst_full, 0, 1 << 16, 1 << 16);
-            let mut out = AvFrame::new(to.into(), ow as u32, oh as u32);
-            ffi::sws_scale(
-                ctx,
-                (*sp).data.as_ptr() as *const *const u8,
-                (*sp).linesize.as_ptr(),
-                0,
-                h,
-                (*out.as_mut_ptr()).data.as_ptr(),
-                (*out.as_mut_ptr()).linesize.as_ptr(),
-            );
-            Ok(out)
+            Ok(ctx)
         }
+    }
+
+    fn convert_with(
+        &mut self,
+        src: &AvFrame,
+        from: ffi::AVPixelFormat,
+        to: ffi::AVPixelFormat,
+        out_w: u32,
+        out_h: u32,
+        keep_yuv: bool,
+    ) -> Result<AvFrame> {
+        let ctx = self.context(src, from, to, out_w, out_h, keep_yuv)?;
+        let mut out = AvFrame::new(to.into(), out_w, out_h);
+        // SAFETY: `ctx` converts `src`'s size and format to `out_w`×`out_h` in `to` (made just above for exactly
+        // these), and `out` was allocated with that size and format; both are reference-counted frames, as
+        // `sws_scale_frame` needs, so it stays inside both.
+        let r = unsafe { ffi::sws_scale_frame(ctx, out.as_mut_ptr(), src.as_ptr()) };
+        if r < 0 {
+            return Err(MediaError::Decode(format!("pixel format conversion failed: {}", AvError::from(r))));
+        }
+        Ok(out)
+    }
+
+    /// `src` as packed RGBA rows (`out_w` × 4 bytes each) written straight into one buffer: no frame of its own and
+    /// no copy after (two 8 MB allocations and a copy per 1080p frame before).
+    fn convert_rgba(&mut self, src: &AvFrame, from: ffi::AVPixelFormat, out_w: u32, out_h: u32) -> Result<Vec<u8>> {
+        let ctx = self.context(src, from, ffi::AVPixelFormat::RGBA, out_w, out_h, false)?;
+        let stride = out_w as usize * 4;
+        let mut data = vec![0u8; stride * out_h as usize];
+        // SAFETY: `ctx` converts `src`'s size and format to `out_w`×`out_h` RGBA. The output frame borrows `data`
+        // (a buffer with a no-op free; `data` outlives it, and it is freed before `data` is returned): `out_h` rows
+        // of `stride` bytes, the single plane the converter writes. `src` is a reference-counted frame.
+        let r = unsafe {
+            let mut out = ffi::av_frame_alloc();
+            if out.is_null() {
+                return Err(MediaError::Decode("out of memory".into()));
+            }
+            (*out).buf[0] =
+                ffi::av_buffer_create(data.as_mut_ptr(), data.len(), Some(borrowed_free), ptr::null_mut(), 0);
+            let r = if (*out).buf[0].is_null() {
+                ffi::AVERROR(libc::ENOMEM)
+            } else {
+                (*out).data[0] = data.as_mut_ptr();
+                (*out).linesize[0] = stride as i32;
+                (*out).width = out_w as i32;
+                (*out).height = out_h as i32;
+                (*out).format = ffi::AVPixelFormat::RGBA.0;
+                ffi::sws_scale_frame(ctx, out, src.as_ptr())
+            };
+            ffi::av_frame_free(&mut out);
+            r
+        };
+        if r < 0 {
+            return Err(MediaError::Decode(format!("pixel format conversion failed: {}", AvError::from(r))));
+        }
+        Ok(data)
     }
 }
 
@@ -795,6 +911,45 @@ impl Drop for Sws {
             // SAFETY: `c` came from `sws_getCachedContext`, is owned only by `self` and was taken out of `self.ctx`,
             // so it is freed exactly once.
             unsafe { ffi::sws_freeContext(c) };
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A 4:2:0 test picture with detail in every plane.
+    fn picture(w: u32, h: u32) -> AvFrame {
+        let mut f = AvFrame::new(ffi::AVPixelFormat::YUV420P.into(), w, h);
+        for plane in 0..3 {
+            let stride = f.stride(plane);
+            let rows = if plane == 0 { h } else { h / 2 } as usize;
+            let data = f.data_mut(plane);
+            for y in 0..rows {
+                for x in 0..stride {
+                    data[y * stride + x] = ((x * 7 + y * 13 + plane * 50) ^ (x / 9 + y / 5)) as u8;
+                }
+            }
+        }
+        f
+    }
+
+    #[test]
+    fn slice_threaded_conversion_matches_one_thread() {
+        crate::init();
+        let src = picture(3840, 2160);
+        let fmt = ffi::AVPixelFormat::YUV420P;
+        for (ow, oh) in [(1920, 1080), (3840, 2160)] {
+            let mut one = Sws { threads_from: Some(i64::MAX), ..Sws::default() };
+            let mut many = Sws { threads_from: Some(0), ..Sws::default() };
+            let a = one.convert_rgba(&src, fmt, ow, oh).unwrap();
+            let b = many.convert_rgba(&src, fmt, ow, oh).unwrap();
+            assert_eq!(a.len(), (ow * oh * 4) as usize);
+            assert!(a == b, "{ow}x{oh}: threaded conversion differs");
+            let a = one.convert(&src, fmt, ffi::AVPixelFormat::RGBA, ow, oh).unwrap();
+            let b = many.convert(&src, fmt, ffi::AVPixelFormat::RGBA, ow, oh).unwrap();
+            assert!(a.data(0) == b.data(0), "{ow}x{oh}: threaded frame conversion differs");
         }
     }
 }

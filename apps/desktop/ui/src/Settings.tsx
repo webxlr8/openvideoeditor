@@ -20,6 +20,7 @@ import { SkillsSection } from "./skills/SkillsSection";
 import { StoragePane } from "./storage/StoragePane";
 import { ActivitySettings } from "./settings/ActivitySettings";
 import { SpendCapField } from "./spend/SpendCard";
+import { CatalogSettings } from "./settings/CatalogSettings";
 import { commands } from "./bridge";
 import { AssistantDataList } from "./ChatPanel";
 import { copyText } from "./clipboard";
@@ -510,6 +511,7 @@ export function Settings({
               onOpen={() => setSection("keys")}
             />
             <SpendCapField onError={onError} />
+            <CatalogSettings onError={onError} />
           </section>
         )}
         {section === "assistant" && (

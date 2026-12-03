@@ -1,0 +1,254 @@
+{
+  "fal:flux-dev text": {
+    "target": "/fal-ai/flux/dev",
+    "body": {
+      "prompt": "a test prompt",
+      "seed": 1,
+      "image_size": "landscape_16_9",
+      "num_images": 1,
+      "output_format": "png"
+    }
+  },
+  "fal:flux-dev references": {
+    "target": "/fal-ai/flux/dev",
+    "body": {
+      "prompt": "a test prompt",
+      "seed": 1,
+      "image_size": "landscape_16_9",
+      "num_images": 1,
+      "output_format": "png",
+      "image_url": "https://v3.fal.media/files/test/ref1.png"
+    }
+  },
+  "fal:flux-schnell text": {
+    "target": "/fal-ai/flux/schnell",
+    "body": {
+      "prompt": "a test prompt",
+      "seed": 1,
+      "image_size": "landscape_16_9",
+      "num_images": 1,
+      "output_format": "png"
+    }
+  },
+  "fal:flux-schnell references": {
+    "target": "/fal-ai/flux/schnell",
+    "body": {
+      "prompt": "a test prompt",
+      "seed": 1,
+      "image_size": "landscape_16_9",
+      "num_images": 1,
+      "output_format": "png",
+      "image_url": "https://v3.fal.media/files/test/ref1.png"
+    }
+  },
+  "fal:imagen4 text": {
+    "target": "/fal-ai/imagen4/preview",
+    "body": {
+      "prompt": "a test prompt",
+      "seed": 1,
+      "aspect_ratio": "16:9"
+    }
+  },
+  "fal:imagen4 references": {
+    "target": "/fal-ai/imagen4/preview",
+    "body": {
+      "prompt": "a test prompt",
+      "seed": 1,
+      "aspect_ratio": "16:9",
+      "image_url": "https://v3.fal.media/files/test/ref1.png"
+    }
+  },
+  "openai:gpt-image-1 text": {
+    "target": "/v1/images/generations",
+    "body": {
+      "model": "gpt-image-1",
+      "prompt": "a test prompt",
+      "size": "1024x1024",
+      "n": 1
+    }
+  },
+  "fal:kling-2.1 text": {
+    "target": "/fal-ai/kling-video/v2.1/master/text-to-video",
+    "body": {
+      "prompt": "a test prompt",
+      "seed": 1,
+      "duration": "5",
+      "aspect_ratio": "16:9"
+    }
+  },
+  "fal:kling-2.1 firstFrame": {
+    "target": "/fal-ai/kling-video/v2.1/standard/image-to-video",
+    "body": {
+      "prompt": "a test prompt",
+      "seed": 1,
+      "image_url": "https://v3.fal.media/files/test/first.png",
+      "duration": "5",
+      "aspect_ratio": "16:9"
+    }
+  },
+  "fal:kling-2.1-pro firstFrame": {
+    "target": "/fal-ai/kling-video/v2.1/pro/image-to-video",
+    "body": {
+      "prompt": "a test prompt",
+      "image_url": "https://v3.fal.media/files/test/first.png",
+      "duration": "5"
+    }
+  },
+  "fal:kling-2.1-pro firstLast": {
+    "target": "/fal-ai/kling-video/v2.1/pro/image-to-video",
+    "body": {
+      "prompt": "a test prompt",
+      "image_url": "https://v3.fal.media/files/test/first.png",
+      "tail_image_url": "https://v3.fal.media/files/test/last.png",
+      "duration": "5"
+    }
+  },
+  "fal:vidu-q1-references references": {
+    "target": "/fal-ai/vidu/q1/reference-to-video",
+    "body": {
+      "prompt": "a test prompt",
+      "reference_image_urls": [
+        "https://v3.fal.media/files/test/ref1.png"
+      ],
+      "seed": 1,
+      "aspect_ratio": "16:9"
+    }
+  },
+  "fal:topaz-upscale sourceVideo": {
+    "target": "/fal-ai/topaz/upscale/video",
+    "body": {
+      "video_url": "https://v3.fal.media/files/test/source.mp4",
+      "upscale_factor": 2,
+      "H264_output": true
+    }
+  },
+  "fal:wan-vace-reframe sourceVideo": {
+    "target": "/fal-ai/wan-vace-14b/reframe",
+    "body": {
+      "prompt": "a test prompt",
+      "video_url": "https://v3.fal.media/files/test/source.mp4",
+      "aspect_ratio": "16:9",
+      "resolution": "480p",
+      "seed": 1
+    }
+  },
+  "fal:sync-lipsync-2 sourceVideo": {
+    "target": "/fal-ai/sync-lipsync/v2",
+    "body": {
+      "video_url": "https://v3.fal.media/files/test/source.mp4",
+      "audio_url": "https://v3.fal.media/files/test/speech.wav",
+      "model": "lipsync-2",
+      "sync_mode": "cut_off"
+    }
+  },
+  "fal:wan-2.2-edit sourceVideo": {
+    "target": "/fal-ai/wan/v2.2-a14b/video-to-video",
+    "body": {
+      "prompt": "a test prompt",
+      "video_url": "https://v3.fal.media/files/test/source.mp4",
+      "strength": 0.7,
+      "resolution": "480p",
+      "seed": 1
+    }
+  },
+  "fal:mirelo-sfx sourceVideo": {
+    "target": "/mirelo-ai/sfx-v1/video-to-audio",
+    "body": {
+      "video_url": "https://v3.fal.media/files/test/source.mp4",
+      "text_prompt": "a test prompt",
+      "num_samples": 1,
+      "seed": 1,
+      "duration": 4.0
+    }
+  },
+  "fal:sonilo-music sourceVideo": {
+    "target": "/sonilo/v1.1/video-to-music",
+    "body": {
+      "video_url": "https://v3.fal.media/files/test/source.mp4",
+      "prompt": "a test prompt",
+      "num_samples": 1,
+      "duration": 4.0
+    }
+  },
+  "fal:elevenlabs-dubbing sourceAudio": {
+    "target": "/fal-ai/elevenlabs/dubbing",
+    "body": {
+      "audio_url": "https://v3.fal.media/files/test/source.m4a",
+      "target_lang": "es"
+    }
+  },
+  "fal:elevenlabs-isolation sourceAudio": {
+    "target": "/fal-ai/elevenlabs/audio-isolation",
+    "body": {
+      "audio_url": "https://v3.fal.media/files/test/source.m4a"
+    }
+  },
+  "fal:elevenlabs-voice-changer sourceAudio": {
+    "target": "/fal-ai/elevenlabs/voice-changer",
+    "body": {
+      "audio_url": "https://v3.fal.media/files/test/source.m4a",
+      "voice": "Narrator",
+      "seed": 1
+    }
+  },
+  "fal:veo3-fast text": {
+    "target": "/fal-ai/veo3/fast",
+    "body": {
+      "prompt": "a test prompt",
+      "seed": 1,
+      "duration": "8s",
+      "aspect_ratio": "16:9"
+    }
+  },
+  "fal:veo3-fast firstFrame": {
+    "target": "/fal-ai/veo3/fast/image-to-video",
+    "body": {
+      "prompt": "a test prompt",
+      "seed": 1,
+      "image_url": "https://v3.fal.media/files/test/first.png",
+      "duration": "8s",
+      "aspect_ratio": "16:9"
+    }
+  },
+  "elevenlabs:multilingual-v2 text": {
+    "target": "/v1/text-to-speech/zyxwvutsrqponmlkjihg?output_format=mp3_44100_128",
+    "body": {
+      "text": "a test prompt",
+      "model_id": "eleven_multilingual_v2",
+      "voice_settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.75,
+        "style": 0.0
+      }
+    }
+  },
+  "elevenlabs:v3 text": {
+    "target": "/v1/text-to-speech/zyxwvutsrqponmlkjihg?output_format=mp3_44100_128",
+    "body": {
+      "text": "a test prompt",
+      "model_id": "eleven_v3",
+      "voice_settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.75,
+        "style": 0.0
+      }
+    }
+  },
+  "elevenlabs:music text": {
+    "target": "/v1/music?output_format=mp3_44100_128",
+    "body": {
+      "prompt": "a test prompt",
+      "music_length_ms": 4000,
+      "model_id": "music_v1",
+      "force_instrumental": false
+    }
+  },
+  "elevenlabs:sound-effects text": {
+    "target": "/v1/sound-generation?output_format=mp3_44100_128",
+    "body": {
+      "text": "a test prompt",
+      "prompt_influence": 0.3,
+      "duration_seconds": 4.0
+    }
+  }
+}

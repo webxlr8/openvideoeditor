@@ -1,6 +1,7 @@
 //! A decoder on its own thread feeding a bounded frame queue, with seek generations and panic containment.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -36,6 +37,8 @@ pub struct DecodeWorker {
     events: Receiver<(u64, WorkerEvent)>,
     generation: u64,
     path: Arc<Mutex<DecodePath>>,
+    /// Frames ending at or before this time are decoded without being converted (see [`DecodeWorker::skip_before`]).
+    skip: Arc<AtomicI64>,
     handle: Option<JoinHandle<()>>,
 }
 
@@ -47,15 +50,25 @@ impl DecodeWorker {
         let (ev_tx, ev_rx) = mpsc::sync_channel(capacity.max(1));
         let path = Arc::new(Mutex::new(decoder.decode_path()));
         let path2 = path.clone();
+        let skip = Arc::new(AtomicI64::new(Micros::MIN));
+        let skip2 = skip.clone();
         let handle = std::thread::Builder::new()
             .name("ove-decode".into())
-            .spawn(move || run(decoder, cmd_rx, ev_tx, path2))
+            .spawn(move || run(decoder, cmd_rx, ev_tx, path2, skip2))
             .map_err(|e| MediaError::Decode(format!("cannot start the decode thread: {e}")))?;
-        Ok(DecodeWorker { cmd: cmd_tx, events: ev_rx, generation: 0, path, handle: Some(handle) })
+        Ok(DecodeWorker { cmd: cmd_tx, events: ev_rx, generation: 0, path, skip, handle: Some(handle) })
+    }
+
+    /// Frames that end at or before `t_us` are not needed any more: the worker drops them without converting them
+    /// (a reader that jumped ahead within the stream). Frames already queued are delivered as they are. Reset by
+    /// [`DecodeWorker::seek`].
+    pub fn skip_before(&self, t_us: Micros) {
+        self.skip.fetch_max(t_us, Ordering::Relaxed);
     }
 
     /// Flush queued frames and reposition; the next frame is the one whose interval contains `t_us`.
     pub fn seek(&mut self, t_us: Micros) {
+        self.skip.store(Micros::MIN, Ordering::Relaxed);
         self.generation += 1;
         let _ = self.cmd.send(Cmd::Seek { t_us, generation: self.generation });
         // Drop whatever is queued now; later stale events are filtered by generation.
@@ -124,6 +137,7 @@ fn run(
     cmd: Receiver<Cmd>,
     tx: SyncSender<(u64, WorkerEvent)>,
     path: Arc<Mutex<DecodePath>>,
+    skip: Arc<AtomicI64>,
 ) {
     let mut generation = 0u64;
     let mut idle = false; // after EOF / error: wait for a command
@@ -165,7 +179,8 @@ fn run(
             }
         }
 
-        let r = catch_unwind(AssertUnwindSafe(|| decoder.next_frame()));
+        let min_end = skip.load(Ordering::Relaxed);
+        let r = catch_unwind(AssertUnwindSafe(|| decoder.next_frame_from(min_end)));
         if let Ok(mut p) = path.lock() {
             *p = decoder.decode_path();
         }

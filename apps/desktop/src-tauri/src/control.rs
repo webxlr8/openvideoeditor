@@ -204,6 +204,8 @@ fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_con
         "rate" => transport(app, TransportCommand::SetRate { rate: rate_param(&params)? }),
         // An agent asks to spend: the person answers a price card (the answer goes only to this caller).
         "confirm_spend" => crate::spend::confirm_spend(app, params),
+        // An over-budget request waits for the person: the window shows it (extend-ai-generation-actions D5).
+        "generation_waiting" => crate::ai_actions::waiting_notice(app, params),
         // Background tasks: `ove tasks` and the agent tools list_tasks, wait_tasks and cancel_task.
         "tasks" => crate::background::tasks_method(&app.state::<AppState>().tasks, &params),
         // An external agent says what it reads (the live activity display).

@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use ove_core::model::Document;
 use ove_core::time::Micros;
+use ove_media::stages::{self, Stage};
 use serde_json::{Map, Value};
 
 use crate::backend::{Backend, CpuBackend, Tex};
@@ -55,6 +56,23 @@ pub struct Renderer {
     lottie: HashMap<PathBuf, Option<LottieSource>>,
     /// Drawn nested timelines (nest and multicam items).
     pub nests: crate::nest::NestCache,
+    /// Milliseconds of the current frame spent waiting for decoded frames and uploading them (stage timings: the
+    /// rest of the frame is compositing).
+    overhead_ms: f64,
+    /// The decoded and uploaded frames of the current frame's video and image layers, by item id and target height
+    /// (see [`Renderer::prepare_media`]).
+    prepared: HashMap<(String, u32), (Tex, Arc<Rgba>)>,
+}
+
+/// Records the time since `since` as one measurement of `stage` when stage timings are on, and returns it (0 when
+/// off).
+fn stage_ms(stage: Stage, since: std::time::Instant) -> f64 {
+    if !stages::enabled() {
+        return 0.0;
+    }
+    let ms = since.elapsed().as_secs_f64() * 1e3;
+    stages::record(stage, ms);
+    ms
 }
 
 /// The animation frame a `lottie` item shows `rel_s` seconds after its start (design D9): its `speed`, then `loop`
@@ -436,6 +454,8 @@ impl Renderer {
             proxies: HashMap::new(),
             lottie: HashMap::new(),
             nests: Default::default(),
+            overhead_ms: 0.0,
+            prepared: HashMap::new(),
         }
     }
 
@@ -492,7 +512,55 @@ impl Renderer {
             let mut fresh = Sources::default();
             fresh.hwaccel = self.sources.hwaccel.clone();
             fresh.forward_window = self.sources.forward_window;
+            fresh.read_ahead = self.sources.read_ahead;
             self.sources = fresh;
+        }
+    }
+
+    /// Frames each video layer decodes ahead on its own thread (playback and export, which read frames in order; see
+    /// [`Sources::read_ahead`]). Decoders opened from now on use it.
+    pub fn set_read_ahead(&mut self, frames: usize) {
+        self.sources.read_ahead = frames;
+    }
+
+    /// The decoded frame a video or image layer draws into a target `h` pixels high.
+    fn media_frame(&mut self, doc: &Document, layer: &Layer, h: u32) -> Option<Arc<Rgba>> {
+        let (media_id, src_us, image) = match &layer.kind {
+            LayerKind::Video { media_id, src_us, .. } => (media_id, *src_us, false),
+            LayerKind::Image { media_id } => (media_id, 0, true),
+            _ => return None,
+        };
+        let path =
+            if image { media_path(doc, self.bundle.as_deref(), media_id) } else { self.video_path(doc, media_id) }?;
+        // Decode at the size it is shown (up to 2× for zoomed layers), never above 2160 lines.
+        let max_h = ((h as f64 * layer.xform.scale.abs().clamp(1.0, 2.0)).ceil() as u32).min(2160);
+        let waited = std::time::Instant::now();
+        let frame = self.sources.frame(&layer.item_id, &path, src_us, max_h, image);
+        self.overhead_ms += stage_ms(Stage::DecodeWait, waited);
+        frame
+    }
+
+    /// Decodes the frames of the video and image layers among `layers` (drawn into targets `h` pixels high) and
+    /// uploads them together, so a GPU backend copies them in parallel; `draw_layer` takes them from there.
+    fn prepare_media(&mut self, doc: &Document, layers: &[Layer], h: u32) {
+        let mut keys = Vec::new();
+        let mut frames = Vec::new();
+        for layer in layers {
+            if let Some(f) = self.media_frame(doc, layer, h) {
+                keys.push((layer.item_id.clone(), h));
+                frames.push(f);
+            }
+        }
+        if frames.is_empty() {
+            return;
+        }
+        let uploading = std::time::Instant::now();
+        let texs = self.backend.upload_many(&frames);
+        self.overhead_ms += stage_ms(Stage::Upload, uploading);
+        for ((key, frame), tex) in keys.into_iter().zip(frames).zip(texs) {
+            if let Some((old, _)) = self.prepared.insert(key, (tex, frame)) {
+                self.backend.release(old);
+            }
         }
     }
 
@@ -582,23 +650,18 @@ impl Renderer {
         // A layout slot replaces the frame as the area the layer is placed in.
         let (_, _, area_w, area_h, centre) = layer_area(layer, w, h, k);
         match &layer.kind {
-            LayerKind::Video { media_id, .. } | LayerKind::Image { media_id } => {
-                let image = matches!(layer.kind, LayerKind::Image { .. });
-                let src_us = match &layer.kind {
-                    LayerKind::Video { src_us, .. } => *src_us,
-                    _ => 0,
+            LayerKind::Video { .. } | LayerKind::Image { .. } => {
+                let (tex, frame) = match self.prepared.remove(&(layer.item_id.clone(), h)) {
+                    Some(p) => p,
+                    None => {
+                        let Some(frame) = self.media_frame(doc, layer, h) else { return };
+                        let uploading = std::time::Instant::now();
+                        let tex = self.backend.upload(&frame);
+                        self.overhead_ms += stage_ms(Stage::Upload, uploading);
+                        (tex, frame)
+                    }
                 };
-                let path = if image {
-                    media_path(doc, self.bundle.as_deref(), media_id)
-                } else {
-                    self.video_path(doc, media_id)
-                };
-                let Some(path) = path else { return };
-                // Decode at the size it is shown (up to 2× for zoomed layers), never above 2160 lines.
-                let max_h = ((h as f64 * x.scale.abs().clamp(1.0, 2.0)).ceil() as u32).min(2160);
-                let Some(frame) = self.sources.frame(&layer.item_id, &path, src_us, max_h, image) else { return };
                 let cg = self.color_grade(&layer.item_id, &layer.fields);
-                let tex = self.backend.upload(&frame);
                 if let Some(g) = &layer.grade {
                     self.backend.grade(tex, g);
                 }
@@ -873,24 +936,82 @@ impl Renderer {
     /// the memory back (about 100 MB per open 4K decoder). The next frame reopens what it needs.
     pub fn release_media(&mut self) {
         self.sources.clear();
+        self.backend.trim();
         self.nests = crate::nest::NestCache::default();
     }
 
     /// Renders the frame at timeline time `t_us`.
     pub fn render(&mut self, doc: &Document, t_us: Micros) -> Rgba {
+        let started = std::time::Instant::now();
         self.recover();
         let out = self.render_once(doc, t_us);
         // A frame made while the device was lost is not trusted: render it again on the CPU.
-        if self.recover() { self.render_once(doc, t_us) } else { out }
+        let out = if self.recover() { self.render_once(doc, t_us) } else { out };
+        stage_ms(Stage::Frame, started);
+        out
+    }
+
+    /// Renders the frame at `t_us` and starts reading it back without waiting for it ([`Backend::read_later`]): a
+    /// caller that reads frames in order (export) handles one frame while the backend works on the next.
+    pub fn render_later(&mut self, doc: &Document, t_us: Micros) -> Box<dyn crate::backend::PendingRead> {
+        let started = std::time::Instant::now();
+        let pending = self.render_later_once(doc, t_us, false);
+        stage_ms(Stage::Frame, started);
+        pending
+    }
+
+    /// [`Renderer::render_later`], converted to NV12 by the backend when it can (an opaque frame for an encoder that
+    /// takes NV12); see [`Backend::read_later_nv12`].
+    pub fn render_later_nv12(&mut self, doc: &Document, t_us: Micros) -> Box<dyn crate::backend::PendingRead> {
+        let started = std::time::Instant::now();
+        let pending = self.render_later_once(doc, t_us, !self.transparent);
+        stage_ms(Stage::Frame, started);
+        pending
+    }
+
+    fn render_later_once(&mut self, doc: &Document, t_us: Micros, nv12: bool) -> Box<dyn crate::backend::PendingRead> {
+        self.recover();
+        let canvas = self.compose(doc, t_us, false);
+        let converted = if nv12 { self.backend.read_later_nv12(canvas) } else { None };
+        let pending = match converted {
+            Some(p) => p,
+            None => self.backend.read_later(canvas),
+        };
+        self.backend.release(canvas);
+        // A frame made while the device was lost is not trusted: render it again on the CPU.
+        if self.recover() {
+            return Box::new(crate::backend::Ready(Arc::new(self.render_once(doc, t_us))));
+        }
+        pending
     }
 
     fn render_once(&mut self, doc: &Document, t_us: Micros) -> Rgba {
+        let canvas = self.compose(doc, t_us, true);
+        let reading = std::time::Instant::now();
+        let out = self.backend.read(canvas);
+        stage_ms(Stage::Readback, reading);
+        self.backend.release(canvas);
+        out
+    }
+
+    /// Draws the frame at `t_us` into a new canvas. With stage timings on, `wait` waits for the backend to finish
+    /// (so the compositing time includes the GPU's); without it the compositing time is the time to hand the work
+    /// over.
+    fn compose(&mut self, doc: &Document, t_us: Micros, wait: bool) -> Tex {
+        let started = std::time::Instant::now();
+        self.overhead_ms = 0.0;
         let (w, h) = self.size(doc);
         let (_, ref_h) = reference_size(&doc.project.aspect_ratio);
         let k = h as f64 / ref_h as f64;
         let canvas = self.backend.create(w, h, if self.transparent { [0, 0, 0, 0] } else { [0, 0, 0, 255] });
         self.sources.next_frame();
-        self.draw_layers(doc, canvas, layers_at(doc, t_us), k);
+        let layers = layers_at(doc, t_us);
+        self.prepare_media(doc, &layers, h);
+        self.draw_layers(doc, canvas, layers, k);
+        // Prepared frames no layer drew (a layer that draws nothing at this time).
+        for (_, (tex, _)) in self.prepared.drain() {
+            self.backend.release(tex);
+        }
         self.frames += 1;
         self.sources.trim(KEEP_DECODER_FRAMES);
         if self.frames.is_multiple_of(120) && self.grades.len() > 256 {
@@ -899,9 +1020,16 @@ impl Renderer {
         if !self.transparent {
             self.backend.opaque(canvas);
         }
-        let out = self.backend.read(canvas);
-        self.backend.release(canvas);
-        out
+        if stages::enabled() {
+            if wait {
+                // Wait for the GPU here, so the readback after measures only the copy.
+                let waiting = std::time::Instant::now();
+                self.backend.flush();
+                stage_ms(Stage::GpuWait, waiting);
+            }
+            stages::record(Stage::Composite, started.elapsed().as_secs_f64() * 1e3 - self.overhead_ms);
+        }
+        canvas
     }
 }
 

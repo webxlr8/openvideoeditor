@@ -53,6 +53,28 @@ pub struct Request {
     pub track: Option<String>,
     /// Clip name.
     pub name: Option<String>,
+    /// References (images, videos, audio, frames, the source clip of an action). `image` above is the older form of
+    /// one first frame / reference image and still works.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<crate::refs::Ref>,
+    /// Output resolution (`720p`, `1080p`, …) where the model offers a choice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<String>,
+    /// The model's sound on or off (models with an audio toggle); `None`: the model's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio: Option<bool>,
+    /// A draft at the model's draft resolution and rate.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub draft: bool,
+    /// Target language (dubbing).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// Typed model settings by key.
+    #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
+    pub settings: serde_json::Map<String, Value>,
+    /// An AI action on a clip (see [`crate::actions`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<crate::actions::ActionRequest>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -89,6 +111,57 @@ pub struct Job {
     /// undo reverts placeholder and fill together. Absent in jobs started by a person and in older job files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actor: Option<ove_core::revision::Actor>,
+    /// Over a budget: the job waits (queued, nothing placed, nothing sent) until the person confirms it in the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub awaiting: Option<Awaiting>,
+}
+
+/// Why a job waits for the person.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Awaiting {
+    /// The budgets it would exceed, in words.
+    pub reasons: Vec<String>,
+    /// The quote an agent confirmed, when an agent asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote_id: Option<String>,
+}
+
+/// A job waiting for the person's confirmation is given up (cancelled) after this long.
+pub const AWAIT_EXPIRES_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// The person confirmed a waiting job: it becomes an ordinary queued job (the caller places its placeholder and
+/// starts its worker). Refused when the job is not waiting.
+pub fn confirm(bundle: &Path, id: &str, now_ms: i64) -> std::io::Result<Job> {
+    let mut job =
+        load(bundle, id).ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, format!("no job {id}")))?;
+    if job.awaiting.is_none() || job.status != Status::Queued {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("job {id} is not waiting for confirmation"),
+        ));
+    }
+    job.awaiting = None;
+    job.updated_at = now_ms;
+    save(bundle, &job)?;
+    Ok(job)
+}
+
+/// The person declined a waiting job: it is cancelled and nothing is spent.
+pub fn decline(bundle: &Path, id: &str, now_ms: i64) -> std::io::Result<Job> {
+    let mut job =
+        load(bundle, id).ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, format!("no job {id}")))?;
+    if job.awaiting.is_none() || job.status != Status::Queued {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("job {id} is not waiting for confirmation"),
+        ));
+    }
+    job.status = Status::Cancelled;
+    job.error = Some(crate::spend::ledger::DECLINED.into());
+    job.updated_at = now_ms;
+    save(bundle, &job)?;
+    Ok(job)
 }
 
 /// A request already queued at the provider (fal): where to poll, read the result and cancel. The URLs come from the
@@ -108,6 +181,9 @@ pub struct RemoteRef {
     /// When it was submitted (ms since the epoch); the provider timeout is measured from here, so resuming never
     /// extends it.
     pub submitted_at: i64,
+    /// Where the output is in the result (the catalog mode's pointer), kept so a resumed request reads it the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
 }
 
 pub fn jobs_dir(bundle: &Path) -> PathBuf {
@@ -273,6 +349,18 @@ pub fn reap_stale_jobs(bundle: &Path, now_ms: i64) -> Reaped {
     let mut reaped = Reaped::default();
     for mut job in list(bundle).into_iter().filter(|j| !j.status.done()) {
         let idle = now_ms - job.updated_at;
+        if job.awaiting.is_some() {
+            // Waiting for the person: nothing runs, so nothing is stale until the wait expires.
+            if idle > AWAIT_EXPIRES_MS {
+                job.status = Status::Cancelled;
+                job.error = Some("not confirmed within a day; nothing was spent".into());
+                job.updated_at = now_ms;
+                if save(bundle, &job).is_ok() {
+                    reaped.failed.push(job);
+                }
+            }
+            continue;
+        }
         let dead_pid = job.worker_pid.filter(|_| job.status == Status::Running && idle > DEAD_WORKER_GRACE_MS);
         let dead = dead_pid.is_some_and(|p| !process_alive(p));
         let stale = idle > STALE_AFTER_MS;
@@ -330,6 +418,7 @@ mod tests {
             worker_pid: None,
             details: Value::Null,
             actor: None,
+            awaiting: None,
         }
     }
 
@@ -419,6 +508,7 @@ mod tests {
             endpoint: "fal-ai/x".into(),
             request_id: Some("r1".into()),
             submitted_at: now - 2 * 60_000,
+            output: None,
         };
         let put = |id: &str, remote: Option<RemoteRef>, idle_ms: i64| {
             let mut j = job(id);

@@ -160,6 +160,8 @@ fn render_loop(
     let mut fell_back = false;
     // Playback reads proxies when the project says so; export and agent frames never do.
     renderer.set_use_proxies(ove_render::proxy::enabled(&doc));
+    // Frames are read in order: every layer decodes ahead on its own thread while this one composites.
+    renderer.set_read_ahead(ove_render::sources::READ_AHEAD_FRAMES);
     let end = doc.duration();
     let fps = doc.fps();
     let mut gen_now = 0u64;
@@ -268,7 +270,11 @@ impl FrameSource for TimelineSource {
 pub fn to_viewer(f: &TimelineFrame) -> ove_gpu::VideoFrame {
     // The colour panel's scopes show the frame the viewer shows.
     crate::scopes::offer(&f.image, f.pts_us);
-    ove_gpu::VideoFrame::rgba(f.image.w, f.image.h, f.image.data.clone(), f.pts_us)
+    crate::scopes::remember(&f.image, f.pts_us, f.duration_us);
+    // One copy into the viewer's shared buffer (cloning the image first made two).
+    let mut frame = ove_gpu::VideoFrame::rgba(f.image.w, f.image.h, Vec::new(), f.pts_us);
+    frame.planes = vec![std::sync::Arc::from(&f.image.data[..])];
+    frame
 }
 
 #[cfg(test)]

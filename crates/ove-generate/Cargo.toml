@@ -9,6 +9,12 @@ publish.workspace = true
 
 [dependencies]
 getrandom = "0.3"
+# ed25519 signatures of the model catalog (already in the tree through rustls).
+ring = "0.17"
+# The catalog format in docs/spec/generation-catalog.md is generated from the types (already in the tree).
+schemars = "0.8"
+# Content hashes of uploaded references (the upload cache).
+sha2 = "0.10"
 ove-core = { path = "../ove-core" }
 ove-guard = { path = "../ove-guard" }
 serde = { version = "1", features = ["derive"] }

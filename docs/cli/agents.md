@@ -80,6 +80,13 @@ editor updates, the user can undo them). `ove app seek 12.5`, `ove app play`, `o
 
 Generating media spends the person's money: call a `generate_*` tool once for a quote, then again with
 `confirm: <quoteId>`; a person approves the price before anything is spent (`ove docs tools`, section Generation).
+`ai_clip_action` changes a clip that is on the timeline (upscale, reframe, lip sync, edit with a prompt, rerun, enhance a
+draft, sound effects or music for the picture, dubbing, voice cleanup, voice changer): a picture result lands as a take
+on the lane above the clip (or replaces its media with `replace`), a sound result on an audio lane at the same span.
+`generate_transition` fills a gap of at most 15 s, or bridges a cut. `list_models` (with `action`) shows which models do
+what. A request over the project's budget or your session's limit is not sent: it returns `needsConfirmation` and waits
+for the person to confirm it in the app; follow it with `generation_status`. Voice clones need the person's own consent
+in the app.
 If the app gets in your way, `send_feedback` drafts a report the person reviews in Help → Feedback; nothing is sent.
 
 ## Finishing
