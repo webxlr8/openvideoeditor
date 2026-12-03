@@ -212,7 +212,7 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "add_media",
         aliases: &["import_media"],
-        about: "Add files to a project by absolute path: each is probed, registered and placed as a clip (video/images on Main, audio on Audio, after the last clip unless `at` is given).",
+        about: "Add files to a project by absolute path: each is probed, registered and placed as a clip (video/images on Main, audio on Audio, after the last clip unless `at` is given). Never prompts: when the first picture clip has another shape than the project, the result names it in `aspectMismatch` and the project keeps its aspect ratio.",
         args: &[
             PROJECT,
             req("paths", List, "Absolute file paths"),
@@ -492,7 +492,14 @@ pub static TOOLS: &[ToolSpec] = &[
         name: "open_in_app",
         aliases: &[],
         about: "Open a project in the running app.",
-        args: &[PROJECT],
+        args: &[
+            PROJECT,
+            arg(
+                "background",
+                Bool,
+                "Open it without bringing a window forward; with no window open (background mode), it opens headless",
+            ),
+        ],
         annotations: APP_WRITE,
         surfaces: SERVERS,
         run: app::open_in_app,
@@ -515,7 +522,7 @@ pub static TOOLS: &[ToolSpec] = &[
         args: &[arg(
             "rate",
             Num,
-            "Playback rate: 0.5, 1, 1.25, 1.5 or 2 (default: keep the current one); audio plays resampled",
+            "Playback rate: 0.5, 1, 1.25, 1.5 or 2 (default: keep the current one); audio is muted at rates other than 1",
         )],
         annotations: APP_WRITE,
         surfaces: SERVERS,

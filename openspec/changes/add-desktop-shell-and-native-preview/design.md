@@ -516,6 +516,72 @@ Release build (`pnpm tauri build --no-bundle`, this branch):
 - In-app playback of a 3840×2160 30 fps H.264 clip (10 s, GOP 60) on the timeline: 8 s after `ove app play` the
   playhead was at 8.1 s (frame 243), so the preview kept real time. The dropped-frame count of that run was not read.
 
+### Batch B8b checks (Windows 11, same machine, 2026-12-03)
+
+Debug build, app e2e flows (`apps/desktop/e2e-app`).
+
+**Output device change (3.2a).** This PC has three active outputs (two monitors' HDMI audio and a Realtek digital
+output). Flow "audio device": during timeline playback (volume 5 %) the system default output was switched from
+"SA322QU A" to "LG ULTRAWIDE" with the system's default-endpoint interface (`e2e-app/lib/default-audio.ps1`, the
+interface Windows' sound settings use), then switched back. The diagnostics, which now report the output device and
+the number of device changes, showed playback on the new device 802 and 814 ms after the switch in two runs (this
+includes the 250 ms device poll and the 50 ms diagnostics poll); playback kept playing and frames kept coming
+(frame 7 to 16 within the next second). The no-device fallback is covered by the `ove-playback` tests
+`open_default_succeeds_or_reports_unavailable` and `no_audio_device_uses_system_clock` (both pass). Whether the sound is heard on the new
+device was not checked by ear (a shared PC).
+
+**Transport (5.4a).** Flow "transport" on a source file (`h264_longgop.mp4`, 120 frames at 30 fps): Home goes to
+frame 0, ten presses of → give frame 10, ← gives 9, End gives frame 119; L plays at 1× then 2×, K pauses, J plays at
+−1× then −2×; the play button and Space toggle playback; the typed timecode 00:00:01:05 seeks to frame 35; loop on
+wraps playback from near the end to the start; a drag along the ruler moves the playhead. Not checked in the built app:
+the frame-accurate seek by frame checksum (checked headless by `ove-bench` and the `ove-media` seek tests) and
+playback of a variable-frame-rate file in the viewer (6.1a).
+- Found and fixed: playback never reached the end of a file whose sound ends before its picture. The audio ring
+  re-stamped its position at every callback even when it had nothing left to play, so the audio clock stopped at the
+  end of the sound: the playhead stayed on the last frame, "playing" stayed on, and looping never wrapped. The
+  producer now marks the end of the sound (`AudioRing::set_ended`); after that an empty queue keeps the last
+  position, so the clock goes on in wall time. Before the end, an empty queue is still a stall that holds the
+  picture (`audio_stall_holds_video`). Unit test `after_the_sound_ends_the_clock_keeps_going`.
+
+**Layering (5.2a, 5.3a).** Per the gate record below, Windows uses candidate 3 (frame streaming). With it the app e2e
+flows "viewer" (overlay against the frame 0.00 px, full screen, guides) and "layout" (1280×800 and 1920×1080)
+pass on this machine (2026-12-03). Candidates 1 and 2 were not re-measured.
+
+### In-app playback of the matrix (6.1a, Windows, release build, 2026-12-03)
+
+App e2e flow "matrix playback" (release build `tauri build --no-bundle`, candidate 3 streaming): each of the 17
+video files of the matrix opened in the viewer (`open_media`) and played 3 s from the start, first with the UI idle,
+then with a panel-sized element animated every display frame (rotation, shadow, text). Load: the machine was shared;
+just before the run the CPU was at 22–27 % (other workers), falling to 7–10 %; during the run the mean was 39 %
+(max 91 %), the app included.
+
+| file | size, fps, decode | idle: reached/due, presented, dropped | animating: reached/due, presented, dropped |
+|---|---|---|---|
+| av1.mkv | 320×180 30, D3D11VA | 89/90, 91, 0 | 89/90, 89, 0 |
+| dnxhr_hq.mxf | 1280×720 25, software | 49/50, 49, 0 | 49/50, 49, 0 |
+| h264_4k60.mp4 | 3840×2160 60, D3D11VA | 59/60, 60, 0 | 59/60, 60, 1 |
+| h264_60fps.mov | 320×180 60, D3D11VA | 119/120, 119, 0 | 119/120, 119, 0 |
+| h264_longgop.mp4 | 320×180 30, D3D11VA | 89/91, 89, 0 | 89/91, 90, 0 |
+| hevc_hdr_vfr.mov | 1280×720 29.3 VFR, D3D11VA | 56/59, 50, **8** | 56/59, 51, **7** |
+| hevc_hlg_patches.mov | 1280×720 30, D3D11VA | 29/30, 29, 0 | 29/30, 30, 0 |
+| hevc_main10_420.mp4 | 320×180 30, D3D11VA | 89/90, 90, 0 | 89/90, 89, 0 |
+| hevc_main422_10.mov | 320×180 30, software | 89/90, 90, 0 | 89/90, 89, 0 |
+| hevc_pq_patches.mov | 1280×720 30, D3D11VA | 29/30, 29, 0 | 29/30, 29, 0 |
+| prores_4444.mov | 320×180 30, software | 89/90, 90, 0 | 89/90, 90, 0 |
+| prores_hq.mov | 320×180 30, software | 89/90, 89, 0 | 89/90, 89, 0 |
+| prores_lt.mov | 320×180 30, software | 89/90, 90, 0 | 89/90, 89, 0 |
+| prores_proxy.mov | 320×180 30, software | 89/90, 89, 0 | 89/90, 90, 0 |
+| truncated_faststart.mp4 | 320×180 30, software | 54/91 (file ends at 1.8 s), 55, 0 | 54/91, 54, 0 |
+| vfr_phone.mp4 | 320×180 29.9 VFR, D3D11VA | 88/90, 78, **10** | 88/90, 78, **11** |
+| vp9_opus.webm | 320×180 30, D3D11VA | 89/90, 89, 0 | 89/90, 90, 0 |
+
+("Due" is 3 s of frames at the file's rate; "reached" the playhead frame after 3 s; "presented" frames drawn in the
+page.) Against the media-playback requirement: the matrix files are 1–4 s synthetic stand-ins, so the 60 s runs of
+3840×2160 H.264/HEVC 10-bit/ProRes and 1080p DNxHR at 60 fps the requirement names cannot be made from them (real
+footage, 2.1, is still missing); 4K60 H.264 dropped 0 frames idle and 1 with the animating panel. Finding: the two
+variable-frame-rate files drop 7–11 frames in 3 s in the app (headless `ove-bench` drops none on the same files),
+with or without the animation; not investigated in this batch. 6.1a stays open.
+
 ### Gate decision (task 6.3a, Windows)
 
 - **Layering on Windows: candidate 3 (frame streaming into the web view).** It is the default on Windows, and the app
@@ -528,8 +594,9 @@ Release build (`pnpm tauri build --no-bundle`, this branch):
 - **Targets met on Windows:** cold start (416–555 ms ≤ 1.5 s), installer size (NSIS 34.1 MB ≤ 60 MB),
   seek p95 ≤ 300 ms for long-GOP 4K on the hardware path.
 - **Targets not met or not measured on Windows:** idle RAM with a 3840×2160 clip open (267 MB for `ove-desktop.exe`
-  before the park timeout; a 320×180 clip is 153–156 MB, met: "Idle memory budget" above); in-app playback of the full matrix and with a panel animating (6.1a); output-device switching (3.2a);
-  every transport scenario in the built app (5.4a); real camera footage (2.1).
+  before the park timeout; a 320×180 clip is 153–156 MB, met: "Idle memory budget" above); in-app playback of the full matrix and with a panel animating (6.1a); the frame-accurate seek by checksum and a
+  variable-frame-rate file in the built app (5.4a); real camera footage (2.1). Output-device switching (3.2a) was
+  met in batch B8b (above).
 - **Follow-ups:** the streaming path copies RGBA frames through the web view, and the preview renders at 1080 lines; a
   native layer on Windows needs the DirectComposition variant. Owner sign-off on this record is still needed; the
   macOS half is 6.3b.

@@ -81,6 +81,12 @@ export const ACTIONS: ActionDef[] = [
   { id: "toolBlade", category: "tools", label: "action.toolBlade", chord: c("c") },
   { id: "toolTrim", category: "tools", label: "action.toolTrim", chord: c("t") },
   { id: "help", category: "general", label: "action.help", chord: c("?") },
+  // Workspace layouts (add-workspace-modes-and-background-access D1).
+  { id: "maximizePanel", category: "general", label: "action.maximizePanel", chord: c("`") },
+  { id: "layoutEdit", category: "general", label: "action.layoutEdit", chord: c("1", { mod: true }) },
+  { id: "layoutAssistant", category: "general", label: "action.layoutAssistant", chord: c("2", { mod: true }) },
+  { id: "layoutReview", category: "general", label: "action.layoutReview", chord: c("3", { mod: true }) },
+  { id: "layoutVertical", category: "general", label: "action.layoutVertical", chord: c("4", { mod: true }) },
 ];
 
 export const ACTION_IDS = new Set(ACTIONS.map((a) => a.id));

@@ -36,7 +36,7 @@ fn setup(t: Transcript, speed: f64, reverse: bool, locked: bool, captions: Optio
     let mut ops = vec![
         Op::AddTrack { track: json!({"id": "t_main", "name": "Main", "order": 1, "type": "video", "locked": locked}) },
         Op::AddMedia {
-            media: json!({"id": "m", "data": {"type": "video", "fileName": "talk.mp4", "duration": 600, "hasAudio": true}}),
+            media: json!({"id": "m", "data": {"type": "video", "fileName": "talk.mp4", "duration": src_end.max(600.0), "hasAudio": true}}),
             entry: Some(json!({"mediaId": "m", "nativePath": "/media/talk.mp4", "ownedByBundle": false})),
         },
         Op::AddItem {
@@ -225,6 +225,39 @@ fn ten_separate_words_are_one_batch() {
     let after = apply_batch(&s.doc, &plan.plan.ops).unwrap().doc;
     let back = apply_batch(&after, &ove_core::diff::diff_documents(&after, &s.doc)).unwrap().doc;
     assert_eq!(back, s.doc);
+}
+
+/// add-transcript-editing 6.3: planning 200 separate word removals on a one-hour interview (9,000 words, levels for
+/// edge snapping) takes under 1 s. The time printed is recorded in design.md Results.
+#[test]
+fn two_hundred_removals_on_a_one_hour_interview_plan_in_under_a_second() {
+    let n = 9_000;
+    let mut t = transcript(n, 0.25, 0.15);
+    t.duration_us = 3_700_000_000;
+    let s = setup(t, 1.0, false, false, None);
+    // 10 ms levels for the hour: speech level in words, quiet between them.
+    let cells = 370_000;
+    let db = (0..cells)
+        .map(|c| {
+            let at = c as f64 * 0.01 - 1.0;
+            if at >= 0.0 && at % 0.4 < 0.25 { -20.0 } else { -60.0 }
+        })
+        .collect();
+    let env = Envelope { cell_us: 10_000, db };
+    let ws = tl_words(&s.doc, &s.t);
+    assert_eq!(ws.len(), n);
+    let sel =
+        Selection { ids: ws.iter().step_by(n / 200).take(200).map(|w| w.id.clone()).collect(), ..Default::default() };
+    let t0 = std::time::Instant::now();
+    let chosen = select(&ws, &sel).unwrap();
+    let clips = all_clips(&s.doc, &|_| Some(PathBuf::from("/media/talk.mp4")));
+    let ranges = cut_ranges(&ws, &chosen, &clips, Pause::Balanced, &|_| Some(env.clone()));
+    let removed = chosen.iter().map(|&i| ws[i].id.clone()).collect();
+    let plan = plan_cut(&s.doc, ranges, removed, &mut ids()).unwrap();
+    let took = t0.elapsed();
+    eprintln!("CUT PLAN 200 removals on a 1-hour interview ({n} words): {took:?}, {} ranges", plan.ranges.len());
+    assert_eq!(plan.ranges.len(), 200);
+    assert!(took.as_secs_f64() < 1.0, "{took:?}");
 }
 
 proptest! {

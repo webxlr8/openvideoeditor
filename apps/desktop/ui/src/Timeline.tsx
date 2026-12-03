@@ -14,6 +14,7 @@ import { MarkerLane } from "./MarkerLane";
 import { ActivityLayer } from "./activity/ActivityLayer";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { useCutPreview } from "./cutPreview";
+import { beginTwoUp, endTwoUp, requestTwoUp } from "./twoUpStore";
 import { resetScrub, scrubAudio } from "./scrubAudio";
 import type { Tool } from "./keys";
 import { t as tr } from "./i18n";
@@ -69,6 +70,12 @@ function fmtTime(t: number) {
   const ms = Math.round(t * 1000);
   const s = Math.floor(ms / 1000);
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}.${String(Math.floor((ms % 1000) / 10)).padStart(2, "0")}`;
+}
+
+/** Whether Alt is held at the end of a drag: on the release itself, or at the last pointer move (Windows can report
+ * the release without Alt when the key and the button come up together). */
+export function altAt(ev: PointerEvent, lastMove: boolean): boolean {
+  return ev.altKey || lastMove;
 }
 
 function fmtTick(s: number) {
@@ -317,16 +324,25 @@ export function Timeline(props: TimelineProps) {
     onSelect(item);
     const x0 = e.clientX;
     let moved = false;
+    // Alt as last seen during the drag: some systems report the release without it (see `altAt`).
+    let alt = e.altKey;
+    const slipRequest = (ev: PointerEvent) => {
+      const dt = (ev.clientX - x0) / pps;
+      return altAt(ev, alt) ? { op: "slide", item: item.id, delta: dt } : { op: "slip", item: item.id, delta: -dt };
+    };
+    beginTwoUp();
     const move = (ev: PointerEvent) => {
       if (Math.abs(ev.clientX - x0) > 3) moved = true;
+      alt = ev.altKey;
+      // The viewer shows the frames at the edit points the drag would make (two-up).
+      if (moved) requestTwoUp(slipRequest(ev));
     };
     const up = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      endTwoUp();
       if (!moved) return;
-      const dt = (ev.clientX - x0) / pps;
-      const request = ev.altKey ? { op: "slide", item: item.id, delta: dt } : { op: "slip", item: item.id, delta: -dt };
-      onEdit(commands.editPlan(JSON.stringify(request)));
+      onEdit(commands.editPlan(JSON.stringify(slipRequest(ev))));
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -338,29 +354,38 @@ export function Timeline(props: TimelineProps) {
     onSelect(item);
     const x0 = e.clientX;
     let moved = false;
+    const base = edge === "start" ? (item.start ?? 0) : (item.end ?? 0);
+    // Trim tool: an edit point between two touching clips rolls (both edges move together).
+    const neighbour =
+      tool === "trim"
+        ? items.find((o) => o.trackId === item.trackId && o.id !== item.id && Math.abs((edge === "start" ? (o.end ?? 0) : (o.start ?? 0)) - base) < 1e-6)
+        : undefined;
+    const rollRequest = (n: ItemView_Serialize, to: number, altKey: boolean) => {
+      const [left, right] = edge === "start" ? [n.id, item.id] : [item.id, n.id];
+      return { op: "roll", left, right, to: snapToFrame(to), linked: !altKey };
+    };
+    if (neighbour) beginTwoUp();
+    let alt = e.altKey;
     const move = (ev: PointerEvent) => {
       moved = true;
+      alt = ev.altKey;
       setDrag({ kind: "trim", id: item.id, edge, dt: (ev.clientX - x0) / pps });
+      // A roll shows the frames either side of the new edit point (two-up).
+      if (neighbour) requestTwoUp(rollRequest(neighbour, base + (ev.clientX - x0) / pps, ev.altKey));
     };
     const up = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       setDrag(null);
+      if (neighbour) endTwoUp();
       if (!moved) return;
-      const base = edge === "start" ? (item.start ?? 0) : (item.end ?? 0);
       const t = snapTime(base + (ev.clientX - x0) / pps, [item.id]);
-      // Trim tool: an edit point between two touching clips rolls (both edges move together).
-      const neighbour =
-        tool === "trim"
-          ? items.find((o) => o.trackId === item.trackId && o.id !== item.id && Math.abs((edge === "start" ? (o.end ?? 0) : (o.start ?? 0)) - base) < 1e-6)
-          : undefined;
       if (neighbour) {
-        const [left, right] = edge === "start" ? [neighbour.id, item.id] : [item.id, neighbour.id];
-        onEdit(commands.editPlan(JSON.stringify({ op: "roll", left, right, to: snapToFrame(t), linked: !ev.altKey })));
+        onEdit(commands.editPlan(JSON.stringify(rollRequest(neighbour, t, altAt(ev, alt)))));
         return;
       }
       // Alt trims this side only (a J or L cut).
-      onEdit(commands.trimItem(item.id, edge, snapToFrame(t), ev.altKey ? false : null));
+      onEdit(commands.trimItem(item.id, edge, snapToFrame(t), altAt(ev, alt) ? false : null));
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);

@@ -171,10 +171,19 @@ describe("playback rates", () => {
     fireEvent.click(screen.getByTestId("viewer-fullscreen"));
     fireEvent.click(screen.getByTestId("fs-rate-button"));
     const items = screen.getByTestId("fs-rate-menu").querySelectorAll("[role=menuitem]");
-    expect([...items].map((i) => i.textContent)).toEqual(["0.5×", "✓ 1×", "1.25×", "1.5×", "2×"]);
+    // Rates other than 1× are muted until a pitch-kept stretcher passes the licence gate (workspace modes 2.3).
+    expect([...items].map((i) => i.textContent)).toEqual([
+      "0.5×audio muted",
+      "✓ 1×",
+      "1.25×audio muted",
+      "1.5×audio muted",
+      "2×audio muted",
+    ]);
+    expect(screen.queryByTestId("fs-rate-muted")).toBeNull();
     fireEvent.click(screen.getByTestId("fs-rate-item-1.5"));
     await waitFor(() => expect(screen.getByTestId("fs-rate-button").textContent).toContain("1.5×"));
     expect(calls()).toContain("transport:setRate:1.5");
+    expect(screen.getByTestId("fs-rate-muted").getAttribute("title")).toContain("Audio is muted at 1.5×");
     const r = await commands.transport({ kind: "setRate", rate: 7 });
     expect(r.status).toBe("error");
     expect(r.status === "error" && r.error.message).toContain("supported rates: 0.5, 1, 1.25, 1.5, 2");

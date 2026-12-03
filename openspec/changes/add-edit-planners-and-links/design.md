@@ -225,3 +225,42 @@ Measured on the Windows 11 x64 development machine (not a reference machine), 20
   I/O/X marks and Shift+Delete extract, Q/W ripple trims and Shift+Delete ripple delete, and `,`/`.` with and without
   a source in the viewer. UI suite: 149 tests in 23 files pass.
 
+**Two-up viewer (5.3a, Windows 11, Ryzen 9 5950X, 2026-12-03).**
+- While a slip, slide or roll is dragged in the trim tool, each pointer move asks the core (`two_up`) for the frames
+  of the planned edit: a slip shows the item's new first and last frames, a slide the neighbours' frames at its new
+  edges (the item's own edge where nothing touches it), a roll the frames either side of the new edit point. The
+  planner gives the edit points (so speed, reverse and clamping are the planner's), `ove_render::eval::source_time`
+  the source times.
+- Frame-grab path: `ove_analyze::video::Grabber` keeps a decoder open per file and decodes on from the last frame
+  when the next request is less than 1 s later in the source, so a drag rarely seeks back to a key frame; at most 4
+  are kept. The proxy is read when the project uses proxies. Frames are 640 px wide JPEG data URLs (a PNG was about
+  ten times larger and crossing it to the page made the first measurement miss the target: median 89 ms, max 102 ms).
+- Latest request wins: the page keeps one request in flight and sends only the newest waiting one; the core keeps
+  the highest request number and a request that a newer one overtook stops before its next decode.
+- Measured by the app e2e flow "edit verbs" (debug build, 1080p H.264 long-GOP test file, from the pointer move to
+  both images loaded in the page), 8 moves per drag, over five runs: slip median 25–43 ms, max 30–84 ms; slide
+  median 25–38 ms, max 33–70 ms; roll median 21–34 ms, max 22–46 ms; every pair within 100 ms; core time per answer
+  17–37 ms (median). Desktop test: first request 8–10 ms, next 2.6–3.3 ms on a 160×90 file. A release build was not
+  measured; the macOS reference machine is 5.3b.
+
+**Concurrency soak (6.1, Windows 11, 2026-12-03).** `crates/ove-store/tests/edit_soak.rs`, `OVE_SOAK_SECS=1800`:
+a GUI thread applies ripple delete, ripple trim (shorter and longer) and insert through the planners, each recorded
+with its time map as the editor does, while an agent thread prints the projection, moves one item a few frames, sets
+a field, replaces a note item and applies against its printed base through `plan_rebased`. Oracle: the agent's edit
+made after the ripples that landed meanwhile (the sequential model), compared with the whole document.
+- 30 minutes: 65,433 GUI ripples (1,757 requests refused by the planner), 33,714 agent rounds, 31,359 of them
+  rebased over at least one ripple; 32,824 rounds matched the sequential model exactly; in 890 rounds a ripple had
+  cut, trimmed or removed the agent's item meanwhile (634 reported a conflict), and every other item was unchanged by
+  the apply. 99,148 revisions; zero lost edits, zero invariant failures; the reopened project equals memory.
+- The note track is not sync-locked: on a sync-locked track a ripple moves the note the agent deletes next round,
+  and that delete is reported as a conflict (removed in the file, changed in the editor), as it should be.
+- The test process grew to about 2.3 GB by the end (99,148 revisions in one session); not investigated here.
+
+**Edit verbs in the built app (6.2a, Windows 11, debug build, 2026-12-03).** App e2e flow "edit verbs": on a clip
+cut in three, slip, slide (Alt) and roll in the trim tool, then ripple delete (Shift+Delete), insert (`,`) and
+overwrite (`.`) of the clip shown as the source, and a J cut and an L cut (Alt-drag of the linked video's start and
+end; the linked sound keeps its edges). Each made one revision and one Undo gave back the same items, and the two-up
+view appeared for slip, slide and roll. Found and fixed: on Windows the pointer release can arrive without Alt when
+the key and the button come up together, so a J or L cut trimmed the sound too; the drag now uses Alt as last seen
+during the drag (`altAt`).
+

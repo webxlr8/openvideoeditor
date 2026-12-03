@@ -16,9 +16,9 @@ import type {
 } from "./bindings";
 import { AgentsSection } from "./agents/AgentsSection";
 import { ConnectorsSection } from "./agents/ConnectorsSection";
-import { ModelsSection } from "./storage/ModelsSection";
 import { SkillsSection } from "./skills/SkillsSection";
-import { CachesSection } from "./storage/CachesSection";
+import { StoragePane } from "./storage/StoragePane";
+import { ActivitySettings } from "./settings/ActivitySettings";
 import { SpendCapField } from "./spend/SpendCard";
 import { commands } from "./bridge";
 import { AssistantDataList } from "./ChatPanel";
@@ -42,6 +42,7 @@ const SECTIONS = [
   { id: "shortcuts", label: "Shortcuts" },
   { id: "appearance", label: "Appearance" },
   { id: "storage", label: "Storage" },
+  { id: "activity", label: "Activity and usage" },
   { id: "rendering", label: "Rendering" },
   { id: "privacy", label: "Privacy" },
   { id: "about", label: "About & updates" },
@@ -613,15 +614,8 @@ export function Settings({
         {section === "general" && <GeneralSettings />}
         {section === "shortcuts" && <ShortcutsSection />}
         {section === "appearance" && <AppearanceSettings />}
-        {section === "storage" && (
-          <section>
-            <h3>Storage</h3>
-            <h4>Models</h4>
-            <ModelsSection onError={onError} />
-            <h4>Derived data</h4>
-            <CachesSection onError={onError} />
-          </section>
-        )}
+        {section === "storage" && <StoragePane onError={onError} />}
+        {section === "activity" && <ActivitySettings onError={onError} />}
         {section === "rendering" && <RenderingSection onError={onError} />}
         {section === "privacy" && (
           <section>

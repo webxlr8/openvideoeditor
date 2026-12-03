@@ -95,8 +95,13 @@ describe("Settings → General and Appearance (7.3)", () => {
     expect(options).toEqual(["system", "en"]);
     fireEvent.change(screen.getByTestId("language-select"), { target: { value: "en" } });
     expect(window.__oveMock!.preferences.language).toBe("en");
-    // Notifications come with background work (a later change); the choice is stored already.
-    expect(screen.getByTestId<HTMLInputElement>("notifications-toggle").disabled).toBe(true);
+    // Finish notifications are on by default and can be switched off (add-workspace-modes-and-background-access 3.4).
+    const notify = screen.getByTestId<HTMLInputElement>("notifications-toggle");
+    expect(notify.checked).toBe(true);
+    fireEvent.click(notify);
+    expect(window.__oveMock!.preferences.notifications).toBe(false);
+    // Background mode is off until the person turns it on.
+    expect(screen.getByTestId<HTMLInputElement>("background-toggle").checked).toBe(false);
   });
 
   it("chooses the colour-blind palette, previews readable labels, and resets", async () => {

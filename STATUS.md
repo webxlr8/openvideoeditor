@@ -61,22 +61,22 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **441 done**, **198 open**.
+Tasks across all changes: **472 done**, **179 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
 | 🟡 | Agent chat context and activity | `add-agent-chat-context-and-activity` | 10 | 2 |
-| 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 10 | 2 |
+| 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 11 | 2 |
 | 🟡 | Agent skills and connectors | `add-agent-skills-and-connectors` | 14 | 4 |
 | 🟡 | AI generation | `add-ai-generation` | 5 | 1 |
 | 🟡 | Audio intelligence | `add-audio-intelligence` | 18 | 4 |
 | 🟡 | Audio mixing and monitoring | `add-audio-mixing-and-monitoring` | 21 | 3 |
-| 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 16 | 4 |
+| 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 17 | 4 |
 | ✅ | Captions | `add-captions` | 5 | 0 |
 | ⬜ | Color management and subject mattes | `add-color-management-and-subject-mattes` | 0 | 19 |
-| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 18 | 20 |
+| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 19 | 19 |
 | 🟡 | Distribution | `add-distribution` | 3 | 2 |
-| 🟡 | Edit planners and links | `add-edit-planners-and-links` | 20 | 3 |
+| 🟡 | Edit planners and links | `add-edit-planners-and-links` | 23 | 2 |
 | ✅ | Effects and color | `add-effects-and-color` | 5 | 0 |
 | 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 19 | 6 |
 | 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 21 | 2 |
@@ -91,9 +91,9 @@ Tasks across all changes: **441 done**, **198 open**.
 | ✅ | Text animations and fonts | `add-text-animations-and-fonts` | 3 | 0 |
 | 🟡 | Timeline projection | `add-timeline-projection` | 13 | 8 |
 | 🟡 | Timelines nesting and multicam | `add-timelines-nesting-and-multicam` | 13 | 2 |
-| 🟡 | Transcript editing | `add-transcript-editing` | 16 | 8 |
+| 🟡 | Transcript editing | `add-transcript-editing` | 19 | 6 |
 | 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 14 | 6 |
-| ⬜ | Workspace modes and background access | `add-workspace-modes-and-background-access` | 0 | 25 |
+| 🟡 | Workspace modes and background access | `add-workspace-modes-and-background-access` | 22 | 10 |
 | ⬜ | Extend AI generation actions | `extend-ai-generation-actions` | 0 | 20 |
 | 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 18 | 6 |
 | 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 14 | 5 |
@@ -113,7 +113,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Agent CLI and MCP (`add-agent-cli-and-mcp`)
 
-- [ ] 1.3 Verify the link on macOS and Windows builds (endpoint file permissions on Windows: library ACL).
+- [ ] 1.3b (macOS) Verify the link on macOS and Windows builds (endpoint file permissions on Windows: library ACL).
 - [ ] 3.5b (macOS) Launch Claude Code / Codex from the app in the project folder with the skill and MCP preconfigured — change 9.
 
 #### Agent skills and connectors (`add-agent-skills-and-connectors`)
@@ -142,7 +142,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Background tasks and media derivatives (`add-background-tasks-and-media-derivatives`)
 
-- [ ] 1.3 Add OS background priority on macOS and Windows; verify a test reads back the thread priority on both OSes.
+- [ ] 1.3b (macOS) Add OS background priority on macOS and Windows; verify a test reads back the thread priority on both OSes.
 - [ ] 7.1 In the built app on macOS and Windows: play a 4K 10-bit clip for 60 s while indexing-like P3 tasks run; verify zero dropped frames caused by background work and record numbers in design.md …
 - [ ] 7.2 Start an export during a heavy background load on both OSes; verify the export starts within 1 s.
 - [ ] 7.3 Import 200 files, skim them, build proxies, relink the folder, and reopen the project on both OSes; verify derived data is reused, the first skim tile shows within 16 ms of a pointer move, and …
@@ -175,7 +175,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 1.4b (macOS) Add `tools/ffmpeg` reproducible LGPL build (pinned FFmpeg 9.x source + checksum, minimal configure for the formats in specs/media-playback, VideoToolbox / D3D11VA enabled) producing …
 - [ ] 2.1 Build the real-media test matrix: list of files (ProRes 422 Proxy/LT/HQ/4444, DNxHR HQ in MXF, H.264 4K60, HEVC 10-bit 4:2:0 and 4:2:2, iPhone HEVC HDR VFR, AV1, VP9, audio-only AAC/PCM, a …
 - [ ] 2.4b (macOS) Implement hardware decode (VideoToolbox, D3D11VA) with automatic fallback, including mid-stream fallback on decoder error (fault-injected in tests); verify the same checksum suite passes …
-- [ ] 3.2a (Windows) Implement audio output with device-change handling (cpal); verify on both OSes by switching output devices during playback (manual test recorded in Results) and with a test for the …
 - [ ] 3.2b (macOS) Implement audio output with device-change handling (cpal); verify on both OSes by switching output devices during playback (manual test recorded in Results) and with a test for the …
 - [ ] 3.3b (macOS) Implement `ove-bench` (headless playback + 100 random seeks, JSON metrics: decode path, presented/dropped frames, A/V offset stats, seek p50/p95, peak memory); verify it runs on every …
 - [ ] 4.1b (macOS) Scaffold the Tauri 2 app with React 19 + TypeScript + Vite UI; dark window, macOS hidden-inset title bar, window state persistence with off-screen clamping, 1024×640 minimum; verify the …
@@ -199,9 +198,8 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Edit planners and links (`add-edit-planners-and-links`)
 
-- [ ] 5.3 Two-up viewer layout fed by the frame-grab path, latest request wins; verify a drag shows both frames within 100 ms on the reference machines (record numbers in Results).
-- [ ] 6.1 Concurrency soak 30 minutes: GUI ripples racing agent print-edit-apply rounds; verify zero lost edits and zero invariant failures against an oracle model.
-- [ ] 6.2 In the built app on macOS and Windows: ripple delete, insert, overwrite, slip, slide, roll, J and L cuts, undo of each; verify each is one undo step and the two-up view appears.
+- [ ] 5.3b (macOS) Two-up viewer layout fed by the frame-grab path, latest request wins; verify a drag shows both frames within 100 ms on the reference machines (record numbers in Results).
+- [ ] 6.2b (macOS) In the built app on macOS and Windows: ripple delete, insert, overwrite, slip, slide, roll, J and L cuts, undo of each; verify each is one undo step and the two-up view appears.
 
 #### GPU compositor and scopes (`add-gpu-compositor-and-scopes`)
 
@@ -296,12 +294,10 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 - [ ] 1.2 Enable GPU recognition builds (Metal on macOS, Vulkan on Windows) with a runtime probe and CPU fallback, and add the "accurate" model option behind download consent; verify realtime factor per …
 - [ ] 2.3 Property test: after a cut, the remaining source words in timeline order equal the transcript minus the selected words (10,000 generated cases); verify it passes on both OSes. Windows: …
-- [ ] 2.4 Audio test with the synthetic speech fixture: remove a known word, export, transcribe again; verify the word is gone, its neighbours remain, and the seam peak meets the scenario limit.
+- [ ] 2.4 Audio test with the synthetic speech fixture: remove a known word, export, transcribe again; verify the word is gone, its neighbours remain, and the seam peak meets the scenario limit. Open …
 - [ ] 3.1 Implement speech masks with the chosen runtime, cached in the bundle, and the relative-level dead-air rule with minimum pause and padding; verify the silence/music-bed fixture and record …
-- [ ] 5.6 The shipped `ove` CLI is built without the `speech` feature (gate 2, 2026-11-27): `transcribe_media` and `ove transcript transcribe` route through the running app over the control link; with no …
 - [ ] 6.1 In the built app on macOS and on Windows: transcribe a 10-minute interview, cut words from the panel, remove pauses, undo and redo, export; verify the export plays with no clicks at seams and …
-- [ ] 6.2 An external agent over MCP reads the transcript, removes fillers and dead air with dry runs first, then applies; verify the edits appear live in the open app and can be undone.
-- [ ] 6.3 Performance: cut planning for 200 removals on a 1-hour interview under 1 s on both reference machines; record the numbers in design.md Results.
+- [ ] 6.3b (macOS) Performance: cut planning for 200 removals on a 1-hour interview under 1 s on both reference machines; record the numbers in design.md Results.
 
 #### Viewer interaction and text fills (`add-viewer-interaction-and-text-fills`)
 
@@ -314,31 +310,16 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Workspace modes and background access (`add-workspace-modes-and-background-access`)
 
-- [ ] 1.1 Add the four layout presets, splitters with per-preset sizes in preferences, and maximise/restore; verify UI tests for size memory per preset and maximise twice.
-- [ ] 1.2 Throttle native viewer rect updates during splitter drags to one per animation frame, and freeze the frame on the stream backend while dragging; verify frame drops during a scripted drag and …
-- [ ] 1.3 Suggest the Vertical preset once for 9:16 projects; verify a UI test for accept and decline.
-- [ ] 2.1 Add the full-screen viewer mode with floating controls, auto-hide and Esc; verify a UI test that the playhead is the same on exit.
-- [ ] 2.2 Add the transport rate command with 0.5, 1, 1.25, 1.5 and 2, its control-link method, and the rate indicator; verify unit tests for timing at each rate and a control-link test.
-- [ ] 2.3 Choose and add a licence-approved pitch-kept time stretcher, or mute audio at non-1× rates with a notice; verify the licence gate and an audio test at 1.5×.
-- [ ] 3.1 Add the background-mode setting, tray icon and menu, web view teardown on close and the macOS accessory policy; verify on both OSes that `ove app context` works with the window closed and quit …
-- [ ] 3.2 Add `background: true` to the control-link `open` method and `ove app start --background`; verify CLI tests for open, edit, reopen with window, and lock-held refusal.
-- [ ] 3.3 Add Pause agent access with refusal of write methods; verify a control-link test for paused and resumed.
-- [ ] 3.4 Add finish notifications with the General switch; verify notification calls in tests for export and generation success and failure, and none when switched off.
-- [ ] 3.5 Document background mode and the new CLI flag in `docs/cli/`; verify the examples run in the CLI tests.
-- [ ] 4.1 Adopt the aspect silently when never chosen; show the inline keep/switch prompt otherwise, with Don't ask again; verify UI tests for both paths and one-step undo.
-- [ ] 4.2 Return an `aspectMismatch` hint from CLI and MCP imports; verify a CLI test and an MCP contract test.
+- [ ] 1.2b (macOS) Throttle native viewer rect updates during splitter drags to one per animation frame, and freeze the frame on the stream backend while dragging; verify frame drops during a scripted drag …
+- [ ] 3.1b (macOS) Add the background-mode setting, tray icon and menu, web view teardown on close and the macOS accessory policy; verify on both OSes that `ove app context` works with the window closed …
 - [ ] 5.1 Rebuild the welcome as language, assistant and "the editor you know" screens that set preset and layout locally; verify an e2e first-run test on a clean profile and that no request carries the …
 - [ ] 5.2 Add "Show me" spotlights with anchors and prepare steps, with outline-only mode over the native viewer; verify screenshot tests per platform.
-- [ ] 6.1 Capture the web view snapshot and composite the viewer frame; add preview with blur on by default, crop, save folder and copy; verify the saved image has the viewer region blurred by default and …
-- [ ] 6.2 Add the MCP `report_problem` draft that opens in the dialog; verify an MCP test that nothing is saved before the person acts.
-- [ ] 6.3 Add bundled what's-new slides with `lastSeenVersion` and "Try it" links; verify upgrade shows them once and a fresh install shows none.
-- [ ] 6.4 Add the local Activity and Usage view from revisions and the cost ledger; verify totals match per-turn costs in a test project.
-- [ ] 6.5 Add the Settings → Storage pane frame that lists entries registered by other changes; verify a UI test with a stub entry.
-- [ ] 7.1 Add the light token set and Same as system, with clip label contrast recomputed; verify the axe contrast check passes in both themes and a test that an OS theme change applies without restart.
-- [ ] 8.1 In the built app on macOS and Windows: close the window in background mode, have an MCP agent open a project and edit it, see the tray entry, pause access, then reopen the window; verify each …
-- [ ] 8.2 In the built app on macOS and Windows: play 4K media in the full-screen viewer at 1× and 1.5×; verify frame drops and record them in design.md Results.
-- [ ] 8.3 Measure idle RAM with no window in background mode on both reference machines; verify ≤ 120 MB and record it.
-- [ ] 8.4 First run on clean profiles on both OSes, timed from start to first export; record the time in Results.
+- [ ] 6.1b (macOS) Capture the web view snapshot and composite the viewer frame; add preview with blur on by default, crop, save folder and copy; verify the saved image has the viewer region blurred by …
+- [ ] 8.1b (macOS) In the built app on macOS and Windows: close the window in background mode, have an MCP agent open a project and edit it, see the tray entry, pause access, then reopen the window; verify …
+- [ ] 8.2b (macOS) In the built app on macOS and Windows: play 4K media in the full-screen viewer at 1× and 1.5×; verify frame drops and record them in design.md Results.
+- [ ] 8.3b (macOS) Measure idle RAM with no window in background mode on both reference machines; verify ≤ 120 MB and record it.
+- [ ] 8.4a (Windows) First run on clean profiles on both OSes, timed from start to first export; record the time in Results.
+- [ ] 8.4b (macOS) First run on clean profiles on both OSes, timed from start to first export; record the time in Results.
 
 #### Extend AI generation actions (`extend-ai-generation-actions`)
 

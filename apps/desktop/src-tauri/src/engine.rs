@@ -55,6 +55,9 @@ pub struct EngineDiag {
     pub presented_frames: u64,
     pub av_offset_ms: Option<f64>,
     pub seek_p95_ms: Option<f64>,
+    /// The audio output device in use, and how many times the output moved to another device (desktop-shell 3.2).
+    pub audio_device: Option<String>,
+    pub audio_device_changes: u32,
 }
 
 /// What other threads read.
@@ -421,7 +424,8 @@ impl Session {
             return;
         }
         let ring = a.out.ring().clone();
-        // The ring knows the rate it plays at; audio is resampled for it (a playback rate other than 1×).
+        // The ring knows the rate it plays at. At a rate other than 1× the audio is silent but keeps its retimed
+        // length, so the audio clock still masters the picture (no licence-approved pitch-kept stretcher yet).
         let speed = ring.speed();
         let mut budget = 16;
         while ring.queued_us() < AUDIO_AHEAD_US && budget > 0 {
@@ -434,16 +438,18 @@ impl Session {
                             Samples::S16(v) => v.into_iter().map(|s| s as f32 / 32768.0).collect(),
                         };
                         let (_, channels) = ring.format();
-                        ring.push(chunk.pts_us, &ove_playback::retime(&samples, channels as usize, speed));
+                        ring.push(chunk.pts_us, &ove_playback::playback_audio(&samples, channels as usize, speed));
                         a.filled_to = chunk.pts_us;
                     }
                     Ok(None) => {
                         a.eof = true;
+                        ring.set_ended();
                         break;
                     }
                     Err(e) => {
                         tracing::warn!(error = %e, "audio decode error; continuing without audio");
                         a.eof = true;
+                        ring.set_ended();
                         break;
                     }
                 },
@@ -451,6 +457,7 @@ impl Session {
                     const BLOCK: usize = 1024;
                     if a.filled_to >= doc.duration() {
                         a.eof = true;
+                        ring.set_ended();
                         break;
                     }
                     // `speed` blocks of timeline audio per block of device time.
@@ -458,7 +465,7 @@ impl Session {
                     let mixed = mixer.mix(doc, a.filled_to, frames);
                     meters.tap(a.filled_to, &mixed);
                     let (rate, channels) = ring.format();
-                    let retimed = ove_playback::retime(&mixed, 2, speed);
+                    let retimed = ove_playback::playback_audio(&mixed, 2, speed);
                     ring.push(a.filled_to, &to_device(&retimed, rate, channels));
                     a.filled_to += (frames as i64 * 1_000_000) / ove_render::audio::RATE as i64;
                 }
@@ -473,6 +480,9 @@ impl Session {
                 Feed::Decoder(d) => d.seek(t_us).is_err(),
                 Feed::Mix(..) => false,
             };
+            if a.eof {
+                a.out.ring().set_ended();
+            }
             a.filled_to = t_us;
         }
     }
@@ -794,6 +804,7 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
                 s.player.command(Command::Pause, time.now_us());
             }
             let d = s.player.diagnostics();
+            let out = s.audio.as_ref().map(|a| a.out.status());
             let path = match s.player.source_mut() {
                 AnySource::Media(w) => w.decode_path().to_string(),
                 AnySource::Timeline(t) => format!(
@@ -820,6 +831,8 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
                 presented_frames: d.presented_frames,
                 av_offset_ms: (d.av_offset.count > 0).then(|| d.av_offset.mean_us as f64 / 1000.0),
                 seek_p95_ms: (d.seek_latency.count > 0).then(|| d.seek_latency.p95_us as f64 / 1000.0),
+                audio_device: out.as_ref().and_then(|o| o.device.clone()),
+                audio_device_changes: out.as_ref().map_or(0, |o| o.device_changes),
             };
         }
         let snap = snapshot(session.as_ref(), volume, muted, audio_available);

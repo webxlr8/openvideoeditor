@@ -38,6 +38,12 @@
       - the flood test (1,000 applies in 10 s): batching and the 200 cap in the unit test. Record in Results.
 - [ ] 4.3a Frame time under 16 ms for the 1,000-apply flood, measured in the built app on both systems (moved out of
       the jsdom unit test on 2026-11-28 because its wall-clock numbers depend on machine load; docs/flaky-tests.md).
+      Open (2026-12-03, Windows): app e2e flow "activity flood" (1,000 control-link applies, 400 items, 200 outlined,
+      no long tasks). Debug build, machine busy with a parallel build: 696 of 1,000 applies landed (the rest were
+      refused as busy when 80 were in flight; the flow now keeps 16 in flight), frame interval p50 13.4 ms, p95
+      26.7 ms. Release build: 1,000 applies in 18.1 s, frame interval p50 39.9 ms, p95 40.1 ms, max 93.5 ms, no long
+      task: the steady 40 ms points to the page's frames being throttled (window not in front) rather than to work
+      per frame, so this is not a valid measurement yet.
 
 ## 5. History by actor
 

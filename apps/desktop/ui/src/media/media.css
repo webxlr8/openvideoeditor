@@ -47,7 +47,8 @@
   padding: 2px 9px;
   font-size: 11px;
   background: var(--surface-11);
-  color: var(--muted, var(--text-3));
+  /* --text-1, not --muted: muted text is under 4.5:1 on this pill in the dark theme (axe, workspace modes 7.1). */
+  color: var(--text-1);
   cursor: pointer;
 }
 

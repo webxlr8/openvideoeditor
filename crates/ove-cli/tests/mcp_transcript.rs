@@ -185,3 +185,73 @@ fn every_transcript_tool_answers_its_contract_over_mcp() {
     assert_eq!(r["changed"], true, "{r}");
     assert_eq!(history(&mut m), n + 2);
 }
+
+/// add-transcript-editing 5.6: the shipped command line has no speech recognition. With no app running,
+/// `transcribe_media` says to open the app; with the app running, the app transcribes (here a stand-in that caches a
+/// transcript as the app does) and the tool answers with that transcript.
+#[cfg(not(feature = "speech"))]
+#[test]
+fn without_speech_the_command_line_asks_the_running_app_to_transcribe() {
+    let (_d, lib) = fixture();
+    let mut m = Mcp::start(&lib);
+    m.request("initialize", json!({"protocolVersion": "2025-06-18", "clientInfo": {"name": "contract"}}));
+    // Not running: a refusal with the hint, for MCP clients and people alike.
+    let r = m.call("transcribe_media", json!({"project": "Talk", "media": "m", "model": "tiny"}));
+    let e = &r["structuredContent"]["error"];
+    // A workspace test run unifies features: `ove-tools/speech` (from the desktop crate) makes this `ove` recognise on
+    // its own, and then there is no routing to check.
+    if r["isError"] != true || e["code"] != "speech.unavailable" {
+        eprintln!("skipped: this build of ove recognises speech itself ({})", e["code"]);
+        return;
+    }
+    assert_eq!(e["code"], "speech.unavailable", "{r}");
+    assert_eq!(e["details"]["hint"], "Open OpenVideoEditor to transcribe", "{r}");
+    assert!(e["message"].as_str().unwrap().starts_with("Open OpenVideoEditor to transcribe"), "{r}");
+    // A cached transcript needs no app.
+    let cached = m.call("transcribe_media", json!({"project": "Talk", "media": "m", "format": "text"}));
+    assert_eq!(ok(&cached)["cached"], true);
+
+    // Running: the request reaches the app with the project and the media; the app caches the transcript.
+    let asked = Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let seen = asked.clone();
+    let server = ove_control::serve(
+        &lib,
+        "test",
+        Arc::new(move |method, params| match method {
+            "transcribe" => {
+                seen.lock().unwrap().push(params.clone());
+                let bundle = PathBuf::from(params["bundle"].as_str().unwrap());
+                let model = params["model"].as_str().unwrap();
+                let t = ove_transcribe::Transcript {
+                    language: "en".into(),
+                    model: model.into(),
+                    words: vec![ove_transcribe::Word {
+                        text: "Routed.".into(),
+                        start_us: 300_000,
+                        end_us: 900_000,
+                        confidence: 0.9,
+                    }],
+                    duration_us: 12_000_000,
+                };
+                ove_transcribe::cache::store(
+                    &bundle,
+                    &ove_transcribe::cache::transcript_key("cid", model, None, false),
+                    &t,
+                );
+                Ok(json!({"media": "m", "wordCount": 1, "model": model}))
+            }
+            "context" => Ok(json!({})),
+            _ => Err(ove_control::Refusal::new("method.unknown", method)),
+        }),
+    )
+    .unwrap();
+    let r = ok(&m.call("transcribe_media", json!({"project": "Talk", "media": "m", "model": "tiny"}))).clone();
+    assert_eq!(r["cached"], false, "{r}");
+    assert_eq!(r["text"], "Routed.");
+    assert_eq!(r["model"], "tiny");
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["media"], "m");
+    assert!(PathBuf::from(asked[0]["bundle"].as_str().unwrap()).is_dir(), "the project bundle");
+    drop(server);
+}

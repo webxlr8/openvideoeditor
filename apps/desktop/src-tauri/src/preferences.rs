@@ -81,6 +81,51 @@ pub enum KeymapNotice {
     Done,
 }
 
+/// One layout preset's panel sizes, in thousandths of the editor (add-workspace-modes-and-background-access D1):
+/// `panel` and `chat` of its width, `timeline` of its height. Zero means the preset's own default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PanelSizes {
+    pub panel: u32,
+    pub chat: u32,
+    pub timeline: u32,
+}
+
+/// The workspace layout: the active preset and the sizes the person set in each one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LayoutPrefs {
+    /// `edit`, `assistant`, `review` or `vertical` (ids of `PRESETS` in `ui/src/workspace/layout.ts`).
+    pub preset: String,
+    /// Preset id to the sizes set in it; a missing preset uses its defaults.
+    pub sizes: BTreeMap<String, PanelSizes>,
+}
+
+impl PanelSizes {
+    /// Each size kept within 0..=900 thousandths (zero stays "the preset's default").
+    pub fn clamped(self) -> Self {
+        PanelSizes { panel: self.panel.min(900), chat: self.chat.min(900), timeline: self.timeline.min(900) }
+    }
+}
+
+impl Default for LayoutPrefs {
+    fn default() -> Self {
+        LayoutPrefs { preset: "edit".into(), sizes: BTreeMap::new() }
+    }
+}
+
+/// At most this many project ids are kept in a "seen once" list (the oldest go first).
+pub const SEEN_LIMIT: usize = 500;
+
+fn keep_last(mut ids: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    ids.retain(|id| !id.is_empty() && seen.insert(id.clone()));
+    if ids.len() > SEEN_LIMIT {
+        ids.drain(..ids.len() - SEEN_LIMIT);
+    }
+    ids
+}
+
 /// What `preferences.json` holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
@@ -102,6 +147,22 @@ pub struct Preferences {
     pub clip_palette: String,
     /// The old web-storage keys were moved in (or there were none).
     pub web_storage_migrated: bool,
+    /// The workspace layout preset and its panel sizes.
+    pub layout: LayoutPrefs,
+    /// Projects (by id) the Vertical preset was already suggested for.
+    pub vertical_suggested: Vec<String>,
+    /// Projects (by id) whose aspect ratio the person or a template chose (the first clip no longer sets it).
+    pub aspect_chosen: Vec<String>,
+    /// Ask before a first clip of another aspect changes a chosen aspect ("Don't ask again" turns it off).
+    pub aspect_prompt: bool,
+    /// Keep running with a tray icon when the last window closes. Off by default.
+    pub background_mode: bool,
+    /// The one-time "still running" notice was shown.
+    pub background_notice_shown: bool,
+    /// `dark`, `light` or `system`.
+    pub theme: String,
+    /// The app version whose what's-new slides were seen (or skipped on a fresh install).
+    pub last_seen_version: Option<String>,
 }
 
 impl Default for Preferences {
@@ -116,6 +177,14 @@ impl Default for Preferences {
             clip_colors: BTreeMap::new(),
             clip_palette: "default".into(),
             web_storage_migrated: false,
+            layout: LayoutPrefs::default(),
+            vertical_suggested: Vec::new(),
+            aspect_chosen: Vec::new(),
+            aspect_prompt: true,
+            background_mode: false,
+            background_notice_shown: false,
+            theme: "dark".into(),
+            last_seen_version: None,
         }
     }
 }
@@ -131,6 +200,14 @@ pub struct PreferencesPatch {
     pub keymap_notice: Option<KeymapNotice>,
     pub clip_colors: Option<BTreeMap<String, String>>,
     pub clip_palette: Option<String>,
+    pub layout: Option<LayoutPrefs>,
+    pub vertical_suggested: Option<Vec<String>>,
+    pub aspect_chosen: Option<Vec<String>>,
+    pub aspect_prompt: Option<bool>,
+    pub background_mode: Option<bool>,
+    pub background_notice_shown: Option<bool>,
+    pub theme: Option<String>,
+    pub last_seen_version: Option<String>,
 }
 
 impl Preferences {
@@ -157,6 +234,33 @@ impl Preferences {
         }
         if let Some(v) = patch.clip_palette {
             self.clip_palette = v;
+        }
+        if let Some(v) = patch.layout {
+            self.layout = LayoutPrefs {
+                preset: if v.preset.trim().is_empty() { "edit".into() } else { v.preset },
+                sizes: v.sizes.into_iter().map(|(k, s)| (k, s.clamped())).collect(),
+            };
+        }
+        if let Some(v) = patch.vertical_suggested {
+            self.vertical_suggested = keep_last(v);
+        }
+        if let Some(v) = patch.aspect_chosen {
+            self.aspect_chosen = keep_last(v);
+        }
+        if let Some(v) = patch.aspect_prompt {
+            self.aspect_prompt = v;
+        }
+        if let Some(v) = patch.background_mode {
+            self.background_mode = v;
+        }
+        if let Some(v) = patch.background_notice_shown {
+            self.background_notice_shown = v;
+        }
+        if let Some(v) = patch.theme {
+            self.theme = if matches!(v.as_str(), "dark" | "light" | "system") { v } else { "dark".into() };
+        }
+        if let Some(v) = patch.last_seen_version {
+            self.last_seen_version = Some(v);
         }
         self.version = VERSION;
         *self != before
@@ -227,7 +331,7 @@ pub fn config_dir(app_config_dir: Option<PathBuf>) -> Option<PathBuf> {
 pub enum Loaded {
     /// No file yet: defaults.
     Missing,
-    Read(Preferences),
+    Read(Box<Preferences>),
     /// The file did not parse; it was kept at this path and defaults apply.
     Invalid {
         kept: Option<PathBuf>,
@@ -240,7 +344,7 @@ pub fn load(path: &Path) -> Loaded {
     match serde_json::from_str::<Preferences>(&text) {
         Ok(mut p) => {
             p.version = VERSION;
-            Loaded::Read(p)
+            Loaded::Read(Box::new(p))
         }
         Err(e) => {
             let secs = std::time::SystemTime::now()
@@ -304,7 +408,7 @@ impl PreferencesStore {
     fn with<T>(&self, f: impl FnOnce(&mut Inner) -> T) -> T {
         let mut g = relock(&self.inner);
         let inner = g.get_or_insert_with(|| match self.path.as_deref().map(load) {
-            Some(Loaded::Read(prefs)) => Inner { prefs, recovered: None },
+            Some(Loaded::Read(prefs)) => Inner { prefs: *prefs, recovered: None },
             Some(Loaded::Invalid { kept }) => Inner {
                 prefs: Preferences::default(),
                 recovered: Some(kept.map(|k| k.display().to_string()).unwrap_or_default()),
@@ -466,6 +570,8 @@ fn on_changed(app: &AppHandle, prefs: &Preferences) {
     let _ = PreferencesChanged(prefs.clone()).emit(app);
     // Native strings follow the language at once: the app menu is rebuilt, with no restart.
     crate::app_menu::language_preference_changed(app, &prefs.language);
+    // Background mode turned on or off: the tray icon follows.
+    crate::keep_running::preference_changed(app);
 }
 
 #[cfg(test)]
@@ -485,6 +591,31 @@ mod tests {
         assert_eq!(store.get().language, "system");
         assert!(store.get().notifications);
         assert!(!dir.path().join(FILE_NAME).exists());
+    }
+
+    #[test]
+    fn workspace_preferences_default_off_and_round_trip() {
+        let (dir, store) = tmp_store();
+        let p = store.get();
+        assert!(!p.background_mode, "background mode is off by default");
+        assert_eq!((p.layout.preset.as_str(), p.theme.as_str()), ("edit", "dark"));
+        assert!(p.aspect_prompt && p.last_seen_version.is_none());
+        let sizes = BTreeMap::from([("assistant".into(), PanelSizes { panel: 200, chat: 4000, timeline: 250 })]);
+        store.update(PreferencesPatch {
+            layout: Some(LayoutPrefs { preset: "assistant".into(), sizes }),
+            vertical_suggested: Some((0..SEEN_LIMIT + 3).map(|i| format!("p{i}")).collect()),
+            theme: Some("sepia".into()),
+            background_mode: Some(true),
+            ..Default::default()
+        });
+        let again = PreferencesStore::new(Some(dir.path().to_path_buf())).get();
+        assert_eq!(again.layout.preset, "assistant");
+        // Sizes are clamped; the list keeps the newest ids; an unknown theme falls back to dark.
+        assert_eq!(again.layout.sizes["assistant"], PanelSizes { panel: 200, chat: 900, timeline: 250 });
+        assert_eq!(again.vertical_suggested.len(), SEEN_LIMIT);
+        assert_eq!(again.vertical_suggested[0], "p3");
+        assert_eq!(again.theme, "dark");
+        assert!(again.background_mode);
     }
 
     #[test]
@@ -635,7 +766,7 @@ mod tests {
         // Old shortcut settings mean an older install: the changed-keys notice is due.
         assert_eq!(p.keymap_notice, KeymapNotice::Pending);
         // It is in the file.
-        assert!(matches!(load(&dir.path().join(FILE_NAME)), Loaded::Read(f) if f == p));
+        assert!(matches!(load(&dir.path().join(FILE_NAME)), Loaded::Read(f) if *f == p));
         // A second call (another window, the next start) changes nothing, even with other values.
         let (again, changed) = store.migrate_web(
             &WebStorageValues { shortcuts: Some(r#"{"split":"q"}"#.into()), crash_reports: Some("off".into()) },

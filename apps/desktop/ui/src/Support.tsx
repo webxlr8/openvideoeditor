@@ -2,7 +2,8 @@
 // from the app).
 
 import { useEffect, useState, type ReactNode } from "react";
-import type { AppError, CrashReport, FeedbackInfo_Serialize } from "./bindings";
+import type { AppError, CrashReport, FeedbackDraft_Serialize, FeedbackInfo_Serialize } from "./bindings";
+import { ScreenshotSection, type ScreenshotState } from "./feedback/Screenshot";
 import { commands } from "./bridge";
 import { copyText } from "./clipboard";
 import { Icon } from "./icons";
@@ -39,12 +40,15 @@ export function Modal({
   className,
   onClose,
   children,
+  hidden = false,
 }: {
   label: string;
   testId: string;
   className: string;
   onClose: () => void;
   children: ReactNode;
+  /** Kept mounted but not drawn (the feedback dialog while it captures the window). */
+  hidden?: boolean;
 }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
@@ -54,7 +58,12 @@ export function Modal({
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
   return (
-    <div className="modal-backdrop" onMouseDown={onClose} data-testid={testId}>
+    <div
+      className="modal-backdrop"
+      onMouseDown={onClose}
+      data-testid={testId}
+      style={hidden ? { visibility: "hidden" } : undefined}
+    >
       <div
         className={`modal ${className}`}
         role="dialog"
@@ -130,6 +139,16 @@ export function FeedbackDialog({
   const [crashText, setCrashText] = useState<string | null>(null);
   const [attach, setAttach] = useState(true);
   const [copied, setCopied] = useState(false);
+  // Workspace modes 6.1-6.2: an optional window screenshot, agents' drafts to review, and Save report.
+  const [shot, setShot] = useState<ScreenshotState>({ options: null });
+  const [capturing, setCapturing] = useState(false);
+  const [drafts, setDrafts] = useState<FeedbackDraft_Serialize[]>([]);
+  const [saved, setSaved] = useState<string | null>(null);
+  useEffect(() => {
+    runCommand(commands.feedbackDrafts(), setDrafts, logError);
+    // The snapshot is dropped when the dialog closes.
+    return () => runCommand(commands.feedbackDiscard(), undefined, logError);
+  }, []);
 
   useEffect(() => {
     runCommand(commands.feedbackInfo(), setInfo, onError);
@@ -169,13 +188,35 @@ export function FeedbackDialog({
         }),
       );
 
+  const save = () =>
+    runCommand(commands.feedbackSave(report, shot.options), setSaved, onError);
+
   return (
     <Modal
       label="Send feedback"
       testId="feedback-dialog"
       className="support-modal"
       onClose={onClose}
+      hidden={capturing}
     >
+      {drafts.length > 0 && (
+        <div className="feedback-drafts" data-testid="feedback-drafts">
+          <h4>Drafts from agents</h4>
+          <p className="muted small">
+            An agent wrote these on this computer. Nothing was sent: use one, edit it, and save or copy it yourself.
+          </p>
+          {drafts.map((d) => (
+            <button
+              key={d.id}
+              className="btn"
+              data-testid={`feedback-use-draft-${d.id}`}
+              onClick={() => setText(d.report)}
+            >
+              {d.from}: {d.summary}
+            </button>
+          ))}
+        </div>
+      )}
       <p className="muted">
         Tell us what you did, what you expected and what happened. Your Mac or
         PC model helps too.
@@ -213,15 +254,28 @@ export function FeedbackDialog({
             crash reports in Settings → Privacy.
           </p>
         ))}
+      <ScreenshotSection onChange={setShot} onHide={setCapturing} onError={onError} />
       <details className="support-preview">
         <summary>What will be copied</summary>
         <pre data-testid="feedback-preview">{report}</pre>
       </details>
       <p className="muted small">
-        Nothing is sent from the app. Copy the report and send it in reply to
+        Nothing is sent from the app. Save the report (with the screenshot) or copy it, and send it in reply to
         your invitation
         {info?.feedbackUrl ? " or on the feedback page" : ""}.
       </p>
+      {saved && (
+        <p className="small" data-testid="feedback-saved">
+          Saved on this computer in {saved}.{" "}
+          <button
+            className="btn link"
+            data-testid="feedback-show-folder"
+            onClick={() => runCommand(commands.revealPath(saved), undefined, onError)}
+          >
+            Show folder
+          </button>
+        </p>
+      )}
       <div className="xp-actions">
         {info?.feedbackUrl && (
           <button
@@ -236,6 +290,9 @@ export function FeedbackDialog({
         )}
         <button className="btn" onClick={onClose}>
           Close
+        </button>
+        <button className="btn" data-testid="feedback-save" disabled={!info} onClick={save}>
+          Save report
         </button>
         <button
           className="btn primary"

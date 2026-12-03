@@ -1,4 +1,5 @@
 import { KeySamplerOverlay } from "./KeySampler";
+import { TwoUp } from "./TwoUp";
 import { ViewerOverlay } from "./overlay/ViewerOverlay";
 import "./overlay/overlay.css";
 import { FullscreenControls } from "./overlay/FullscreenControls";
@@ -17,6 +18,7 @@ import type {
 import { commands, events, frameUrl, isTauri, type Result } from "./bridge";
 import { COMING_LATER, ContextMenu, Dropdown, type MenuItem } from "./Menu";
 import { useViewerRectSync } from "./viewerRect";
+import { isSplitterDragging, onSplitterDrag } from "./workspace/Splitter";
 import { Icon } from "./icons";
 import { fire, logError, runCommand, unlisten } from "./notify";
 import type { AppError } from "./bindings";
@@ -156,6 +158,8 @@ export function Viewer({
     let busy = false;
     let again = false;
     const pull = async () => {
+      // A splitter drag keeps the last frame on screen (no fetch, no repaint); the frame is pulled when it ends.
+      if (isSplitterDragging()) return;
       if (busy) {
         again = true;
         return;
@@ -184,8 +188,14 @@ export function Viewer({
     };
     // `pull` catches its own failures (a dropped frame is replaced by the next one).
     const un = events.viewerFrameReady.listen(() => fire(pull()));
+    const offDrag = onSplitterDrag((on) => {
+      if (!on) fire(pull());
+    });
     fire(pull());
-    return () => unlisten(un);
+    return () => {
+      offDrag();
+      unlisten(un);
+    };
   }, [stream]);
 
   // Browser development: draw a local pattern instead of streamed frames.
@@ -229,6 +239,7 @@ export function Viewer({
         <GuideLayer guides={guides} presets={presets} width={box.width} height={box.height} />
         {overlay && media && <ViewerOverlay {...overlay} width={box.width} height={box.height} onError={onError} />}
         <KeySamplerOverlay onError={onError} />
+        <TwoUp />
       </div>
       {full && transport && (
         <FullscreenControls
@@ -310,6 +321,9 @@ export function DiagnosticsOverlay({ onError }: { onError: (e: AppError) => void
         {v?.lastSeekMs == null ? "n/a" : `${v.lastSeekMs.toFixed(1)} ms`} · present: {(v?.lastPresentMs ?? 0).toFixed(1)} ms
       </div>
       <div>memory: {fmtBytes(d?.processMemoryBytes ?? null)} · audio: {d?.audioAvailable ? "on" : "unavailable"}</div>
+      <div data-testid="diag-audio-device">
+        audio device: {d?.audioDevice ?? "none"} · device changes: {d?.audioDeviceChanges ?? 0}
+      </div>
       <div className="diagnostics-actions">
         <button onClick={() => run(commands.simulateDeviceLoss())}>Simulate GPU loss</button>
         <button onClick={() => run(commands.debugPanicWorker())}>Panic a worker</button>

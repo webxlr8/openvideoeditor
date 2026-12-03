@@ -99,6 +99,21 @@ fn grab_and_filmstrip() {
 }
 
 #[test]
+fn a_grabber_gives_the_same_frames_as_one_off_grabs_in_any_order() {
+    need_ffmpeg!();
+    let d = tempfile::tempdir().unwrap();
+    let clip = cut_clip(d.path());
+    let mut g = ove_analyze::video::Grabber::open(&clip, 160).unwrap();
+    // Forward steps (decoded on), a jump back (sought), past the end, then back again.
+    for at in [0.1, 0.14, 0.5, 0.52, 1.5, 0.2, 9.0, 0.9, 1.04, 0.0] {
+        let got = g.grab(at).unwrap();
+        let want = ove_analyze::grab(&clip, at, Some(160)).unwrap();
+        assert_eq!((got.width, got.height), (want.width, want.height), "at {at}");
+        assert!(got.rgba == want.rgba, "the grabber's frame at {at} differs from a one-off grab");
+    }
+}
+
+#[test]
 fn loudness_levels_and_silence() {
     need_ffmpeg!();
     let d = tempfile::tempdir().unwrap();

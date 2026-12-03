@@ -46,6 +46,7 @@ ove-tools = { path = "../../../crates/ove-tools", features = ["speech"] }
 ove-transcribe = { path = "../../../crates/ove-transcribe" }
 ove-vision = { path = "../../../crates/ove-vision", features = ["media"] }
 png = "0.18"
+jpeg-encoder = "0.7"
 base64 = "0.22"
 ove-playback = { path = "../../../crates/ove-playback", features = ["media", "audio-output"] }
 raw-window-handle = "0.6"
@@ -53,7 +54,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1"
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 specta-typescript = "0.0.15"
-tauri = { version = "2.12", features = ["macos-private-api"] }
+tauri = { version = "2.12", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 tauri-specta = { version = "=2.0.0-rc.28", features = ["derive", "typescript"] }
@@ -80,12 +81,19 @@ windows = { version = "0.62", features = [
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
     "Win32_UI_WindowsAndMessaging",
+    "Data_Xml_Dom",
+    "Foundation",
+    "UI_Notifications",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
 ] }
+# The window snapshot for feedback (WebView2 CapturePreview); the same version wry uses.
+webview2-com = "0.39"
 
 [dev-dependencies]
 tempfile = "3"
 # Mock runtime: drives the real invoke handler in tests.
-tauri = { version = "2.12", features = ["macos-private-api", "test"] }
+tauri = { version = "2.12", features = ["macos-private-api", "tray-icon", "test"] }
 tracing-log = "0.2"
 
 [build-dependencies]

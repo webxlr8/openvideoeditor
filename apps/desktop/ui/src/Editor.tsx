@@ -52,6 +52,9 @@ import { type HelpActions, HelpMenu } from "./onboarding/HelpMenu";
 import { Shortcuts } from "./Shortcuts";
 import { RateMenu } from "./overlay/RateMenu";
 import { type SelectMode, Timeline } from "./Timeline";
+import { LayoutMenu, VerticalSuggestion, useWorkspace } from "./workspace/Workspace";
+import { AgentAccessToggle } from "./workspace/AgentAccess";
+import { AspectPrompt, markAspectChosen } from "./workspace/Aspect";
 import { TimelineTabs } from "./TimelineTabs";
 import { AngleGrid } from "./AngleGrid";
 import { INITIAL_TABS, MAIN_TIMELINE, closeTab, openTab, programAt, pruneTabs, scopeProject, type TabState } from "./timelines";
@@ -183,8 +186,14 @@ export function Editor({
   const [closedFor, setClosedFor] = useState<string | null>(null);
   const [scrubTime, setScrubTime] = useState(0);
   const [clipboard, setClipboard] = useState<Record<string, unknown>[]>([]);
-  const toggle = (key: keyof Layout) =>
+  // Layout presets, splitters and maximise (add-workspace-modes-and-background-access D1). `layout` is what the
+  // person chose; `panes` is what shows (one region alone while maximised).
+  const ws = useWorkspace(layout, setLayout);
+  const panes = ws.shown;
+  const toggle = (key: keyof Layout) => {
+    ws.restore();
     setLayout({ ...layout, [key]: !layout[key] });
+  };
   // A panel handed the assistant a prepared request: the chat opens to take it.
   useEffect(
     () =>
@@ -217,7 +226,7 @@ export function Editor({
     item &&
     project &&
     closedFor !== selected &&
-    layout.panelOpen
+    panes.panelOpen
   );
   // Other parts of the app (the background-tasks popover, the export dialog) ask for a panel by id.
   useEffect(() => {
@@ -484,7 +493,10 @@ export function Editor({
         items={["16:9", "9:16", "1:1", "4:5", "4:3", "3:4"].map((a) => ({
           id: a,
           label: a,
-          onSelect: () => onEdit(commands.setAspectRatio(a)),
+          onSelect: () => {
+            markAspectChosen(project.id);
+            onEdit(commands.setAspectRatio(a));
+          },
         }))}
       />
       <span
@@ -493,18 +505,23 @@ export function Editor({
       >
         Saved · rev {String(project.rev ?? 0).slice(-6)}
       </span>
+      <AgentAccessToggle />
       {barExtras}
     </div>
   );
 
   return (
     <div
-      className={`editor${layout.chatOpen ? "" : " no-chat"}`}
+      className={`editor ws${panes.chatOpen ? "" : " no-chat"}${ws.maximised ? ` max-${ws.maximised}` : ""}`}
+      style={ws.style}
+      data-preset={ws.preset}
+      data-maximised={ws.maximised ?? ""}
+      {...ws.rootProps}
       data-testid="editor"
     >
       <div className="editor-main">
         <div
-          className={`editor-top${layout.viewerOpen ? "" : " viewer-collapsed"}`}
+          className={`editor-top${panes.viewerOpen ? "" : " viewer-collapsed"}`}
         >
           <nav className="rail" aria-label="Editor panels">
             <button
@@ -518,7 +535,7 @@ export function Editor({
             {RAIL.map((r) => (
               <button
                 key={r.id}
-                className={`rail-item${panel === r.id && layout.panelOpen ? " active" : ""}`}
+                className={`rail-item${panel === r.id && panes.panelOpen ? " active" : ""}`}
                 title={r.label}
                 aria-label={r.label}
                 data-testid={`rail-${r.id}`}
@@ -555,7 +572,7 @@ export function Editor({
               />
             </ErrorBoundary>
           ) : (
-            layout.panelOpen && (
+            panes.panelOpen && (
               <ErrorBoundary
                 region={`The ${RAIL.find((r) => r.id === panel)?.label ?? ""} panel`}
                 className="side-panel"
@@ -576,12 +593,13 @@ export function Editor({
               </ErrorBoundary>
             )
           )}
+          {(inspecting || panes.panelOpen) && panes.viewerOpen && ws.splitter("panel", 1)}
           <ErrorBoundary region="The viewer" className="viewer-area">
             <Viewer
               media={media}
               frame={playback.frame}
               backend={backend}
-              visible={layout.viewerOpen}
+              visible={panes.viewerOpen}
               diagnosticsOpen={diagnosticsOpen}
               onError={onError}
               toolbarLeft={projectBar}
@@ -593,11 +611,13 @@ export function Editor({
               }
             />
           </ErrorBoundary>
-          {layout.viewerOpen && <Meters />}
+          {panes.viewerOpen && <Meters />}
         </div>
+        {panes.timelineOpen && panes.viewerOpen && ws.splitter("timeline", -1)}
         <TransportBar
           playback={playback}
           onTransport={onTransport}
+          layoutMenu={<LayoutMenu layout={layout} setLayout={setLayout} preset={ws.preset} onMaximise={ws.maximise} />}
           layout={layout}
           toggle={toggle}
           project={project}
@@ -617,7 +637,7 @@ export function Editor({
           help={helpActions}
           onHistory={() => setHistoryOpen(true)}
         />
-        {layout.timelineOpen ? (
+        {panes.timelineOpen ? (
           <ErrorBoundary region="The timeline" className="timeline">
             {project?.timelines && (
               <TimelineTabs
@@ -628,6 +648,7 @@ export function Editor({
                 onNew={() => onEdit(commands.timelineNew("Timeline", null))}
               />
             )}
+            <AspectPrompt projectId={project?.id} onEdit={onEdit} />
             {liveTabs.active === MAIN_TIMELINE && <AngleGrid project={project} playhead={playhead} onSwitch={switchAngle} />}
             <Timeline
               project={shownProject}
@@ -666,7 +687,8 @@ export function Editor({
           <ScrubRow playback={playback} onTransport={onTransport} />
         )}
       </div>
-      {layout.chatOpen && (
+      {panes.chatOpen && !ws.maximised && ws.splitter("chat", -1)}
+      {panes.chatOpen && (
         <ErrorBoundary
           region="The assistant"
           className="chat"
@@ -688,6 +710,13 @@ export function Editor({
           />
         </ErrorBoundary>
       )}
+      <VerticalSuggestion
+        projectId={project?.id}
+        aspect={project?.aspectRatio}
+        preset={ws.preset}
+        layout={layout}
+        setLayout={setLayout}
+      />
       {help && <Shortcuts onClose={() => setHelp(false)} />}
       {historyOpen && (
         <HistoryPanel
@@ -881,7 +910,10 @@ function TransportBar({
   onHistory,
   tool,
   setTool,
+  layoutMenu,
 }: {
+  /** The layout preset menu. */
+  layoutMenu?: ReactNode;
   tool: Tool;
   setTool: (t: Tool) => void;
   playback: PlaybackState;
@@ -1102,6 +1134,7 @@ function TransportBar({
           onChange={(e) => setVolume(Number(e.target.value), false)}
         />
         <span className="sep" />
+        {layoutMenu}
         <button
           className={`icon-btn${layout.viewerOpen ? "" : " on"}`}
           title="Expand timeline (hide viewer)"

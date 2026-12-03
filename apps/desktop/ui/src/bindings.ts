@@ -313,6 +313,11 @@ export const commands = {
 	versionRestore: (name: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("version_restore", { name })),
 	/**  Plans an edit verb without applying it (no revision): what a drag would do while it is held. */
 	editPreview: (request: string) => typedError<EditPreview_Serialize, AppError>(__TAURI_INVOKE("edit_preview", { request })),
+	/**
+	 *  Frames for a slip, slide or roll request (the `ove-edit` request JSON the drag would apply), each side at most
+	 *  `width` pixels wide. `seq` numbers the requests of a drag; a lower number than the latest seen answers `stale`.
+	 */
+	twoUp: (request: string, seq: number | null, width: number) => typedError<TwoUpView_Serialize, AppError>(__TAURI_INVOKE("two_up", { request, seq, width })),
 	/**  Adds a track. Video/caption/adjustment/layout tracks go on top, audio tracks at the bottom. */
 	addTrack: (kind: string, name: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("add_track", { kind, name })),
 	renameTrack: (id: string, name: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("rename_track", { id, name })),
@@ -442,6 +447,20 @@ export const commands = {
 	keymapFileOpen: () => typedError<string | null, AppError>(__TAURI_INVOKE("keymap_file_open")),
 	/**  The window reports the keymap's accelerators and the system language; the app menu follows them. */
 	appMenuSync: (accelerators: { [key in string]: string }, systemLanguage: string | null) => typedError<null, AppError>(__TAURI_INVOKE("app_menu_sync", { accelerators, systemLanguage })),
+	/**  Agent access for the editor. */
+	agentAccess: () => typedError<AgentAccess_Serialize, AppError>(__TAURI_INVOKE("agent_access")),
+	/**  Takes a snapshot of the window (the dialog hides itself first). Only on the person's action. */
+	feedbackCapture: () => typedError<ShotInfo, AppError>(__TAURI_INVOKE("feedback_capture")),
+	/**  The screenshot as it would be saved, as a PNG data URL (for the preview). */
+	feedbackPreview: (options: ShotOptions_Deserialize) => typedError<string, AppError>(__TAURI_INVOKE("feedback_preview", { options })),
+	/**  "Save report": the person's action. Writes the folder on this computer and returns its path. */
+	feedbackSave: (report: string, screenshot: ShotOptions_Deserialize | null) => typedError<string, AppError>(__TAURI_INVOKE("feedback_save", { report, screenshot })),
+	/**  The dialog closed: the snapshot is dropped. */
+	feedbackDiscard: () => typedError<null, AppError>(__TAURI_INVOKE("feedback_discard")),
+	/**  The open project's activity and usage. */
+	activityUsage: () => typedError<ActivityUsageView_Serialize, AppError>(__TAURI_INVOKE("activity_usage")),
+	/**  Pauses or resumes agent access from the editor. */
+	setAgentAccess: (paused: boolean) => typedError<AgentAccess_Serialize, AppError>(__TAURI_INVOKE("set_agent_access", { paused })),
 	/**  "Try the sample": copies the sample project into the library and opens it in the editor. */
 	createSampleProject: () => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("create_sample_project")),
 	/**  Every known model, with what is installed. Speech models saved by earlier versions are recorded on first look. */
@@ -557,6 +576,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	agentAccessChanged: makeEvent<AgentAccessChanged_Serialize, AgentAccessChanged_Deserialize>("agent-access-changed"),
 	agentActivity: makeEvent<AgentActivity_Serialize, AgentActivity_Deserialize>("agent-activity"),
 	agentUiEvent: makeEvent<AgentUiEvent_Serialize, AgentUiEvent_Deserialize>("agent-ui-event"),
 	appErrorRaised: makeEvent<AppErrorRaised, AppErrorRaised>("app-error-raised"),
@@ -581,6 +601,63 @@ export const events = {
 };
 
 /* Types */
+/**  Revisions made by one kind of author. */
+export type ActivityGroup = {
+	/**  `user`, `assistant`, `cli`, `mcp`, `template` or `generation`. */
+	kind: string,
+	/**  "You", "Assistant", the agent's client name, … */
+	name: string,
+	revisions: number,
+	/**  The latest of them, ms since the epoch. */
+	lastAt: number | null,
+};
+
+export type ActivityUsageView = ActivityUsageView_Serialize | ActivityUsageView_Deserialize;
+
+export type ActivityUsageView_Deserialize = {
+	/**  The open project's name; none: no project is open. */
+	project?: string | null,
+	groups: ActivityGroup[],
+	chats: ChatSpendView[],
+	/**  Every chat of the project together. */
+	total: SpendView,
+};
+
+export type ActivityUsageView_Serialize = {
+	/**  The open project's name; none: no project is open. */
+	project: string | null,
+	groups: ActivityGroup[],
+	chats: ChatSpendView[],
+	/**  Every chat of the project together. */
+	total: SpendView,
+};
+
+/**  The state of agent access, for the editor. */
+export type AgentAccess = AgentAccess_Serialize | AgentAccess_Deserialize;
+
+/**  Agent access changed (paused or resumed from the tray or the editor). */
+export type AgentAccessChanged = AgentAccessChanged_Serialize | AgentAccessChanged_Deserialize;
+
+/**  Agent access changed (paused or resumed from the tray or the editor). */
+export type AgentAccessChanged_Deserialize = AgentAccess_Deserialize;
+
+/**  Agent access changed (paused or resumed from the tray or the editor). */
+export type AgentAccessChanged_Serialize = AgentAccess_Serialize;
+
+/**  The state of agent access, for the editor. */
+export type AgentAccess_Deserialize = {
+	paused: boolean,
+	/**  The project an agent changed while no window was open (shown in the tray). */
+	agentProject?: string | null,
+};
+
+/**  The state of agent access, for the editor. */
+export type AgentAccess_Serialize = {
+	paused: boolean,
+	/**  The project an agent changed while no window was open (shown in the tray). */
+	agentProject: string | null,
+};
+
 /**  One thing an agent did on the timeline. */
 export type AgentActivity = AgentActivity_Serialize | AgentActivity_Deserialize;
 
@@ -1037,6 +1114,13 @@ export type ChatItem_Serialize = {
 	mentions: MentionChip[],
 };
 
+/**  The spend of one chat. */
+export type ChatSpendView = {
+	id: string,
+	title: string,
+	spend: SpendView,
+};
+
 export type ChatSummaryView = {
 	id: string,
 	title: string,
@@ -1199,6 +1283,14 @@ export type CrashReport = {
 	seen: boolean,
 };
 
+/**  A rectangle in CSS pixels of the window (what the page measures). */
+export type CssRect = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+};
+
 /**  Where an item's speech clean-up stands, for the Inspector's chip. */
 export type DenoiseStatus = DenoiseStatus_Serialize | DenoiseStatus_Deserialize;
 
@@ -1240,6 +1332,10 @@ export type Diagnostics_Deserialize = {
 	avOffsetMs?: number | null,
 	processMemoryBytes?: number | null,
 	audioAvailable: boolean,
+	/**  The audio output device playback uses (the system default; followed when it changes). */
+	audioDevice?: string | null,
+	/**  How many times playback moved to another output device. */
+	audioDeviceChanges: number,
 };
 
 /**  Everything the diagnostics overlay shows. */
@@ -1251,6 +1347,10 @@ export type Diagnostics_Serialize = {
 	avOffsetMs: number | null,
 	processMemoryBytes: number | null,
 	audioAvailable: boolean,
+	/**  The audio output device playback uses (the system default; followed when it changes). */
+	audioDevice: string | null,
+	/**  How many times playback moved to another output device. */
+	audioDeviceChanges: number,
 };
 
 /**  What a duck would change. */
@@ -1888,6 +1988,25 @@ export type KeymapPrefs_Serialize = {
 	overrides: { [key in string]: Chord_Serialize | null },
 };
 
+/**  The workspace layout: the active preset and the sizes the person set in each one. */
+export type LayoutPrefs = LayoutPrefs_Serialize | LayoutPrefs_Deserialize;
+
+/**  The workspace layout: the active preset and the sizes the person set in each one. */
+export type LayoutPrefs_Deserialize = {
+	/**  `edit`, `assistant`, `review` or `vertical` (ids of `PRESETS` in `ui/src/workspace/layout.ts`). */
+	preset?: string,
+	/**  Preset id to the sizes set in it; a missing preset uses its defaults. */
+	sizes?: { [key in string]: PanelSizes_Deserialize },
+};
+
+/**  The workspace layout: the active preset and the sizes the person set in each one. */
+export type LayoutPrefs_Serialize = {
+	/**  `edit`, `assistant`, `review` or `vertical` (ids of `PRESETS` in `ui/src/workspace/layout.ts`). */
+	preset: string,
+	/**  Preset id to the sizes set in it; a missing preset uses its defaults. */
+	sizes: { [key in string]: PanelSizes_Serialize },
+};
+
 /**  Where projects are kept, and who decided it. */
 export type LibraryChoice = LibraryChoice_Serialize | LibraryChoice_Deserialize;
 
@@ -2337,6 +2456,32 @@ export type PackageJobView = {
 	fontsNotIncluded: string[],
 };
 
+/**
+ *  One layout preset's panel sizes, in thousandths of the editor (add-workspace-modes-and-background-access D1):
+ *  `panel` and `chat` of its width, `timeline` of its height. Zero means the preset's own default.
+ */
+export type PanelSizes = PanelSizes_Serialize | PanelSizes_Deserialize;
+
+/**
+ *  One layout preset's panel sizes, in thousandths of the editor (add-workspace-modes-and-background-access D1):
+ *  `panel` and `chat` of its width, `timeline` of its height. Zero means the preset's own default.
+ */
+export type PanelSizes_Deserialize = {
+	panel?: number,
+	chat?: number,
+	timeline?: number,
+};
+
+/**
+ *  One layout preset's panel sizes, in thousandths of the editor (add-workspace-modes-and-background-access D1):
+ *  `panel` and `chat` of its width, `timeline` of its height. Zero means the preset's own default.
+ */
+export type PanelSizes_Serialize = {
+	panel: number,
+	chat: number,
+	timeline: number,
+};
+
 /**  An active reason background work is paused, with the words the popover shows after "Paused: ". */
 export type PauseView = {
 	reason: string,
@@ -2421,6 +2566,14 @@ export type PreferencesPatch_Deserialize = {
 	keymapNotice?: KeymapNotice | null,
 	clipColors?: { [key in string]: string } | null,
 	clipPalette?: string | null,
+	layout?: LayoutPrefs_Deserialize | null,
+	verticalSuggested?: string[] | null,
+	aspectChosen?: string[] | null,
+	aspectPrompt?: boolean | null,
+	backgroundMode?: boolean | null,
+	backgroundNoticeShown?: boolean | null,
+	theme?: string | null,
+	lastSeenVersion?: string | null,
 };
 
 /**  A change: every field that is set replaces the stored one; the rest stay as they are. */
@@ -2432,6 +2585,14 @@ export type PreferencesPatch_Serialize = {
 	keymapNotice: KeymapNotice | null,
 	clipColors: { [key in string]: string } | null,
 	clipPalette: string | null,
+	layout: LayoutPrefs_Serialize | null,
+	verticalSuggested: string[] | null,
+	aspectChosen: string[] | null,
+	aspectPrompt: boolean | null,
+	backgroundMode: boolean | null,
+	backgroundNoticeShown: boolean | null,
+	theme: string | null,
+	lastSeenVersion: string | null,
 };
 
 /**  What the window reads at start. */
@@ -2478,6 +2639,22 @@ export type Preferences_Deserialize = {
 	clipPalette?: string,
 	/**  The old web-storage keys were moved in (or there were none). */
 	webStorageMigrated?: boolean,
+	/**  The workspace layout preset and its panel sizes. */
+	layout?: LayoutPrefs_Deserialize,
+	/**  Projects (by id) the Vertical preset was already suggested for. */
+	verticalSuggested?: string[],
+	/**  Projects (by id) whose aspect ratio the person or a template chose (the first clip no longer sets it). */
+	aspectChosen?: string[],
+	/**  Ask before a first clip of another aspect changes a chosen aspect ("Don't ask again" turns it off). */
+	aspectPrompt?: boolean,
+	/**  Keep running with a tray icon when the last window closes. Off by default. */
+	backgroundMode?: boolean,
+	/**  The one-time "still running" notice was shown. */
+	backgroundNoticeShown?: boolean,
+	/**  `dark`, `light` or `system`. */
+	theme?: string,
+	/**  The app version whose what's-new slides were seen (or skipped on a fresh install). */
+	lastSeenVersion?: string | null,
 };
 
 /**  What `preferences.json` holds. */
@@ -2501,6 +2678,22 @@ export type Preferences_Serialize = {
 	clipPalette: string,
 	/**  The old web-storage keys were moved in (or there were none). */
 	webStorageMigrated: boolean,
+	/**  The workspace layout preset and its panel sizes. */
+	layout: LayoutPrefs_Serialize,
+	/**  Projects (by id) the Vertical preset was already suggested for. */
+	verticalSuggested: string[],
+	/**  Projects (by id) whose aspect ratio the person or a template chose (the first clip no longer sets it). */
+	aspectChosen: string[],
+	/**  Ask before a first clip of another aspect changes a chosen aspect ("Don't ask again" turns it off). */
+	aspectPrompt: boolean,
+	/**  Keep running with a tray icon when the last window closes. Off by default. */
+	backgroundMode: boolean,
+	/**  The one-time "still running" notice was shown. */
+	backgroundNoticeShown: boolean,
+	/**  `dark`, `light` or `system`. */
+	theme: string,
+	/**  The app version whose what's-new slides were seen (or skipped on a fresh install). */
+	lastSeenVersion: string | null,
 };
 
 /**  The open project changed (any source). */
@@ -2663,6 +2856,37 @@ export type SendResult_Serialize = {
 	chatId: string,
 	/**  Things the chat tells the person about the message (images left out, mentions that no longer exist). */
 	notices: string[],
+};
+
+/**  A snapshot the dialog took. */
+export type ShotInfo = {
+	width: number,
+	height: number,
+};
+
+/**  How to render the screenshot. */
+export type ShotOptions = ShotOptions_Serialize | ShotOptions_Deserialize;
+
+/**  How to render the screenshot. */
+export type ShotOptions_Deserialize = {
+	/**  The viewer's rectangle, blurred when `blur_viewer` is on. */
+	viewer?: CssRect | null,
+	blurViewer: boolean,
+	/**  Keep only this part of the window. */
+	crop?: CssRect | null,
+	/**  The window's width in CSS pixels when the snapshot was taken (to scale rectangles to image pixels). */
+	cssWidth: number | null,
+};
+
+/**  How to render the screenshot. */
+export type ShotOptions_Serialize = {
+	/**  The viewer's rectangle, blurred when `blur_viewer` is on. */
+	viewer: CssRect | null,
+	blurViewer: boolean,
+	/**  Keep only this part of the window. */
+	crop: CssRect | null,
+	/**  The window's width in CSS pixels when the snapshot was taken (to scale rectangles to image pixels). */
+	cssWidth: number | null,
 };
 
 export type SkillDiffLine = {
@@ -3172,6 +3396,60 @@ export type TurnUsageView_Serialize = {
 	plan: string | null,
 	/**  With `plan`: billed to the API key in this environment variable instead of the plan. */
 	apiKeyEnv: string | null,
+};
+
+/**  One side of the two-up view. */
+export type TwoUpFrame = TwoUpFrame_Serialize | TwoUpFrame_Deserialize;
+
+/**  One side of the two-up view. */
+export type TwoUpFrame_Deserialize = {
+	/**  The item whose frame this is. */
+	item: string,
+	/**  Source time of the frame, seconds. */
+	source: number | null,
+	/**  JPEG data URL; absent when the item has no picture to grab. */
+	url?: string | null,
+};
+
+/**  One side of the two-up view. */
+export type TwoUpFrame_Serialize = {
+	/**  The item whose frame this is. */
+	item: string,
+	/**  Source time of the frame, seconds. */
+	source: number | null,
+	/**  JPEG data URL; absent when the item has no picture to grab. */
+	url: string | null,
+};
+
+/**  The frames of a planned slip, slide or roll. */
+export type TwoUpView = TwoUpView_Serialize | TwoUpView_Deserialize;
+
+/**  The frames of a planned slip, slide or roll. */
+export type TwoUpView_Deserialize = {
+	/**  The request number it answers. */
+	seq: number | null,
+	/**  A newer request overtook this one: nothing was decoded for it. */
+	stale: boolean,
+	/**  Outgoing side: the slipped item's first frame, or the last frame before the edit point. */
+	left?: TwoUpFrame_Deserialize | null,
+	/**  Incoming side: the slipped item's last frame, or the first frame after the edit point. */
+	right?: TwoUpFrame_Deserialize | null,
+	/**  Time spent in the core for this answer, milliseconds. */
+	ms: number | null,
+};
+
+/**  The frames of a planned slip, slide or roll. */
+export type TwoUpView_Serialize = {
+	/**  The request number it answers. */
+	seq: number | null,
+	/**  A newer request overtook this one: nothing was decoded for it. */
+	stale: boolean,
+	/**  Outgoing side: the slipped item's first frame, or the last frame before the edit point. */
+	left: TwoUpFrame_Serialize | null,
+	/**  Incoming side: the slipped item's last frame, or the first frame after the edit point. */
+	right: TwoUpFrame_Serialize | null,
+	/**  Time spent in the core for this answer, milliseconds. */
+	ms: number | null,
 };
 
 /**  What the UI shows that only it knows: the selection and the viewer mode. */

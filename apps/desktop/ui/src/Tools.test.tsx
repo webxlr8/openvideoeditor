@@ -116,6 +116,47 @@ describe("tool modes", () => {
     });
     await waitFor(() => expect(calls()).toContain("editPlan:roll"));
   });
+
+  it("the viewer shows two frames side by side while a slip or roll is held, and the normal view after", async () => {
+    await editor();
+    press("t");
+    await waitFor(() => expect(tool()).toBe("trim"));
+    const clip = clips()[0];
+    fireEvent.pointerDown(clip, { button: 0, clientX: 300 });
+    await act(async () => {
+      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 330 }));
+    });
+    const two = await screen.findByTestId("two-up");
+    expect(calls()).toContain("twoUp:slip");
+    expect(screen.getByTestId("two-up-left").getAttribute("data-item")).toBe(clip.getAttribute("data-id"));
+    expect(screen.getByTestId("two-up-right").getAttribute("data-item")).toBe(clip.getAttribute("data-id"));
+    expect(two.querySelectorAll("img").length).toBe(2);
+    await act(async () => {
+      window.dispatchEvent(new MouseEvent("pointerup", { clientX: 330 }));
+    });
+    await waitFor(() => expect(screen.queryByTestId("two-up")).toBeNull());
+    expect(calls()).toContain("editPlan:slip");
+    // A roll: the frames either side of the edit point.
+    press("c");
+    fireEvent.pointerDown(clips()[0], { button: 0, clientX: 400 });
+    await waitFor(() => expect(clips().length).toBe(2));
+    press("t");
+    const [left, right] = clips().sort((a, b) => parseFloat(a.style.left) - parseFloat(b.style.left));
+    fireEvent.pointerDown(left, { button: 0, clientX: 300 });
+    fireEvent.pointerUp(window);
+    fireEvent.pointerDown(await screen.findByTestId("trim-end"), { button: 0, clientX: 400 });
+    await act(async () => {
+      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 420 }));
+    });
+    await screen.findByTestId("two-up");
+    expect(calls()).toContain("twoUp:roll");
+    expect(screen.getByTestId("two-up-left").getAttribute("data-item")).toBe(left.getAttribute("data-id"));
+    expect(screen.getByTestId("two-up-right").getAttribute("data-item")).toBe(right.getAttribute("data-id"));
+    await act(async () => {
+      window.dispatchEvent(new MouseEvent("pointerup", { clientX: 420 }));
+    });
+    await waitFor(() => expect(screen.queryByTestId("two-up")).toBeNull());
+  });
 });
 
 describe("range and ripple keys", () => {

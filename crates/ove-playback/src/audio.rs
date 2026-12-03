@@ -21,6 +21,8 @@ struct Ring {
     underruns: u64,
     /// Media time per device time: the playback rate the queued audio was resampled for.
     speed: f64,
+    /// The producer has no more audio for this run (the end of the sound): see [`AudioRing::set_ended`].
+    ended: bool,
 }
 
 /// Cloneable handle; all clones share one ring.
@@ -41,6 +43,7 @@ impl AudioRing {
             position: None,
             underruns: 0,
             speed: 1.0,
+            ended: false,
         })))
     }
 
@@ -62,6 +65,13 @@ impl AudioRing {
         r.buf.clear();
         r.front_us = None;
         r.position = None;
+    }
+
+    /// The producer reached the end of the sound. Once the queue runs dry the last position is kept, so the clock goes
+    /// on in wall time and playback reaches the end of the picture (or loops) when the sound ends first. Before the
+    /// end, an empty queue is a stall and the clock waits for the sound. [`AudioRing::clear`] resets it.
+    pub fn set_ended(&self) {
+        self.lock().ended = true;
     }
 
     // --- producer side -------------------------------------------------------------------------------------------
@@ -92,6 +102,7 @@ impl AudioRing {
         r.buf.clear();
         r.front_us = None;
         r.position = None;
+        r.ended = false;
     }
 
     /// Queued duration (µs).
@@ -160,6 +171,10 @@ impl AudioRing {
             out.fill(0.0);
             return;
         };
+        if r.ended && r.buf.is_empty() {
+            out.fill(0.0);
+            return;
+        }
         r.position = Some(AudioPosition { media_us: front, at_wall_us: wall_us, latency_us });
         let gain = if r.muted { 0.0 } else { r.volume };
         let n = out.len().min(r.buf.len());
@@ -200,9 +215,40 @@ pub fn retime(samples: &[f32], channels: usize, rate: f64) -> Vec<f32> {
     out
 }
 
+/// Whether audio is heard at a playback rate. Only 1× is: a pitch-kept time stretcher waits for a licence decision
+/// (add-workspace-modes-and-background-access D2, task 2.3), and resampled audio at another rate plays at the wrong
+/// pitch, so it is muted and the interface says so.
+pub fn audible_at_rate(rate: f64) -> bool {
+    (rate - 1.0).abs() < 1e-9
+}
+
+/// What the device plays for `samples` at a playback rate: the samples at 1×; at another rate, silence of the
+/// retimed length (`n / rate` frames), so the audio clock still runs at the rate and the picture stays in sync.
+pub fn playback_audio(samples: &[f32], channels: usize, rate: f64) -> Vec<f32> {
+    if audible_at_rate(rate) {
+        return samples.to_vec();
+    }
+    let mut out = retime(samples, channels, rate);
+    out.fill(0.0);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_is_muted_at_rates_other_than_one_but_keeps_the_retimed_length() {
+        let tone: Vec<f32> = (0..4800).flat_map(|i| [(i as f32 * 0.05).sin(), (i as f32 * 0.05).cos()]).collect();
+        assert_eq!(playback_audio(&tone, 2, 1.0), tone, "1× plays the samples");
+        for rate in [0.5, 1.25, 1.5, 2.0] {
+            let out = playback_audio(&tone, 2, rate);
+            assert_eq!(out.len(), retime(&tone, 2, rate).len(), "{rate}× keeps the retimed length");
+            assert!(out.iter().all(|s| *s == 0.0), "{rate}× is silent");
+            assert!(!audible_at_rate(rate));
+        }
+        assert!(audible_at_rate(1.0));
+    }
 
     #[test]
     fn retime_shortens_by_the_rate_and_the_ring_counts_media_time() {
@@ -242,6 +288,36 @@ mod tests {
         assert_eq!(ring.queued_us(), 90_000);
         ring.fill(&mut out, 17_000, 20_000);
         assert_eq!(ring.position().unwrap().media_us, 510_000);
+    }
+
+    /// When the sound has ended and the queue is empty, the last position is kept, so the time heard follows the wall
+    /// clock (playback reaches the end of a picture that is longer than its sound); before the end, an empty queue is
+    /// a stall and the position is re-stamped (the clock waits); a clear starts over.
+    #[test]
+    fn after_the_sound_ends_the_clock_keeps_going() {
+        let ring = AudioRing::new(1000, 1);
+        ring.set_paused(false);
+        ring.push(0, &[0.5; 10]);
+        let mut out = [1.0f32; 10];
+        ring.fill(&mut out, 0, 0);
+        // A stall: each callback with an empty queue re-stamps the position at the end of what was played.
+        ring.fill(&mut out, 10_000, 0);
+        assert_eq!(ring.position().unwrap().heard_at(30_000), 30_000);
+        let stalled = ring.position().unwrap();
+        ring.fill(&mut out, 30_000, 0);
+        assert_eq!(ring.position().unwrap().heard_at(30_000), stalled.media_us, "a stall holds the clock");
+        // The end of the sound: the position is kept and the heard time goes on.
+        ring.set_ended();
+        let last = ring.position().unwrap();
+        ring.fill(&mut out, 50_000, 0);
+        assert_eq!(out, [0.0; 10]);
+        assert_eq!(ring.position(), Some(last));
+        assert_eq!(last.heard_at(80_000), last.media_us + 50_000);
+        ring.clear();
+        ring.push(0, &[0.5; 10]);
+        ring.fill(&mut out, 90_000, 0);
+        ring.fill(&mut out, 100_000, 0);
+        assert_eq!(ring.position().unwrap().at_wall_us, 100_000, "a clear starts a new run");
     }
 
     #[test]

@@ -77,6 +77,57 @@ pub fn grab(path: &Path, at: f64, width: Option<u32>) -> Result<Image> {
     grab_from(&mut dec, path, at, width)
 }
 
+/// An open decoder for repeated grabs from one file (the two-up viewer asks for new frames at every pointer move).
+/// A grab a little after the previous one decodes on from there instead of seeking back to a key frame.
+pub struct Grabber {
+    dec: ove_media::FallbackDecoder,
+    path: std::path::PathBuf,
+    width: u32,
+    /// End (µs) of the last frame read, while the decoder is positioned right after it.
+    pos: Option<i64>,
+}
+
+/// How far ahead of the decoder a grab decodes on instead of seeking (µs).
+const DECODE_ON: i64 = 1_000_000;
+
+impl Grabber {
+    /// Opens `path` for grabs at most `width` pixels wide (0: the file's size).
+    pub fn open(path: &Path, width: u32) -> Result<Grabber> {
+        Ok(Grabber { dec: open(path, width)?, path: path.to_path_buf(), width, pos: None })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// The frame shown at `at` seconds (the last frame when `at` is past the end).
+    pub fn grab(&mut self, at: f64) -> Result<Image> {
+        let t = (at.max(0.0) * US) as i64;
+        let near = self.pos.is_some_and(|p| t >= p && t - p < DECODE_ON);
+        if !near {
+            self.dec.seek(t)?;
+        }
+        self.pos = None;
+        let mut last: Option<VideoFrame> = None;
+        while let Some(f) = self.dec.next_frame()? {
+            let end = f.pts_us + if f.duration_us > 0 { f.duration_us } else { 1 };
+            last = Some(f);
+            if end > t {
+                // Positioned right after this frame: a later grab nearby decodes on from here.
+                self.pos = Some(end);
+                break;
+            }
+        }
+        let path = self.path.display().to_string();
+        let f = last.ok_or_else(|| Error::NoFrame { path: path.clone(), at })?;
+        frame_to_image(&f).ok_or(Error::NoFrame { path, at })
+    }
+}
+
 fn grab_from(dec: &mut ove_media::FallbackDecoder, path: &Path, at: f64, width: Option<u32>) -> Result<Image> {
     let t = (at.max(0.0) * US) as i64;
     dec.seek(t)?;

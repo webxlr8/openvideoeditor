@@ -266,7 +266,7 @@
     },
     {
       "name": "add_media",
-      "description": "Add files to a project by absolute path: each is probed, registered and placed as a clip (video/images on Main, audio on Audio, after the last clip unless `at` is given).",
+      "description": "Add files to a project by absolute path: each is probed, registered and placed as a clip (video/images on Main, audio on Audio, after the last clip unless `at` is given). Never prompts: when the first picture clip has another shape than the project, the result names it in `aspectMismatch` and the project keeps its aspect ratio.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1011,6 +1011,10 @@
           "project": {
             "type": "string",
             "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "background": {
+            "type": "boolean",
+            "description": "Open it without bringing a window forward; with no window open (background mode), it opens headless"
           }
         },
         "required": [],
@@ -1052,7 +1056,7 @@
         "properties": {
           "rate": {
             "type": "number",
-            "description": "Playback rate: 0.5, 1, 1.25, 1.5 or 2 (default: keep the current one); audio plays resampled"
+            "description": "Playback rate: 0.5, 1, 1.25, 1.5 or 2 (default: keep the current one); audio is muted at rates other than 1"
           }
         },
         "required": [],

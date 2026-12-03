@@ -474,7 +474,30 @@ pub fn transcribe_media(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail
     let was_cached = cached.is_some();
     let t = match cached {
         Some(t) => t,
-        None => recognise(&bundle, &path, cid.as_deref(), model, language.clone(), verbatim)?,
+        None if cfg!(feature = "speech") => {
+            recognise(&bundle, &path, cid.as_deref(), model, language.clone(), verbatim)?
+        }
+        // This build cannot recognise speech (the shipped command line): the running app transcribes and caches the
+        // transcript in the project, which is read from there.
+        None => {
+            let params = json!({"bundle": bundle, "media": media, "model": model.id(), "language": language,
+                "verbatim": verbatim});
+            match ctx.app("transcribe", params) {
+                Ok(_) => {}
+                Err(f) if matches!(f.code.as_str(), "app.notRunning" | "app.unavailable") => {
+                    return Err(Fail::new(
+                        "speech.unavailable",
+                        format!("{OPEN_APP_TO_TRANSCRIBE}: this build of ove cannot recognise speech on its own"),
+                    )
+                    .details(json!({"hint": OPEN_APP_TO_TRANSCRIBE})));
+                }
+                Err(f) => return Err(f),
+            }
+            ove_transcribe::cache::lookup(&bundle, &path, cid.as_deref(), model.id(), language.as_deref(), verbatim)
+                .ok_or_else(|| {
+                    Fail::new("internal", "the app transcribed the media but its transcript is not cached")
+                })?
+        }
     };
     let mut v = json!({"media": media, "language": t.language, "model": t.model, "verbatim": verbatim,
         "cached": was_cached, "wordCount": t.words.len(), "durationSeconds": t.duration_us as f64 / 1e6});
@@ -546,4 +569,36 @@ fn recognise(
     _: bool,
 ) -> Result<Transcript, Fail> {
     Err(Fail::new("speech.unavailable", "this build of ove cannot recognise speech; build it with `--features speech`"))
+}
+
+/// The hint a command line without speech recognition gives when the app is not running to transcribe for it.
+pub const OPEN_APP_TO_TRANSCRIBE: &str = "Open OpenVideoEditor to transcribe";
+
+/// The control link's `transcribe` (add-transcript-editing 5.6): recognises media `media` of the project at
+/// `bundle` and caches the transcript in the bundle, for a command line built without speech recognition. The media
+/// is looked up in the project's registry, so only the project's own files are read. Answers the word count.
+pub fn transcribe_for_link(params: &Value) -> Result<Value, Fail> {
+    let bundle = params
+        .get("bundle")
+        .and_then(Value::as_str)
+        .map(std::path::PathBuf::from)
+        .ok_or_else(|| Fail::new("argument.missing", "bundle"))?;
+    let media = params.get("media").and_then(Value::as_str).ok_or_else(|| Fail::new("argument.missing", "media"))?;
+    let model = match params.get("model").and_then(Value::as_str) {
+        Some(m) => ove_transcribe::Model::parse(m)
+            .ok_or_else(|| Fail::new("argument.invalid", format!("`model` is tiny, base or small, not {m}")))?,
+        None => ove_transcribe::Model::Base,
+    };
+    let language = params.get("language").and_then(Value::as_str).map(str::to_string);
+    let verbatim = params.get("verbatim").and_then(Value::as_bool).unwrap_or(false);
+    let p = ove_store::project::Project::open(&bundle, ove_store::project::Mode::ReadOnly, crate::bundle::clock())?;
+    let doc = p.doc();
+    let e = doc
+        .registry
+        .get(media)
+        .ok_or_else(|| Fail::new("media.notFound", format!("no media {media} in the project")))?;
+    let path = ove_store::media::resolve_media_path(p.bundle(), e.native_path.as_str());
+    let cid = content_id(doc, media);
+    let t = recognise(&bundle, &path, cid.as_deref(), model, language, verbatim)?;
+    Ok(json!({"media": media, "wordCount": t.words.len(), "model": t.model}))
 }

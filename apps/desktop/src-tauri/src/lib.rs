@@ -20,11 +20,13 @@ pub mod error;
 pub mod exporting;
 pub mod exports;
 pub mod feedback;
+pub mod feedback_shot;
 pub mod fx;
 pub mod generation;
 pub mod history;
 pub mod i18n;
 pub mod interchange;
+pub mod keep_running;
 pub mod keyframes;
 pub mod local_agent;
 pub mod logging;
@@ -34,6 +36,7 @@ pub mod meters;
 pub mod models;
 pub mod motion;
 pub mod onboarding;
+pub mod os_notify;
 pub mod overlay;
 pub mod preferences;
 pub mod projects;
@@ -54,6 +57,8 @@ pub mod timeline;
 pub mod timelines;
 pub mod transcript;
 pub mod transport;
+pub mod two_up;
+pub mod usage_view;
 pub mod versions;
 pub mod viewer;
 pub mod voice_clone;
@@ -264,6 +269,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             versions::version_diff,
             versions::version_restore,
             edits::edit_preview,
+            two_up::two_up,
             edits::add_track,
             edits::rename_track,
             edits::reorder_tracks,
@@ -318,6 +324,16 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             preferences::keymap_file_open,
             // The app menu: native on macOS, built from the keymap and the native strings.
             app_menu::app_menu_sync,
+            // Background mode: agent access from the editor (add-workspace-modes-and-background-access).
+            keep_running::agent_access,
+            // Feedback with a window screenshot (add-workspace-modes-and-background-access 6.1).
+            feedback_shot::feedback_capture,
+            feedback_shot::feedback_preview,
+            feedback_shot::feedback_save,
+            feedback_shot::feedback_discard,
+            // Settings → Activity and usage (add-workspace-modes-and-background-access 6.4).
+            usage_view::activity_usage,
+            keep_running::set_agent_access,
             sample::create_sample_project,
             // Settings → Storage: local machine-learning models (add-model-runtime).
             models::local_models,
@@ -380,6 +396,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             background::TasksChanged,
             preferences::PreferencesChanged,
             app_menu::MenuAction,
+            keep_running::AgentAccessChanged,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
@@ -431,10 +448,9 @@ pub fn paths_from_args(args: &[String], cwd: &Path) -> Vec<String> {
 }
 
 fn focus_main(app: &tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+    // A second launch while the app runs in the background (no window) opens the window again.
+    if let Err(e) = show_main_window(app) {
+        tracing::warn!(error = %e, "the window could not be opened");
     }
 }
 
@@ -534,7 +550,7 @@ pub fn requested_backend() -> ViewerBackend {
 }
 
 /// The main window, from its `tauri.conf.json` entry (marked `"create": false` so it is made here).
-fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
+pub(crate) fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() else {
         return Ok(());
     };
@@ -547,7 +563,7 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
         return Ok(());
     }
     #[allow(unused_mut, reason = "only the Windows debug build changes the builder")]
-    let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
     // Debug builds driven by msedgedriver (the app end-to-end suite). The driver hands WebView2 its remote-debugging
     // switch and a profile folder in environment variables, but since WebView2 runtime 133 those are ignored when the
     // app passes browser arguments of its own, which wry always does (actions/runner-images#14738). So pass the
@@ -565,6 +581,23 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
         }
     }
     builder.build()?;
+    Ok(())
+}
+
+/// Makes the main window if there is none (background mode closed it), puts it back where it was and shows it.
+pub(crate) fn show_main_window(handle: &tauri::AppHandle) -> tauri::Result<()> {
+    if handle.get_webview_window("main").is_none() {
+        create_main_window(handle)?;
+        if let Some(window) = handle.get_webview_window("main") {
+            restore_window(handle, &window);
+            attach_native_layer(handle, &window, requested_backend());
+        }
+    }
+    if let Some(window) = handle.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
     Ok(())
 }
 
@@ -641,6 +674,7 @@ fn attach_native_layer(app: &tauri::AppHandle, window: &tauri::WebviewWindow, ba
 pub fn run() -> ExitCode {
     let started = Instant::now();
     let builder = specta_builder();
+    let start_in_background = std::env::args().skip(1).any(|a| a == keep_running::BACKGROUND_ARG);
     let startup_paths =
         paths_from_args(&std::env::args().skip(1).collect::<Vec<_>>(), &std::env::current_dir().unwrap_or_default());
 
@@ -761,12 +795,19 @@ pub fn run() -> ExitCode {
             app.manage(local_agent::LocalAgents::default());
             local_agent::start_reaper(&handle);
 
-            create_main_window(app)?;
-            if let Some(window) = app.get_webview_window("main") {
-                restore_window(&handle, &window);
-                attach_native_layer(&handle, &window, requested_backend());
-                let _ = window.show();
+            // Finish notifications and background mode (add-workspace-modes-and-background-access D3-D5).
+            app.manage(os_notify::Notifier::os(&app.config().identifier));
+            os_notify::watch_exports(&handle);
+            app.manage(keep_running::KeepRunning::default());
+            app.manage(feedback_shot::FeedbackShot::default());
+            // `--background` (`ove app start --background`) starts without a window only when the person turned
+            // background mode on; otherwise the window opens as usual.
+            if start_in_background && keep_running::enabled(&handle) {
+                keep_running::start_headless(&handle);
+                tracing::info!(elapsed_ms = started.elapsed().as_millis() as u64, "started in the background");
+                return Ok(());
             }
+            show_main_window(&handle)?;
             tracing::info!(elapsed_ms = started.elapsed().as_millis() as u64, "window shown");
             Ok(())
         })
@@ -774,7 +815,10 @@ pub fn run() -> ExitCode {
             WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
                 route_paths(window.app_handle(), paths.iter().map(|p| p.display().to_string()).collect());
             }
-            WindowEvent::CloseRequested { .. } => save_window(window.app_handle(), window),
+            WindowEvent::CloseRequested { .. } => {
+                save_window(window.app_handle(), window);
+                keep_running::window_closing(window.app_handle());
+            }
             // Media may have come back (drive reconnected) or gone: check again, in the background.
             WindowEvent::Focused(true) => projects::refresh_media(window.app_handle()),
             WindowEvent::ScaleFactorChanged { .. } | WindowEvent::Resized(_) => {
@@ -797,6 +841,13 @@ pub fn run() -> ExitCode {
         if let RunEvent::Opened { urls } = &event {
             let paths = urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.display().to_string()).collect();
             route_paths(handle, paths);
+        }
+        // Background mode: the last window closed, but the app, its control link and the open project stay.
+        if let RunEvent::ExitRequested { code: None, api, .. } = &event
+            && keep_running::enabled(handle)
+        {
+            api.prevent_exit();
+            return;
         }
         if let RunEvent::Exit = event {
             control::stop(handle);
