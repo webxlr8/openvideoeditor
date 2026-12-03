@@ -315,10 +315,13 @@ mod tests {
 
     #[test]
     fn mocked_inventory_picks_the_first_available_candidate() {
-        let inv = Inventory::from_names(["hevc_qsv", "hevc_mf", "prores_ks", "aac"], ALL_MUXERS);
-        let c = choose(&plan(Container::Mp4, VideoCodec::Hevc), &inv, None).unwrap();
+        let inv = Inventory::from_names(["hevc_qsv", "hevc_mf", "hevc_videotoolbox", "prores_ks", "aac"], ALL_MUXERS);
+        // HEVC has encoder candidates only on Windows and macOS.
+        let hevc = choose(&plan(Container::Mp4, VideoCodec::Hevc), &inv, None);
         if cfg!(windows) {
-            assert_eq!(c.video, ["hevc_qsv", "hevc_mf"]);
+            assert_eq!(hevc.unwrap().video, ["hevc_qsv", "hevc_mf"]);
+        } else if cfg!(target_os = "macos") {
+            assert_eq!(hevc.unwrap().video, ["hevc_videotoolbox"]);
         }
         let c = choose(&plan(Container::Mov, VideoCodec::Prores), &inv, None).unwrap();
         assert_eq!(c.video.last().map(String::as_str), Some("prores_ks"));
