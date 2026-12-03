@@ -241,3 +241,11 @@ page in the app's WebView2. Task 7.1 is split: 7.1a (Windows) is done; 7.1b (mac
 The limiter's ceiling holds for PCM by our meter (−1.0 dBTP; FFmpeg's true-peak estimate reads 0.1 dB higher). AAC
 encoding adds 0.2 dB of overshoot above the ceiling in both files. Task 7.2 is split: 7.2a (Windows) is done; 7.2b
 (macOS) is open.
+
+### Checks on Windows (task 7.3, Windows 11 x64, 2026-12-03, branch at 895453a)
+
+`cargo fmt --all --check` clean; `cargo clippy --workspace --all-targets --all-features -- -D warnings` clean;
+`cargo test --workspace --all-features --no-fail-fast` with full property-test counts: 1409 passed, 0 failed, 36
+ignored (model tests ran with `OVE_MODELS_DIR` and `OVE_ONNXRUNTIME_LIB` set); `cargo deny check`: advisories,
+bans, licenses and sources ok; UI typecheck clean, lint clean, `vitest`: 54 files, 317 tests passed. The macOS
+and Linux CI targets are not run here (7.3b).

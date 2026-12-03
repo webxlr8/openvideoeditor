@@ -318,3 +318,11 @@ stays open until playback is verified in the built app; 5.1b (macOS) is open.
 | Export (WAV 24-bit) of that item | noise-only part −35.3 → −48.8 dB (13.6 dB quieter; 10.5 dB is the least at amount 70); speech part −24.0 dB against −20.5 dB for the mono voice alone (−3 dB of that is the mono-to-stereo pan) |
 
 5.2a (Windows) is done; 5.2b (macOS) is open.
+
+### Checks on Windows (task 5.3, Windows 11 x64, 2026-12-03, branch at 895453a)
+
+`cargo fmt --all --check` clean; `cargo clippy --workspace --all-targets --all-features -- -D warnings` clean;
+`cargo test --workspace --all-features --no-fail-fast` with full property-test counts: 1409 passed, 0 failed, 36
+ignored (model tests ran with `OVE_MODELS_DIR` and `OVE_ONNXRUNTIME_LIB` set); `cargo deny check`: advisories,
+bans, licenses and sources ok; UI typecheck clean, lint clean, `vitest`: 54 files, 317 tests passed. The macOS
+and Linux CI targets are not run here (5.3b).

@@ -72,4 +72,7 @@
       cleaned.
 - [ ] 5.2b (macOS) In the built app on macOS and Windows: detect beats on a music clip, cut three clips to downbeats
       with "Snap to beats", denoise a noisy interview at 70, export, and confirm the exported sound is cleaned.
-- [ ] 5.3 Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.
+- [x] 5.3a (Windows) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all
+      CI targets.
+- [ ] 5.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI
+      targets.

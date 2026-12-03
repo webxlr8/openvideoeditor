@@ -78,4 +78,7 @@
       loudness and true peak with `ove audio loudness` and FFmpeg `ebur128`, and record results.
 - [ ] 7.2b (macOS) In the built app on macOS and Windows: export at −14 LUFS and as audio-only WAV and m4a; verify
       loudness and true peak with `ove audio loudness` and FFmpeg `ebur128`, and record results.
-- [ ] 7.3 Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.
+- [x] 7.3a (Windows) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all
+      CI targets.
+- [ ] 7.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI
+      targets.
