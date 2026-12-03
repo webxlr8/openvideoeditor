@@ -8,61 +8,26 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 
-use super::{GenError, Output, Result, Run, agent, base, data_uri, ext_for, fetch, http_error, poll_interval};
+use super::{GenError, Output, Result, Run, agent, base, ext_for, fetch, http_error, poll_interval};
+use crate::build::{self, Inputs};
 use crate::catalog::{Kind, Model};
 use crate::job::{RemoteRef, Request};
 
-/// FLUX-family `image_size` for an aspect ratio.
-fn image_size(aspect: &str) -> &'static str {
-    match aspect {
-        "9:16" => "portrait_16_9",
-        "3:4" | "4:5" | "2:3" => "portrait_4_3",
-        "1:1" => "square_hd",
-        "4:3" | "3:2" => "landscape_4_3",
-        _ => "landscape_16_9",
-    }
+/// The endpoint and body for a request with a legacy first-frame / reference `image` (sent as a `data:` URI).
+pub fn input(model: &Model, req: &Request, aspect: &str) -> Result<(String, Value)> {
+    let inputs = Inputs::legacy(model.kind, req)?;
+    input_with(model, req, aspect, &inputs)
 }
 
-pub fn input(model: &Model, req: &Request, aspect: &str) -> Result<(String, Value)> {
-    let mut i = Map::new();
-    i.insert("prompt".into(), req.prompt.clone().into());
-    if let Some(s) = req.seed {
-        i.insert("seed".into(), s.into());
-    }
-    if let Some(n) = req.negative.as_deref().filter(|n| !n.is_empty()) {
-        i.insert("negative_prompt".into(), n.into());
-    }
-    let mut endpoint = model.remote.clone();
-    match model.kind {
-        Kind::Image => {
-            if model.remote.starts_with("fal-ai/flux") {
-                i.insert("image_size".into(), image_size(aspect).into());
-                i.insert("num_images".into(), 1.into());
-                i.insert("output_format".into(), "png".into());
-            } else {
-                i.insert("aspect_ratio".into(), aspect.into());
-            }
-            if let Some(img) = &req.image {
-                i.insert("image_url".into(), data_uri(img)?.into());
-            }
-        }
-        Kind::Video => {
-            if let Some(img) = &req.image {
-                endpoint = model.remote_from_image.clone().unwrap_or(endpoint);
-                i.insert("image_url".into(), data_uri(img)?.into());
-            }
-            let secs = req.duration.or_else(|| model.durations.first().copied()).unwrap_or(5.0);
-            let d = if model.remote.contains("veo") {
-                format!("{}s", secs.round() as i64)
-            } else {
-                format!("{}", secs.round() as i64)
-            };
-            i.insert("duration".into(), d.into());
-            i.insert("aspect_ratio".into(), aspect.into());
-        }
-        _ => return Err(GenError::new("model.kind", "fal models here make images and video")),
-    }
-    Ok((endpoint, Value::Object(i)))
+/// The endpoint and body for a request whose inputs are resolved (uploaded) already.
+pub fn input_with(model: &Model, req: &Request, aspect: &str, inputs: &Inputs) -> Result<(String, Value)> {
+    let c = build::call(model, req, aspect, inputs, &Map::new())?;
+    Ok((c.endpoint, c.body))
+}
+
+/// The output URL in a result body: at the mode's pointer, else in the usual places (image, video or audio models).
+pub fn output_url_at<'v>(v: &'v Value, pointer: Option<&str>) -> Option<&'v str> {
+    pointer.filter(|p| p.starts_with('/')).and_then(|p| v.pointer(p)).and_then(Value::as_str).or_else(|| output_url(v))
 }
 
 /// The output URL in a result body (image, video or audio models).
@@ -116,7 +81,21 @@ fn refuse_url(what: &str, url: &str) -> GenError {
 /// on fal's own API domains ([`key_allowed`]), or nothing is returned; a cancel URL elsewhere is dropped.
 /// `now_ms` is recorded as the submit time the timeout is measured from.
 pub fn submit(model: &Model, req: &Request, aspect: &str, key: &str, now_ms: i64) -> Result<RemoteRef> {
-    let (endpoint, body) = input(model, req, aspect)?;
+    let inputs = Inputs::legacy(model.kind, req)?;
+    submit_with(model, req, aspect, &inputs, key, now_ms)
+}
+
+/// [`submit`] with inputs already resolved (uploaded references, prepared source clips).
+pub fn submit_with(
+    model: &Model,
+    req: &Request,
+    aspect: &str,
+    inputs: &Inputs,
+    key: &str,
+    now_ms: i64,
+) -> Result<RemoteRef> {
+    let c = build::call(model, req, aspect, inputs, &Map::new())?;
+    let (endpoint, body, output) = (c.endpoint, c.body, c.output);
     let root = base("OVE_FAL_QUEUE_URL", QUEUE_URL);
     let sub: Value = agent()
         .post(&format!("{root}/{endpoint}"))
@@ -136,6 +115,7 @@ pub fn submit(model: &Model, req: &Request, aspect: &str, key: &str, now_ms: i64
         endpoint,
         request_id: field("request_id"),
         submitted_at: now_ms,
+        output,
     };
     check_remote(&remote, &root)?;
     Ok(RemoteRef { cancel_url: remote.cancel_url.filter(|c| key_allowed(c, &root)), ..remote })
@@ -215,10 +195,14 @@ pub fn wait(model: &Model, remote: &RemoteRef, r: &mut Run) -> Result<Output> {
         .map_err(|e| http_error("fal.ai", e))?
         .into_json()
         .map_err(|e| GenError::new("provider.failed", format!("fal.ai: {e}")))?;
-    let url = output_url(&result)
+    let url = output_url_at(&result, remote.output.as_deref())
         .ok_or_else(|| GenError::new("provider.failed", format!("fal.ai: no output in {result}")))?;
     let (data, mime) = fetch(url, r.out_dir)?;
-    let fallback = if model.kind == Kind::Video { "mp4" } else { "png" };
+    let fallback = match model.kind {
+        Kind::Video => "mp4",
+        Kind::Image => "png",
+        _ => "wav",
+    };
     Ok(Output {
         ext: ext_for(&mime, url, fallback),
         data,

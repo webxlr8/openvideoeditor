@@ -53,6 +53,28 @@ pub struct Request {
     pub track: Option<String>,
     /// Clip name.
     pub name: Option<String>,
+    /// References (images, videos, audio, frames, the source clip of an action). `image` above is the older form of
+    /// one first frame / reference image and still works.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<crate::refs::Ref>,
+    /// Output resolution (`720p`, `1080p`, …) where the model offers a choice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<String>,
+    /// The model's sound on or off (models with an audio toggle); `None`: the model's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio: Option<bool>,
+    /// A draft at the model's draft resolution and rate.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub draft: bool,
+    /// Target language (dubbing).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// Typed model settings by key.
+    #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
+    pub settings: serde_json::Map<String, Value>,
+    /// An AI action on a clip (see [`crate::actions`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<crate::actions::ActionRequest>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -108,6 +130,9 @@ pub struct RemoteRef {
     /// When it was submitted (ms since the epoch); the provider timeout is measured from here, so resuming never
     /// extends it.
     pub submitted_at: i64,
+    /// Where the output is in the result (the catalog mode's pointer), kept so a resumed request reads it the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
 }
 
 pub fn jobs_dir(bundle: &Path) -> PathBuf {
@@ -419,6 +444,7 @@ mod tests {
             endpoint: "fal-ai/x".into(),
             request_id: Some("r1".into()),
             submitted_at: now - 2 * 60_000,
+            output: None,
         };
         let put = |id: &str, remote: Option<RemoteRef>, idle_ms: i64| {
             let mut j = job(id);

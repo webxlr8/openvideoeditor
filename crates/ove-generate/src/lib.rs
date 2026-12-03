@@ -3,11 +3,15 @@
 //! run (provider, output saved in the bundle) → finish (media registered, placeholder filled). Nothing is spent
 //! without the caller confirming the plan.
 
+pub mod actions;
+pub mod build;
 pub mod catalog;
 pub mod job;
 pub mod keys;
 pub mod place;
 pub mod providers;
+pub mod refs;
+pub mod spend;
 
 use std::path::Path;
 

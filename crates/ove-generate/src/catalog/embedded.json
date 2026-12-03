@@ -1,0 +1,329 @@
+{
+  "schemaVersion": 1,
+  "priceAsOf": "2026-11-11",
+  "prompts": {
+    "transition": "A smooth, continuous shot that starts exactly on the first frame and ends exactly on the last frame. Keep the subjects, lighting and camera style consistent; no cuts, no text.",
+    "reframe": "Extend the picture beyond its edges to fill the new frame. Keep everything already in the frame unchanged and match its lighting, texture and perspective.",
+    "upscale": "Restore fine detail and sharpness without changing the content."
+  },
+  "models": [
+    {
+      "id": "fal:flux-dev",
+      "provider": "fal",
+      "kind": "image",
+      "label": "FLUX.1 [dev]",
+      "remote": "fal-ai/flux/dev",
+      "default": true,
+      "aspects": ["16:9", "9:16", "1:1", "4:3", "3:4"],
+      "price": {"per": "image", "usd": 0.025},
+      "caps": {"maxImages": 1},
+      "modes": [
+        {
+          "mode": "text",
+          "endpoint": "fal-ai/flux/dev",
+          "output": "/images/0/url",
+          "body": {
+            "prompt": "{prompt}",
+            "seed": "{seed}",
+            "negative_prompt": "{negative}",
+            "image_size": {"$var": "aspect", "map": {"9:16": "portrait_16_9", "3:4": "portrait_4_3", "4:5": "portrait_4_3", "2:3": "portrait_4_3", "1:1": "square_hd", "4:3": "landscape_4_3", "3:2": "landscape_4_3", "*": "landscape_16_9"}},
+            "num_images": 1,
+            "output_format": "png"
+          }
+        },
+        {
+          "mode": "references",
+          "endpoint": "fal-ai/flux/dev",
+          "output": "/images/0/url",
+          "body": {
+            "prompt": "{prompt}",
+            "seed": "{seed}",
+            "negative_prompt": "{negative}",
+            "image_size": {"$var": "aspect", "map": {"9:16": "portrait_16_9", "3:4": "portrait_4_3", "4:5": "portrait_4_3", "2:3": "portrait_4_3", "1:1": "square_hd", "4:3": "landscape_4_3", "3:2": "landscape_4_3", "*": "landscape_16_9"}},
+            "num_images": 1,
+            "output_format": "png",
+            "image_url": "{image1}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fal:flux-schnell",
+      "provider": "fal",
+      "kind": "image",
+      "label": "FLUX.1 [schnell] (fast)",
+      "remote": "fal-ai/flux/schnell",
+      "aspects": ["16:9", "9:16", "1:1", "4:3", "3:4"],
+      "price": {"per": "image", "usd": 0.003},
+      "caps": {"maxImages": 1},
+      "modes": [
+        {
+          "mode": "text",
+          "endpoint": "fal-ai/flux/schnell",
+          "output": "/images/0/url",
+          "body": {
+            "prompt": "{prompt}",
+            "seed": "{seed}",
+            "negative_prompt": "{negative}",
+            "image_size": {"$var": "aspect", "map": {"9:16": "portrait_16_9", "3:4": "portrait_4_3", "4:5": "portrait_4_3", "2:3": "portrait_4_3", "1:1": "square_hd", "4:3": "landscape_4_3", "3:2": "landscape_4_3", "*": "landscape_16_9"}},
+            "num_images": 1,
+            "output_format": "png"
+          }
+        },
+        {
+          "mode": "references",
+          "endpoint": "fal-ai/flux/schnell",
+          "output": "/images/0/url",
+          "body": {
+            "prompt": "{prompt}",
+            "seed": "{seed}",
+            "negative_prompt": "{negative}",
+            "image_size": {"$var": "aspect", "map": {"9:16": "portrait_16_9", "3:4": "portrait_4_3", "4:5": "portrait_4_3", "2:3": "portrait_4_3", "1:1": "square_hd", "4:3": "landscape_4_3", "3:2": "landscape_4_3", "*": "landscape_16_9"}},
+            "num_images": 1,
+            "output_format": "png",
+            "image_url": "{image1}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fal:imagen4",
+      "provider": "fal",
+      "kind": "image",
+      "label": "Imagen 4",
+      "remote": "fal-ai/imagen4/preview",
+      "aspects": ["16:9", "9:16", "1:1", "4:3", "3:4"],
+      "price": {"per": "image", "usd": 0.04},
+      "caps": {"maxImages": 1},
+      "modes": [
+        {
+          "mode": "text",
+          "endpoint": "fal-ai/imagen4/preview",
+          "output": "/images/0/url",
+          "body": {"prompt": "{prompt}", "seed": "{seed}", "negative_prompt": "{negative}", "aspect_ratio": "{aspect}"}
+        },
+        {
+          "mode": "references",
+          "endpoint": "fal-ai/imagen4/preview",
+          "output": "/images/0/url",
+          "body": {"prompt": "{prompt}", "seed": "{seed}", "negative_prompt": "{negative}", "aspect_ratio": "{aspect}", "image_url": "{image1}"}
+        }
+      ]
+    },
+    {
+      "id": "openai:gpt-image-1",
+      "provider": "openai",
+      "kind": "image",
+      "label": "GPT Image 1",
+      "remote": "gpt-image-1",
+      "aspects": ["1:1", "3:2", "2:3"],
+      "price": {"per": "image", "usd": 0.04},
+      "modes": [
+        {
+          "mode": "text",
+          "endpoint": "v1/images/generations",
+          "output": "base64:/data/0/b64_json",
+          "body": {
+            "model": "gpt-image-1",
+            "prompt": "{prompt}",
+            "size": {"$var": "aspect", "map": {"1:1": "1024x1024", "9:16": "1024x1536", "3:4": "1024x1536", "4:5": "1024x1536", "2:3": "1024x1536", "*": "1536x1024"}},
+            "n": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "fal:kling-2.1",
+      "provider": "fal",
+      "kind": "video",
+      "label": "Kling 2.1",
+      "remote": "fal-ai/kling-video/v2.1/master/text-to-video",
+      "remoteFromImage": "fal-ai/kling-video/v2.1/standard/image-to-video",
+      "default": true,
+      "durations": [5, 10],
+      "maxSeconds": 10,
+      "aspects": ["16:9", "9:16", "1:1"],
+      "price": {"per": "second", "usd": 0.056},
+      "actions": ["transition"],
+      "modes": [
+        {
+          "mode": "text",
+          "endpoint": "fal-ai/kling-video/v2.1/master/text-to-video",
+          "output": "/video/url",
+          "body": {
+            "prompt": "{prompt}",
+            "seed": "{seed}",
+            "negative_prompt": "{negative}",
+            "duration": {"$var": "duration", "default": 5, "round": true, "format": "{}"},
+            "aspect_ratio": "{aspect}"
+          }
+        },
+        {
+          "mode": "firstFrame",
+          "endpoint": "fal-ai/kling-video/v2.1/standard/image-to-video",
+          "output": "/video/url",
+          "body": {
+            "prompt": "{prompt}",
+            "seed": "{seed}",
+            "negative_prompt": "{negative}",
+            "image_url": "{firstFrame}",
+            "duration": {"$var": "duration", "default": 5, "round": true, "format": "{}"},
+            "aspect_ratio": "{aspect}"
+          }
+        },
+        {
+          "mode": "firstLast",
+          "endpoint": "fal-ai/kling-video/v2.1/pro/image-to-video",
+          "output": "/video/url",
+          "body": {
+            "prompt": "{prompt}",
+            "seed": "{seed}",
+            "negative_prompt": "{negative}",
+            "image_url": "{firstFrame}",
+            "tail_image_url": "{lastFrame}",
+            "duration": {"$var": "duration", "default": 5, "round": true, "format": "{}"},
+            "aspect_ratio": "{aspect}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fal:veo3-fast",
+      "provider": "fal",
+      "kind": "video",
+      "label": "Veo 3 Fast (with sound)",
+      "remote": "fal-ai/veo3/fast",
+      "remoteFromImage": "fal-ai/veo3/fast/image-to-video",
+      "durations": [8],
+      "maxSeconds": 8,
+      "aspects": ["16:9", "9:16"],
+      "price": {"per": "second", "usd": 0.4, "audioOffUsd": 0.25},
+      "caps": {"audioToggle": true},
+      "modes": [
+        {
+          "mode": "text",
+          "endpoint": "fal-ai/veo3/fast",
+          "output": "/video/url",
+          "body": {
+            "prompt": "{prompt}",
+            "seed": "{seed}",
+            "negative_prompt": "{negative}",
+            "duration": {"$var": "duration", "default": 8, "round": true, "format": "{}s"},
+            "aspect_ratio": "{aspect}",
+            "generate_audio": "{audio}"
+          }
+        },
+        {
+          "mode": "firstFrame",
+          "endpoint": "fal-ai/veo3/fast/image-to-video",
+          "output": "/video/url",
+          "body": {
+            "prompt": "{prompt}",
+            "seed": "{seed}",
+            "negative_prompt": "{negative}",
+            "image_url": "{firstFrame}",
+            "duration": {"$var": "duration", "default": 8, "round": true, "format": "{}s"},
+            "aspect_ratio": "{aspect}",
+            "generate_audio": "{audio}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "elevenlabs:multilingual-v2",
+      "provider": "elevenlabs",
+      "kind": "voice",
+      "label": "Eleven Multilingual v2",
+      "remote": "eleven_multilingual_v2",
+      "default": true,
+      "price": {"per": "kiloChar", "usd": 0.3},
+      "modes": [
+        {
+          "mode": "text",
+          "endpoint": "v1/text-to-speech/{voice}",
+          "output": "body",
+          "body": {
+            "text": "{prompt}",
+            "model_id": "eleven_multilingual_v2",
+            "voice_settings": {
+              "stability": {"$var": "stability", "default": 0.5},
+              "similarity_boost": 0.75,
+              "style": {"$var": "style", "default": 0.0},
+              "speed": {"$var": "speed", "clamp": [0.7, 1.2]}
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "elevenlabs:v3",
+      "provider": "elevenlabs",
+      "kind": "voice",
+      "label": "Eleven v3 (expressive)",
+      "remote": "eleven_v3",
+      "price": {"per": "kiloChar", "usd": 0.3},
+      "modes": [
+        {
+          "mode": "text",
+          "endpoint": "v1/text-to-speech/{voice}",
+          "output": "body",
+          "body": {
+            "text": "{prompt}",
+            "model_id": "eleven_v3",
+            "voice_settings": {
+              "stability": {"$var": "stability", "default": 0.5},
+              "similarity_boost": 0.75,
+              "style": {"$var": "style", "default": 0.0},
+              "speed": {"$var": "speed", "clamp": [0.7, 1.2]}
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "elevenlabs:music",
+      "provider": "elevenlabs",
+      "kind": "music",
+      "label": "Eleven Music",
+      "remote": "music_v1",
+      "default": true,
+      "maxSeconds": 300,
+      "price": {"per": "second", "usd": 0.01},
+      "modes": [
+        {
+          "mode": "text",
+          "endpoint": "v1/music",
+          "output": "body",
+          "body": {
+            "prompt": "{prompt}",
+            "music_length_ms": {"$var": "duration", "default": 30, "clamp": [3, 600], "scale": 1000, "round": true},
+            "model_id": "music_v1",
+            "force_instrumental": {"$var": "instrumental", "default": false}
+          }
+        }
+      ]
+    },
+    {
+      "id": "elevenlabs:sound-effects",
+      "provider": "elevenlabs",
+      "kind": "sfx",
+      "label": "Sound effects",
+      "remote": "sound-generation",
+      "default": true,
+      "maxSeconds": 30,
+      "price": {"per": "second", "usd": 0.004},
+      "modes": [
+        {
+          "mode": "text",
+          "endpoint": "v1/sound-generation",
+          "output": "body",
+          "body": {
+            "text": "{prompt}",
+            "prompt_influence": 0.3,
+            "duration_seconds": {"$var": "duration", "clamp": [0.5, 30]}
+          }
+        }
+      ]
+    }
+  ]
+}

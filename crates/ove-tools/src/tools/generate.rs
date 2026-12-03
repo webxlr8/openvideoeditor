@@ -66,12 +66,7 @@ pub fn job_text(j: &Job) -> String {
 }
 
 pub fn price_text(p: &Price) -> String {
-    match p {
-        Price::Image { usd } => format!("${usd}/image"),
-        Price::Second { usd } => format!("${usd}/s"),
-        Price::KiloChar { usd } => format!("${usd}/1k chars"),
-        Price::Unknown => "?".into(),
-    }
+    p.text()
 }
 
 /// `list_models`: the generation models (embedded catalog), their list prices and whether the person has a key.
@@ -154,6 +149,7 @@ fn request(a: &Args, kind: Kind) -> Result<Request, Fail> {
         start: a.f64("start"),
         track: a.str("track").map(str::to_string),
         name: a.str("name").map(str::to_string),
+        ..Default::default()
     })
 }
 

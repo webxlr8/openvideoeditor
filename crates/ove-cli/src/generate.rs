@@ -144,6 +144,7 @@ fn request(a: &GenArgs) -> Request {
         start: a.start,
         track: a.track.clone(),
         name: a.name.clone(),
+        ..Default::default()
     }
 }
 
@@ -364,12 +365,7 @@ pub fn run(ctx: &Ctx, cmd: &GenerateCmd) -> Out {
                         m.kind.as_str(),
                         m.label,
                         if m.default { " (default)" } else { "" },
-                        match m.price {
-                            ove_generate::catalog::Price::Image { usd } => format!("${usd}/image"),
-                            ove_generate::catalog::Price::Second { usd } => format!("${usd}/s"),
-                            ove_generate::catalog::Price::KiloChar { usd } => format!("${usd}/1k chars"),
-                            ove_generate::catalog::Price::Unknown => "?".into(),
-                        },
+                        m.price.text(),
                         if store.get(m.provider).is_none() {
                             format!("\t(no {} key)", m.provider.label())
                         } else {
