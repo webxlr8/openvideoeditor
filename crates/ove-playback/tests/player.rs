@@ -501,7 +501,8 @@ fn one_and_a_half_times_plays_fifteen_seconds_in_ten() {
     run(&mut p, &time, 10_000_000);
     let advanced = p.transport().position - t0;
     assert!((advanced - 15_000_000).abs() <= FRAME, "advanced {advanced} µs in 10 s at 1.5×");
-    assert!(p.transport().audio_audible(), "audio plays (resampled) at rates other than 1×");
+    // The audio feed runs at other rates (it keeps the clock); the engine feeds it silence there (`playback_audio`).
+    assert!(p.transport().audio_audible(), "the audio feed runs at rates other than 1×");
 
     // Audio master: the producer feeds audio resampled for 1.5× (100 ms of device time is 150 ms of media).
     let time = SimTime::new();
@@ -540,6 +541,29 @@ fn one_and_a_half_times_plays_fifteen_seconds_in_ten() {
     assert_eq!(p.clock_source(), ClockSource::Audio);
     let advanced = p.transport().position - t0;
     assert!((advanced - 12_000_000).abs() <= FRAME, "advanced {advanced} µs in 8 s at 1.5× on the audio clock");
+}
+
+/// add-workspace-modes-and-background-access task 2.2: 10 s of timeline at each rate takes 10 s / rate of wall time
+/// (within one frame), and the transport reports the rate.
+#[test]
+fn every_rate_plays_ten_seconds_in_ten_over_the_rate() {
+    for rate in ove_playback::RATES {
+        let time = SimTime::new();
+        let mut p = new_player(FakeSource::cfr(1_200, FRAME, &time), &time);
+        p.command(Command::SetRate(rate), time.now_us());
+        assert_eq!(p.transport().rate, rate);
+        p.command(Command::Play, time.now_us());
+        let t0 = p.transport().position;
+        let wall = (10_000_000.0 / rate).round() as i64;
+        run(&mut p, &time, wall);
+        let advanced = p.transport().position - t0;
+        assert!((advanced - 10_000_000).abs() <= FRAME, "{rate}×: advanced {advanced} µs in {wall} µs");
+        // The audio heard: the samples at 1×, silence of the right length elsewhere (task 2.3).
+        let tone = vec![0.5f32; 9_600];
+        let out = ove_playback::playback_audio(&tone, 2, rate);
+        assert_eq!(out.iter().any(|s| *s != 0.0), rate == 1.0, "{rate}×");
+        assert_eq!(out.len() / 2, (4_800.0 / rate).round() as usize, "{rate}×");
+    }
 }
 
 #[test]

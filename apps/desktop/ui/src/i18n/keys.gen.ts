@@ -147,6 +147,8 @@ export type MessageKey =
   | "menu.view.leftPanel"
   | "menu.view.timeline"
   | "prefs.recovered"
+  | "rate.mutedHint"
+  | "rate.mutedNotice"
   | "settings.appearance"
   | "settings.clipColors"
   | "settings.clipColors.intro"

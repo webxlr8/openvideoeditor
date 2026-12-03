@@ -49,6 +49,8 @@
   "action.layoutAssistant": "Assistant layout",
   "action.layoutReview": "Review layout",
   "action.layoutVertical": "Vertical layout",
+  "rate.mutedHint": "audio muted",
+  "rate.mutedNotice": "Audio is muted at {rate}: pitch-kept playback at other speeds is not available yet",
   "layout.edit": "Edit",
   "layout.assistant": "Assistant",
   "layout.review": "Review",

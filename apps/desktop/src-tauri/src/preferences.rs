@@ -331,7 +331,7 @@ pub fn config_dir(app_config_dir: Option<PathBuf>) -> Option<PathBuf> {
 pub enum Loaded {
     /// No file yet: defaults.
     Missing,
-    Read(Preferences),
+    Read(Box<Preferences>),
     /// The file did not parse; it was kept at this path and defaults apply.
     Invalid {
         kept: Option<PathBuf>,
@@ -344,7 +344,7 @@ pub fn load(path: &Path) -> Loaded {
     match serde_json::from_str::<Preferences>(&text) {
         Ok(mut p) => {
             p.version = VERSION;
-            Loaded::Read(p)
+            Loaded::Read(Box::new(p))
         }
         Err(e) => {
             let secs = std::time::SystemTime::now()
@@ -408,7 +408,7 @@ impl PreferencesStore {
     fn with<T>(&self, f: impl FnOnce(&mut Inner) -> T) -> T {
         let mut g = relock(&self.inner);
         let inner = g.get_or_insert_with(|| match self.path.as_deref().map(load) {
-            Some(Loaded::Read(prefs)) => Inner { prefs, recovered: None },
+            Some(Loaded::Read(prefs)) => Inner { prefs: *prefs, recovered: None },
             Some(Loaded::Invalid { kept }) => Inner {
                 prefs: Preferences::default(),
                 recovered: Some(kept.map(|k| k.display().to_string()).unwrap_or_default()),
@@ -764,7 +764,7 @@ mod tests {
         // Old shortcut settings mean an older install: the changed-keys notice is due.
         assert_eq!(p.keymap_notice, KeymapNotice::Pending);
         // It is in the file.
-        assert!(matches!(load(&dir.path().join(FILE_NAME)), Loaded::Read(f) if f == p));
+        assert!(matches!(load(&dir.path().join(FILE_NAME)), Loaded::Read(f) if *f == p));
         // A second call (another window, the next start) changes nothing, even with other values.
         let (again, changed) = store.migrate_web(
             &WebStorageValues { shortcuts: Some(r#"{"split":"q"}"#.into()), crash_reports: Some("off".into()) },

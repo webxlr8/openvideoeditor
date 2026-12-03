@@ -17,7 +17,7 @@ mod player;
 pub mod scrub;
 mod transport;
 
-pub use audio::{AudioRing, retime};
+pub use audio::{AudioRing, audible_at_rate, playback_audio, retime};
 pub use clock::{AudioPosition, ClockSource, Micros, PlaybackClock, SimTime, SystemTime, TimeSource};
 pub use diagnostics::{Diagnostics, DiagnosticsSnapshot, Samples, Stats};
 #[cfg(feature = "media")]

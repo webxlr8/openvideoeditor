@@ -10,11 +10,12 @@
 
 ## 2. Full-screen viewer and rates
 
-- [ ] 2.1 Add the full-screen viewer mode with floating controls, auto-hide and Esc; verify a UI test that the playhead
+- [x] 2.1 Add the full-screen viewer mode with floating controls, auto-hide and Esc; verify a UI test that the playhead
       is the same on exit.
-- [ ] 2.2 Add the transport rate command with 0.5, 1, 1.25, 1.5 and 2, its control-link method, and the rate indicator;
+- [x] 2.2 Add the transport rate command with 0.5, 1, 1.25, 1.5 and 2, its control-link method, and the rate indicator;
       verify unit tests for timing at each rate and a control-link test.
-- [ ] 2.3 Choose and add a licence-approved pitch-kept time stretcher, or mute audio at non-1× rates with a notice;
+- [x] 2.3 Choose and add a licence-approved pitch-kept time stretcher, or mute audio at non-1× rates with a notice
+      (done: muted with a notice; the stretcher waits for the owner's licence decision);
       verify the licence gate and an audio test at 1.5×.
 
 ## 3. Background access

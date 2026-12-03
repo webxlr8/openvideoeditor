@@ -82,6 +82,26 @@ describe("layout presets and splitters (1.1)", () => {
   });
 });
 
+describe("full-screen viewer (2.1)", () => {
+  it("enters with the Toggle Fullscreen chord and Esc returns at the same playhead", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByTestId("home-open"));
+    await screen.findByTestId("editor");
+    for (let i = 0; i < 12; i++) fireEvent.keyDown(window, { key: "ArrowRight" });
+    await waitFor(() => expect(screen.getByTestId("timecode").textContent).toBe("00:00:00:12"));
+    const before = screen.getByTestId("timecode").textContent;
+    fireEvent.keyDown(window, { key: "f", code: "KeyF" });
+    await waitFor(() => expect(screen.getByTestId("viewer-area").getAttribute("data-full")).toBe("true"));
+    const controls = screen.getByTestId("fullscreen-controls");
+    expect(controls).toBeTruthy();
+    expect(screen.getByTestId("fs-timecode").textContent).toBe(before);
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.getByTestId("viewer-area").getAttribute("data-full")).toBe("false"));
+    expect(screen.getByTestId("timecode").textContent).toBe(before);
+    expect(screen.getByTestId("editor").getAttribute("data-preset")).toBe("edit");
+  });
+});
+
 describe("layout math", () => {
   it("clamps drags and keeps other presets' sizes", () => {
     expect(dragSize("chat", 300, -2000, 1000, -1)).toBe(550);

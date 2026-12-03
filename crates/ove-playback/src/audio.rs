@@ -200,9 +200,40 @@ pub fn retime(samples: &[f32], channels: usize, rate: f64) -> Vec<f32> {
     out
 }
 
+/// Whether audio is heard at a playback rate. Only 1× is: a pitch-kept time stretcher waits for a licence decision
+/// (add-workspace-modes-and-background-access D2, task 2.3), and resampled audio at another rate plays at the wrong
+/// pitch, so it is muted and the interface says so.
+pub fn audible_at_rate(rate: f64) -> bool {
+    (rate - 1.0).abs() < 1e-9
+}
+
+/// What the device plays for `samples` at a playback rate: the samples at 1×; at another rate, silence of the
+/// retimed length (`n / rate` frames), so the audio clock still runs at the rate and the picture stays in sync.
+pub fn playback_audio(samples: &[f32], channels: usize, rate: f64) -> Vec<f32> {
+    if audible_at_rate(rate) {
+        return samples.to_vec();
+    }
+    let mut out = retime(samples, channels, rate);
+    out.fill(0.0);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_is_muted_at_rates_other_than_one_but_keeps_the_retimed_length() {
+        let tone: Vec<f32> = (0..4800).flat_map(|i| [(i as f32 * 0.05).sin(), (i as f32 * 0.05).cos()]).collect();
+        assert_eq!(playback_audio(&tone, 2, 1.0), tone, "1× plays the samples");
+        for rate in [0.5, 1.25, 1.5, 2.0] {
+            let out = playback_audio(&tone, 2, rate);
+            assert_eq!(out.len(), retime(&tone, 2, rate).len(), "{rate}× keeps the retimed length");
+            assert!(out.iter().all(|s| *s == 0.0), "{rate}× is silent");
+            assert!(!audible_at_rate(rate));
+        }
+        assert!(audible_at_rate(1.0));
+    }
 
     #[test]
     fn retime_shortens_by_the_rate_and_the_ring_counts_media_time() {

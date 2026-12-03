@@ -407,7 +407,8 @@ impl Session {
             return;
         }
         let ring = a.out.ring().clone();
-        // The ring knows the rate it plays at; audio is resampled for it (a playback rate other than 1×).
+        // The ring knows the rate it plays at. At a rate other than 1× the audio is silent but keeps its retimed
+        // length, so the audio clock still masters the picture (no licence-approved pitch-kept stretcher yet).
         let speed = ring.speed();
         let mut budget = 16;
         while ring.queued_us() < AUDIO_AHEAD_US && budget > 0 {
@@ -420,7 +421,7 @@ impl Session {
                             Samples::S16(v) => v.into_iter().map(|s| s as f32 / 32768.0).collect(),
                         };
                         let (_, channels) = ring.format();
-                        ring.push(chunk.pts_us, &ove_playback::retime(&samples, channels as usize, speed));
+                        ring.push(chunk.pts_us, &ove_playback::playback_audio(&samples, channels as usize, speed));
                         a.filled_to = chunk.pts_us;
                     }
                     Ok(None) => {
@@ -444,7 +445,7 @@ impl Session {
                     let mixed = mixer.mix(doc, a.filled_to, frames);
                     meters.tap(a.filled_to, &mixed);
                     let (rate, channels) = ring.format();
-                    let retimed = ove_playback::retime(&mixed, 2, speed);
+                    let retimed = ove_playback::playback_audio(&mixed, 2, speed);
                     ring.push(a.filled_to, &to_device(&retimed, rate, channels));
                     a.filled_to += (frames as i64 * 1_000_000) / ove_render::audio::RATE as i64;
                 }

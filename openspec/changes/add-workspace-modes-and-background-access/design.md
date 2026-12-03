@@ -122,4 +122,33 @@ document change.
 
 ## Results
 
-(Filled in during apply: measured numbers, screenshots, decisions made.)
+### Group 1: layouts and splitters (2026-12-03, Windows 11)
+
+- `ui/src/workspace/Workspace.test.tsx`: the chat widened by 10 % in Assistant keeps its width after Edit and back
+  (stored in `preferences.json` as thousandths per preset); the timeline maximised with backtick and restored by a
+  second press at the same height; Mod+3 and Mod+1 switch presets; Vertical suggested once for a 9:16 project,
+  accept switches to Vertical, decline keeps Edit and never asks again for that project.
+- Decision: sizes are thousandths of the window (`--panel-w`, `--chat-w`, `--timeline-h` on `.editor`), with a
+  minimum in pixels per region, so a small window never hides a region. The Edit defaults reproduce the old fixed
+  sizes on a 1920×1080 window (320 px panel, 384 px chat, 236 px timeline).
+- Decision: Windows has no menu bar, so the presets are in a Layout menu in the transport bar; the macOS View menu
+  runs the same keymap actions (`layoutEdit` … `layoutVertical`, `maximizePanel`). Under Premiere-style, backtick
+  stays Full screen viewer and maximise has no key until the person binds one.
+- Decision: the native viewer rectangle already follows at most once per animation frame (`useViewerRectSync`
+  sends only changed rectangles from a requestAnimationFrame loop). While a splitter is dragged the stream backend
+  skips frame fetches and repaints and keeps the last frame; it pulls the current frame when the drag ends.
+
+### Group 2: full-screen viewer and rates (2026-12-03, Windows 11)
+
+- 2.1: the full-screen viewer, floating controls, 2 s auto-hide and Esc came with add-viewer-interaction-and-text-fills
+  (3.3); this change adds the check that the chord enters, Esc leaves, and the playhead is unchanged
+  (`Workspace.test.tsx`, "full-screen viewer").
+- 2.2: `every_rate_plays_ten_seconds_in_ten_over_the_rate` (`crates/ove-playback/tests/player.rs`): 10 s of timeline
+  in 10 s / rate of wall time within one frame at 0.5, 1, 1.25, 1.5 and 2. The control-link `rate` method and its
+  refusal are tested in `control.rs` (`rate_param`); agents set the rate with `play { rate }`.
+- 2.3: no time-stretch library was added: the licence of a pitch-kept stretcher is the owner's decision. Audio is
+  muted at every rate other than 1× (`ove_playback::playback_audio` feeds silence of the retimed length, so the audio
+  clock still masters the picture), and the rate menu marks those rates "audio muted" with a notice next to the rate.
+  Checked by `audio_is_muted_at_rates_other_than_one_but_keeps_the_retimed_length` (1.5× among them) and the rate
+  test above. A pitch-kept stretcher waits for a licence decision; when one is approved, `playback_audio` is the one
+  place to call it.
