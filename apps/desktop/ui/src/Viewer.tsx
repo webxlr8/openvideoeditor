@@ -312,6 +312,9 @@ export function DiagnosticsOverlay({ onError }: { onError: (e: AppError) => void
         {v?.lastSeekMs == null ? "n/a" : `${v.lastSeekMs.toFixed(1)} ms`} · present: {(v?.lastPresentMs ?? 0).toFixed(1)} ms
       </div>
       <div>memory: {fmtBytes(d?.processMemoryBytes ?? null)} · audio: {d?.audioAvailable ? "on" : "unavailable"}</div>
+      <div data-testid="diag-audio-device">
+        audio device: {d?.audioDevice ?? "none"} · device changes: {d?.audioDeviceChanges ?? 0}
+      </div>
       <div className="diagnostics-actions">
         <button onClick={() => run(commands.simulateDeviceLoss())}>Simulate GPU loss</button>
         <button onClick={() => run(commands.debugPanicWorker())}>Panic a worker</button>

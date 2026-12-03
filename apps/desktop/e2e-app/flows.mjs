@@ -868,22 +868,19 @@ export const FLOWS = [
   },
 
   {
-    name: "two-up: slip, slide and roll drags show both edit-point frames within 100 ms; release brings the normal view back",
+    name: "edit verbs: slip, slide, roll (two-up frames within 100 ms), ripple delete, insert, overwrite, J and L cuts; each is one Undo",
     async run(ctx) {
       const { app, media } = ctx;
       await newProject(app, "Two-up E2E");
       let view = await importWithButton(ctx, [media.video]);
       const [clip] = mainClips(view);
-      // Three pieces, so the middle one has neighbours: cut at a third, then at the middle of the second piece.
-      await clickClip(app, clip.id, 1 / 3);
-      await app.click("split");
-      const two = await app.waitFor(async () => {
-        const p = await app.project();
-        return mainClips(p).length === 2 ? p : null;
-      }, "the first cut");
-      await clickClip(app, mainClips(two).sort((a, b) => a.start - b.start)[1].id, 0.5);
-      await app.click("split");
-      await app.waitFor(async () => mainClips(await app.project()).length === 3, "the second cut");
+      // Three pieces, so the middle one has neighbours (cut at a third and two thirds; the split itself is checked by
+      // the timeline flow).
+      const third = (clip.end - clip.start) / 3;
+      await app.invoke("split_item", { id: clip.id, at: clip.start + third });
+      const two = mainClips(await app.project()).sort((a, b) => a.start - b.start);
+      await app.invoke("split_item", { id: two[1].id, at: clip.start + 2 * third });
+      await app.waitFor(async () => (await app.count(`[data-testid="clip"]`)) >= 6, "the pieces drawn");
       view = await app.project();
       const [, mid, right] = mainClips(view).sort((a, b) => a.start - b.start);
       await app.click("snap-toggle");
@@ -892,7 +889,8 @@ export const FLOWS = [
 
       // Holds a drag on `el` (press, then `steps` moves of `dx` pixels with a pause after each), and reads the two-up
       // view after each move: the latency of the pair on screen, and which items it shows.
-      const held = async (el, dx, steps, alt, from = { x: 0, y: 0 }) => {
+      const held = async (target, dx, steps, alt, from = { x: 0, y: 0 }) => {
+        const el = await target;
         await app.scrollIntoView(el);
         const r = await app.rect(el);
         const x0 = Math.round(r.x + r.width / 2 + from.x);
@@ -901,6 +899,7 @@ export const FLOWS = [
         if (alt) chain = chain.keyDown(Key.ALT);
         await chain.move({ origin: "viewport", x: x0, y: y0 }).press().perform();
         const latencies = [];
+        const core = [];
         let items = null;
         let shown = 0;
         for (let i = 1; i <= steps; i++) {
@@ -913,6 +912,7 @@ export const FLOWS = [
           }, `two-up frames after move ${i}`, 5000, 10);
           shown = Number(await t.getAttribute("data-shown"));
           latencies.push(Number(await t.getAttribute("data-latency")));
+          core.push(Number(await t.getAttribute("data-core-ms")));
           items = [
             await (await app.find("two-up-left")).getAttribute("data-item"),
             await (await app.find("two-up-right")).getAttribute("data-item"),
@@ -923,35 +923,99 @@ export const FLOWS = [
         if (alt) end = end.keyUp(Key.ALT);
         await end.perform();
         await app.waitFor(async () => !(await app.exists("two-up")), "the normal view after release");
-        return { latencies, items };
+        return { latencies, items, core };
       };
-      const report = (what, l) => {
+      const report = (what, l, core) => {
         const s = [...l].sort((a, b) => a - b);
         const med = s[Math.floor(s.length / 2)];
-        ctx.log(`    ${what}: ${l.length} moves, median ${med.toFixed(1)} ms, max ${s[s.length - 1].toFixed(1)} ms`);
+        const c = [...core].sort((a, b) => a - b);
+        ctx.log(
+          `    ${what}: ${l.length} moves; pointer move to both frames on screen: median ${med.toFixed(1)} ms, max ${s[s.length - 1].toFixed(1)} ms; core: median ${c[Math.floor(c.length / 2)].toFixed(1)} ms`,
+        );
         ctx.twoUp = { ...(ctx.twoUp ?? {}), [what]: l };
         assert.ok(s[s.length - 1] <= 100, `${what}: both frames within 100 ms (${l.map((x) => x.toFixed(0)).join(", ")})`);
       };
       const clipEl = (id) => app.find(`[data-testid="clip"][data-id="${id}"]`);
 
+      // Every verb is one revision, and one Undo gives the project back as it was (add-edit-planners-and-links 6.2).
+      const snapshot = (p) => JSON.stringify([...p.items].sort((a, b) => a.id.localeCompare(b.id)).map((i) => [i.id, i.trackId, i.start, i.end, i.trimStart]));
+      const oneStep = async (what, action) => {
+        const before = await app.project();
+        const result = await action();
+        const after = await app.waitFor(async () => {
+          const p = await app.project();
+          return p.rev !== before.rev && snapshot(p) !== snapshot(before) ? p : null;
+        }, `${what} applied`);
+        const history = await app.invoke("project_history");
+        await app.click("undo");
+        await app.waitFor(async () => snapshot(await app.project()) === snapshot(before), `one Undo reverts the ${what}`);
+        ctx.log(`    ${what}: one revision (${after.items.length} items), one Undo restores it (history ${Array.isArray(history) ? history.length : "?"} entries)`);
+        return result;
+      };
+
       // Slip the middle piece: its new first and last frames.
-      const slip = await held(await clipEl(mid.id), -12, 8, false);
+      const slip = await oneStep("slip", () => held(clipEl(mid.id), -12, 8, false));
       assert.deepEqual(slip.items, [mid.id, mid.id], "a slip shows the item's own first and last frames");
-      report("slip", slip.latencies);
-      await app.waitFor(async () => (await app.project()).rev > view.rev, "the slip applied");
+      report("slip", slip.latencies, slip.core);
       // Slide it (Alt): the neighbours' frames at its new edges.
-      view = await app.project();
-      const slide = await held(await clipEl(mid.id), 6, 8, true);
-      report("slide", slide.latencies);
+      const slide = await oneStep("slide", () => held(clipEl(mid.id), 6, 8, true));
+      ctx.log(`    slide shows ${slide.items.join(" | ")}`);
+      report("slide", slide.latencies, slide.core);
       // Roll the edit point between the middle and the right piece.
-      view = await app.project();
       await clickClip(app, mid.id, 0.5);
-      const handle = await app.find(`[data-testid="clip"][data-id="${mid.id}"] [data-testid="trim-end"]`);
-      const roll = await held(handle, 6, 8, false);
+      const roll = await oneStep("roll", async () =>
+        held(await app.find(`[data-testid="clip"][data-id="${mid.id}"] [data-testid="trim-end"]`), 6, 8, false),
+      );
       assert.deepEqual(roll.items, [mid.id, right.id], "a roll shows the frames either side of the edit point");
-      report("roll", roll.latencies);
-      await app.click("snap-toggle");
+      report("roll", roll.latencies, roll.core);
+
+      // Back to the select tool for the other verbs.
       await app.keys("v");
+      await app.waitFor(async () => (await (await app.find("timeline")).getAttribute("data-tool")) === "select", "the select tool");
+      // Ripple delete (Shift+Delete) of the middle piece: later pieces close up, the linked sound goes too.
+      await clickClip(app, mid.id, 0.5);
+      await oneStep("ripple delete", async () => {
+        await app.driver.actions({ async: true }).keyDown(Key.SHIFT).sendKeys(Key.DELETE).keyUp(Key.SHIFT).perform();
+        const p = await app.waitFor(async () => {
+          const q = await app.project();
+          return q.items.some((i) => i.id === mid.id) ? null : q;
+        }, "the ripple delete");
+        const r = p.items.find((i) => i.id === right.id);
+        assert.ok(Math.abs(r.start - mid.start) < 0.05, `the right piece closes up (${r.start} s)`);
+      });
+      // Insert (,) and overwrite (.) the clip shown in the viewer at the playhead.
+      for (const [what, key] of [["insert", ","], ["overwrite", "."]]) {
+        await clickClip(app, mid.id, 0.5);
+        if ((await (await app.find("preview-source")).getAttribute("aria-checked")) !== "true") await app.click("preview-source");
+        // The source opens in the viewer (a decoder starts) before it can be placed.
+        await sleep(1500);
+        await oneStep(what, () => app.keys(key));
+      }
+      // J and L cuts: Alt-drag an edge of the linked video; its sound keeps its edge.
+      for (const [what, edge, dx] of [["J cut", "trim-start", 30], ["L cut", "trim-end", -30]]) {
+        const p = await app.project();
+        const partner = p.items.find((i) => i.link && i.link === p.items.find((x) => x.id === mid.id)?.link && i.id !== mid.id);
+        await clickClip(app, mid.id, 0.5);
+        await oneStep(what, async () => {
+          const handle = await app.find(`[data-testid="clip"][data-id="${mid.id}"] [data-testid="${edge}"]`);
+          const r = await app.rect(handle);
+          const [x0, y0] = [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)];
+          // Alt held across separate action calls, as in the slide above.
+          await app.driver.actions({ async: true }).keyDown(Key.ALT).move({ origin: "viewport", x: x0, y: y0 }).press().perform();
+          for (let i = 1; i <= 6; i++) await app.driver.actions({ async: true }).move({ origin: "viewport", x: x0 + Math.round((dx * i) / 6), y: y0, duration: 20 }).perform();
+          await app.driver.actions({ async: true }).release().keyUp(Key.ALT).perform();
+          const q = await app.waitFor(async () => {
+            const n = await app.project();
+            return n.rev !== p.rev ? n : null;
+          }, `the ${what}`);
+          if (partner) {
+            const a = q.items.find((i) => i.id === partner.id);
+            const v = q.items.find((i) => i.id === mid.id);
+            assert.ok(a && Math.abs(a.start - partner.start) < 1e-6 && Math.abs(a.end - partner.end) < 1e-6, `${what}: the sound keeps its edges (sound ${partner.start}–${partner.end} -> ${a?.start}–${a?.end}; picture -> ${v?.start}–${v?.end})`);
+          }
+        });
+      }
+      await app.click("snap-toggle");
     },
   },
 
@@ -1046,6 +1110,87 @@ export const FLOWS = [
       const words = caps.map((c) => c.text ?? "").join(" ").toLowerCase();
       assert.match(words, /welcome|captions|computer|video/, `recognised words: ${words}`);
       await app.waitFor(async () => (await app.count('[data-testid="clip"].kind-caption')) === caps.length, "caption items on the timeline");
+    },
+  },
+
+  {
+    name: "transcript agent: an MCP client transcribes through the app, dry-runs then removes fillers and dead air live; undo restores",
+    timeoutMs: 15 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      // Two spoken parts with 3 s of silence between them; the first part has hesitations.
+      const a = makeSpeech(path.join(ctx.work, "talk-a.wav"), "Hello everyone. Um, today we edit a talk. Uh, it is easy.");
+      const b = makeSpeech(path.join(ctx.work, "talk-b.wav"), "Thanks for watching this video.");
+      assert.ok(a && b, "speech clips (needs espeak-ng, or the Windows speech synthesiser)");
+      const [wa, wb] = [readWav(a), readWav(b)];
+      assert.equal(wa.rate, wb.rate);
+      const gap = Math.round(3 * wa.rate);
+      const talk = new Float32Array(wa.samples[0].length + gap + wb.samples[0].length);
+      talk.set(wa.samples[0], 0);
+      talk.set(wb.samples[0], wa.samples[0].length + gap);
+      const file = writeWav(path.join(ctx.work, "agent-talk.wav"), talk, wa.rate);
+      const project = "Transcript Agent E2E";
+      await newProject(app, project);
+      let view = await importWithButton(ctx, [file]);
+      const before = view.rev;
+      const length = Math.max(...view.items.map((i) => i.end));
+      const mcp = startMcp(ctx, []);
+      try {
+        await mcp.request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e-transcript-agent", version: "1.0" } });
+        const media = view.media[0].id;
+        // The `ove` under test is built without speech recognition: the running app transcribes (control method
+        // `transcribe`), caches the words in the project, and the tool answers from there.
+        const t0 = Date.now();
+        const tr = await mcp.call("transcribe_media", { project, media, model: "tiny", format: "text" });
+        assert.equal(tr.isError, false, JSON.stringify(tr));
+        ctx.log(`    transcribe_media through the app: ${tr.structuredContent.wordCount} words in ${Date.now() - t0} ms: ${tr.structuredContent.text}`);
+        const words = await mcp.call("get_transcript", { project });
+        assert.equal(words.isError, false, JSON.stringify(words));
+        ctx.log(`    get_transcript: ${words.structuredContent.totalWords} words`);
+        // Fillers: candidates first, then a dry run (no revision), then the cut.
+        const f = await mcp.call("find_fillers", { project });
+        assert.equal(f.isError, false, JSON.stringify(f));
+        const ids = f.structuredContent.fillers.filter((x) => x.selected).map((x) => x.id);
+        ctx.log(`    find_fillers: ${f.structuredContent.fillers.map((x) => `${x.text}${x.selected ? "*" : ""}`).join(", ") || "none"}`);
+        if (ids.length) {
+          const dry = await mcp.call("remove_words", { project, ids, apply: false });
+          assert.equal(dry.structuredContent.dryRun, true, JSON.stringify(dry));
+          assert.equal((await app.project()).rev, before, "a dry run makes no revision");
+          const cut = await mcp.call("remove_words", { project, ids });
+          assert.equal(cut.isError, false, JSON.stringify(cut));
+          ctx.log(`    remove_words: ${cut.content?.[0]?.text}`);
+        }
+        // Dead air: a dry run, then the removal.
+        const revDry = (await app.project()).rev;
+        const dryS = await mcp.call("remove_silence", { project, apply: false });
+        assert.equal(dryS.isError, false, JSON.stringify(dryS));
+        assert.equal(dryS.structuredContent.dryRun, true);
+        assert.equal((await app.project()).rev, revDry, "a dry run makes no revision");
+        const s = await mcp.call("remove_silence", { project });
+        assert.equal(s.isError, false, JSON.stringify(s));
+        assert.equal(s.structuredContent.changed, true, JSON.stringify(s.structuredContent));
+        ctx.log(`    remove_silence: ${s.content?.[0]?.text}`);
+      } finally {
+        mcp.close();
+      }
+      // Live in the open app: shorter, and the agent's revisions are in History.
+      view = await app.waitFor(async () => {
+        const p = await app.project();
+        return Math.max(...p.items.map((i) => i.end)) < length - 2 ? p : null;
+      }, "the cuts shown in the app");
+      const after = Math.max(...view.items.map((i) => i.end));
+      ctx.log(`    timeline ${length.toFixed(2)} s -> ${after.toFixed(2)} s, revision ${before} -> ${view.rev}`);
+      // Undo in the app, once per agent revision (the cuts), gives the original length back.
+      const full = async () => Math.abs(Math.max(...(await app.project()).items.map((i) => i.end)) - length) < 0.02;
+      let undos = 0;
+      while (!(await full()) && undos < 4) {
+        const rev = (await app.project()).rev;
+        await app.click("undo");
+        await app.waitFor(async () => (await app.project()).rev !== rev, "the undo");
+        undos += 1;
+      }
+      assert.ok(await full(), "undo back to the full talk");
+      ctx.log(`    ${undos} undo steps in the app restore the ${length.toFixed(2)} s talk`);
     },
   },
 
@@ -2421,6 +2566,257 @@ export const FLOWS = [
         await app.click("bind-reset-all");
         await app.waitFor(async () => (await app.text("bind-split")).toLowerCase() === "b", "defaults restored");
       }
+    },
+  },
+
+  {
+    name: "transport: frame step, Home/End, J/K/L shuttle, play/pause, timecode entry, loop and scrub on a source file",
+    async run(ctx) {
+      const { app, media } = ctx;
+      await newProject(app, "Transport E2E");
+      const view = await importWithButton(ctx, [media.video]);
+      const [clip] = mainClips(view);
+      await clickClip(app, clip.id, 0.2);
+      if ((await (await app.find("preview-source")).getAttribute("aria-checked")) !== "true") await app.click("preview-source");
+      const state = () => app.invoke("playback_state");
+      let last = null;
+      const until = (what, test) =>
+        app.waitFor(async () => ((s) => ((last = s), test(s) ? s : null))(await state()), what, 10000, 50).catch((e) => {
+          throw new Error(`${e.message}; last state ${JSON.stringify(last)}`);
+        });
+      await until("the source in the viewer", (s) => s.hasMedia && s.totalFrames > 0);
+      // Opening the source ends with a seek to the clicked point; let it land before the keys.
+      await sleep(1500);
+      const blur = () => app.driver.executeScript("document.activeElement && document.activeElement.blur()");
+      await blur();
+      // Home, then the step key ten times: exactly ten frames on.
+      await app.keys(Key.HOME);
+      await until("Home goes to the first frame", (s) => s.frame === 0 && !s.playing);
+      for (let i = 0; i < 10; i++) await app.keys(Key.ARROW_RIGHT);
+      await until("ten frame steps", (s) => s.frame === 10);
+      await app.keys(Key.ARROW_LEFT);
+      await until("one step back", (s) => s.frame === 9);
+      // End: the last frame.
+      await app.keys(Key.END);
+      const end = await until("End goes to the last frame", (s) => s.frame === s.totalFrames - 1);
+      ctx.log(`    frames 0..${end.totalFrames - 1} at ${end.frameRate} fps; 10 steps from Home gave frame 10`);
+      await app.keys(Key.HOME);
+      await until("back to the start", (s) => s.frame === 0);
+      // J/K/L: L plays 1× then 2×; K pauses; J plays −1× then −2×.
+      await app.keys("l");
+      await until("L plays forward at 1×", (s) => s.playing && s.speed === 1);
+      await app.keys("l");
+      await until("L again plays at 2×", (s) => s.playing && s.speed === 2);
+      await until("the playhead moves forward", (s) => s.frame > 10);
+      await app.keys("k");
+      const paused = await until("K pauses", (s) => !s.playing);
+      assert.ok(paused.frame > 0, "playback moved the playhead");
+      await app.keys("j");
+      await until("J plays in reverse at −1×", (s) => s.playing && s.speed === -1);
+      await app.keys("j");
+      await until("J again plays in reverse at −2×", (s) => s.playing && s.speed === -2);
+      await app.keys("k");
+      await until("K pauses again", (s) => !s.playing);
+      // The play button and Space toggle playback.
+      await app.click("play");
+      await until("the play button plays", (s) => s.playing);
+      await app.click("play");
+      await until("the play button pauses", (s) => !s.playing);
+      await blur();
+      await app.keys(Key.SPACE);
+      await until("Space plays", (s) => s.playing);
+      await app.keys(Key.SPACE);
+      await until("Space pauses", (s) => !s.playing);
+      // A typed timecode seeks to that frame.
+      const fps = Math.round(end.frameRate ?? 30);
+      await app.click("timecode");
+      const input = await app.find("timecode-input");
+      await app.replaceText(input, "00:00:01:05");
+      await input.sendKeys(Key.ENTER);
+      await until("the timecode seek", (s) => s.frame === fps + 5);
+      // Loop: on, and playback from near the end wraps to the start.
+      await app.click("loop");
+      await until("loop on", (s) => s.looping);
+      await app.invoke("transport", { command: { kind: "seekFrame", frame: end.totalFrames - 5 } });
+      await app.invoke("transport", { command: { kind: "play" } });
+      await until("looped playback wraps to the start", (s) => s.playing && s.frame < end.totalFrames / 2);
+      await app.invoke("transport", { command: { kind: "pause" } });
+      await app.click("loop");
+      await until("loop off", (s) => !s.looping);
+      // Scrub: a drag along the ruler moves the playhead with the pointer.
+      const before = (await state()).frame;
+      await app.drag(await app.find('[data-testid="timeline"] .ruler'), 120, 0, { x: -200, y: 0 });
+      await until("the scrub moved the playhead", (s) => s.frame !== before);
+      ctx.log("    step, Home/End, J/K/L at ±1× and ±2×, play button, Space, timecode 00:00:01:05, loop and scrub all checked");
+    },
+  },
+
+  {
+    name: "matrix playback: every matrix file plays 3 s in the viewer with the UI idle and with an animating panel",
+    timeoutMs: 20 * 60 * 1000,
+    async run(ctx) {
+      const { app, media } = ctx;
+      const dir = path.dirname(media.video);
+      const files = fs
+        .readdirSync(dir)
+        .filter((n) => !n.startsWith("audio_") && /\.(mp4|mov|mkv|mxf|webm)$/i.test(n))
+        .sort();
+      await newProject(app, "Matrix E2E");
+      const rows = [];
+      for (const ui of ["idle", "animating panel"]) {
+        if (ui !== "idle") {
+          // A panel-sized element animated every display frame (transform, shadow and text), standing in for a panel
+          // that animates while the viewer plays.
+          await app.driver.executeScript(`
+            const el = document.createElement("div");
+            el.id = "e2e-anim";
+            el.style.cssText = "position:fixed;right:24px;bottom:24px;width:320px;height:240px;z-index:9999;background:#334;color:#fff;font:14px sans-serif;";
+            document.body.appendChild(el);
+            let n = 0;
+            const step = () => {
+              n++;
+              el.style.transform = "rotate(" + (n % 360) + "deg) scale(" + (0.8 + 0.2 * Math.sin(n / 10)) + ")";
+              el.style.boxShadow = "0 0 " + (n % 40) + "px #8af";
+              el.textContent = "frame " + n;
+              window.__e2eAnim = requestAnimationFrame(step);
+            };
+            step();`);
+        }
+        for (const f of files) {
+          const file = path.join(dir, f);
+          const info = await app.invoke("open_media", { path: file }).catch((e) => ({ refused: String(e.message ?? e) }));
+          if (info.refused) {
+            rows.push({ file: f, ui, refused: info.refused.slice(0, 80) });
+            continue;
+          }
+          await app.invoke("transport", { command: { kind: "goToStart" } });
+          const d0 = await app.invoke("diagnostics");
+          await app.invoke("transport", { command: { kind: "play" } });
+          const t0 = Date.now();
+          await sleep(3000);
+          const s = await app.invoke("playback_state");
+          const secs = (Date.now() - t0) / 1000;
+          await app.invoke("transport", { command: { kind: "pause" } });
+          const d1 = await app.invoke("diagnostics");
+          const fps = s.frameRate ?? 30;
+          const due = Math.min(s.totalFrames, Math.round(secs * fps));
+          rows.push({
+            file: f,
+            ui,
+            size: `${info.width}×${info.height}`,
+            fps: Math.round(fps * 100) / 100,
+            decode: d1.decodePath,
+            due,
+            reached: s.frame,
+            presented: d1.viewer.presentedFrames - d0.viewer.presentedFrames,
+            dropped: d1.droppedFrames,
+            avOffsetMs: d1.avOffsetMs,
+          });
+          const r = rows[rows.length - 1];
+          ctx.log(`    ${ui}: ${f} ${r.size} ${r.fps} fps ${r.decode}: frame ${r.reached}/${r.due} due, presented ${r.presented}, dropped ${r.dropped}`);
+        }
+        if (ui !== "idle") await app.driver.executeScript("cancelAnimationFrame(window.__e2eAnim); document.getElementById('e2e-anim')?.remove();");
+      }
+      fs.writeFileSync(path.join(ctx.out, "matrix-playback.json"), JSON.stringify(rows, null, 2));
+      ctx.log(`    ${rows.length} rows written to matrix-playback.json`);
+      assert.ok(rows.some((r) => !r.refused), "files played");
+    },
+  },
+
+  {
+    name: "control link: the endpoint file is readable only by this user and the system; ove reaches the app with it",
+    async run(ctx) {
+      const { app } = ctx;
+      await newProject(app, "Link E2E");
+      const file = path.join(ctx.library, ".ove-control.json");
+      assert.ok(fs.existsSync(file), `${file} exists while the app runs`);
+      const ep = JSON.parse(fs.readFileSync(file, "utf8"));
+      assert.ok(ep.port > 0 && ep.token.length >= 32, "port and token");
+      if (WINDOWS) {
+        // Who may read it: the file inherits the library folder's ACL.
+        const acl = execFileSync("icacls", [file], { encoding: "utf8" });
+        const who = acl
+          .split(/\r?\n/)
+          .map((l) => l.replace(file, "").trim())
+          .filter((l) => l.includes(":("))
+          .map((l) => l.split(":(")[0]);
+        ctx.log(`    ${file} ACL: ${who.join(", ")}`);
+        const me = `${process.env.USERDOMAIN}\\${process.env.USERNAME}`.toLowerCase();
+        const allowed = (w) => {
+          const x = w.toLowerCase();
+          return x === me || x === "nt authority\\system" || x === "builtin\\administrators";
+        };
+        assert.ok(who.length > 0 && who.every(allowed), `only this user, SYSTEM and Administrators: ${who.join(", ")}`);
+      }
+      // The command line reaches the running app through the link.
+      const out = execFileSync(ctx.ove, ["--library", ctx.library, "app", "context", "--json"], { env: ctx.env, encoding: "utf8" });
+      const c = JSON.parse(out);
+      assert.equal(c.project?.name, "Link E2E", out);
+      ctx.log(`    ove app context: project "${c.project.name}" through port ${ep.port}`);
+    },
+  },
+
+  {
+    name: "audio device: playback follows a change of the system's default output device within 1 s",
+    async run(ctx) {
+      const { app, media } = ctx;
+      if (!WINDOWS) {
+        ctx.log("    skipped: switching the default output device is scripted on Windows only");
+        return;
+      }
+      const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "lib", "default-audio.ps1");
+      const ps = (...args) =>
+        execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, ...args], { encoding: "utf8" });
+      const devices = ps("list")
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((l) => {
+          const [id, name, def] = l.split("|");
+          return { id, name, isDefault: def === "default" };
+        });
+      const original = devices.find((d) => d.isDefault);
+      const other = devices.find((d) => !d.isDefault);
+      if (!original || !other) {
+        ctx.log(`    skipped: ${devices.length} output device(s); a change needs two`);
+        return;
+      }
+      await newProject(app, "Audio Device E2E");
+      await importWithButton(ctx, [media.video]);
+      await app.invoke("set_volume", { volume: 0.05, muted: false });
+      const diag = () => app.invoke("diagnostics");
+      await app.invoke("transport", { command: { kind: "play" } });
+      try {
+        const start = await app.waitFor(async () => {
+          const d = await diag();
+          return d.audioAvailable && d.audioDevice ? d : null;
+        }, "audio playing on a device");
+        ctx.log(`    playing on "${start.audioDevice}" (default "${original.name}"); switching to "${other.name}"`);
+        const frame0 = (await app.invoke("playback_state")).frame;
+        const t0 = Date.now();
+        ps("set", other.id);
+        const moved = await app.waitFor(async () => {
+          const d = await diag();
+          return d.audioDeviceChanges > start.audioDeviceChanges && d.audioDevice === other.name ? d : null;
+        }, "playback on the new device", 5000, 50);
+        const took = Date.now() - t0;
+        const s = await app.invoke("playback_state");
+        ctx.log(`    on "${moved.audioDevice}" after ${took} ms (device changes ${moved.audioDeviceChanges}); still playing: ${s.playing}, frame ${frame0} -> ${s.frame}`);
+        assert.ok(took <= 1000 + 400, `the output moved within 1 s (${took} ms, including the diagnostics poll)`);
+        assert.ok(s.playing && s.audioAvailable, "playback continues with sound");
+        const s2 = await app.waitFor(async () => {
+          const x = await app.invoke("playback_state");
+          return x.frame > s.frame + 5 ? x : null;
+        }, "frames keep coming after the change");
+        ctx.log(`    frames keep coming: ${s.frame} -> ${s2.frame}`);
+      } finally {
+        ps("set", original.id);
+        await app.invoke("transport", { command: { kind: "pause" } }).catch(() => undefined);
+      }
+      const back = await app.waitFor(async () => {
+        const d = await diag();
+        return d.audioDevice === original.name ? d : null;
+      }, "the default device restored", 5000, 50).catch(() => null);
+      ctx.log(`    default device restored to "${original.name}"${back ? "" : " (the paused app had not moved yet)"}`);
     },
   },
 

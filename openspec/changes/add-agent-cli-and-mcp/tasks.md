@@ -6,7 +6,11 @@
       cleanup on drop (tests/link.rs).
 - [x] 1.2 Desktop: serve context, open, seek, play, pause, apply, restore; UI reports selection and viewer mode and
       follows `RemoteOpened`; verify in the running app (Linux) that a CLI edit appears in the editor and undoes.
-- [ ] 1.3 Verify the link on macOS and Windows builds (endpoint file permissions on Windows: library ACL).
+- [x] 1.3a (Windows) Verify the link on macOS and Windows builds (endpoint file permissions on Windows: library ACL).
+      Done (2026-12-03, Windows 11, debug app): app e2e flow "control link": `.ove-control.json` in the library is
+      readable only by NT AUTHORITY\SYSTEM, BUILTIN\Administrators and the signed-in user (inherited from the
+      user's folder), and `ove app context` reaches the running app with it. The MCP flows use the same link.
+- [ ] 1.3b (macOS) Verify the link on macOS and Windows builds (endpoint file permissions on Windows: library ACL).
 
 ## 2. Command tree
 

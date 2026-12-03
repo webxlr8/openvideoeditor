@@ -1885,6 +1885,8 @@ function createMock(): {
         avOffsetMs: null,
         processMemoryBytes: null,
         audioAvailable: false,
+        audioDevice: null,
+        audioDeviceChanges: 0,
       }),
     simulateDeviceLoss: () => ok(null),
     debugPanicWorker: () =>

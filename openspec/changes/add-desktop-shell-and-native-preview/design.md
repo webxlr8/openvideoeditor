@@ -516,6 +516,37 @@ Release build (`pnpm tauri build --no-bundle`, this branch):
 - In-app playback of a 3840×2160 30 fps H.264 clip (10 s, GOP 60) on the timeline: 8 s after `ove app play` the
   playhead was at 8.1 s (frame 243), so the preview kept real time. The dropped-frame count of that run was not read.
 
+### Batch B8b checks (Windows 11, same machine, 2026-12-03)
+
+Debug build, app e2e flows (`apps/desktop/e2e-app`).
+
+**Output device change (3.2a).** This PC has three active outputs (two monitors' HDMI audio and a Realtek digital
+output). Flow "audio device": during timeline playback (volume 5 %) the system default output was switched from
+"SA322QU A" to "LG ULTRAWIDE" with the system's default-endpoint interface (`e2e-app/lib/default-audio.ps1`, the
+interface Windows' sound settings use), then switched back. The diagnostics, which now report the output device and
+the number of device changes, showed playback on the new device 802 and 814 ms after the switch in two runs (this
+includes the 250 ms device poll and the 50 ms diagnostics poll); playback kept playing and frames kept coming
+(frame 7 to 16 within the next second). The no-device fallback is covered by the `ove-playback` tests
+`open_default_succeeds_or_reports_unavailable` and `no_audio_device_uses_system_clock` (both pass). Whether the sound is heard on the new
+device was not checked by ear (a shared PC).
+
+**Transport (5.4a).** Flow "transport" on a source file (`h264_longgop.mp4`, 120 frames at 30 fps): Home goes to
+frame 0, ten presses of → give frame 10, ← gives 9, End gives frame 119; L plays at 1× then 2×, K pauses, J plays at
+−1× then −2×; the play button and Space toggle playback; the typed timecode 00:00:01:05 seeks to frame 35; loop on
+wraps playback from near the end to the start; a drag along the ruler moves the playhead. Not checked in the built app:
+the frame-accurate seek by frame checksum (checked headless by `ove-bench` and the `ove-media` seek tests) and
+playback of a variable-frame-rate file in the viewer (6.1a).
+- Found and fixed: playback never reached the end of a file whose sound ends before its picture. The audio ring
+  re-stamped its position at every callback even when it had nothing left to play, so the audio clock stopped at the
+  end of the sound: the playhead stayed on the last frame, "playing" stayed on, and looping never wrapped. The
+  producer now marks the end of the sound (`AudioRing::set_ended`); after that an empty queue keeps the last
+  position, so the clock goes on in wall time. Before the end, an empty queue is still a stall that holds the
+  picture (`audio_stall_holds_video`). Unit test `after_the_sound_ends_the_clock_keeps_going`.
+
+**Layering (5.2a, 5.3a).** Per the gate record below, Windows uses candidate 3 (frame streaming). With it the app e2e
+flows "viewer" (overlay against the frame 0.00 px, full screen, guides) and "layout" (1280×800 and 1920×1080)
+pass on this machine (2026-12-03). Candidates 1 and 2 were not re-measured.
+
 ### Gate decision (task 6.3a, Windows)
 
 - **Layering on Windows: candidate 3 (frame streaming into the web view).** It is the default on Windows, and the app
@@ -528,8 +559,9 @@ Release build (`pnpm tauri build --no-bundle`, this branch):
 - **Targets met on Windows:** cold start (416–555 ms ≤ 1.5 s), installer size (NSIS 34.1 MB ≤ 60 MB),
   seek p95 ≤ 300 ms for long-GOP 4K on the hardware path.
 - **Targets not met or not measured on Windows:** idle RAM with a 3840×2160 clip open (267 MB for `ove-desktop.exe`
-  before the park timeout; a 320×180 clip is 153–156 MB, met: "Idle memory budget" above); in-app playback of the full matrix and with a panel animating (6.1a); output-device switching (3.2a);
-  every transport scenario in the built app (5.4a); real camera footage (2.1).
+  before the park timeout; a 320×180 clip is 153–156 MB, met: "Idle memory budget" above); in-app playback of the full matrix and with a panel animating (6.1a); the frame-accurate seek by checksum and a
+  variable-frame-rate file in the built app (5.4a); real camera footage (2.1). Output-device switching (3.2a) was
+  met in batch B8b (above).
 - **Follow-ups:** the streaming path copies RGBA frames through the web view, and the preview renders at 1080 lines; a
   native layer on Windows needs the DirectComposition variant. Owner sign-off on this record is still needed; the
   macOS half is 6.3b.

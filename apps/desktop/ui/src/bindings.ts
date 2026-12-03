@@ -1245,6 +1245,10 @@ export type Diagnostics_Deserialize = {
 	avOffsetMs?: number | null,
 	processMemoryBytes?: number | null,
 	audioAvailable: boolean,
+	/**  The audio output device playback uses (the system default; followed when it changes). */
+	audioDevice?: string | null,
+	/**  How many times playback moved to another output device. */
+	audioDeviceChanges: number,
 };
 
 /**  Everything the diagnostics overlay shows. */
@@ -1256,6 +1260,10 @@ export type Diagnostics_Serialize = {
 	avOffsetMs: number | null,
 	processMemoryBytes: number | null,
 	audioAvailable: boolean,
+	/**  The audio output device playback uses (the system default; followed when it changes). */
+	audioDevice: string | null,
+	/**  How many times playback moved to another output device. */
+	audioDeviceChanges: number,
 };
 
 /**  What a duck would change. */
@@ -3188,7 +3196,7 @@ export type TwoUpFrame_Deserialize = {
 	item: string,
 	/**  Source time of the frame, seconds. */
 	source: number | null,
-	/**  PNG data URL; absent when the item has no picture to grab. */
+	/**  JPEG data URL; absent when the item has no picture to grab. */
 	url?: string | null,
 };
 
@@ -3198,7 +3206,7 @@ export type TwoUpFrame_Serialize = {
 	item: string,
 	/**  Source time of the frame, seconds. */
 	source: number | null,
-	/**  PNG data URL; absent when the item has no picture to grab. */
+	/**  JPEG data URL; absent when the item has no picture to grab. */
 	url: string | null,
 };
 
