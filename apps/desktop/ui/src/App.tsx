@@ -9,7 +9,7 @@ import type {
   TransportCommand,
   ViewerBackend,
 } from "./bindings";
-import { commands, events } from "./bridge";
+import { commands, events, isTauri } from "./bridge";
 import { setPendingDraft } from "./ChatPanel";
 import { setTimelineFps } from "./edit";
 import { Editor, type Layout } from "./Editor";
@@ -31,8 +31,11 @@ import { Checklist } from "./onboarding/Checklist";
 import type { HelpActions } from "./onboarding/HelpMenu";
 import { useOnboarding } from "./onboarding/useOnboarding";
 import { Welcome } from "./onboarding/Welcome";
+import { afterImport, markAspectChosen } from "./workspace/Aspect";
 import { SpendCards } from "./spend/SpendCard";
 import { FeedbackQueue } from "./feedback/FeedbackQueue";
+import { FeedbackDialog } from "./Support";
+import { WhatsNewSlides, useWhatsNew } from "./whatsNew/WhatsNewSlides";
 import { TasksButton } from "./tasks/TasksPopover";
 import { EDIT_ACTIONS, type KeyAction, actionFromId, keyToAction } from "./keys";
 import { onMenuAction, requestAction } from "./keymap/actions";
@@ -268,12 +271,18 @@ export function App() {
   );
   const { showWelcome, setChecklistClosed, standAside } = onboarding;
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [sendFeedbackOpen, setSendFeedbackOpen] = useState(false);
+  // What's new after an update, once (workspace modes 6.3); a fresh install (the welcome still due) shows none.
+  const [whatsNew, closeWhatsNew] = useWhatsNew(
+    onboarding.state === null ? null : onboarding.state.welcome === "pending",
+  );
   const help = useMemo<HelpActions>(
     () => ({
       gettingStarted: () => setChecklistClosed(false),
       welcome: showWelcome,
       sample: trySample,
       feedback: () => setFeedbackOpen(true),
+      sendFeedback: () => setSendFeedbackOpen(true),
     }),
     [setChecklistClosed, showWelcome, trySample],
   );
@@ -317,6 +326,7 @@ export function App() {
         projectRef.current = created.data;
         setRoute("editor");
       }
+      const prior = projectRef.current;
       const before = new Set(projectRef.current?.items.map((i) => i.id));
       const r = paths
         ? await commands.importMedia(paths)
@@ -325,6 +335,16 @@ export function App() {
       if (!r.data) return;
       setProject(r.data);
       projectRef.current = r.data;
+      // The first picture clip: adopt its shape, or offer to (workspace modes D6).
+      afterImport(prior, r.data, (p) =>
+        fire(
+          p.then((a) => {
+            if (a.status === "error") return showError(a.error);
+            setProject(a.data);
+            projectRef.current = a.data;
+          }),
+        ),
+      );
       const added = r.data.items.find((i) => !before.has(i.id) && i.mediaId);
       if (modeRef.current === "timeline") {
         if (added) setSelection([added.id]);
@@ -401,6 +421,8 @@ export function App() {
     const created = await commands.createProject(name, template ?? null);
     if (created.status === "error") return showError(created.error);
     let view = created.data;
+    // A shape or a template chosen at creation: the first clip prompts instead of changing it (workspace modes D6).
+    if (aspect || template) markAspectChosen(view.id);
     if (aspect && aspect !== view.aspectRatio) {
       const r = await commands.setAspectRatio(aspect);
       if (r.status === "ok") view = r.data;
@@ -491,6 +513,16 @@ export function App() {
       })
       .catch(logError);
     runCommand(commands.listProjects(), setProjects, showError);
+    // Background mode: the window was closed while a project stayed open (agents may have edited it); a new window
+    // shows that project. (Only the native app has background mode; the browser mock starts without a project.)
+    if (isTauri())
+      runCommand(
+        commands.projectView(),
+        (v) => {
+          if (v) openProjectView(v);
+        },
+        logError,
+      );
     // No choice yet: show the assistant to people who have set it up, not a key prompt to everyone else.
     if (storedChatOpen() === null)
       runCommand(
@@ -581,6 +613,13 @@ export function App() {
           return owned("focusChat");
         case "toggleFullscreen":
           return owned("toggleFullscreen");
+        // Layout presets and maximise belong to the editor's workspace.
+        case "maximizePanel":
+        case "layoutEdit":
+        case "layoutAssistant":
+        case "layoutReview":
+        case "layoutVertical":
+          return owned(action.type);
         default:
           return false;
       }
@@ -707,6 +746,10 @@ export function App() {
       {feedbackOpen && (
         <FeedbackQueue onClose={() => setFeedbackOpen(false)} onError={showError} />
       )}
+      {whatsNew.length > 0 && !onboarding.welcomeOpen && (
+        <WhatsNewSlides slides={whatsNew} onClose={closeWhatsNew} />
+      )}
+      {sendFeedbackOpen && <FeedbackDialog onClose={() => setSendFeedbackOpen(false)} onError={showError} />}
       {exporting && project && (
         <ErrorBoundary
           region="Export"

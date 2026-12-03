@@ -73,6 +73,11 @@ pub fn context(app: &AppHandle) -> Value {
         "playback": {"seconds": pb.frame as f64 / fps, "frame": pb.frame, "frameRate": fps, "playing": pb.playing, "hasMedia": pb.has_media},
         "selection": ui.selection,
         "viewer": if ui.viewer.is_empty() { "timeline".to_string() } else { ui.viewer },
+        // Background mode (add-workspace-modes-and-background-access): whether a window is open, whether the app keeps
+        // running without one, and whether the person paused agent access.
+        "window": app.get_webview_window("main").is_some(),
+        "backgroundMode": crate::keep_running::enabled(app),
+        "agentAccessPaused": crate::keep_running::is_paused(app),
     })
 }
 
@@ -144,6 +149,15 @@ fn in_turn<T>(
     agents.with_turn(t, bundle, f)
 }
 
+/// A failed open: another process holding the project is `project.locked` and names the holder.
+fn open_refusal(message: &str) -> ove_control::Refusal {
+    if message.starts_with("project is open in") {
+        refusal("project.locked", message)
+    } else {
+        refusal("project.open", message)
+    }
+}
+
 /// The `rate` of a `rate` request: one of the supported playback rates, else a refusal that lists them.
 fn rate_param(params: &Value) -> Result<f64, ove_control::Refusal> {
     let rate = params.get("rate").and_then(Value::as_f64).ok_or_else(|| refusal("argument.missing", "rate"))?;
@@ -151,18 +165,28 @@ fn rate_param(params: &Value) -> Result<f64, ove_control::Refusal> {
 }
 
 fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_control::Refusal> {
+    // The person paused agent access (tray or editor): changes are refused until they resume; reads go on.
+    if crate::keep_running::is_paused(app) && crate::keep_running::is_write(method, &params) {
+        return Err(crate::keep_running::paused_refusal());
+    }
     match method {
         "context" => Ok(context(app)),
         "open" => {
             let bundle =
                 params.get("bundle").and_then(Value::as_str).ok_or_else(|| refusal("argument.missing", "bundle"))?;
+            // `background: true`: open without bringing a window forward (with no window, the project opens headless).
+            let background = params.get("background").and_then(Value::as_bool).unwrap_or(false);
             // Takes its turn with the editor's own project commands.
             let v = tauri::async_runtime::block_on(crate::projects::open_project(app.clone(), bundle.to_string()))
-                .map_err(|e| refusal("project.open", e.message))?;
+                .map_err(|e| open_refusal(&e.message))?;
+            let name = v.name.clone();
             let _ = RemoteOpened(v).emit(app);
-            if let Some(w) = app.get_webview_window("main") {
+            if !background && let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
+            }
+            if background {
+                crate::keep_running::agent_edited(app, &name);
             }
             Ok(context(app))
         }
@@ -205,6 +229,7 @@ fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_con
                 Ok(((), (p.rev() != before).then(|| p.rev())))
             })?;
             emit(app, Some(p));
+            crate::keep_running::agent_edited(app, &p.doc().project.name);
             Ok(json!({"rev": p.rev()}))
         }
         "restore" => {
@@ -244,6 +269,14 @@ fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_con
             })?;
             emit(app, Some(p));
             Ok(json!({"rev": rev}))
+        }
+        // The end-to-end suite only (debug build, OVE_E2E_DIALOGS): the tray menu, which WebDriver cannot click.
+        "debug.tray" if crate::keep_running::test_hooks_enabled() => {
+            let id = params.get("id").and_then(Value::as_str).unwrap_or("state");
+            if id != "state" {
+                crate::keep_running::on_menu(app, id);
+            }
+            Ok(crate::keep_running::debug_state(app))
         }
         other => Err(refusal("method.unknown", format!("unknown method {other}"))),
     }

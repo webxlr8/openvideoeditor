@@ -18,6 +18,7 @@ import { runMenuAction } from "../keymap/actions";
 import { menuAccelerators } from "../keymap/live";
 import { setLanguage } from "../i18n";
 import { applyClipColors } from "../theme/clipColors";
+import { applyTheme } from "../theme/theme";
 import { fire } from "../notify";
 
 export type { KeymapNotice, Preferences, PreferencesPatch };
@@ -33,6 +34,14 @@ export const DEFAULT_PREFERENCES: Preferences = {
   clipColors: {},
   clipPalette: "default",
   webStorageMigrated: false,
+  layout: { preset: "edit", sizes: {} },
+  verticalSuggested: [],
+  aspectChosen: [],
+  aspectPrompt: true,
+  backgroundMode: false,
+  backgroundNoticeShown: false,
+  theme: "dark",
+  lastSeenVersion: null,
 };
 
 /** The old web-storage keys moved into the file on the first start after this change. */
@@ -51,6 +60,7 @@ function set(next: Preferences) {
   // The interface language and the clip colours follow at once (no restart).
   setLanguage(next.language);
   applyClipColors(next);
+  applyTheme(next.theme);
   listeners.forEach((l) => l());
 }
 

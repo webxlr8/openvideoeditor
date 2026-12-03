@@ -168,7 +168,7 @@ ove source print Nope                              # exit 1
 | `import_timeline_file` |  | mcp, pinned | write | `project`? `file` `fps`? `target`? `version`? |
 | `package_project` |  | mcp, pinned | write | `project`? `dest` `trim_to_used`? `handles`? `include_proxies`? `zip`? `strict`? `wait`? |
 | `app_context` |  | mcp, pinned | read, app |  |
-| `open_in_app` |  | mcp, pinned | write, app | `project`? |
+| `open_in_app` |  | mcp, pinned | write, app | `project`? `background`? |
 | `seek` | `seek_viewer` | in-app, mcp, pinned | write, app | `seconds` |
 | `play` |  | mcp, pinned | write, app | `rate`? |
 | `pause` |  | mcp, pinned | write, app |  |

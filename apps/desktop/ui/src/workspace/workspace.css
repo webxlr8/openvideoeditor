@@ -1,0 +1,126 @@
+/* Workspace layout (add-workspace-modes-and-background-access D1): region sizes come from the preset as custom
+   properties on .editor (--panel-w, --chat-w, --timeline-h); splitters sit between the regions. */
+.editor.ws {
+  grid-template-columns: minmax(0, 1fr) auto var(--chat-w, 384px);
+}
+.editor.ws.no-chat {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ws .editor-main {
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
+}
+.ws .side-panel {
+  width: var(--panel-w, 320px);
+}
+.ws .timeline {
+  height: var(--timeline-h, 236px);
+}
+
+.splitter {
+  position: relative;
+  z-index: 6;
+  flex: none;
+  background: var(--bg-0);
+  touch-action: none;
+}
+.splitter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  transition: background 120ms ease;
+}
+.splitter:hover::after,
+.splitter:focus-visible::after,
+.splitter:active::after {
+  background: var(--accent);
+}
+.splitter:focus-visible {
+  outline: none;
+}
+.splitter-col {
+  width: 4px;
+  cursor: col-resize;
+}
+.splitter-row {
+  height: 4px;
+  cursor: row-resize;
+}
+
+/* Maximised: one region fills the editor. */
+.editor.max-timeline .editor-top,
+.editor.max-timeline .splitter {
+  display: none;
+}
+.editor.max-timeline .editor-main {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.editor.max-timeline .timeline {
+  height: auto;
+}
+.editor.max-panel .side-panel {
+  flex: 1;
+  width: auto;
+}
+.editor.max-chat {
+  grid-template-columns: minmax(0, 1fr);
+}
+.editor.max-chat .editor-main,
+.editor.max-chat .splitter {
+  display: none;
+}
+.editor.max-viewer .splitter,
+.editor.max-panel .splitter {
+  display: none;
+}
+
+.layout-suggest {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--timeline-h, 236px) + 64px);
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 10px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px var(--surface-1);
+  font-size: 13px;
+}
+.editor.ws {
+  position: relative;
+}
+
+/* The aspect-mismatch prompt: inline over the timeline, never modal. */
+.aspect-prompt {
+  position: absolute;
+  top: 36px;
+  right: 12px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 8px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+/* Agent access paused: a pill in the project bar. */
+.agent-paused {
+  color: var(--text);
+  background: var(--bg-3);
+  gap: 6px;
+}
+
+/* A narrow editor (the chat open on a laptop): the layout menu shows its icon only, so the transport groups never
+   overlap (the 1280x800 layout check). */
+@container editor-main (max-width: 1150px) {
+  .layout-menu-label {
+    display: none;
+  }
+}

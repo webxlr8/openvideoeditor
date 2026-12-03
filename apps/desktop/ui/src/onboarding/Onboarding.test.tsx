@@ -366,6 +366,7 @@ describe("help", () => {
       "Try the sample project",
       // The entry shows the keymap's chord for the shortcut list.
       "Keyboard shortcuts?",
+      "Send feedback…",
       "Feedback",
     ]);
     for (const b of menu.getAllByRole("menuitem")) expect(b.hasAttribute("disabled")).toBe(false);

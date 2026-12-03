@@ -1040,6 +1040,24 @@ pub(crate) async fn serial<T: Send + 'static>(
     worker::blocking(name, move || f(&a, &a.state::<AppState>())).await
 }
 
+/// The `n` most recently changed projects as `(bundle, name)` (the tray's Recent projects).
+pub fn recent_projects(app: &AppHandle, n: usize) -> Vec<(String, String)> {
+    let state = app.state::<AppState>();
+    let mut rows = with_library(&state.projects, |lib| {
+        Ok(lib
+            .list()?
+            .into_iter()
+            .filter_map(|r| match r {
+                Listing::Ok { bundle, entry } => Some((entry.updated_at, bundle.display().to_string(), entry.name)),
+                _ => None,
+            })
+            .collect::<Vec<_>>())
+    })
+    .unwrap_or_default();
+    rows.sort_by_key(|r| std::cmp::Reverse(r.0));
+    rows.into_iter().take(n).map(|(_, b, name)| (b, name)).collect()
+}
+
 fn summaries(lib: &Library) -> AppResult<Vec<ProjectSummary>> {
     let mut rows: Vec<ProjectSummary> = lib
         .list()?

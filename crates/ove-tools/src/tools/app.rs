@@ -42,8 +42,10 @@ pub fn app_context(ctx: &mut dyn ToolCtx, _: &Args) -> Result<Receipt, Fail> {
 
 pub fn open_in_app(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
     let bundle = ctx.bundle(a.project())?;
-    let v = ctx.app("open", json!({"bundle": bundle}))?;
-    Ok(Receipt::new(v, format!("opened {} in the app", bundle.display())))
+    let background = a.bool("background");
+    let v = ctx.app("open", json!({"bundle": bundle, "background": background}))?;
+    let how = if background { " in the background" } else { "" };
+    Ok(Receipt::new(v, format!("opened {} in the app{how}", bundle.display())))
 }
 
 pub fn seek(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {

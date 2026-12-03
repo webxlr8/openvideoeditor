@@ -137,6 +137,13 @@ pub fn build_model(s: &Strings, accelerators: &BTreeMap<String, String>, app_nam
                     action("toggleChat", "menu.view.chat"),
                     Entry::Separator,
                     action("toggleFullscreen", "menu.view.fullscreen"),
+                    // Layout presets and maximise (add-workspace-modes-and-background-access D1).
+                    Entry::Separator,
+                    action("layoutEdit", "action.layoutEdit"),
+                    action("layoutAssistant", "action.layoutAssistant"),
+                    action("layoutReview", "action.layoutReview"),
+                    action("layoutVertical", "action.layoutVertical"),
+                    action("maximizePanel", "action.maximizePanel"),
                 ],
             },
             Submenu { label: s.tr("menu.help", &[]), entries: vec![action("help", "menu.help.shortcuts")] },
@@ -226,6 +233,10 @@ fn install(app: &AppHandle, model: &MenuModel) {
 
 /// Native menu clicks go to the window as `MenuAction` (macOS; Windows has no native menu).
 pub fn on_menu_event(app: &AppHandle, id: &str) {
+    // The tray menu handles its own entries (keep_running.rs).
+    if id.starts_with("tray.") {
+        return;
+    }
     let _ = MenuAction { action: id.to_string() }.emit(app);
 }
 

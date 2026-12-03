@@ -95,17 +95,18 @@ def run(cmd, env):
         sys.exit(f"{' '.join(cmd)} failed ({r.returncode}):\n{r.stdout}\n{r.stderr}")
 
 
-def open_project(ove, env):
+def open_project(ove, env, background=False):
     """Opens the project in the app and waits until its timeline is loaded for playback (the window may still be
     loading when the control link appears, so the request is repeated every 5 s, for up to 60 s)."""
     deadline = time.time() + 60
     while time.time() < deadline:
-        run([ove, "app", "open", "Idle memory"], env)
+        run([ove, "app", "open", "Idle memory"] + (["--background"] if background else []), env)
         for _ in range(25):
             r = subprocess.run([ove, "app", "context", "--json"], env=env, capture_output=True, text=True, timeout=60)
             if r.returncode == 0:
                 ctx = json.loads(r.stdout)
-                if (ctx.get("project") or {}).get("name") == "Idle memory" and ctx.get("playback", {}).get("hasMedia"):
+                # With no window nothing asks the engine to show the timeline: the open project is enough.
+                if (ctx.get("project") or {}).get("name") == "Idle memory" and (background or ctx.get("playback", {}).get("hasMedia")):
                     return
             time.sleep(0.2)
     sys.exit("the app did not open the project's timeline within 60 s")
@@ -120,16 +121,26 @@ def main():
     ap.add_argument("--app-budget", type=float, default=250)
     ap.add_argument("--total-budget", type=float, default=300)
     ap.add_argument("--json", help="write the measurements here")
+    ap.add_argument("--background", action="store_true", help="no window: background mode (budget 120 MB)")
+    ap.add_argument("--close-window", action="store_true",
+                    help="with --background: start with the window, open the project there, then close the window")
     args = ap.parse_args()
 
     work = tempfile.mkdtemp(prefix="ove-idle-memory-")
     library = os.path.join(work, "library")
     os.makedirs(library)
     env = dict(os.environ, OVE_LIBRARY=library, OVE_CONFIG_DIR=os.path.join(work, "config"))
+    if args.background:
+        os.makedirs(env["OVE_CONFIG_DIR"], exist_ok=True)
+        with open(os.path.join(env["OVE_CONFIG_DIR"], "preferences.json"), "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "backgroundMode": True, "backgroundNoticeShown": True, "webStorageMigrated": True}, f)
+        if args.app_budget == 250:
+            args.app_budget = 120
     run([args.ove, "project", "create", "Idle memory"], env)
     run([args.ove, "media", "add", "Idle memory", os.path.abspath(args.media)], env)
 
-    app = subprocess.Popen([args.app], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    headless = args.background and not args.close_window
+    app = subprocess.Popen([args.app] + (["--background"] if headless else []), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         deadline = time.time() + 60
         while not os.path.exists(os.path.join(library, ".ove-control.json")):
@@ -138,8 +149,15 @@ def main():
             if time.time() > deadline:
                 sys.exit("the app did not publish its control link within 60 s")
             time.sleep(0.2)
-        open_project(args.ove, env)
+        open_project(args.ove, env, headless)
         run([args.ove, "tasks", "wait"], env)
+        if args.close_window:
+            # The person closes the window: the web view goes, the app and the open project stay.
+            subprocess.run(["powershell", "-NoProfile", "-Command",
+                            f"(Get-Process -Id {app.pid}).CloseMainWindow() | Out-Null"], check=True)
+            time.sleep(3)
+            if app.poll() is not None:
+                sys.exit("the app quit when its window closed")
         time.sleep(args.idle)
         rows = []
         for pid, name in process_tree(app.pid):
@@ -158,6 +176,8 @@ def main():
     result = {
         "media": args.media,
         "idleSeconds": args.idle,
+        "background": args.background,
+        "closedWindow": args.close_window,
         "appPrivateWsMb": round(own["privateWs"], 1),
         "appWsMb": round(own["ws"], 1),
         "appPrivateBytesMb": round(own["privateBytes"], 1),
@@ -178,6 +198,8 @@ def main():
     failed = []
     if own["privateWs"] > args.app_budget:
         failed.append(f"ove-desktop.exe uses {own['privateWs']:.0f} MB, over its {args.app_budget:.0f} MB budget")
+    if args.background and webview:
+        failed.append(f"{len(webview)} WebView2 processes run with no window")
     if total > args.total_budget:
         failed.append(f"the app and WebView2 use {total:.0f} MB, over the {args.total_budget:.0f} MB ratchet")
     if failed:

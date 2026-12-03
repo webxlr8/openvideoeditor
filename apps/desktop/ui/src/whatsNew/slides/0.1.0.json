@@ -1,0 +1,9 @@
+{
+  "version": "0.1.0",
+  "slides": [
+    { "title": "whatsNew.layouts.title", "text": "whatsNew.layouts.text", "tryIt": "layoutAssistant" },
+    { "title": "whatsNew.fullscreen.title", "text": "whatsNew.fullscreen.text", "tryIt": "toggleFullscreen" },
+    { "title": "whatsNew.background.title", "text": "whatsNew.background.text", "tryIt": "openSettingsGeneral" },
+    { "title": "whatsNew.feedback.title", "text": "whatsNew.feedback.text" }
+  ]
+}

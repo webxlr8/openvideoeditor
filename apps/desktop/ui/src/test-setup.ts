@@ -11,6 +11,10 @@ afterEach(() => {
     window.__oveMock.preferences = structuredClone(MOCK_DEFAULT_PREFERENCES);
     window.__oveMock.preferencesRecovered = null;
     window.__oveMock.olderInstall = false;
+    window.__oveMock.agentPaused = false;
+    window.__oveMock.importDialogPaths = undefined;
+    window.__oveMock.appVersion = undefined;
+    window.__oveMock.activityUsage = undefined;
   }
   resetPreferencesForTests();
 });

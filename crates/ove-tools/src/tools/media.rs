@@ -228,6 +228,61 @@ pub fn list_media(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
     read(ctx, &bundle, |p| Ok(list_receipt(p, all)))
 }
 
+/// The aspect ratios a project offers, for naming a clip's shape.
+const ASPECTS: [&str; 6] = ["16:9", "9:16", "1:1", "4:5", "4:3", "3:4"];
+
+fn ratio(aspect: &str) -> Option<f64> {
+    let (w, h) = aspect.split_once(':')?;
+    let (w, h) = (w.trim().parse::<f64>().ok()?, h.trim().parse::<f64>().ok()?);
+    (w > 0.0 && h > 0.0).then(|| w / h)
+}
+
+/// A clip's shape as an aspect ratio: the nearest one a project offers (within 2 %), else its reduced `W:H`.
+pub fn clip_aspect(width: u64, height: u64) -> Option<String> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let r = width as f64 / height as f64;
+    if let Some(a) = ASPECTS.iter().find(|a| ratio(a).is_some_and(|x| (x - r).abs() / x < 0.02)) {
+        return Some(a.to_string());
+    }
+    let gcd = |mut a: u64, mut b: u64| {
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        a
+    };
+    let g = gcd(width, height).max(1);
+    Some(format!("{}:{}", width / g, height / g))
+}
+
+/// add-workspace-modes-and-background-access D6: imports from the command line and MCP never prompt. When the first
+/// picture clip of a timeline that had none has another shape than the project, the result says so (the project is
+/// not changed).
+pub fn aspect_mismatch(project_aspect: &str, had_picture: bool, added: &[(&Value, &str)]) -> Option<Value> {
+    if had_picture {
+        return None;
+    }
+    let (media, _) = added.iter().find(|(_, kind)| *kind == "video" || *kind == "image")?;
+    let w = media["data"]["width"].as_u64()?;
+    let h = media["data"]["height"].as_u64()?;
+    let clip = clip_aspect(w, h)?;
+    let (p, c) = (ratio(project_aspect)?, ratio(&clip)?);
+    if (p - c).abs() / p < 0.02 {
+        return None;
+    }
+    let file = media["data"]["fileName"].as_str().unwrap_or_default();
+    Some(json!({
+        "project": project_aspect,
+        "clip": clip,
+        "file": file,
+        "message": format!(
+            "{file} is {clip} and the project is {project_aspect}: it stays {project_aspect}. To match the clip, set \
+             aspect=\"{clip}\" on the timeline (print_timeline / apply_timeline) or change it in the app."
+        ),
+    }))
+}
+
 pub fn add_media(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
     let mut files = Vec::new();
     for p in a.strings("paths") {
@@ -252,8 +307,16 @@ pub fn add_media(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
         .map(|(n, f)| describe(f, &format!("m_{now:x}_{n}"), now, image_us).map(|(m, e, d, k)| (f.clone(), m, e, d, k)))
         .collect::<Result<_, _>>()?;
     let bundle = ctx.bundle(a.project())?;
+    let mut mismatch = None;
     let (rev, added, how, clip_ids, fresh) = edit(ctx, &bundle, |w| {
         let d = w.doc().clone();
+        let had_picture = d.project.items.values().any(|i| i.kind == "video" || i.kind == "image");
+        mismatch = if no_timeline {
+            None
+        } else {
+            let added: Vec<(&Value, &str)> = described.iter().map(|(_, m, _, _, k)| (m, *k)).collect();
+            aspect_mismatch(&d.project.aspect_ratio, had_picture, &added)
+        };
         let known: BTreeMap<PathBuf, String> =
             d.registry.values().map(|e| (resolve_media_path(w.bundle(), &e.native_path), e.media_id.clone())).collect();
         let mut ops = Vec::new();
@@ -316,11 +379,18 @@ pub fn add_media(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
     for (file, id) in &fresh {
         thumbnail(&bundle, id, file);
     }
-    let v = json!({"rev": rev, "mediaAdded": added, "clips": clip_ids, "files": files});
-    Ok(Receipt::new(
-        v,
-        format!("rev {rev}: added {} and {}{how}", plural(added, "media file"), plural(clip_ids.len(), "clip")),
-    ))
+    let mut v = json!({"rev": rev, "mediaAdded": added, "clips": clip_ids, "files": files});
+    let mut text =
+        format!("rev {rev}: added {} and {}{how}", plural(added, "media file"), plural(clip_ids.len(), "clip"));
+    if let Some(m) = mismatch {
+        text.push_str(&format!(
+            "
+note: {}",
+            m["message"].as_str().unwrap_or_default()
+        ));
+        v["aspectMismatch"] = m;
+    }
+    Ok(Receipt::new(v, text))
 }
 
 pub fn remove_media(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {

@@ -89,6 +89,15 @@ export class AppSession {
       await this.click("keymap-notice-accept");
       await this.waitGone("keymap-notice");
     }
+    // The suite's preferences folder is new while the onboarding state may not be: the app then takes the launch for
+    // an update and shows this release's what's-new slides once (add-workspace-modes-and-background-access 6.3).
+    if (await this.exists("whats-new-slides")) {
+      this.opts.log("  (the what's-new slides were closed)");
+      await this.driver.executeScript(
+        `document.querySelector('[data-testid="whats-new-slides"] button[aria-label="Close"]')?.click();`,
+      );
+      await this.waitGone("whats-new-slides");
+    }
     return this;
   }
 

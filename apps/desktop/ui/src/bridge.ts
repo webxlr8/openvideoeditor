@@ -7,6 +7,8 @@ import * as generated from "./bindings";
 import fxCatalogJson from "./fx-catalog.json?raw";
 import { fire } from "./notify";
 import type {
+  ActivityUsageView_Serialize,
+  ShotOptions_Deserialize as ShotOptions,
   AgentActivity_Serialize,
   MentionChip,
   MentionInput,
@@ -199,6 +201,16 @@ export interface MockControl {
   preferences: Preferences_Serialize;
   /** Set to simulate an unreadable preferences file: where its copy was kept; read once. */
   preferencesRecovered?: string | null;
+  /** Agent access paused (background mode). */
+  agentPaused?: boolean;
+  /** What Settings → Activity and usage shows. */
+  activityUsage?: ActivityUsageView_Serialize;
+  /** The app version appInfo reports (default "dev": no what's-new slides). */
+  appVersion?: string;
+  /** Feedback reports the person saved (report text and screenshot options). */
+  savedFeedback?: { report: string; screenshot: ShotOptions | null }[];
+  /** What the import dialog picks (default: one 16:9 sample clip). */
+  importDialogPaths?: string[];
   /** Whether an onboarding file exists (an older install) when the old web-storage keys are moved in. */
   olderInstall?: boolean;
   /** What the window last sent the native app menu (macOS menu bar): accelerators and the system language. */
@@ -1102,8 +1114,9 @@ function createMock(): {
             path,
             kind: audio ? "audio" : /\.(png|jpe?g|webp)$/i.test(path) ? "image" : "video",
             durationSeconds: 60,
-            width: audio ? null : 1920,
-            height: audio ? null : 1080,
+            // A file named "vertical…" is a 9:16 phone clip (the aspect-mismatch tests).
+            width: audio ? null : /vertical/i.test(name) ? 1080 : 1920,
+            height: audio ? null : /vertical/i.test(name) ? 1920 : 1080,
             status: "online",
             thumbnail: null,
             skim: null,
@@ -1745,7 +1758,7 @@ function createMock(): {
     ...createConnectorsMock(() => control.connectors, ok, fail, track),
     appInfo: () =>
       ok<AppInfo_Serialize>({
-        version: "dev",
+        version: control.appVersion ?? "dev",
         os: "Browser",
         arch: "web",
         gpuAdapter: null,
@@ -2028,7 +2041,7 @@ function createMock(): {
       });
     },
     importMedia: (paths: string[]) => importPaths(paths),
-    importMediaDialog: () => importPaths(["/mock/Sample clip.mov"]),
+    importMediaDialog: () => importPaths(control.importDialogPaths ?? ["/mock/Sample clip.mov"]),
     moveItem: (id: string, start: number | null, trackId: string | null, linked: boolean | null) =>
       editProject("move clip", (p) => {
         const i = findItem(id);
@@ -2805,6 +2818,31 @@ function createMock(): {
       }),
     // Help → Feedback: drafts kept on this computer (unify-agent-tool-layer).
     feedbackDrafts: () => ok(control.feedbackDrafts.map((d) => ({ ...d }))),
+    // Feedback with a window screenshot (feedback_shot.rs): the mock keeps what would be saved.
+    feedbackCapture: () => {
+      track("feedbackCapture");
+      return ok({ width: 200, height: 100 });
+    },
+    feedbackPreview: (options: ShotOptions) => {
+      track(`feedbackPreview:${options.blurViewer ? "blur" : "sharp"}${options.crop ? ":crop" : ""}`);
+      return ok("data:image/png;base64,iVBORw0KGgo=");
+    },
+    feedbackSave: (report: string, screenshot: ShotOptions | null) => {
+      track(`feedbackSave:${screenshot ? (screenshot.blurViewer ? "blur" : "sharp") : "text"}`);
+      control.savedFeedback = [...(control.savedFeedback ?? []), { report, screenshot }];
+      return ok(`/mock/feedback/reports/report-${control.savedFeedback.length}`);
+    },
+    feedbackDiscard: () => ok(null),
+    // Settings → Activity and usage (usage_view.rs): set `control.activityUsage` to show data.
+    activityUsage: () =>
+      ok(
+        control.activityUsage ?? {
+          project: null,
+          groups: [],
+          chats: [],
+          total: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0, turns: 0 },
+        },
+      ),
     saveFeedbackDraft: (id: string, summary: string) => {
       track(`saveFeedbackDraft:${id}`);
       const d = control.feedbackDrafts.find((x) => x.id === id);
@@ -3866,6 +3904,15 @@ function createMock(): {
       track("keymapFileOpen");
       return ok<string | null>(control.keymapFiles?.open ?? null);
     },
+    // Background mode: agent access paused or not (keep_running.rs).
+    agentAccess: () => ok({ paused: !!control.agentPaused, agentProject: null }),
+    setAgentAccess: (paused: boolean) => {
+      track(`setAgentAccess:${paused}`);
+      control.agentPaused = paused;
+      const v = { paused, agentProject: null };
+      emit("agent-access-changed", v);
+      return ok(v);
+    },
     appMenuSync: (accelerators: Record<string, string>, systemLanguage: string | null) => {
       control.appMenu = { accelerators: { ...accelerators }, systemLanguage };
       return ok(null);
@@ -3965,6 +4012,7 @@ function createMock(): {
     playbackChanged: makeEvent("playback-changed"),
     preferencesChanged: makeEvent("preferences-changed"),
     menuAction: makeEvent("menu-action"),
+    agentAccessChanged: makeEvent("agent-access-changed"),
     projectChanged: makeEvent("project-changed"),
     remoteOpened: makeEvent("remote-opened"),
     generationUpdated: makeEvent("generation-updated"),

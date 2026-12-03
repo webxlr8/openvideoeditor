@@ -65,7 +65,14 @@ when this table and the registry differ.
 | Blade tool (click to cut) | `toolBlade` | tools | C |
 | Trim tool (slip, slide, roll) | `toolTrim` | tools | T |
 | Show shortcuts | `help` | general | ? |
+| Maximise or restore the focused panel | `maximizePanel` | general | ` |
+| Edit layout | `layoutEdit` | general | Mod+1 |
+| Assistant layout | `layoutAssistant` | general | Mod+2 |
+| Review layout | `layoutReview` | general | Mod+3 |
+| Vertical layout | `layoutVertical` | general | Mod+4 |
 <!-- actions:end -->
+
+Under Premiere-style, \` is the full screen viewer, so maximise has no key there until the person binds one.
 
 Export frame has its chord and its place in the menus; the still-frame export itself comes in a later version.
 

@@ -191,6 +191,7 @@ fn give_up(app: &AppHandle, bundle: &Path, id: &str, why: &str) {
         let _ = ove_generate::job::save(bundle, &job);
     }
     remove_placeholder(app, bundle, &job);
+    crate::os_notify::generation_finished(app, job.kind.as_str(), &job.request.prompt, Some(why));
     let _ = GenerationUpdated(serde_json::to_string(&job).unwrap_or_default()).emit(app);
 }
 
@@ -305,7 +306,11 @@ fn run(app: &AppHandle, bundle: &Path, mut job: Job, keys: &dyn KeyStore) {
             tracing::warn!(job = %job.id, code = %e.code, "generation did not finish: {}", e.message);
             // Like success, this works whether or not the project is still the open one.
             remove_placeholder(app, bundle, &job);
+            crate::os_notify::generation_finished(app, job.kind.as_str(), &job.request.prompt, Some(&e.message));
         }
+    }
+    if job.status == Status::Succeeded {
+        crate::os_notify::generation_finished(app, job.kind.as_str(), &job.request.prompt, None);
     }
     let _ = GenerationUpdated(serde_json::to_string(&job).unwrap_or_default()).emit(app);
 }

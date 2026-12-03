@@ -3,6 +3,7 @@
    redefines these on :root. Groups: surface, line, text, accent, state, clip (timeline), decor (gradients and
    illustrations). */
 :root {
+  color-scheme: dark;
   /* Named surfaces, lines and text */
   --bg-0: #0b0b0c;
   --bg-1: #111113;
@@ -156,4 +157,118 @@
   --clip-generated: #9c3f62;
   --clip-generated-label: #ececef;
   --clip-generated-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* The light theme (add-workspace-modes-and-background-access D11): the same tokens, light surfaces and dark text.
+   Clip kinds keep their colours in both themes (their labels follow from the clip colour, not the theme). The viewer's
+   surround is a mid grey: the project bar's text sits on it. Settings → Appearance sets data-theme ("light", or the
+   system's choice for "Same as system"). */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-0: #e9e9ee;
+  --bg-1: #f7f7f9;
+  --bg-2: #f1f1f4;
+  --bg-3: #e2e2e8;
+  --bg-4: #d5d5dd;
+  --viewer-bg: #cfcfd6;
+  --line: #d3d3da;
+  --text: #17171b;
+  --muted: #55555f;
+  --accent: #4545c8;
+  --clip: #4a3fa8;
+  --danger: #b3261e;
+  /* surface: surface-1 stays black (the letterbox around a picture, and shadows) */
+  --surface-1: #000000;
+  --surface-2: #ffffff;
+  --surface-3: #fcfcfd;
+  --surface-4: #f9f9fb;
+  --surface-5: #f4f4f7;
+  --surface-6: #f2f2f4;
+  --surface-7: #efeff3;
+  --surface-8: #ebebef;
+  --surface-9: #e8e8ed;
+  --surface-10: #e4e4ea;
+  --surface-11: #dedee4;
+  --surface-12: #d6d6de;
+  --surface-13: #cfcfd7;
+  --surface-14: #c6c6cf;
+  /* line */
+  --line-1: #e4e4ea;
+  --line-2: #dcdce3;
+  --line-3: #cacad3;
+  --line-4: #c6c6d0;
+  --line-5: #bdbdc8;
+  --line-6: #a6a6b2;
+  /* text: dark on light; text-13 stays white (text on accent and coloured fills) */
+  --text-1: #5a5a64;
+  --text-2: #56565f;
+  --text-3: #55555c;
+  --text-4: #3f3f47;
+  --text-5: #3d3d45;
+  --text-6: #393941;
+  --text-7: #2f2f36;
+  --text-8: #2b2b30;
+  --text-9: #2a2a32;
+  --text-10: #1d1d22;
+  --text-11: #a9a9b4;
+  --text-12: #18181d;
+  --text-13: #ffffff;
+  /* accent */
+  --accent-1: #ebedf8;
+  --accent-2: #e6ecf7;
+  --accent-3: #c3d2ea;
+  --accent-4: #2f6fd8;
+  --accent-5: #3a6ee0;
+  --accent-6: #1f6fc4;
+  --accent-7: #5b4be0;
+  --accent-8: #1b6c9c;
+  --accent-9: #2a2a33;
+  /* ok */
+  --state-ok-1: #1e7a4c;
+  --state-ok-2: #227a52;
+  --state-ok-3: #1b7d54;
+  --state-ok-4: #2f7a3c;
+  --state-ok-5: #237a4b;
+  --state-ok-6: #2a7a49;
+  --state-ok-7: #357a46;
+  /* warn */
+  --state-warn-1: #8a5a12;
+  --state-warn-2: #8f5a00;
+  --state-warn-3: #8a5c16;
+  --state-warn-4: #875a18;
+  --state-warn-5: #7d6200;
+  --state-warn-6: #7d6205;
+  --state-warn-7: #7a5f2c;
+  --state-warn-8: #7a6300;
+  --state-warn-9: #7a6300;
+  /* danger */
+  --state-danger-1: #fbeced;
+  --state-danger-2: #f8e2e2;
+  --state-danger-3: #efc8cc;
+  --state-danger-4: #b3261e;
+  --state-danger-5: #b42328;
+  --state-danger-6: #c4161c;
+  --state-danger-7: #b0216b;
+  --state-danger-8: #a8322f;
+  --state-danger-9: #b4281a;
+  --state-danger-10: #a63434;
+  --state-danger-11: #a63535;
+  --state-danger-12: #ad2f25;
+  /* decor: light backgrounds; the vivid ones stay */
+  --decor-1: #f4f4f7;
+  --decor-2: #f6f3e8;
+  --decor-3: #ebf3f5;
+  --decor-4: #ecf0f6;
+  --decor-5: #eeeff6;
+  --decor-6: #ebf4ef;
+  --decor-7: #f5ecf2;
+  --decor-8: #efeff3;
+  --decor-9: #eceef5;
+  --decor-10: #d3e3e8;
+  --decor-11: #ebe3cc;
+  --decor-12: #dcdeea;
+  --decor-13: #d5e6dc;
+  --decor-14: #ead6e4;
+  --decor-15: #d6dfec;
+  --decor-16: #d8dcec;
 }
