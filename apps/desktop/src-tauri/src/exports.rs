@@ -595,7 +595,9 @@ fn enqueue(app: &AppHandle, settings: &ExportSettings, out: &str) -> AppResult<E
     }
     let mut args = Map::new();
     args.insert("out".into(), json!(out));
-    args.insert("settings".into(), serde_json::to_value(settings).unwrap_or_default());
+    // The worker composites with the app's GPU compositing setting, as the preview does.
+    let settings = crate::compositing::follow_setting(settings.clone());
+    args.insert("settings".into(), serde_json::to_value(&settings).unwrap_or_default());
     let mut host = PersonHost { app: app.clone() };
     let mut ctx = person_ctx(&mut host);
     ove_tools::tools::export_queue::enqueue(&mut ctx, &ove_tools::Args(&args)).map_err(fail_to_error)

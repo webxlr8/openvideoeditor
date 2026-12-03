@@ -357,3 +357,27 @@ mod tests {
         assert!(s.audio.is_none());
     }
 }
+
+#[cfg(all(test, feature = "media"))]
+mod backend_tests {
+    use super::*;
+    use crate::spec::Args;
+    use ove_render::ExportSettings;
+    use serde_json::json;
+    use std::path::Path;
+
+    /// The app queues exports with its GPU compositing setting in the settings value; the job keeps it, so the
+    /// worker composites with the person's choice.
+    #[test]
+    fn the_backend_in_a_settings_value_reaches_the_job() {
+        for b in ["cpu", "auto", "gpu"] {
+            let m = json!({"settings": {"container": "mp4", "backend": b}});
+            let s = settings_from_args(&Args(m.as_object().unwrap()), Path::new("out.mp4")).unwrap();
+            assert_eq!(s.backend.as_deref(), Some(b));
+            let job: ExportSettings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
+            assert_eq!(job.backend.as_deref(), Some(b), "kept through the job file");
+        }
+        let m = json!({"settings": {"container": "mp4"}});
+        assert_eq!(settings_from_args(&Args(m.as_object().unwrap()), Path::new("out.mp4")).unwrap().backend, None);
+    }
+}
