@@ -11,8 +11,9 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 
+import { FLOWS } from "./flows.mjs";
 import { Key, sleep } from "./lib/session.mjs";
-import { WINDOWS, appPids, makeSpeech } from "./lib/support.mjs";
+import { WINDOWS, appPids, makeSpeech, which } from "./lib/support.mjs";
 
 const CACHE = process.env.OVE_E2E_CACHE ?? path.join(os.tmpdir(), "ove-e2e-cache");
 const FFMPEG = process.env.OVE_FIXTURE_FFMPEG ?? "ffmpeg";
@@ -148,12 +149,21 @@ async function openFromHome(app, name) {
 }
 
 /** Imports files with the Media panel's Import button (the open dialog is answered by OVE_E2E_DIALOGS). */
+/** The app under test is a release build. */
+const release = (ctx) => /[\\/]release[\\/]/i.test(ctx.appPath);
+
 async function importWithButton(ctx, files, timeout = 120000) {
   const { app } = ctx;
-  fs.writeFileSync(path.join(ctx.dialogs, "open.txt"), files.join("\n"));
   const before = (await app.project()).media.length;
-  if (!(await app.exists("import"))) await app.click("rail-media");
-  await app.click("import");
+  if (release(ctx)) {
+    // Release builds show the real open dialog (scripted dialogs are a debug-build feature): import through the
+    // command the dialog's answer goes to.
+    await app.invoke("import_media", { paths: files });
+  } else {
+    fs.writeFileSync(path.join(ctx.dialogs, "open.txt"), files.join("\n"));
+    if (!(await app.exists("import"))) await app.click("rail-media");
+    await app.click("import");
+  }
   const view = await app.waitFor(
     async () => {
       const p = await app.project();
@@ -343,6 +353,18 @@ function workers(appPid) {
 /** Revisions so far (the History list): `rev` itself is a time stamp, not a count. */
 const revOf = async (app) => (await app.invoke("project_history")).length;
 
+/** The printed line that holds item `id`'s textContent (an item prints on one line or over several). */
+function textLine(printed, id) {
+  const lines = printed.split("\n");
+  const at = lines.findIndex((l) => l.includes(`id="${id}"`));
+  if (at < 0) return undefined;
+  for (let i = at; i < lines.length; i++) {
+    if (lines[i].includes("textContent=")) return lines[i];
+    if (i > at && lines[i].includes("id=")) break;
+  }
+  return undefined;
+}
+
 /** Ctrl-click on an element (adds a clip to the selection); dispatched in the page like flows.mjs does. */
 async function ctrlClickEl(app, el) {
   await app.scrollIntoView(el);
@@ -384,7 +406,156 @@ async function rangeMenuAt(app, entry) {
 
 // ---------------------------------------------------------------------------------------------------------------
 
+/**
+ * Runs the installed Claude Code (`claude -p`, the person's own sign-in) with `ove mcp --project <project>` as its only
+ * MCP server and only that server's tools allowed. Returns the tool calls it made (names and inputs, from its
+ * stream-json output), its final text and its exit code. Skips (returns null) when Claude Code is not installed.
+ */
+async function runClaude(ctx, project, prompt, timeoutMs = 15 * 60 * 1000) {
+  const bin = process.env.OVE_E2E_CLAUDE ?? which("claude");
+  if (!bin) return null;
+  const cfg = path.join(ctx.work, `claude-mcp-${Date.now()}.json`);
+  const env = Object.fromEntries(Object.entries(ctx.env).filter(([k]) => k.startsWith("OVE_") && k !== "OVE_AGENT_OVERRIDE"));
+  fs.writeFileSync(cfg, JSON.stringify({ mcpServers: { openvideoeditor: { command: ctx.ove, args: ["--library", ctx.library, "mcp", "--project", project], env } } }));
+  const args = ["-p", prompt, "--mcp-config", cfg, "--strict-mcp-config", "--allowedTools", "mcp__openvideoeditor", "--output-format", "stream-json", "--verbose", "--model", process.env.OVE_E2E_CLAUDE_MODEL ?? "sonnet"];
+  const child = spawn(bin, args, { cwd: ctx.work, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+  const calls = [];
+  let result = "";
+  let err = "";
+  readline.createInterface({ input: child.stdout }).on("line", (l) => {
+    let m;
+    try {
+      m = JSON.parse(l);
+    } catch {
+      return;
+    }
+    if (m.type === "assistant") for (const c of m.message?.content ?? []) if (c.type === "tool_use") calls.push({ name: c.name.replace(/^mcp__openvideoeditor__/, ""), input: c.input, at: Date.now() });
+    if (m.type === "result") result = m.result ?? JSON.stringify(m);
+  });
+  child.stderr.on("data", (d) => (err += d));
+  const code = await new Promise((resolve) => {
+    const t = setTimeout(() => {
+      child.kill();
+      resolve("timeout");
+    }, timeoutMs);
+    child.on("exit", (c) => {
+      clearTimeout(t);
+      resolve(c);
+    });
+  });
+  return { calls, result, code, stderr: err.slice(-500) };
+}
+
+/** Brings the app's window to the front, maximised and topmost (lib/front-window.ps1); `release` undoes topmost. */
+function frontWindow(ctx, release = false) {
+  const pid = appPids(ctx.appPath)[0];
+  const script = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "lib", "front-window.ps1");
+  const r = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Id", String(pid), ...(release ? ["-Release"] : [])], { encoding: "utf8" });
+  return `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
+}
+
+/** requestAnimationFrame intervals in the page over `ms` (no other work): the display's frame time when unthrottled. */
+async function idleFrames(app, ms) {
+  return app.driver.executeAsyncScript(
+    `const cb = arguments[arguments.length - 1]; const f = []; let last = performance.now(); const end = last + arguments[0];
+     let done = false; const finish = () => { if (done) return; done = true; f.sort((a, b) => a - b); cb({ n: f.length, p50: f[Math.floor(f.length / 2)], p95: f[Math.floor(f.length * 0.95)], visible: document.visibilityState, focus: document.hasFocus() }); };
+     const tick = (t) => { f.push(t - last); last = t; if (t < end) requestAnimationFrame(tick); else finish(); };
+     requestAnimationFrame(tick); setTimeout(finish, arguments[0] + 2000);`,
+    ms,
+  );
+}
+
 export const VERIFY_FLOWS = [
+  {
+    // unify-agent-tool-layer 8.1a (Windows).
+    name: "claude code: the installed Claude Code makes 20 edits through ove mcp --project without printing again and undoes its own changes; the person's edits stay",
+    timeoutMs: 25 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const project = "Claude Code E2E";
+      await newProject(app, project);
+      const titles = Array.from({ length: 20 }, (_, i) => ({ id: `c${i}`, trackId: "t_text", type: "text", startTime: i, endTime: i + 1, textContent: `Title ${i}` }));
+      const mine = Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, trackId: "t_text", type: "text", startTime: 20 + i, endTime: 21 + i, textContent: `Mine ${i}` }));
+      await app.invoke("add_items", { itemsJson: JSON.stringify([...titles, ...mine]), summary: "titles" });
+      // The person keeps editing their own titles while the agent works.
+      let stop = false;
+      let k = 0;
+      const want = {};
+      const person = (async () => {
+        while (!stop) {
+          const id = `p${k % 5}`;
+          want[id] = `Mine ${k % 5} edit ${k}`;
+          await app.invoke("update_item", { id, setJson: JSON.stringify({ textContent: want[id] }), unset: [], summary: "my edit" });
+          k += 1;
+          await sleep(1500);
+        }
+      })();
+      const prompt = [
+        "You are testing a video editor's MCP tools. Use only the openvideoeditor tools.",
+        "1. Call print_timeline exactly once.",
+        "2. Make 20 separate apply_timeline calls, one per title item c0 to c19 in order: in each, change that item's textContent to \"Claude <n>\" (n = its number). Use the rev from the previous apply_timeline receipt for the next call. Do not call print_timeline again; the receipts tell you what changed.",
+        "3. Call undo_my_changes once.",
+        "Do not touch items p0 to p4. Then reply DONE.",
+      ].join("\n");
+      const t0 = Date.now();
+      const run = await runClaude(ctx, project, prompt);
+      stop = true;
+      await person;
+      if (!run) throw new Error("Claude Code is not installed (claude not on PATH; set OVE_E2E_CLAUDE)");
+      const seconds = (Date.now() - t0) / 1000;
+      const count = (n) => run.calls.filter((c) => c.name === n).length;
+      const hist = await app.invoke("project_history");
+      const byClaude = hist.filter((h) => /claude/i.test(h.client ?? ""));
+      const view = await app.project();
+      const text = (id) => view.items.find((i) => i.id === id)?.text;
+      const titlesBack = titles.every((t) => text(t.id) === t.textContent);
+      const mineKept = Object.entries(want).every(([id, v]) => text(id) === v);
+      const row = {
+        seconds,
+        exit: run.code,
+        calls: run.calls.map((c) => c.name).reduce((m, n) => ({ ...m, [n]: (m[n] ?? 0) + 1 }), {}),
+        prints: count("print_timeline"),
+        applies: count("apply_timeline"),
+        undo: count("undo_my_changes"),
+        claudeRevisions: byClaude.length,
+        clients: [...new Set(hist.map((h) => h.client).filter(Boolean))],
+        personEdits: k,
+        titlesBack,
+        mineKept,
+        result: run.result.slice(0, 200),
+      };
+      ctx.log(`    ${JSON.stringify(row)}`);
+      if (run.code !== 0) ctx.log(`    stderr: ${run.stderr}`);
+      ctx.measure("claudeCode", row);
+      assert.equal(row.prints, 1, "printed once");
+      assert.ok(row.applies >= 20, "20 edits");
+      assert.equal(row.undo, 1, "one undo of its own changes");
+      assert.ok(titlesBack, "the agent's edits are undone");
+      assert.ok(mineKept, "the person's edits remain");
+    },
+  },
+  {
+    // add-agent-chat-context-and-activity 4.3a (Windows): the flood of flows.mjs, with the window in front.
+    name: "activity flood in front: the 1,000-apply flood with the window in front, maximised and not occluded",
+    timeoutMs: 6 * 60 * 1000,
+    async run(ctx) {
+      const flood = FLOWS.find((f) => f.name.startsWith("activity flood"));
+      const before = await idleFrames(ctx.app, 2000);
+      ctx.log(`    page frames before bringing the window to the front: ${JSON.stringify(before)}`);
+      const front = frontWindow(ctx);
+      ctx.log(`    window: ${front}`);
+      try {
+        const idle = await idleFrames(ctx.app, 3000);
+        ctx.log(`    idle page frames before the flood: ${JSON.stringify(idle)}`);
+        assert.ok(/front=True/i.test(front), `the window is in front: ${front}`);
+        await flood.run(ctx);
+        ctx.log(`    window after: ${frontWindow(ctx)}`);
+        ctx.measure("floodInFront", { front, idle, ...ctx.flood });
+      } finally {
+        frontWindow(ctx, true);
+      }
+    },
+  },
   {
     // add-model-runtime 5.1a and 5.2a (Windows).
     name: "models: from a clean store, a small and a large model installed with consent, run, worker memory and idle exit, removed",
@@ -561,7 +732,8 @@ export const VERIFY_FLOWS = [
       ctx.log(`    tint: ${green} green pixels in the waveforms`);
 
       // History shows both actions; each undoes on its own.
-      const hist = (await app.invoke("project_history")).slice(-3).map((h) => h.summary);
+      // Newest first.
+      const hist = (await app.invoke("project_history")).slice(0, 3).map((h) => h.summary);
       ctx.log(`    history: ${JSON.stringify(hist)}`);
       await app.click("history");
       await app.find("history-panel");
@@ -574,7 +746,8 @@ export const VERIFY_FLOWS = [
       await app.click("undo");
       await app.waitFor(async () => JSON.parse(await app.invoke("speakers_view")).speakers.length === 0, "undo identify");
       ctx.measure("speakers", { byFile, history: hist, tintPixels: green });
-      assert.ok(hist.length === 3 && panel.length > 0);
+      assert.ok(/recolour speaker/.test(hist[0]) && /rename speaker/.test(hist[1]) && /identify speakers/.test(hist[2]), JSON.stringify(hist));
+      assert.ok(hist.every((h) => panel.includes(h.split(" ")[0])), "the History panel lists them");
     },
   },
 
@@ -681,12 +854,16 @@ export const VERIFY_FLOWS = [
           return false;
         }, "the Speakers panel shows Narrator", 30000, 50);
         log.renameLiveMs = Date.now() - t0;
-        // Style a keyword: the agent colours and scales the first word of the first caption (textSpans).
+        // Style a keyword: the agent colours and scales the second word of the first caption (textSpans). A caption
+        // prints over several lines: its id line, then attributes such as captionText.
         const tsx2 = await print();
-        const capLine = tsx2.split("\n").find((l) => /type="caption"|<Caption/.test(l) && l.trim().endsWith("/>"));
-        assert.ok(capLine, `a caption line in:\n${tsx2.slice(0, 1500)}`);
-        const id = /id="([^"]+)"/.exec(capLine)[1];
-        const styled = capLine.replace(/\s*\/>\s*$/, ` textSpans={[{from: 0, to: 0, color: "#ffdd00", scale: 1.4}]} />`);
+        const lines = tsx2.split("\n");
+        const at = lines.findIndex((l) => l.trim().startsWith("captionText="));
+        assert.ok(at > 0, `a caption in:\n${tsx2.slice(0, 1500)}`);
+        const capLine = lines[at];
+        const id = /id="([^"]+)"/.exec(lines.slice(0, at).reverse().find((l) => l.trim().startsWith("id=")))[1];
+        const indent = /^\s*/.exec(capLine)[0];
+        const styled = `${capLine}\n${indent}textSpans={[{from: 1, to: 1, color: "#ffdd00", scale: 1.4}]}`;
         const t1 = Date.now();
         res = await mcp.raw("apply_timeline", { edits: [{ oldText: capLine, newText: styled }], rev: Number(/rev[=: "]+(\d+)/.exec(tsx2)?.[1]) });
         log.styleApply = JSON.stringify(res.structuredContent ?? res.content).slice(0, 300);
@@ -795,6 +972,7 @@ export const VERIFY_FLOWS = [
         // Heavy load: proxies for six 4K 10-bit files (decode + encode), skim sheets rebuilt, and a captions job.
         await app.invoke("clear_cache", { kind: "proxies" }).catch(() => {});
         await app.invoke("clear_cache", { kind: "skim" }).catch(() => {});
+        await app.invoke("clear_cache", { kind: "transcripts" }).catch(() => {});
         await app.invoke("set_use_proxies", { on: false });
         await app.invoke("set_use_proxies", { on: true });
         const loop = captionsLoop(app, [speechItem.id], model);
@@ -810,14 +988,24 @@ export const VERIFY_FLOWS = [
         );
         await sleep(2000);
         const load = (await openTasks(app)).map((t) => `${t.kind}:${t.state}`);
-        // The export dialog's Start, then the job's first states.
-        await app.click("open-export");
-        await app.find("export-dialog");
-        await app.find("export-presets", 30000);
-        await app.click("export-preset-youtube-1080p");
-        await app.waitFor(async () => (await app.exists("export-summary")) && (await app.text("export-summary")), "the settings checked");
-        const t0 = Date.now();
-        await app.click("export-start");
+        // The export dialog's Start (a debug build answers its save dialog from OVE_E2E_DIALOGS; a release build shows
+        // the real one, so there the preset is queued through the command the dialog calls), then the job's states.
+        let t0;
+        if (release(ctx)) {
+          const opts = await app.invoke("export_options");
+          const preset = opts.presets.find((p) => /youtube 1080p/i.test(p.name));
+          assert.ok(preset, `a YouTube 1080p preset: ${opts.presets.map((p) => p.name)}`);
+          t0 = Date.now();
+          await app.invoke("queue_export", { form: preset.form, path: path.join(ctx.work, `load-${round}.mp4`) });
+        } else {
+          await app.click("open-export");
+          await app.find("export-dialog");
+          await app.find("export-presets", 30000);
+          await app.click("export-preset-youtube-1080p");
+          await app.waitFor(async () => (await app.exists("export-summary")) && (await app.text("export-summary")), "the settings checked");
+          t0 = Date.now();
+          await app.click("export-start");
+        }
         let running = null;
         let firstFrame = null;
         let job = null;
@@ -1154,14 +1342,10 @@ export const VERIFY_FLOWS = [
         const print = async () => (await mcp.request("tools/call", { name: "print_timeline", arguments: { timeline: t2 } })).content.map((c) => c.text).join("\n");
         let src = await print();
         ctx.log(`    agent timeline as printed:\n${src.split("\n").slice(0, 12).join("\n")}`);
-        const tracks = await mcp.call("edit_timeline", { timeline: t2, ops: [{ op: "addTrack", track: { id: "t2_text", kind: "text", name: "Agent titles" } }] }).catch((e) => ({ error: String(e) }));
-        ctx.log(`    agent track: ${JSON.stringify(tracks).slice(0, 200)}`);
-        src = await print();
-        const textTrack = /<Track[^>]*id="([^"]+)"[^>]*kind="text"/.exec(src)?.[1] ?? /<Track[^>]*id="([^"]+)"/.exec(src)?.[1];
-        assert.ok(textTrack, `a track on the agent's timeline:\n${src}`);
-        const closing = src.split("\n").find((l) => l.includes(`id="${textTrack}"`));
-        const adds = Array.from({ length: 10 }, (_, i) => `  <Text id="a${i}" start={${i}} end={${i + 1}} text="A${i}-0" />`).join("\n");
-        let res = await mcp.raw("apply_timeline", { timeline: t2, rev: Number(/rev[=: "]+(\d+)/.exec(src)?.[1]), edits: [{ oldText: closing, newText: `${closing}\n${adds}` }] });
+        // The agent adds a track with ten titles to its (empty) timeline through the timeline's text.
+        const open = src.split("\n").find((l) => l.trim().startsWith("<timeline"));
+        const adds = Array.from({ length: 10 }, (_, i) => `      <text id="a${i}" start={${i}} end={${i + 1}} textContent="A${i}-0" />`).join("\n");
+        let res = await mcp.raw("apply_timeline", { timeline: t2, rev: Number(/rev[=: "]+(\d+)/.exec(src)?.[1]), edits: [{ oldText: open, newText: `${open}\n    <track id="t_agent" name="Agent titles" kind="video">\n${adds}\n    </track>` }] });
         assert.ok(!res.isError, `agent add: ${JSON.stringify(res.structuredContent ?? res.content).slice(0, 400)}`);
         for (let i = 0; i < 10; i++) want.t2[`a${i}`] = `A${i}-0`;
 
@@ -1173,8 +1357,8 @@ export const VERIFY_FLOWS = [
             const id = `a${n % 10}`;
             const text = `A${n % 10}-${n}`;
             const p = await print();
-            const line = p.split("\n").find((l) => l.includes(`id="${id}"`));
-            const r = await mcp.raw("apply_timeline", { timeline: t2, rev: Number(/rev[=: "]+(\d+)/.exec(p)?.[1]), edits: [{ oldText: line, newText: line.replace(/text="[^"]*"/, `text="${text}"`) }] });
+            const line = textLine(p, id);
+            const r = await mcp.raw("apply_timeline", { timeline: t2, rev: Number(/rev[=: "]+(\d+)/.exec(p)?.[1]), edits: [{ oldText: line, newText: line.replace(/textContent="[^"]*"/, `textContent="${text}"`) }] });
             if (r.isError) {
               stats.agentRefused += 1;
               continue;
@@ -1207,8 +1391,8 @@ export const VERIFY_FLOWS = [
         }
         const p = await print();
         for (const [id, text] of Object.entries(want.t2)) {
-          const line = p.split("\n").find((l) => l.includes(`id="${id}"`)) ?? "";
-          if (!line.includes(`text="${text}"`)) lost.push({ id, want: text, got: line.trim() });
+          const line = textLine(p, id) ?? "";
+          if (!line.includes(`textContent="${text}"`)) lost.push({ id, want: text, got: line.trim() });
         }
         // No cross-timeline change: Main holds only m*, the agent's timeline only a*.
         view = await app.project();
@@ -1285,9 +1469,8 @@ export const VERIFY_FLOWS = [
       fs.cpSync(folder, copy, { recursive: true });
       // Opened in the app from its new place (as Open with does), with the original files gone.
       const opened = await app.invoke("open_project", { bundle: copy });
-      await app.find("editor");
       await sleep(3000);
-      const arr = (await app.project()).media;
+      const arr = ((await app.project()) ?? opened).media;
       const offline = arr.filter((m) => m.status !== "online" || !m.path.startsWith(copy));
       ctx.log(`    copy opened in the app from ${copy}: ${opened.media.length} media, ${offline.length} offline or outside the copy`);
       await goHome(app);
