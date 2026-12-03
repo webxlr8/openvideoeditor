@@ -13,6 +13,7 @@ afterEach(() => {
     window.__oveMock.olderInstall = false;
     window.__oveMock.agentPaused = false;
     window.__oveMock.importDialogPaths = undefined;
+    window.__oveMock.appVersion = undefined;
   }
   resetPreferencesForTests();
 });

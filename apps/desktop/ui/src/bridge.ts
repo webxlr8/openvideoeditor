@@ -202,6 +202,8 @@ export interface MockControl {
   preferencesRecovered?: string | null;
   /** Agent access paused (background mode). */
   agentPaused?: boolean;
+  /** The app version appInfo reports (default "dev": no what's-new slides). */
+  appVersion?: string;
   /** Feedback reports the person saved (report text and screenshot options). */
   savedFeedback?: { report: string; screenshot: ShotOptions | null }[];
   /** What the import dialog picks (default: one 16:9 sample clip). */
@@ -1749,7 +1751,7 @@ function createMock(): {
     ...createConnectorsMock(() => control.connectors, ok, fail, track),
     appInfo: () =>
       ok<AppInfo_Serialize>({
-        version: "dev",
+        version: control.appVersion ?? "dev",
         os: "Browser",
         arch: "web",
         gpuAdapter: null,

@@ -58,7 +58,7 @@ Group 5 is after alpha.3 (CEO decision, 2026-12-03): 5.1 and 5.2 stay open; 8.4 
       prompt.
 - [x] 6.2 Add the MCP `report_problem` draft that opens in the dialog; verify an MCP test that nothing is saved before
       the person acts.
-- [ ] 6.3 Add bundled what's-new slides with `lastSeenVersion` and "Try it" links; verify upgrade shows them once and a
+- [x] 6.3 Add bundled what's-new slides with `lastSeenVersion` and "Try it" links; verify upgrade shows them once and a
       fresh install shows none.
 - [ ] 6.4 Add the local Activity and Usage view from revisions and the cost ledger; verify totals match per-turn costs
       in a test project.

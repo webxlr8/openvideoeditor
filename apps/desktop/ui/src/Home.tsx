@@ -109,6 +109,8 @@ export function Home({
   // Search Projects (⌘F / Ctrl+F by default, Settings → Shortcuts), from the keyboard or the app menu.
   useActionRequest("searchProjects", () => searchRef.current?.focus());
   useActionRequest("openSettings", () => openSettings("shortcuts"));
+  // What's new → "Try it" on background mode.
+  useActionRequest("openSettingsGeneral", () => openSettings("general"));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (keyToAction(e)?.type === "searchProjects") {

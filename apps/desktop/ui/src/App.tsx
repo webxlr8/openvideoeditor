@@ -35,6 +35,7 @@ import { afterImport, markAspectChosen } from "./workspace/Aspect";
 import { SpendCards } from "./spend/SpendCard";
 import { FeedbackQueue } from "./feedback/FeedbackQueue";
 import { FeedbackDialog } from "./Support";
+import { WhatsNewSlides, useWhatsNew } from "./whatsNew/WhatsNewSlides";
 import { TasksButton } from "./tasks/TasksPopover";
 import { EDIT_ACTIONS, type KeyAction, actionFromId, keyToAction } from "./keys";
 import { onMenuAction, requestAction } from "./keymap/actions";
@@ -271,6 +272,10 @@ export function App() {
   const { showWelcome, setChecklistClosed, standAside } = onboarding;
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [sendFeedbackOpen, setSendFeedbackOpen] = useState(false);
+  // What's new after an update, once (workspace modes 6.3); a fresh install (the welcome still due) shows none.
+  const [whatsNew, closeWhatsNew] = useWhatsNew(
+    onboarding.state === null ? null : onboarding.state.welcome === "pending",
+  );
   const help = useMemo<HelpActions>(
     () => ({
       gettingStarted: () => setChecklistClosed(false),
@@ -740,6 +745,9 @@ export function App() {
       <SpendCards />
       {feedbackOpen && (
         <FeedbackQueue onClose={() => setFeedbackOpen(false)} onError={showError} />
+      )}
+      {whatsNew.length > 0 && !onboarding.welcomeOpen && (
+        <WhatsNewSlides slides={whatsNew} onClose={closeWhatsNew} />
       )}
       {sendFeedbackOpen && <FeedbackDialog onClose={() => setSendFeedbackOpen(false)} onError={showError} />}
       {exporting && project && (

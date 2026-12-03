@@ -192,4 +192,17 @@ export type MessageKey =
   | "tray.recent"
   | "tray.recentNone"
   | "tray.tooltip"
-  | "tray.tooltipPaused";
+  | "tray.tooltipPaused"
+  | "whatsNew.back"
+  | "whatsNew.background.text"
+  | "whatsNew.background.title"
+  | "whatsNew.done"
+  | "whatsNew.feedback.text"
+  | "whatsNew.feedback.title"
+  | "whatsNew.fullscreen.text"
+  | "whatsNew.fullscreen.title"
+  | "whatsNew.heading"
+  | "whatsNew.layouts.text"
+  | "whatsNew.layouts.title"
+  | "whatsNew.next"
+  | "whatsNew.tryIt";
