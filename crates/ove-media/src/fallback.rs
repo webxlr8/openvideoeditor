@@ -82,6 +82,22 @@ impl VideoDecoder for FallbackDecoder {
         }
     }
 
+    fn next_frame_from(&mut self, min_end_us: Micros) -> Result<Option<VideoFrame>> {
+        match self.current.next_frame_from(min_end_us) {
+            Ok(f) => {
+                if let Some(f) = &f {
+                    self.last_pts = Some(f.pts_us);
+                }
+                Ok(f)
+            }
+            Err(MediaError::Hardware(reason)) => {
+                self.switch_to_software(reason)?;
+                self.next_frame_from(min_end_us)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     fn seek(&mut self, t_us: Micros) -> Result<()> {
         self.last_pts = None;
         match self.current.seek(t_us) {

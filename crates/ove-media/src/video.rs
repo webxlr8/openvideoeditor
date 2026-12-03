@@ -21,6 +21,13 @@ use crate::util::{Micros, NOPTS, Rational, check_online, open_input, ts_to_us, u
 /// after it in order.
 pub trait VideoDecoder: Send {
     fn next_frame(&mut self) -> Result<Option<VideoFrame>>;
+    /// The next frame whose interval ends after `min_end_us`: frames that end at or before it may be decoded and
+    /// dropped without being converted (a reader that jumped ahead does not pay for the frames it skips). Frames of
+    /// unknown duration are returned, and so is the last frame of the stream when every frame left was skipped.
+    fn next_frame_from(&mut self, min_end_us: Micros) -> Result<Option<VideoFrame>> {
+        let _ = min_end_us;
+        self.next_frame()
+    }
     fn seek(&mut self, t_us: Micros) -> Result<()>;
     fn decode_path(&self) -> DecodePath;
 }
@@ -509,20 +516,35 @@ impl FfmpegVideoDecoder {
 
 impl VideoDecoder for FfmpegVideoDecoder {
     fn next_frame(&mut self) -> Result<Option<VideoFrame>> {
-        if let Some(k) = self.opts.inject_hw_failure_after
-            && self.hw_active
-            && self.frames_out >= k
-        {
-            return Err(MediaError::Hardware(format!("injected failure after {k} frames")));
-        }
+        self.next_frame_from(Micros::MIN)
+    }
+
+    fn next_frame_from(&mut self, min_end_us: Micros) -> Result<Option<VideoFrame>> {
         use crate::stages::{Stage, time};
-        let Some(raw) = time(Stage::Decode, || self.next_raw())? else {
-            return Ok(None);
-        };
-        self.last_pts = Some(raw.pts_us);
-        self.frames_out += 1;
-        // The copy back from a hardware decoder happens in `convert` and is counted as scaling.
-        time(Stage::Scale, || self.convert(raw)).map(Some)
+        // The last frame skipped: returned after all at the end of the stream, where readers hold the last frame.
+        let mut skipped: Option<RawFrame> = None;
+        loop {
+            if let Some(k) = self.opts.inject_hw_failure_after
+                && self.hw_active
+                && self.frames_out >= k
+            {
+                return Err(MediaError::Hardware(format!("injected failure after {k} frames")));
+            }
+            let Some(raw) = time(Stage::Decode, || self.next_raw())? else {
+                return match skipped {
+                    Some(last) => time(Stage::Scale, || self.convert(last)).map(Some),
+                    None => Ok(None),
+                };
+            };
+            self.last_pts = Some(raw.pts_us);
+            self.frames_out += 1;
+            if raw.dur_us > 0 && raw.pts_us.saturating_add(raw.dur_us) <= min_end_us {
+                skipped = Some(raw);
+                continue;
+            }
+            // The copy back from a hardware decoder happens in `convert` and is counted as scaling.
+            return time(Stage::Scale, || self.convert(raw)).map(Some);
+        }
     }
 
     fn seek(&mut self, t_us: Micros) -> Result<()> {

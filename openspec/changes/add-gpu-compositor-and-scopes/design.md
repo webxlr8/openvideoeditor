@@ -84,6 +84,21 @@ tolerance. Otherwise the CPU backend is used and the diagnostics overlay says wh
 `ove render --backend` overrides. A device loss during preview falls back to the CPU and logs it. Export never changes
 backend in the middle of a job.
 
+### D10. Frame pipeline (batch B-PERF, 2026-12-03)
+Preview and export overlap their stages instead of running them one after the other. Every video layer of playback
+and export decodes three frames ahead on its own thread (one-off frames still decode on demand). The GPU backend
+records a frame's passes in one command encoder and submits once; an upload never reuses a texture that commands of
+the unsubmitted batch still use. Export renders on its own thread and hands over frames still being read back
+(`Backend::read_later`); a second thread waits for the pixels and converts them straight from the readback buffer
+(swscale slice threads); the encoder runs on the export's own thread. Pixels are unchanged: the parity harness and
+the export goldens pass as before.
+Alternatives considered: converting Y'CbCr to RGB on the GPU (uploads a third of the bytes, but changes every decoded
+pixel on both backends against the swscale reference); converting the export to Y'CbCr on the GPU (a third of the
+readback, but the GPU and CPU files would differ by more than today); Media Foundation's hardware H.264 path
+(`hw_encoding`; measured: no faster per frame, 14 ms, so not taken and no new encoder path); dropping swscale's
+accurate rounding (about 4× faster conversion, but changes decoded pixels); smaller decode sizes for scaled-down
+layers (changes the look of effects on them).
+
 ## Risks / Trade-offs
 
 - [Driver bugs give wrong pixels on some GPUs] → startup self-test against the CPU reference; automatic CPU fallback;
@@ -92,6 +107,9 @@ backend in the middle of a job.
   diagnostics overlay and the nightly benchmark.
 - [Agents overfit to mean values in inspect_color] → report zones and percentiles; cap suggested op strength; detected
   by the mock-agent loop test (task 1.4).
+- [Frames decoded ahead hold memory during playback: 3 frames per layer, 8 MB each at 1080p] → the idle park and
+  the LRU trim close the decoders and their threads; detected by `tools/idle-memory.py` (it measures after the park)
+  and the frame budget test.
 - [IPC bandwidth for live scopes] → binned u8 arrays at 15 Hz; detected by measured IPC bytes per second in the
   diagnostics overlay.
 
@@ -354,3 +372,73 @@ ones change appearance once, which is the bug fix in fix-render-and-edit-correct
     backend 189.4 s (0.05× realtime), CPU backend 179 s (0.06×); SSIM between the two files 1.00000. The GPU backend
     does not speed the export up, so the time goes elsewhere (decoding, 4K scaling or the H.264 encoder of the LGPL
     build); not profiled here. The speed gate (≥ 1.5× realtime) fails.
+
+### Preview and export performance (Windows, batch B-PERF, 2026-12-03)
+
+- Machine: the Windows 11 worker PC (NVIDIA GeForce RTX 4070, driver 32.0.16.1088; Ryzen 9 5950X, 16 cores). It is
+  a proxy, not a reference machine, so 4.4a and 7.2a stay open whatever the numbers.
+- Project: the one of the app's "gpu compositor" flow (four 1080p30 H.264 layers: a graded base; a half-size layer
+  with tilt-shift; a half-size rotated layer with VHS and an item blur of 4; a full-frame green-screen plate with the
+  chroma key on top).
+- Method: `ove-gpu` `tests/perf_budget.rs` (`cargo test --release -p ove-gpu --test perf_budget -- --ignored
+  --nocapture --test-threads 1`), release build with mimalloc as the shipped binaries. Preview: the timeline renderer
+  at 1080 lines on the GPU (540 on the CPU) renders 300 frames one after another, as the preview's render thread does
+  while the player's queue has room; "per frame" is the time of one `render` call (the overlay's "ms/frame"). Export:
+  10 s at 2160 lines with the "YouTube 4K" preset (H.264 through Media Foundation, AAC). Stage timings come from
+  `ove_media::stages` (also debug `tracing` spans under the target `ove_stage`; in the app, `OVE_STAGE_TIMINGS=1`
+  logs them when playback stops). Work on other threads adds up, so a stage's time per frame can be more than the
+  frame's wall time.
+- Before: commit d12c465 (the stage timings only) built the same way; after: this batch. Run back to back; load: one
+  other worker's rustc and app e2e during "before", that app only during "after".
+
+Preview, four 1080p layers (ms; median / p95 per frame, then the stages as mean per frame):
+
+| | GPU 1080p before | GPU 1080p after | CPU 540p before | CPU 540p after |
+|---|---|---|---|---|
+| per frame (median / p95) | 43.7 / 49.2 | **12.8 / 17.4** | 63.0 / 75.1 | 44.7 / 48.7 |
+| frames per second (back to back) | 22.5 | 76.0 | 15.8 | 22.2 |
+| decode (4 layers, in FFmpeg's threads) | 0.3 | 0.7 | 0.4 | 0.7 |
+| scale to RGBA (4 layers) | 23.5 | 32.5, on the read-ahead threads | 14.5 | 19.7, read-ahead threads |
+| waiting for decoded frames (render thread) | 23.9 | 0.0 | 14.9 | 0.0 |
+| upload (4 layers) | 2.1 | 4.9 | 0 | 0 |
+| composite (incl. waiting for the GPU) | 14.6 | 6.5 (GPU wait 5.1) | 48.3 | 44.9 |
+| readback | 3.8 | 1.7 | 0.1 | 0.1 |
+
+Export, 10 s at 2160 lines (s, then ms per frame):
+
+| | GPU before | GPU after | CPU before | CPU after |
+|---|---|---|---|---|
+| wall time | 38.2 s (0.26×) | **6.05 s (1.65×)** | 125.9 s | 99.2 s |
+| decode (4 layers) | 0.7 | 1.4 | 0.6 | 0.9 |
+| scale to RGBA (4 layers) | 36.3 | 43.5, read-ahead threads | 38.8 | 41.0, read-ahead threads |
+| waiting for decoded frames | 37.1 | 0.4 | 39.6 | 0.4 |
+| upload | 4.2 | 12.4 | 0 | 0 |
+| composite | 42.3 | 4.3 (hand-over only) | 346.6 | 329.8 |
+| readback | 10.6 | 2.5 (wait, on the converter thread) | 4.5 | 0 (shared buffer) |
+| colour conversion | 25.4 | 8.0, converter thread | 22.8 | 5.5, converter thread |
+| encode | 5.4 | 17.2, export thread | 4.7 | 7.6 |
+| SSIM GPU vs CPU file | 0.99660 | 0.99660 | | |
+
+- What cost the time before: on the render thread the four layers were decoded and converted one after another
+  (24 ms a frame at 1080p, 37 ms at 2160p); every new GPU image was a CPU picture of the frame's size uploaded (33 MB
+  at 2160p); every pass was its own submit (about 0.3 ms of CPU each); the blur made a 33/133 MB buffer per call and
+  the readback a mapped buffer per frame; export read back, converted and encoded on the render thread, and the
+  conversion was single-threaded (25 ms at 2160p).
+- What changed (design D10): decoding ahead per layer; RGBA straight into the frame's buffer; one submit per frame;
+  fill pass instead of an uploaded picture; kept readback and blur buffers; export in three stages (render, convert
+  from the readback buffer with slice threads, encode); four slice threads for sources above 1080p. Shader cost was
+  not the problem: back to back, tilt-shift takes 0.39 ms, the chroma key 0.50 ms and the blur 1.4 ms at 1080p
+  (`tests/pass_costs.rs`); the 22 ms and 10.9 ms measured per call before were one submit and wait each.
+- Not taken: Media Foundation's hardware H.264 path (`hw_encoding=1`): measured 14.4 ms per 2160p frame, the same as
+  the software encoder, so no hardware encoder path (and no licence question) was added.
+- The export floor now is the encoder thread (convert 8 ms + encode 17 ms of each 20 ms frame, with the encoder
+  slower while the other stages run: 6 ms alone) and the render thread (12 ms of uploads). Options if a reference
+  machine misses 1.5×: converting to Y'CbCr on the GPU (a third of the readback, no CPU conversion), or uploading
+  Y'CbCr and converting on the GPU (both change pixels against today's files; design D10).
+- Resumed 4K preview (`a_resumed_4k_preview_keeps_up`): a 4K60 clip (libx264 `veryfast`, keyframes every 250
+  frames) in a 30 fps timeline, decoders closed as by the idle park, then 8 s rendered back to back three times. First frame 0.5–1.4 s
+  (decoder open and the seek from the keyframe); then median 9.9–14.4 ms and p95 22–26 ms per frame (before the four
+  slice threads: 27 ms and 46 ms); a player with a 4-frame lead drops none, from 1 s on or before.
+- CPU preview at 540p stays below real time for this project (44.7 ms per frame): its compositing is the CPU
+  effects (tilt-shift, VHS, chroma key, blur), unchanged here. The GPU preview is the default when the self-test
+  passes.

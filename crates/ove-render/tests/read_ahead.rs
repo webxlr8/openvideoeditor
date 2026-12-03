@@ -57,8 +57,10 @@ fn decoding_ahead_gives_the_frames_of_decoding_on_demand() {
     let mut ahead = Renderer::new(None, 180);
     ahead.set_read_ahead(READ_AHEAD_FRAMES);
     let frame = |i: i64| ove_core::time::frame_time(i, 30.0);
-    // In order, a jump back, a jump forward past the window, the second item, past the clip's end, back to 0.
+    // In order, jumps ahead within the forward window (frames skipped without conversion), a jump back, a jump
+    // forward past the window, the second item, past the clip's end, back to 0.
     let mut times: Vec<i64> = (0..20).map(frame).collect();
+    times.extend([frame(40), frame(55), frame(56), frame(57)]);
     times.extend([frame(5), frame(6), frame(7), frame(100), frame(101), frame(59), frame(60), frame(61)]);
     times.extend((150..175).map(frame));
     times.extend([frame(0), frame(1)]);

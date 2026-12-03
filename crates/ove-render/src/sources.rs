@@ -159,6 +159,11 @@ impl Sources {
             }
             e.eof = false;
         }
+        if let Dec::Ahead(w) = dec {
+            // Frames that end before this request are not needed: a reader that jumped ahead (the player catching
+            // up) does not pay for converting the frames it skips.
+            w.skip_before(src_us);
+        }
         loop {
             match next(dec) {
                 Ok(Some(f)) => {
