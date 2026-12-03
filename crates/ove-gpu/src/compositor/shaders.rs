@@ -357,6 +357,25 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 "#;
 
+/// A new image filled with one colour (code values / 255, stored exactly by the 8-bit texture).
+const FILL: &str = r#"
+@group(0) @binding(0) var<uniform> colour: vec4<f32>;
+@group(0) @binding(1) var out_tex: texture_storage_2d<rgba8unorm, write>;
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let dims = textureDimensions(out_tex);
+    if (gid.x >= dims.x || gid.y >= dims.y) {
+        return;
+    }
+    textureStore(out_tex, vec2<i32>(i32(gid.x), i32(gid.y)), colour);
+}
+"#;
+
+pub fn fill() -> String {
+    FILL.to_string()
+}
+
 pub fn draw() -> String {
     format!("{COMMON}{DRAW}")
 }

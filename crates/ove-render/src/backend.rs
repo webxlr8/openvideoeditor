@@ -18,6 +18,45 @@ use crate::color::{Lut, apply_lut};
 use crate::eval::Grade;
 use crate::transitions::TransState;
 
+/// Pixels being read back from a backend ([`Backend::read_later`]): the backend goes on with other work, and the
+/// pixels are waited for when needed, on any thread.
+pub trait PendingRead: Send {
+    /// The image size.
+    fn size(&self) -> (u32, u32);
+    /// Waits for the pixels and gives them to `f` as `h` rows of `stride` bytes (each row starts with `w` RGBA
+    /// pixels; `stride` ≥ 4·`w`). A failed read gives transparent black.
+    fn with_pixels(self: Box<Self>, f: &mut dyn FnMut(&[u8], usize));
+    /// Waits for the pixels as an image.
+    fn into_rgba(self: Box<Self>) -> Rgba {
+        let (w, h) = self.size();
+        let row = w as usize * 4;
+        let mut out = Rgba::new(w, h);
+        self.with_pixels(&mut |data, stride| {
+            for (y, dst) in out.data.chunks_exact_mut(row.max(1)).enumerate().take(h as usize) {
+                if let Some(src) = data.get(y * stride..y * stride + row) {
+                    dst.copy_from_slice(src);
+                }
+            }
+        });
+        out
+    }
+}
+
+/// Pixels that are already in memory.
+pub struct Ready(pub Arc<Rgba>);
+
+impl PendingRead for Ready {
+    fn size(&self) -> (u32, u32) {
+        (self.0.w, self.0.h)
+    }
+    fn with_pixels(self: Box<Self>, f: &mut dyn FnMut(&[u8], usize)) {
+        f(&self.0.data, self.0.w as usize * 4);
+    }
+    fn into_rgba(self: Box<Self>) -> Rgba {
+        Arc::try_unwrap(self.0).unwrap_or_else(|a| (*a).clone())
+    }
+}
+
 /// An image held by a backend. Valid until [`Backend::release`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Tex(pub u32);
@@ -49,6 +88,13 @@ pub trait Backend: Send {
 
     /// Waits until the work handed to the backend so far is done (stage timings; a no-op on the CPU backend).
     fn flush(&mut self) {}
+
+    /// Starts reading `t` back and returns at once; the pixels are waited for through the result, which may move to
+    /// another thread (export converts and encodes one frame while the next is composited). `t` may be released
+    /// right after.
+    fn read_later(&mut self, t: Tex) -> Box<dyn PendingRead> {
+        Box::new(Ready(Arc::new(self.read(t))))
+    }
 
     /// A copy of `t` as a new image.
     fn copy(&mut self, t: Tex) -> Tex {
@@ -240,6 +286,11 @@ impl Backend for CpuBackend {
 
     fn read(&mut self, t: Tex) -> Rgba {
         (**self.img(t)).clone()
+    }
+
+    fn read_later(&mut self, t: Tex) -> Box<dyn PendingRead> {
+        // Shares the buffer: no copy (it is copied only if the image is changed before it is released).
+        Box::new(Ready(self.img(t).clone()))
     }
 
     fn release(&mut self, t: Tex) {

@@ -160,6 +160,8 @@ fn render_loop(
     let mut fell_back = false;
     // Playback reads proxies when the project says so; export and agent frames never do.
     renderer.set_use_proxies(ove_render::proxy::enabled(&doc));
+    // Frames are read in order: every layer decodes ahead on its own thread while this one composites.
+    renderer.set_read_ahead(ove_render::sources::READ_AHEAD_FRAMES);
     let end = doc.duration();
     let fps = doc.fps();
     let mut gen_now = 0u64;

@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use ove_core::model::Document;
 use ove_core::time::Micros;
-use ove_media::{DecoderOptions, FallbackDecoder, HwAccel, OutputFormat, VideoDecoder, VideoFrame};
+use ove_media::{
+    DecodeWorker, DecoderOptions, FallbackDecoder, HwAccel, OutputFormat, VideoDecoder, VideoFrame, WorkerEvent,
+};
 
 use crate::canvas::Rgba;
 
@@ -38,8 +40,17 @@ fn to_rgba(f: VideoFrame) -> Option<Rgba> {
     Some(Rgba { w: f.width, h: f.height, data })
 }
 
+/// A decoder read in the caller's thread, or one decoding ahead on its own thread (see [`Sources::read_ahead`]).
+enum Dec {
+    Inline(FallbackDecoder),
+    Ahead(DecodeWorker),
+}
+
+/// How long a frame decoded ahead is waited for before the source counts as failed for this frame.
+const AHEAD_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 struct Entry {
-    dec: Option<FallbackDecoder>,
+    dec: Option<Dec>,
     /// (pts, end, image) of the frame shown last.
     current: Option<(Micros, Micros, Arc<Rgba>)>,
     image: bool,
@@ -60,6 +71,10 @@ fn close_off_thread(closed: Vec<Entry>) {
     let _ = std::thread::Builder::new().name("close decoders".into()).spawn(move || drop(closed));
 }
 
+/// Frames decoded ahead per video layer in playback and export: enough to absorb a slow frame (a keyframe, a
+/// scene change) without holding many frames (8 MB each at 1080p).
+pub const READ_AHEAD_FRAMES: usize = 3;
+
 /// Cache of open decoders keyed by item and decode height.
 pub struct Sources {
     entries: HashMap<(String, u32), Entry>,
@@ -68,11 +83,29 @@ pub struct Sources {
     /// How far ahead (µs) decoding forward is preferred over seeking.
     pub forward_window: Micros,
     pub hwaccel: HwAccel,
+    /// Frames each video decoder decodes ahead on a thread of its own (0: decode in the caller's thread when a frame
+    /// is asked for). Playback and export read frames in order, so decoding (and the conversion to RGBA) of every
+    /// layer then runs in parallel with each other and with compositing; one-off frames (agents, thumbnails) keep 0
+    /// so they decode nothing they do not show.
+    pub read_ahead: usize,
 }
 
 impl Default for Sources {
     fn default() -> Self {
-        Sources { entries: HashMap::new(), frame: 0, forward_window: 2_000_000, hwaccel: HwAccel::Off }
+        Sources { entries: HashMap::new(), frame: 0, forward_window: 2_000_000, hwaccel: HwAccel::Off, read_ahead: 0 }
+    }
+}
+
+/// The next frame of `dec` (`Ok(None)` at the end of the stream).
+fn next(dec: &mut Dec) -> Result<Option<VideoFrame>, String> {
+    match dec {
+        Dec::Inline(d) => d.next_frame().map_err(|e| e.to_string()),
+        Dec::Ahead(w) => match w.recv_timeout(AHEAD_WAIT) {
+            Some(WorkerEvent::Frame(f)) => Ok(Some(f)),
+            Some(WorkerEvent::Eof) => Ok(None),
+            Some(WorkerEvent::Error(e)) => Err(e.to_string()),
+            None => Err("no frame decoded in time".into()),
+        },
     }
 }
 
@@ -81,6 +114,7 @@ impl Sources {
     pub fn frame(&mut self, key: &str, path: &Path, src_us: Micros, max_h: u32, image: bool) -> Option<Arc<Rgba>> {
         let tick = self.frame;
         let hw = self.hwaccel.clone();
+        let ahead = self.read_ahead;
         let e = self.entries.entry((key.to_string(), max_h)).or_insert_with(|| {
             let opts = DecoderOptions {
                 hwaccel: hw,
@@ -89,7 +123,17 @@ impl Sources {
             };
             let dec = ove_media::open_video(path, opts)
                 .inspect_err(|e| tracing::warn!(path = %path.display(), error = %e, "cannot decode media"))
-                .ok();
+                .ok()
+                .and_then(|d| match (image, ahead) {
+                    (false, n) if n > 0 => match DecodeWorker::spawn(Box::new(d), n) {
+                        Ok(w) => Some(Dec::Ahead(w)),
+                        Err(e) => {
+                            tracing::warn!(error = %e, "cannot decode ahead");
+                            None
+                        }
+                    },
+                    (_, _) => Some(Dec::Inline(d)),
+                });
             Entry { dec, current: None, image, eof: false, fresh: true, used: tick }
         });
         e.used = tick;
@@ -104,13 +148,19 @@ impl Sources {
             || e.current.as_ref().is_some_and(|(pts, _, _)| src_us > *pts && src_us - *pts < self.forward_window);
         e.fresh = false;
         if !forward {
-            if dec.seek(src_us).is_err() {
-                return e.current.as_ref().map(|c| c.2.clone());
+            match dec {
+                Dec::Inline(d) => {
+                    if d.seek(src_us).is_err() {
+                        return e.current.as_ref().map(|c| c.2.clone());
+                    }
+                }
+                // Queued frames are dropped; the next one is the frame at `src_us` (or an error event).
+                Dec::Ahead(w) => w.seek(src_us),
             }
             e.eof = false;
         }
         loop {
-            match dec.next_frame() {
+            match next(dec) {
                 Ok(Some(f)) => {
                     let pts = f.pts_us;
                     let dur = if f.duration_us > 0 { f.duration_us } else { 33_333 };

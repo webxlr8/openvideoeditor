@@ -34,6 +34,10 @@ use ove_render::Renderer;
 use ove_render::export::{ExportSettings, export_with_backend};
 use serde_json::json;
 
+// The shipped binaries use mimalloc (see apps/desktop/src-tauri/src/main.rs); measure with the same allocator.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// Seconds of each clip.
 const CLIP_S: u32 = 14;
 /// Frames rendered for the preview measurement (after a warm-up of [`WARMUP`]).
@@ -95,7 +99,8 @@ fn project(len: f64) -> Document {
         entry: Some(json!({"mediaId": id, "nativePath": p.display().to_string(), "ownedByBundle": false})),
     };
     let item = |id: &str, track: &str, m: &str, extra: serde_json::Value| {
-        let mut it = json!({"id": id, "trackId": track, "type": "video", "startTime": 0, "endTime": len, "mediaItemId": m});
+        let mut it =
+            json!({"id": id, "trackId": track, "type": "video", "startTime": 0, "endTime": len, "mediaItemId": m});
         it.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         Op::AddItem { item: it }
     };
@@ -168,6 +173,8 @@ fn print_stages(title: &str, frames: usize) {
 /// Renders `PREVIEW_FRAMES` frames in order as the timeline preview does; returns (median, p95) ms per frame.
 fn preview(doc: &Document, mut renderer: Renderer, label: &str) -> (f64, f64) {
     let fps = 30.0;
+    // As the app's timeline preview does.
+    renderer.set_read_ahead(ove_render::sources::READ_AHEAD_FRAMES);
     for i in 0..WARMUP {
         renderer.render(doc, ove_core::time::frame_time(i as i64, fps));
     }
@@ -224,7 +231,8 @@ fn export(doc: &Document, backend: Option<Box<dyn ove_render::Backend>>, out: &P
 }
 
 fn hardware(gpu: &GpuBackend) -> bool {
-    !matches!(gpu.adapter().device_type.as_str(), "Cpu" | "VirtualGpu") && std::env::var_os("OVE_GPU_SOFTWARE").is_none()
+    !matches!(gpu.adapter().device_type.as_str(), "Cpu" | "VirtualGpu")
+        && std::env::var_os("OVE_GPU_SOFTWARE").is_none()
 }
 
 #[test]

@@ -20,6 +20,7 @@ wgpu = "30"
 workspace = true
 
 [dev-dependencies]
+mimalloc = { version = "0.1", default-features = false }
 ove-core = { path = "../ove-core" }
 ove-media = { path = "../ove-media" }
 serde_json = "1"

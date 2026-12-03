@@ -337,6 +337,8 @@ pub enum Picture {
     /// 16 bits per channel RGBA, little-endian bytes, for HDR frame sources (BT.2020 primaries, the transfer of the
     /// export's HDR setting already applied).
     Rgba16 { w: u32, h: u32, data: Vec<u8> },
+    /// 8-bit straight-alpha pixels still being read back from the compositing backend.
+    Pending(Box<dyn crate::backend::PendingRead>),
 }
 
 /// A frame source other than a timeline: tests and future HDR sources.
@@ -464,15 +466,43 @@ pub fn export_with_backend(
                 None => None,
             },
         };
-        let mut renderer = match backend {
-            Some(b) => Renderer::with_backend(bundle, p.height, b),
-            None => Renderer::new(bundle, p.height),
-        };
-        used = Some(used.unwrap_or_else(|| format!("{}: the backend the caller chose", renderer.backend_name())));
-        renderer.set_transparent(p.plan.video.as_ref().is_some_and(|v| v.alpha));
-        let mut frame = |t: Micros| Picture::Rgba8(renderer.render(doc, t));
-        let r = run(&p, out, Some(&mut frame), &mut sound, cancel, &mut progress)?;
-        if let Some(why) = renderer.fallback() {
+        let name = backend.as_ref().map(|b| b.name()).unwrap_or("cpu");
+        used = Some(used.unwrap_or_else(|| format!("{name}: the backend the caller chose")));
+        let transparent = p.plan.video.as_ref().is_some_and(|v| v.alpha);
+        // Compositing runs on a thread of its own, a few frames ahead of the colour conversion and the encoder on
+        // this one (at 2160 lines they took 11 ms of every 63 ms frame when they ran one after the other). Frames
+        // come over still being read back: this thread waits for the pixels and converts them straight from the
+        // readback buffer, while the renderer composites the next frame.
+        let (tx, rx) = std::sync::mpsc::sync_channel::<(Micros, Box<dyn crate::backend::PendingRead>)>(RENDER_AHEAD);
+        let times: Vec<Micros> = (0..p.total_frames()).map(|i| frame_time(&p, i)).collect();
+        let (r, fallback) = std::thread::scope(|scope| {
+            let renderer_thread = scope.spawn(move || {
+                let mut renderer = match backend {
+                    Some(b) => Renderer::with_backend(bundle, p.height, b),
+                    None => Renderer::new(bundle, p.height),
+                };
+                renderer.set_transparent(transparent);
+                renderer.set_read_ahead(crate::sources::READ_AHEAD_FRAMES);
+                for t in times {
+                    // The receiver is gone when the export stopped (cancel, error): stop rendering.
+                    if tx.send((t, renderer.render_later(doc, t))).is_err() {
+                        break;
+                    }
+                }
+                renderer.fallback().map(str::to_string)
+            });
+            let mut frame = |t: Micros| match rx.recv() {
+                Ok((at, pending)) if at == t => Picture::Pending(pending),
+                // The renderer stopped early (a panic): an empty picture fails the encoder's size check.
+                _ => Picture::Rgba8(crate::Rgba::new(0, 0)),
+            };
+            let r = run(&p, out, Some(&mut frame), &mut sound, cancel, &mut progress);
+            drop(rx);
+            let fallback = renderer_thread.join().unwrap_or_else(|_| Some("the renderer stopped".into()));
+            (r, fallback)
+        });
+        let r = r?;
+        if let Some(why) = fallback {
             used = Some(format!("cpu: {why}"));
         }
         r
@@ -492,6 +522,14 @@ pub fn export_with_backend(
         });
     }
     Ok(result)
+}
+
+/// Frames the export's renderer may finish ahead of the encoder (32 MB each at 2160 lines).
+const RENDER_AHEAD: usize = 2;
+
+/// The timeline time of output frame `i`.
+fn frame_time(p: &Prepared, i: u64) -> Micros {
+    p.start + (i as i128 * 1_000_000 / p.fps as i128) as Micros
 }
 
 /// The largest gain loudness normalisation applies.
@@ -585,21 +623,53 @@ fn run(
         };
         match frame.as_mut() {
             Some(frame) => {
-                for i in 0..total {
-                    if cancel.load(Ordering::Relaxed) {
-                        return Err(ExportError::Cancelled);
+                // Pictures are converted to the encoder's format on a thread of their own, one frame ahead of the
+                // encoder on this one (at 2160 lines the two took 8 and 15 ms a frame).
+                let converter = sink.converter();
+                std::thread::scope(|scope| -> Result<(), ExportError> {
+                    let (pic_tx, pic_rx) = std::sync::mpsc::sync_channel::<Picture>(1);
+                    let (out_tx, out_rx) = std::sync::mpsc::sync_channel::<Result<Frame, ExportError>>(1);
+                    let (spare_tx, spare_rx) = std::sync::mpsc::channel::<Frame>();
+                    match converter {
+                        Some(mut c) => {
+                            scope.spawn(move || {
+                                for pic in pic_rx {
+                                    let r = c.convert(pic, spare_rx.try_recv().ok());
+                                    if out_tx.send(r).is_err() {
+                                        break;
+                                    }
+                                }
+                            });
+                        }
+                        // No video encoder: nothing converts or encodes the pictures.
+                        None => drop((pic_rx, out_tx, spare_rx)),
                     }
-                    let t: Micros = p.start + (i as i128 * 1_000_000 / p.fps as i128) as Micros;
-                    sink.video(&frame(t), i as i64)?;
-                    let video_end = ((i + 1) as i128 * RATE as i128 / p.fps as i128) as i64;
-                    audio_until(&mut sink, video_end.min(total_samples), false)?;
-                    progress(Progress {
-                        frame: i + 1,
-                        total_frames: total,
-                        fraction: (i + 1) as f64 / total as f64,
-                        encoder: encoder.clone(),
-                    });
-                }
+                    let mut sent = 0u64;
+                    for i in 0..total {
+                        while sent < total && sent <= i + 1 {
+                            if cancel.load(Ordering::Relaxed) {
+                                return Err(ExportError::Cancelled);
+                            }
+                            // Without video (a WAV file) the pictures are not used.
+                            let _ = pic_tx.send(frame(frame_time(p, sent)));
+                            sent += 1;
+                        }
+                        if let Ok(f) = out_rx.recv() {
+                            let f = f?;
+                            sink.encode_video(&f, i as i64)?;
+                            let _ = spare_tx.send(f);
+                        }
+                        let video_end = ((i + 1) as i128 * RATE as i128 / p.fps as i128) as i64;
+                        audio_until(&mut sink, video_end.min(total_samples), false)?;
+                        progress(Progress {
+                            frame: i + 1,
+                            total_frames: total,
+                            fraction: (i + 1) as f64 / total as f64,
+                            encoder: encoder.clone(),
+                        });
+                    }
+                    Ok(())
+                })?;
                 audio_until(&mut sink, total_samples, true)?;
             }
             None => {
@@ -699,9 +769,17 @@ impl Sink {
         }
     }
 
-    fn video(&mut self, pic: &Picture, pts: i64) -> Result<(), ExportError> {
+    /// A converter to the video encoder's format (`None` without video).
+    fn converter(&self) -> Option<Converter> {
         match self {
-            Sink::Ff(m) => m.video_frame(pic, pts),
+            Sink::Ff(m) => m.converter(),
+            Sink::Wav(..) => None,
+        }
+    }
+
+    fn encode_video(&mut self, f: &Frame, pts: i64) -> Result<(), ExportError> {
+        match self {
+            Sink::Ff(m) => m.encode_video(f, pts),
             Sink::Wav(..) => Ok(()),
         }
     }
@@ -730,14 +808,12 @@ impl Sink {
     }
 }
 
-/// The video encoder, its stream, its frame buffer and the RGB → YUV converter.
+/// The video encoder, its stream and a frame with the encoder's picture format and colour tags (the template of
+/// [`Converter`]'s frames).
 struct VideoOut {
     ctx: *mut ffi::AVCodecContext,
     st: *mut ffi::AVStream,
     frame: *mut ffi::AVFrame,
-    sws: *mut ffi::SwsContext,
-    /// The source format `sws` was made for.
-    sws_src: ffi::AVPixelFormat,
     width: u32,
     height: u32,
     encoder: String,
@@ -782,9 +858,6 @@ impl Drop for Muxer {
             ffi::av_packet_free(&mut self.pkt);
             if let Some(v) = self.video.as_mut() {
                 ffi::av_frame_free(&mut v.frame);
-                if !v.sws.is_null() {
-                    ffi::sws_freeContext(v.sws);
-                }
                 ffi::avcodec_free_context(&mut v.ctx);
             }
             if let Some(AudioOut { kind: AudioKind::Encoded { ctx, frame, .. }, .. }) = self.audio.as_mut() {
@@ -802,6 +875,220 @@ impl Drop for Muxer {
 }
 
 const SWS_BILINEAR: i32 = 2;
+
+/// A picture in the encoder's format, owned (freed on drop).
+struct Frame(*mut ffi::AVFrame);
+
+// SAFETY: an AVFrame has no thread affinity; `Frame` owns its reference exclusively and is only used by one thread at
+// a time (moved between the export's converter and encoder threads).
+unsafe impl Send for Frame {}
+
+impl Drop for Frame {
+    fn drop(&mut self) {
+        // SAFETY: `self.0` is null or a frame this value owns; it is freed once.
+        unsafe { ffi::av_frame_free(&mut self.0) };
+    }
+}
+
+/// Converts rendered pictures (8- or 16-bit RGBA) to the encoder's format, on a thread of its own in the export
+/// pipeline (render → convert → encode).
+struct Converter {
+    sws: *mut ffi::SwsContext,
+    /// The source format `sws` was made for.
+    src: ffi::AVPixelFormat,
+    width: u32,
+    height: u32,
+    /// The muxer's frame: format, size and colour tags of the output (read only; it outlives the converter, which
+    /// is dropped before the muxer in `run`).
+    template: *const ffi::AVFrame,
+    /// BT.709 or BT.2020 matrix.
+    matrix: i32,
+}
+
+// SAFETY: the converter owns its swscale context exclusively and only reads the template, which is not changed while
+// the converter lives; neither has thread affinity.
+unsafe impl Send for Converter {}
+
+impl Drop for Converter {
+    fn drop(&mut self) {
+        if !self.sws.is_null() {
+            // SAFETY: made by `threaded_sws` and owned only by this converter.
+            unsafe { ffi::sws_freeContext(self.sws) };
+        }
+    }
+}
+
+impl Converter {
+    /// `pic` in the encoder's format, written into `spare` when it is free (an earlier frame the encoder is done
+    /// with), else into a new frame.
+    fn convert(&mut self, pic: Picture, spare: Option<Frame>) -> Result<Frame, ExportError> {
+        let (w, h) = (self.width, self.height);
+        let bad = || ExportError::Ffmpeg(format!("a rendered frame is not {w}x{h}"));
+        match pic {
+            Picture::Rgba8(img) if img.w == w && img.h == h => {
+                self.pixels(ffi::AVPixelFormat::RGBA, &img.data, w as usize * 4, spare)
+            }
+            Picture::Rgba16 { w: pw, h: ph, data } if pw == w && ph == h => {
+                self.pixels(ffi::AVPixelFormat::RGBA64LE, &data, w as usize * 8, spare)
+            }
+            Picture::Pending(p) if p.size() == (w, h) => {
+                let mut r = Err(bad());
+                let mut spare = spare;
+                p.with_pixels(&mut |data, stride| {
+                    r = self.pixels(ffi::AVPixelFormat::RGBA, data, stride, spare.take())
+                });
+                r
+            }
+            _ => Err(bad()),
+        }
+    }
+
+    /// Converts `h` rows of `stride` bytes in `src_fmt`.
+    fn pixels(
+        &mut self,
+        src_fmt: ffi::AVPixelFormat,
+        data: &[u8],
+        stride: usize,
+        spare: Option<Frame>,
+    ) -> Result<Frame, ExportError> {
+        let (w, h) = (self.width, self.height);
+        if data.len() < stride * h as usize {
+            return Err(ExportError::Ffmpeg(format!("a rendered frame is not {w}x{h}")));
+        }
+        // SAFETY: the converter is (re)made for exactly the `w`×`h` `src_fmt` → output conversion; the output frame
+        // gets buffers of the template's format and size (or is a frame made that way earlier, made writable), and
+        // `data` holds at least `h` rows of `stride` bytes (checked above), which is all the converter reads.
+        unsafe {
+            if self.sws.is_null() || self.src != src_fmt {
+                if !self.sws.is_null() {
+                    ffi::sws_freeContext(self.sws);
+                }
+                let to = ffi::AVPixelFormat((*self.template).format);
+                self.sws = threaded_sws(w, h, src_fmt, to, SWS_BILINEAR);
+                if self.sws.is_null() {
+                    return Err(ExportError::Ffmpeg("no colour converter".into()));
+                }
+                self.src = src_fmt;
+                ffi::sws_setColorspaceDetails(
+                    self.sws,
+                    ffi::sws_getCoefficients(SWS_CS_ITU601),
+                    1,
+                    ffi::sws_getCoefficients(self.matrix),
+                    0,
+                    0,
+                    1 << 16,
+                    1 << 16,
+                );
+            }
+            let out = match spare {
+                Some(f) => {
+                    let r = ffi::av_frame_make_writable(f.0);
+                    if r < 0 {
+                        return Err(err("frame", r));
+                    }
+                    f
+                }
+                None => {
+                    let f = Frame(ffi::av_frame_alloc());
+                    if f.0.is_null() {
+                        return Err(ExportError::Ffmpeg("out of memory".into()));
+                    }
+                    let t = self.template;
+                    (*f.0).format = (*t).format;
+                    (*f.0).width = (*t).width;
+                    (*f.0).height = (*t).height;
+                    (*f.0).colorspace = (*t).colorspace;
+                    (*f.0).color_primaries = (*t).color_primaries;
+                    (*f.0).color_trc = (*t).color_trc;
+                    (*f.0).color_range = (*t).color_range;
+                    let r = ffi::av_frame_get_buffer(f.0, 0);
+                    if r < 0 {
+                        return Err(err("frame buffer", r));
+                    }
+                    f
+                }
+            };
+            let converting = std::time::Instant::now();
+            // The picture as a frame that borrows `data` (a buffer with a no-op free: `data` outlives the call), so
+            // the threaded converter reads it without a copy.
+            let src = Frame(ffi::av_frame_alloc());
+            if src.0.is_null() {
+                return Err(ExportError::Ffmpeg("out of memory".into()));
+            }
+            (*src.0).buf[0] = ffi::av_buffer_create(
+                data.as_ptr().cast_mut(),
+                data.len(),
+                Some(borrowed_free),
+                ptr::null_mut(),
+                ffi::AV_BUFFER_FLAG_READONLY,
+            );
+            if (*src.0).buf[0].is_null() {
+                return Err(ExportError::Ffmpeg("out of memory".into()));
+            }
+            (*src.0).data[0] = data.as_ptr().cast_mut();
+            (*src.0).linesize[0] = stride as i32;
+            (*src.0).width = w as i32;
+            (*src.0).height = h as i32;
+            (*src.0).format = src_fmt.0;
+            let r = ffi::sws_scale_frame(self.sws, out.0, src.0);
+            drop(src);
+            if r < 0 {
+                return Err(err("colour conversion", r));
+            }
+            stages::record(Stage::ColourConvert, converting.elapsed().as_secs_f64() * 1e3);
+            Ok(out)
+        }
+    }
+}
+
+/// The free callback of a buffer that borrows memory it does not own.
+unsafe extern "C" fn borrowed_free(_opaque: *mut libc::c_void, _data: *mut u8) {}
+
+/// A converter from `w`×`h` `from` to the same size in `to` that splits each picture into horizontal slices
+/// converted on several threads (up to 8). Each slice reads the whole source, so the output is the single-threaded
+/// output; at 2160 lines the conversion took 26 ms per frame on one thread. Null when it cannot be made.
+///
+/// # Safety
+/// The returned context is owned by the caller and freed with `sws_freeContext`.
+unsafe fn threaded_sws(
+    w: u32,
+    h: u32,
+    from: ffi::AVPixelFormat,
+    to: ffi::AVPixelFormat,
+    flags: i32,
+) -> *mut ffi::SwsContext {
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, 8) as i64;
+    // SAFETY: `sws_alloc_context` returns null or a context we own; the options set are the context's own (by
+    // name, so the binding's field layout does not matter), and a failed init frees it before returning null.
+    unsafe {
+        let mut c = ffi::sws_alloc_context();
+        if c.is_null() {
+            return c;
+        }
+        let set = |k: &str, v: i64| {
+            let name = CString::new(k).unwrap_or_default();
+            ffi::av_opt_set_int(c.cast(), name.as_ptr(), v, 0)
+        };
+        #[allow(clippy::unnecessary_cast, reason = "C enums are i32 under MSVC and u32 elsewhere")]
+        let ok = [
+            set("srcw", i64::from(w)),
+            set("srch", i64::from(h)),
+            set("src_format", from.0 as i64),
+            set("dstw", i64::from(w)),
+            set("dsth", i64::from(h)),
+            set("dst_format", to.0 as i64),
+            set("sws_flags", i64::from(flags)),
+            set("threads", threads),
+        ]
+        .iter()
+        .all(|r| *r >= 0);
+        if !ok || ffi::sws_init_context(c, ptr::null_mut(), ptr::null_mut()) < 0 {
+            ffi::sws_freeContext(c);
+            c = ptr::null_mut();
+        }
+        c
+    }
+}
 const SWS_CS_ITU709: i32 = 1;
 const SWS_CS_ITU601: i32 = 5;
 const SWS_CS_BT2020: i32 = 9;
@@ -1143,8 +1430,6 @@ impl Muxer {
                 ctx,
                 st: ptr::null_mut(),
                 frame: ptr::null_mut(),
-                sws: ptr::null_mut(),
-                sws_src: ffi::AVPixelFormat::NONE,
                 width: w,
                 height: h,
                 encoder,
@@ -1350,84 +1635,37 @@ impl Muxer {
         }
     }
 
-    /// Encodes one picture of the export's size.
-    fn video_frame(&mut self, pic: &Picture, pts: i64) -> Result<(), ExportError> {
+    /// A converter to this export's picture format (`None` without video).
+    fn converter(&self) -> Option<Converter> {
+        let v = self.video.as_ref()?;
+        Some(Converter {
+            sws: ptr::null_mut(),
+            src: ffi::AVPixelFormat::NONE,
+            width: v.width,
+            height: v.height,
+            template: v.frame,
+            matrix: v.matrix,
+        })
+    }
+
+    /// Encodes one converted picture.
+    fn encode_video(&mut self, f: &Frame, pts: i64) -> Result<(), ExportError> {
         let Some(v) = self.video.as_mut() else { return Ok(()) };
-        let (w, h) = (v.width, v.height);
-        let (src_fmt, data, stride): (ffi::AVPixelFormat, &[u8], usize) = match pic {
-            Picture::Rgba8(img) if img.w == w && img.h == h => (ffi::AVPixelFormat::RGBA, &img.data, w as usize * 4),
-            Picture::Rgba16 { w: pw, h: ph, data } if *pw == w && *ph == h => {
-                (ffi::AVPixelFormat::RGBA64LE, data, w as usize * 8)
-            }
-            _ => return Err(ExportError::Ffmpeg(format!("a rendered frame is not {w}x{h}"))),
-        };
-        if data.len() < stride * h as usize {
-            return Err(ExportError::Ffmpeg(format!("a rendered frame is not {w}x{h}")));
-        }
-        // SAFETY: by the type invariant `frame` has buffers for `w`×`h` in the encoder's format; the converter is
-        // (re)made for exactly the `w`×`h` `src_fmt` → encoder-format conversion, and `data` holds at least `h` rows
-        // of `stride` bytes (checked above), which is all `sws_scale` reads. The encoder takes its own reference to
-        // the frame's data.
-        unsafe {
-            if v.sws.is_null() || v.sws_src != src_fmt {
-                if !v.sws.is_null() {
-                    ffi::sws_freeContext(v.sws);
-                }
-                v.sws = ffi::sws_getContext(
-                    w as i32,
-                    h as i32,
-                    src_fmt,
-                    w as i32,
-                    h as i32,
-                    (*v.ctx).pix_fmt,
-                    SWS_BILINEAR,
-                    ptr::null_mut(),
-                    ptr::null_mut(),
-                    ptr::null(),
-                );
-                if v.sws.is_null() {
-                    return Err(ExportError::Ffmpeg("no colour converter".into()));
-                }
-                v.sws_src = src_fmt;
-                ffi::sws_setColorspaceDetails(
-                    v.sws,
-                    ffi::sws_getCoefficients(SWS_CS_ITU601),
-                    1,
-                    ffi::sws_getCoefficients(v.matrix),
-                    0,
-                    0,
-                    1 << 16,
-                    1 << 16,
-                );
-            }
-            let r = ffi::av_frame_make_writable(v.frame);
-            if r < 0 {
-                return Err(err("frame", r));
-            }
-            let src = [data.as_ptr(), ptr::null(), ptr::null(), ptr::null()];
-            let strides = [stride as i32, 0, 0, 0];
-            let converting = std::time::Instant::now();
-            ffi::sws_scale(
-                v.sws,
-                src.as_ptr(),
-                strides.as_ptr(),
-                0,
-                h as i32,
-                (*v.frame).data.as_ptr(),
-                (*v.frame).linesize.as_ptr(),
-            );
-            stages::record(Stage::ColourConvert, converting.elapsed().as_secs_f64() * 1e3);
-            let encoding = std::time::Instant::now();
-            (*v.frame).pts = pts;
-            let r = ffi::avcodec_send_frame(v.ctx, v.frame);
+        let encoding = std::time::Instant::now();
+        // SAFETY: `f` owns a valid frame of the encoder's size and format (made by `Converter::convert` from this
+        // muxer's template); the encoder takes its own reference to the frame's data. `ctx` and `st` are valid by
+        // the type invariant.
+        let r = unsafe {
+            (*f.0).pts = pts;
+            let r = ffi::avcodec_send_frame(v.ctx, f.0);
             if r < 0 {
                 return Err(err("send video frame", r));
             }
             let (ctx, st) = (v.ctx, v.st);
-            let r = self.drain(ctx, st);
-            stages::record(Stage::Encode, encoding.elapsed().as_secs_f64() * 1e3);
-            r
-        }
+            self.drain(ctx, st)
+        };
+        stages::record(Stage::Encode, encoding.elapsed().as_secs_f64() * 1e3);
+        r
     }
 
     /// `n` stereo sample frames (interleaved floats; missing samples are silence) at sample position `pts`.

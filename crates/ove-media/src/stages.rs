@@ -32,10 +32,12 @@ pub enum Stage {
     /// The time the compositor waited for a decoded frame (decode work running ahead on other threads overlaps
     /// with compositing; this is the part that did not).
     DecodeWait,
+    /// The part of compositing spent waiting for the GPU to finish (counted in `Composite` too).
+    GpuWait,
 }
 
 impl Stage {
-    pub const ALL: [Stage; 9] = [
+    pub const ALL: [Stage; 10] = [
         Stage::Decode,
         Stage::Scale,
         Stage::Upload,
@@ -45,6 +47,7 @@ impl Stage {
         Stage::ColourConvert,
         Stage::Encode,
         Stage::DecodeWait,
+        Stage::GpuWait,
     ];
 
     pub fn name(self) -> &'static str {
@@ -58,6 +61,7 @@ impl Stage {
             Stage::ColourConvert => "colour conversion",
             Stage::Encode => "encode",
             Stage::DecodeWait => "decode wait",
+            Stage::GpuWait => "gpu wait",
         }
     }
 
@@ -165,7 +169,10 @@ pub fn snapshot() -> Vec<(Stage, StageStats)> {
             let mut v: Vec<f64> = samples.get(i).map(|s| s.iter().map(|&x| f64::from(x)).collect()).unwrap_or_default();
             let median_ms = quantile(&mut v, 0.5);
             let p95_ms = quantile(&mut v, 0.95);
-            Some((st, StageStats { count, total_ms: TOTAL_NS[i].load(Ordering::Relaxed) as f64 / 1e6, median_ms, p95_ms }))
+            Some((
+                st,
+                StageStats { count, total_ms: TOTAL_NS[i].load(Ordering::Relaxed) as f64 / 1e6, median_ms, p95_ms },
+            ))
         })
         .collect()
 }

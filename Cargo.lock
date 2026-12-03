@@ -4733,6 +4733,7 @@ name = "ove-gpu"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "mimalloc",
  "ove-core",
  "ove-media",
  "ove-render",

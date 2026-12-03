@@ -467,9 +467,9 @@ impl FfmpegVideoDecoder {
                 return Ok((PixelFormat::Rgba8, vec![plane]));
             }
         }
-        let target = ffi::AVPixelFormat::RGBA;
-        let out = self.sws.convert(frame, src_fmt, target, ow, oh)?;
-        Ok((PixelFormat::Rgba8, pack_planes(&out, target)?))
+        let data = self.sws.convert_rgba(frame, src_fmt, ow, oh)?;
+        let plane = Plane { data, stride: ow as usize * 4, width: ow, height: oh };
+        Ok((PixelFormat::Rgba8, vec![plane]))
     }
 
     fn next_raw(&mut self) -> Result<Option<RawFrame>> {
@@ -722,7 +722,8 @@ impl Sws {
         self.convert_with(src, from, to, out_w, out_h, true)
     }
 
-    fn convert_with(
+    /// The cached context for `src` → `out_w`×`out_h` in `to`, with the colour matrix and range set.
+    fn context(
         &mut self,
         src: &AvFrame,
         from: ffi::AVPixelFormat,
@@ -730,13 +731,12 @@ impl Sws {
         out_w: u32,
         out_h: u32,
         keep_yuv: bool,
-    ) -> Result<AvFrame> {
+    ) -> Result<*mut ffi::SwsContext> {
         let (w, h) = (src.width() as i32, src.height() as i32);
         let (ow, oh) = (out_w as i32, out_h as i32);
         // SAFETY: `sws_getCachedContext` takes ownership of the previous context (reusing or freeing it) and
-        // returns null or a context we own, which replaces it in `self.ctx`. `src` is a valid CPU frame of
-        // `w`×`h` in format `from`, and `out` is allocated by `AvFrame::new` as `ow`×`oh` in `to`, so `sws_scale`
-        // reads and writes only within the planes of the two frames. The coefficient tables are static.
+        // returns null or a context we own, which replaces it in `self.ctx`. `src` is a valid frame (only its
+        // colour fields are read here). The coefficient tables are static.
         unsafe {
             let ctx = ffi::sws_getCachedContext(
                 self.ctx.unwrap_or(ptr::null_mut()),
@@ -776,18 +776,61 @@ impl Sws {
             let (dst_coeffs, dst_full) =
                 if keep_yuv { (coeffs, full) } else { (ffi::sws_getCoefficients(SWS_CS_ITU601), 1) };
             ffi::sws_setColorspaceDetails(ctx, coeffs, full, dst_coeffs, dst_full, 0, 1 << 16, 1 << 16);
-            let mut out = AvFrame::new(to.into(), ow as u32, oh as u32);
+            Ok(ctx)
+        }
+    }
+
+    fn convert_with(
+        &mut self,
+        src: &AvFrame,
+        from: ffi::AVPixelFormat,
+        to: ffi::AVPixelFormat,
+        out_w: u32,
+        out_h: u32,
+        keep_yuv: bool,
+    ) -> Result<AvFrame> {
+        let ctx = self.context(src, from, to, out_w, out_h, keep_yuv)?;
+        let mut out = AvFrame::new(to.into(), out_w, out_h);
+        // SAFETY: `ctx` converts `src`'s size and format to `out_w`×`out_h` in `to` (made just above for exactly
+        // these), and `out` was allocated with that size and format, so `sws_scale` stays inside both frames.
+        unsafe {
+            let sp = src.as_ptr();
             ffi::sws_scale(
                 ctx,
                 (*sp).data.as_ptr() as *const *const u8,
                 (*sp).linesize.as_ptr(),
                 0,
-                h,
+                src.height() as i32,
                 (*out.as_mut_ptr()).data.as_ptr(),
                 (*out.as_mut_ptr()).linesize.as_ptr(),
             );
-            Ok(out)
         }
+        Ok(out)
+    }
+
+    /// `src` as packed RGBA rows (`out_w` × 4 bytes each) written straight into one buffer: no frame of its own and
+    /// no copy after (two 8 MB allocations and a copy per 1080p frame before).
+    fn convert_rgba(&mut self, src: &AvFrame, from: ffi::AVPixelFormat, out_w: u32, out_h: u32) -> Result<Vec<u8>> {
+        let ctx = self.context(src, from, ffi::AVPixelFormat::RGBA, out_w, out_h, false)?;
+        let stride = out_w as usize * 4;
+        let mut data = vec![0u8; stride * out_h as usize];
+        // SAFETY: `ctx` converts `src`'s size and format to `out_w`×`out_h` RGBA; `data` holds `out_h` rows of
+        // `stride` bytes, the single plane `sws_scale` writes.
+        unsafe {
+            let sp = src.as_ptr();
+            let dst = [data.as_mut_ptr(), ptr::null_mut(), ptr::null_mut(), ptr::null_mut()];
+            let lines = [stride as i32, 0, 0, 0];
+            ffi::sws_scale(
+                ctx,
+                (*sp).data.as_ptr() as *const *const u8,
+                (*sp).linesize.as_ptr(),
+                0,
+                src.height() as i32,
+                dst.as_ptr(),
+                lines.as_ptr(),
+            );
+        }
+        Ok(data)
     }
 }
 

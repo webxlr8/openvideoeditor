@@ -32,4 +32,5 @@ pub mod transitions;
 pub use backend::{Backend, CpuBackend, Tex};
 pub use canvas::Rgba;
 pub use export::{ExportError, ExportResult, ExportSettings, Progress, export};
+pub use ove_media::stages;
 pub use render::Renderer;

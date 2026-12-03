@@ -508,8 +508,15 @@ impl Renderer {
             let mut fresh = Sources::default();
             fresh.hwaccel = self.sources.hwaccel.clone();
             fresh.forward_window = self.sources.forward_window;
+            fresh.read_ahead = self.sources.read_ahead;
             self.sources = fresh;
         }
+    }
+
+    /// Frames each video layer decodes ahead on its own thread (playback and export, which read frames in order; see
+    /// [`Sources::read_ahead`]). Decoders opened from now on use it.
+    pub fn set_read_ahead(&mut self, frames: usize) {
+        self.sources.read_ahead = frames;
     }
 
     /// The file a video layer reads: the proxy when proxies are on and it exists, else the original.
@@ -905,7 +912,33 @@ impl Renderer {
         if self.recover() { self.render_once(doc, t_us) } else { out }
     }
 
+    /// Renders the frame at `t_us` and starts reading it back without waiting for it ([`Backend::read_later`]): a
+    /// caller that reads frames in order (export) handles one frame while the backend works on the next.
+    pub fn render_later(&mut self, doc: &Document, t_us: Micros) -> Box<dyn crate::backend::PendingRead> {
+        self.recover();
+        let canvas = self.compose(doc, t_us, false);
+        let pending = self.backend.read_later(canvas);
+        self.backend.release(canvas);
+        // A frame made while the device was lost is not trusted: render it again on the CPU.
+        if self.recover() {
+            return Box::new(crate::backend::Ready(Arc::new(self.render_once(doc, t_us))));
+        }
+        pending
+    }
+
     fn render_once(&mut self, doc: &Document, t_us: Micros) -> Rgba {
+        let canvas = self.compose(doc, t_us, true);
+        let reading = std::time::Instant::now();
+        let out = self.backend.read(canvas);
+        stage_ms(Stage::Readback, reading);
+        self.backend.release(canvas);
+        out
+    }
+
+    /// Draws the frame at `t_us` into a new canvas. With stage timings on, `wait` waits for the backend to finish
+    /// (so the compositing time includes the GPU's); without it the compositing time is the time to hand the work
+    /// over.
+    fn compose(&mut self, doc: &Document, t_us: Micros, wait: bool) -> Tex {
         let started = std::time::Instant::now();
         self.overhead_ms = 0.0;
         let (w, h) = self.size(doc);
@@ -923,15 +956,15 @@ impl Renderer {
             self.backend.opaque(canvas);
         }
         if stages::enabled() {
-            // Wait for the GPU here, so the readback below measures only the copy.
-            self.backend.flush();
+            if wait {
+                // Wait for the GPU here, so the readback after measures only the copy.
+                let waiting = std::time::Instant::now();
+                self.backend.flush();
+                stage_ms(Stage::GpuWait, waiting);
+            }
             stages::record(Stage::Composite, started.elapsed().as_secs_f64() * 1e3 - self.overhead_ms);
         }
-        let reading = std::time::Instant::now();
-        let out = self.backend.read(canvas);
-        stage_ms(Stage::Readback, reading);
-        self.backend.release(canvas);
-        out
+        canvas
     }
 }
 
