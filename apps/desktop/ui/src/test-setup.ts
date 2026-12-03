@@ -14,6 +14,7 @@ afterEach(() => {
     window.__oveMock.agentPaused = false;
     window.__oveMock.importDialogPaths = undefined;
     window.__oveMock.appVersion = undefined;
+    window.__oveMock.activityUsage = undefined;
   }
   resetPreferencesForTests();
 });

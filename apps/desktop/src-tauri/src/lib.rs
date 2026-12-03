@@ -57,6 +57,7 @@ pub mod timeline;
 pub mod timelines;
 pub mod transcript;
 pub mod transport;
+pub mod usage_view;
 pub mod versions;
 pub mod viewer;
 pub mod voice_clone;
@@ -327,6 +328,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             feedback_shot::feedback_preview,
             feedback_shot::feedback_save,
             feedback_shot::feedback_discard,
+            // Settings → Activity and usage (add-workspace-modes-and-background-access 6.4).
+            usage_view::activity_usage,
             keep_running::set_agent_access,
             sample::create_sample_project,
             // Settings → Storage: local machine-learning models (add-model-runtime).

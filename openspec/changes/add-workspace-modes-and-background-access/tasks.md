@@ -60,9 +60,9 @@ Group 5 is after alpha.3 (CEO decision, 2026-12-03): 5.1 and 5.2 stay open; 8.4 
       the person acts.
 - [x] 6.3 Add bundled what's-new slides with `lastSeenVersion` and "Try it" links; verify upgrade shows them once and a
       fresh install shows none.
-- [ ] 6.4 Add the local Activity and Usage view from revisions and the cost ledger; verify totals match per-turn costs
+- [x] 6.4 Add the local Activity and Usage view from revisions and the cost ledger; verify totals match per-turn costs
       in a test project.
-- [ ] 6.5 Add the Settings → Storage pane frame that lists entries registered by other changes; verify a UI test with a
+- [x] 6.5 Add the Settings → Storage pane frame that lists entries registered by other changes; verify a UI test with a
       stub entry.
 
 ## 7. Light theme

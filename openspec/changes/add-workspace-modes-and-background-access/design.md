@@ -192,3 +192,25 @@ document change.
   16:9 project succeeds, keeps 16:9 and returns `aspectMismatch {project: "16:9", clip: "9:16", file}`; a second
   picture clip and a same-shape clip return none; the MCP `add_media` result carries the same `aspectMismatch` and
   its text says the project stays 16:9. Tool goldens regenerated (the `add_media` description names the hint).
+
+### Group 6: feedback, what's new, activity (2026-12-03, Windows 11)
+
+- 6.1a: `feedback_shot.rs`: the window is captured with WebView2 `CapturePreview` (PNG of the web view only: no OS
+  screen-recording permission, no other app). On Windows the viewer is a canvas in the web view (stream backend), so
+  the frame is in the snapshot without compositing; compositing a native viewer layer is the macOS half (6.1b).
+  `cargo test -p ove-desktop --lib feedback_shot`: 2 passed (with the default options the viewer region's
+  neighbour difference drops below a tenth of the panels', which stay byte-identical; crop keeps the chosen part;
+  the saved folder holds report.txt and screenshot.png). `FeedbackShot.test.tsx`: off by default and text-only save
+  with no fetch, no page opened; on: capture, blur on by default, crop by drag, saved with the viewer rectangle. The
+  real-app capture is checked in the integration run (8.x).
+- 6.2: agents keep drafting with `send_feedback` (unify-agent-tool-layer); the drafts now appear in Send feedback to
+  use. `mcp_feedback.rs` checks that an MCP draft makes no network connection and saves no report folder;
+  `FeedbackShot.test.tsx` that a draft shown in the dialog saves nothing until Save report.
+- 6.3: `WhatsNew.test.tsx`, 5 passed: shown at the first start after an update (0.0.9 to 0.1.0) and not at the second;
+  nothing on a fresh install, which records the version; a pre-release uses its release's slides; no fetch. Slides
+  are text only (no images) for 0.1.0.
+- 6.4: `usage_view.rs` test: revisions grouped as You, the MCP client by name, an unnamed MCP agent, the assistant and
+  a generation; per-chat cost 0.20 and 0.30 and the total 0.50 equal the turns' own costs (3 turns, 350 input
+  tokens). `Activity.test.tsx`: the groups with counts and the agent's name, spend per chat and the total.
+- 6.5: `storage/StoragePane.tsx` lists entries other changes register (models, derived data); `Activity.test.tsx`
+  registers a stub entry and sees it in order.

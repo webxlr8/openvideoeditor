@@ -7,6 +7,7 @@ import * as generated from "./bindings";
 import fxCatalogJson from "./fx-catalog.json?raw";
 import { fire } from "./notify";
 import type {
+  ActivityUsageView_Serialize,
   ShotOptions_Deserialize as ShotOptions,
   AgentActivity_Serialize,
   MentionChip,
@@ -202,6 +203,8 @@ export interface MockControl {
   preferencesRecovered?: string | null;
   /** Agent access paused (background mode). */
   agentPaused?: boolean;
+  /** What Settings → Activity and usage shows. */
+  activityUsage?: ActivityUsageView_Serialize;
   /** The app version appInfo reports (default "dev": no what's-new slides). */
   appVersion?: string;
   /** Feedback reports the person saved (report text and screenshot options). */
@@ -2815,6 +2818,16 @@ function createMock(): {
       return ok(`/mock/feedback/reports/report-${control.savedFeedback.length}`);
     },
     feedbackDiscard: () => ok(null),
+    // Settings → Activity and usage (usage_view.rs): set `control.activityUsage` to show data.
+    activityUsage: () =>
+      ok(
+        control.activityUsage ?? {
+          project: null,
+          groups: [],
+          chats: [],
+          total: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0, turns: 0 },
+        },
+      ),
     saveFeedbackDraft: (id: string, summary: string) => {
       track(`saveFeedbackDraft:${id}`);
       const d = control.feedbackDrafts.find((x) => x.id === id);

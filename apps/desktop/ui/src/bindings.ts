@@ -446,6 +446,8 @@ export const commands = {
 	feedbackSave: (report: string, screenshot: ShotOptions_Deserialize | null) => typedError<string, AppError>(__TAURI_INVOKE("feedback_save", { report, screenshot })),
 	/**  The dialog closed: the snapshot is dropped. */
 	feedbackDiscard: () => typedError<null, AppError>(__TAURI_INVOKE("feedback_discard")),
+	/**  The open project's activity and usage. */
+	activityUsage: () => typedError<ActivityUsageView_Serialize, AppError>(__TAURI_INVOKE("activity_usage")),
 	/**  Pauses or resumes agent access from the editor. */
 	setAgentAccess: (paused: boolean) => typedError<AgentAccess_Serialize, AppError>(__TAURI_INVOKE("set_agent_access", { paused })),
 	/**  "Try the sample": copies the sample project into the library and opens it in the editor. */
@@ -588,6 +590,37 @@ export const events = {
 };
 
 /* Types */
+/**  Revisions made by one kind of author. */
+export type ActivityGroup = {
+	/**  `user`, `assistant`, `cli`, `mcp`, `template` or `generation`. */
+	kind: string,
+	/**  "You", "Assistant", the agent's client name, … */
+	name: string,
+	revisions: number,
+	/**  The latest of them, ms since the epoch. */
+	lastAt: number | null,
+};
+
+export type ActivityUsageView = ActivityUsageView_Serialize | ActivityUsageView_Deserialize;
+
+export type ActivityUsageView_Deserialize = {
+	/**  The open project's name; none: no project is open. */
+	project?: string | null,
+	groups: ActivityGroup[],
+	chats: ChatSpendView[],
+	/**  Every chat of the project together. */
+	total: SpendView,
+};
+
+export type ActivityUsageView_Serialize = {
+	/**  The open project's name; none: no project is open. */
+	project: string | null,
+	groups: ActivityGroup[],
+	chats: ChatSpendView[],
+	/**  Every chat of the project together. */
+	total: SpendView,
+};
+
 /**  The state of agent access, for the editor. */
 export type AgentAccess = AgentAccess_Serialize | AgentAccess_Deserialize;
 
@@ -1068,6 +1101,13 @@ export type ChatItem_Serialize = {
 	review: TurnReview | null,
 	/**  role `user`: what the message mentioned (items, ranges, media, skills). */
 	mentions: MentionChip[],
+};
+
+/**  The spend of one chat. */
+export type ChatSpendView = {
+	id: string,
+	title: string,
+	spend: SpendView,
 };
 
 export type ChatSummaryView = {
