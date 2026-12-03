@@ -7,18 +7,13 @@ import { commands } from "./bridge";
 import { copyText } from "./clipboard";
 import { Icon } from "./icons";
 import { fire, logError, runCommand } from "./notify";
+import { getPreferences } from "./prefs/store";
 import { RELEASE_NOTES } from "./releaseNotes";
 import "./support.css";
 
-/** Settings → Privacy: whether the person agreed to put crash reports in feedback. */
-export const CRASH_OPT_IN_KEY = "ove.crashReports";
-
+/** Settings → Privacy: whether the person agreed to put crash reports in feedback (the preferences file). */
 export function crashReportsOptedIn(): boolean {
-  try {
-    return localStorage.getItem(CRASH_OPT_IN_KEY) === "on";
-  } catch {
-    return false;
-  }
+  return getPreferences().crashReports;
 }
 
 /** The text "Copy report" puts on the clipboard. */

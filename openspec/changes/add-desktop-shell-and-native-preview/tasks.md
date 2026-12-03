@@ -26,6 +26,7 @@
       formats in specs/media-playback, VideoToolbox / D3D11VA enabled) producing shared libraries for both targets; CI
       fails if configure output contains `--enable-gpl` or a nonfree component; verify `ffmpeg -buildconf` output is
       stored as a CI artefact and the libraries' total size is recorded.
+
 ## 2. Media decode core (headless)
 
 - [ ] 2.1 Build the real-media test matrix: list of files (ProRes 422 Proxy/LT/HQ/4444, DNxHR HQ in MXF, H.264 4K60,
@@ -66,6 +67,7 @@
 - [ ] 3.3b (macOS) Implement `ove-bench` (headless playback + 100 random seeks, JSON metrics: decode path, presented/dropped
       frames, A/V offset stats, seek p50/p95, peak memory); verify it runs on every matrix file on both CI OSes and
       writes valid JSON against a checked-in schema.
+
 ## 4. Desktop shell and bridge
 
 - [x] 4.1a (Windows) Scaffold the Tauri 2 app with React 19 + TypeScript + Vite UI; dark window, macOS hidden-inset title bar,
@@ -92,6 +94,7 @@
 - [x] 4.5a (Windows) Measure cold start to interactive UI; verify ≤ 1.5 s on both reference machines (record in Results).
       Verified: cold start in design.md, Results (Windows 11, owner's machine) (2026-11-28 and batch B8a).
 - [ ] 4.5b (macOS) Measure cold start to interactive UI; verify ≤ 1.5 s on both reference machines (record in Results).
+
 ## 5. Native viewer (R1 gate)
 
 - [x] 5.1 Implement `ove-gpu`: device creation, surface management, NV12/P010/RGBA frame upload (zero-copy import where
@@ -124,6 +127,7 @@
 - [ ] 5.4b (macOS) Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar,
       timecode entry, loop) and the diagnostics overlay; verify every media-playback transport scenario in the built app
       on both OSes.
+
 ## 6. Gate evaluation (integration)
 
 - [ ] 6.1a (Windows) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the
@@ -134,7 +138,11 @@
 - [ ] 6.1b (macOS) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the
       UI idle and with a panel animating; record all numbers in design.md Results and compare to the
       media-playback performance requirement.
-- [ ] 6.2 Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
+- [x] 6.2a (Windows) Measure the release build installer size and idle RAM with one file open on both OSes; record in
+      Results. Windows half: measured on the reference PC 2026-12-03 (design.md Results, "Idle memory budget");
+      checked in CI by `tools/idle-memory.py` (release workflow, real-Windows job).
+- [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in
+      Results.
 - [x] 6.3a (Windows) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the
       owner for sign-off before changes 5–7 start.
       Done: the gate decision record for Windows is in design.md ("Gate decision (task 6.3a)"). Owner sign-off

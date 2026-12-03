@@ -59,7 +59,8 @@ fn backends() -> wgpu::Backends {
     }
 }
 
-/// Instance + adapter + device + queue, with a device-lost flag.
+/// Instance + adapter + device + queue, with a device-lost flag. Clones use the same device.
+#[derive(Clone)]
 pub struct GpuContext {
     pub instance: wgpu::Instance,
     pub adapter: wgpu::Adapter,
@@ -70,6 +71,23 @@ pub struct GpuContext {
     options: GpuOptions,
     /// Increments every time the device is recreated.
     pub generation: u64,
+    /// Set on contexts from [`GpuContext::shared`]: keeps the shared device in its slot while this context lives.
+    shared: Option<Arc<SharedDevice>>,
+}
+
+/// The device [`GpuContext::shared`] hands out. It lives while any context holding it lives.
+struct SharedDevice(GpuContext);
+
+/// The shared device, if one is alive.
+fn shared_slot() -> &'static std::sync::Mutex<std::sync::Weak<SharedDevice>> {
+    static SLOT: std::sync::OnceLock<std::sync::Mutex<std::sync::Weak<SharedDevice>>> = std::sync::OnceLock::new();
+    SLOT.get_or_init(Default::default)
+}
+
+impl SharedDevice {
+    fn hand_out(self: &Arc<Self>) -> GpuContext {
+        GpuContext { shared: Some(self.clone()), ..self.0.clone() }
+    }
 }
 
 /// A hardware adapter (high performance), else the software one when `options` allow it.
@@ -113,6 +131,24 @@ impl GpuContext {
         Self::with_instance(instance, None, options, 0)
     }
 
+    /// The process's shared GPU device (a hardware adapter first, else the software one), opened on first use. The
+    /// viewer and the compositor use it together: on Windows each D3D12 device costs about 100 MB of working set, so
+    /// a second one for the same adapter is waste. The device closes when the last context using it is dropped, and
+    /// a lost device is replaced on the next call.
+    pub fn shared() -> Result<Self, GpuError> {
+        let mut slot = shared_slot().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let ctx = match slot.upgrade() {
+            Some(s) if !s.0.is_lost() => return Ok(s.hand_out()),
+            // A lost device still in use: its replacement keeps the instance (the viewer's surface stays valid) and
+            // the next generation (so the other user's `recreate` takes it instead of opening a third device).
+            Some(s) => s.0.recreate_unshared(None)?,
+            None => GpuContext::new(GpuOptions { allow_software: true })?,
+        };
+        let s = Arc::new(SharedDevice(ctx));
+        *slot = Arc::downgrade(&s);
+        Ok(s.hand_out())
+    }
+
     /// Opens the software adapter only (WARP on Windows, lavapipe on Linux): CI-like runs and parity checks on
     /// machines without a usable GPU.
     pub fn software() -> Result<Self, GpuError> {
@@ -151,6 +187,11 @@ impl GpuContext {
             label: Some("ove-viewer"),
             required_features: wgpu::Features::empty(),
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+            // wgpu's default (`Performance`) suballocates from 128–256 MB device blocks and 64–128 MB host blocks;
+            // on Windows the host blocks (upload and readback heaps) are resident process memory. `MemoryUsage`
+            // uses 8–64 MB and 4–32 MB blocks: the app's idle memory with a clip open fell 524 → 245 MB (one device
+            // each for viewer and compositor) on an RTX 4070, with no dropped frames.
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
             ..Default::default()
         }))
         .map_err(|e| GpuError::Device(e.to_string()))?;
@@ -169,7 +210,7 @@ impl GpuContext {
             });
         }
         device.on_uncaptured_error(Arc::new(|e| tracing::error!(error = %e, "uncaptured GPU error")));
-        Ok(GpuContext { instance, adapter, device, queue, lost, lost_reason, options, generation })
+        Ok(GpuContext { instance, adapter, device, queue, lost, lost_reason, options, generation, shared: None })
     }
 
     pub fn summary(&self) -> AdapterSummary {
@@ -207,8 +248,25 @@ impl GpuContext {
         self.lost.store(true, Ordering::SeqCst);
     }
 
-    /// Recreates adapter and device on the same instance (so existing surfaces stay valid).
+    /// Recreates adapter and device on the same instance (so existing surfaces stay valid). A shared context replaces
+    /// the shared device, unless another user of it already has.
     pub fn recreate(&self, surface: Option<&wgpu::Surface<'_>>) -> Result<GpuContext, GpuError> {
+        if self.shared.is_none() {
+            return self.recreate_unshared(surface);
+        }
+        let mut slot = shared_slot().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(s) = slot.upgrade()
+            && !s.0.is_lost()
+            && s.0.generation > self.generation
+        {
+            return Ok(s.hand_out());
+        }
+        let s = Arc::new(SharedDevice(self.recreate_unshared(surface)?));
+        *slot = Arc::downgrade(&s);
+        Ok(s.hand_out())
+    }
+
+    fn recreate_unshared(&self, surface: Option<&wgpu::Surface<'_>>) -> Result<GpuContext, GpuError> {
         GpuContext::with_instance(self.instance.clone(), surface, self.options.clone(), self.generation + 1)
     }
 }

@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **406 done**, **216 open**.
+Tasks across all changes: **428 done**, **201 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -74,7 +74,7 @@ Tasks across all changes: **406 done**, **216 open**.
 | 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 16 | 4 |
 | ✅ | Captions | `add-captions` | 5 | 0 |
 | ⬜ | Color management and subject mattes | `add-color-management-and-subject-mattes` | 0 | 19 |
-| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 17 | 20 |
+| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 18 | 20 |
 | 🟡 | Distribution | `add-distribution` | 3 | 2 |
 | 🟡 | Edit planners and links | `add-edit-planners-and-links` | 20 | 3 |
 | ✅ | Effects and color | `add-effects-and-color` | 5 | 0 |
@@ -83,10 +83,10 @@ Tasks across all changes: **406 done**, **216 open**.
 | 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 18 | 2 |
 | 🟡 | Model runtime | `add-model-runtime` | 14 | 5 |
 | ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
-| ⬜ | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 0 | 27 |
+| 🟡 | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 19 | 12 |
 | 🟡 | Project document | `add-project-document` | 11 | 9 |
 | 🟡 | Semantic media search | `add-semantic-media-search` | 12 | 6 |
-| 🟡 | Settings and templates | `add-settings-and-templates` | 2 | 2 |
+| 🟡 | Settings and templates | `add-settings-and-templates` | 4 | 2 |
 | 🟡 | Speakers and caption tools | `add-speakers-and-caption-tools` | 12 | 4 |
 | ✅ | Text animations and fonts | `add-text-animations-and-fonts` | 3 | 0 |
 | 🟡 | Timeline projection | `add-timeline-projection` | 13 | 8 |
@@ -189,7 +189,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 5.4b (macOS) Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar, timecode entry, loop) and the diagnostics overlay; verify every media-playback …
 - [ ] 6.1a (Windows) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md …
 - [ ] 6.1b (macOS) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md Results …
-- [ ] 6.2 Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
+- [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
 - [ ] 6.3b (macOS) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start.
 
 #### Distribution (`add-distribution`)
@@ -233,14 +233,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Preferences i18n and keymaps (`add-preferences-i18n-and-keymaps`)
 
-- [ ] 1.1 Add the native preferences file (atomic write, change events, invalid-file fallback with a kept copy); verify unit tests for write, reload, corrupt input and concurrent writes.
-- [ ] 1.2 Move web-storage shortcut and crash opt-in keys into the file on first start and delete the old keys; verify a migration test with valid, missing and corrupt old values.
-- [ ] 1.3 Expose preferences to the UI through typed commands and a subscription; verify a UI test that a change made in one window appears in another.
-- [ ] 2.1 Add the typed `t()` hook with ICU plural and select support and the generated key union; verify `tsc` fails on an unknown key and unit tests cover plural rules for en, pl and ar.
-- [ ] 2.2 Load the same locale files in the native shell with `{name}` substitution, and rebuild native menus on language change; verify a native unit test and a check that the menu labels change without …
-- [ ] 2.3 Translate errors by code with English fallback; verify a test for a translated code and an untranslated code.
-- [ ] 2.4 Add the "reply in the interface language" hint to assistant requests; verify an agent test with a mock model inspects the request.
-- [ ] 2.5 Document how to add strings and locales in `docs/`; verify the documented commands run in CI.
+- [ ] 2.2b (macOS) Load the same locale files in the native shell with `{name}` substitution, and rebuild the app menu (native on macOS, in-window on Windows) on language change; verify a native unit test …
 - [ ] 3.1 Write `scripts/i18n-check.mjs` (missing, unused, placeholder parity, plural ban in native keys, ban on translation calls in agent crates and MCP descriptions); verify fixture tests for each …
 - [ ] 3.2 Generate the expanded and mirrored pseudo-locales in development builds only; verify the release build's language list has no pseudo-locale.
 - [ ] 3.3 Add a projection byte-identity test across two interface languages; verify it passes.
@@ -248,18 +241,10 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 4.2 Move CSS to logical properties and set `dir` from the locale, with left-to-right islands for timeline, ruler, waveforms, timecodes and transport; verify `ar-XB` screenshots and a UI test that …
 - [ ] 5.1 Add es, pt-BR, de, fr, ja, zh-Hans and ar translations and record the reviewer per locale; verify the string check reports zero missing keys and zero placeholder mismatches.
 - [ ] 5.2 Fix overflow found in de and ja screenshots; verify the overflow check passes on fixed-width controls.
-- [ ] 6.1 Build the action registry with the 27 reference actions and platform `mod` mapping; verify unit tests per action default and a test that each default chord triggers its action.
-- [ ] 6.2 Add the 5 presets, the reserved-chord table per OS and "Reset to preset"; verify unit tests for each preset's listed overrides and for refusal of reserved chords.
-- [ ] 6.3 Build Settings → Shortcuts (search, rebind, conflict swap or cancel, reset per action, import and export); verify UI tests for conflict, reserved chord, invalid file and a macOS-to-Windows round …
-- [ ] 6.4 Generate native menu accelerators and the overlay from the keymap; verify a test that a rebind updates both.
-- [ ] 6.5 Match letter keys by physical position on non-Latin layouts; verify a unit test with Cyrillic key events.
-- [ ] 6.6 Document actions and presets in `docs/`; verify the doc list matches the registry in a CI check.
-- [ ] 7.1 Replace hex colour literals with tokens; verify a lint that finds no hex literal outside the token file and an unchanged dark-theme screenshot.
-- [ ] 7.2 Add per-kind clip colour tokens, the colour-blind-safe preset and contrast-based label colour; verify an axe contrast check passes for every preset and a test that colours persist after restart.
-- [ ] 7.3 Add Settings → General (language, notifications) and Settings → Appearance (clip colours); verify UI tests.
+- [ ] 6.4b (macOS) Generate the app menu accelerators (native on macOS, in-window on Windows) and the overlay from the keymap; verify a test that a rebind updates both.
 - [ ] 8.1 In the built app on macOS and Windows: switch between en, de, ja and ar with a project open; verify panels, dialogs, menus and the tray strings change without restart and the timeline stays left …
-- [ ] 8.2 In the built app on macOS and Windows: apply each preset and press split, export and fullscreen; verify each triggers and no OS shortcut is captured.
-- [ ] 8.3 Measure cold start to Home with the localization runtime loaded on both reference machines; verify it stays ≤ 1.5 s and record the number in design.md Results.
+- [ ] 8.2b (macOS) In the built app on macOS and Windows: apply each preset and press split, export and fullscreen; verify each triggers and no OS shortcut is captured.
+- [ ] 8.3b (macOS) Measure cold start to Home with the localization runtime loaded on both reference machines; verify it stays ≤ 1.5 s and record the number in design.md Results.
 
 #### Project document (`add-project-document`)
 
@@ -284,8 +269,8 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Settings and templates (`add-settings-and-templates`)
 
-- [ ] 1.3 Choosing another library folder from Settings (environment variable today).
-- [ ] 1.4 Installing the command line into PATH from Settings.
+- [ ] 1.3b (macOS) Choosing another library folder from Settings (environment variable today).
+- [ ] 1.4b (macOS) Installing the command line into PATH from Settings.
 
 #### Speakers and caption tools (`add-speakers-and-caption-tools`)
 

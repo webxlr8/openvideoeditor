@@ -33,6 +33,7 @@ import {
 } from "./FxControls";
 import { Icon } from "./icons";
 import { fire } from "./notify";
+import { shortcutOf } from "./keymap/live";
 import { CodeTab, FontPicker } from "./Motion";
 
 type Tab =
@@ -430,7 +431,7 @@ export function Inspector({
         </button>
         <button
           className="icon-btn"
-          title="Duplicate (D)"
+          title={`Duplicate (${shortcutOf("duplicate")})`}
           data-testid="insp-duplicate"
           onClick={() => onEdit(commands.duplicateItems([item.id]))}
         >

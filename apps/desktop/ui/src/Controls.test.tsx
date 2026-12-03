@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProjectSummary_Serialize } from "./bindings";
 import { App } from "./App";
 import { CHIPS, Home, matchProjects } from "./Home";
-import { setBinding } from "./keys";
+import { rebindAction } from "./keymap/live";
 import { COMING_LATER, ContextMenu } from "./Menu";
 import { Shortcuts } from "./Shortcuts";
 
@@ -59,10 +59,10 @@ describe("Home", () => {
     );
   });
 
-  it("searches projects by name, and ⌘K / Ctrl+K focuses the search", () => {
+  it("searches projects by name, and ⌘F / Ctrl+F focuses the search", () => {
     home([summary("Lisbon trip"), summary("Launch video"), summary("Interview")]);
     const search = screen.getByTestId<HTMLInputElement>("home-search");
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
     expect(document.activeElement).toBe(search);
     fireEvent.change(search, { target: { value: "l" } });
     expect(screen.getByTestId("projects-page")).toBeTruthy();
@@ -152,23 +152,21 @@ describe("menus", () => {
 
 describe("shortcut list", () => {
   it("shows the keys as they are bound now", () => {
-    setBinding("split", "g");
-    setBinding("zoomIn", "]");
+    rebindAction("split", { key: "g" });
+    rebindAction("zoomIn", { key: "]" }, { swap: true });
     render(<Shortcuts onClose={() => {}} />);
     const row = (what: string) =>
       screen.getByText(what).closest(".shortcut-row")?.querySelector("kbd")
         ?.textContent;
     expect(row("Split the selected clip at the playhead")).toBe("G");
     expect(row("Zoom in / out")).toBe("] / −");
-    expect(row("Duplicate selection")).toBe("D");
+    expect(row("Duplicate selection")).toBe("Ctrl+D");
     expect(row("Reverse, pause, forward (repeat for 2×)")).toBe("J / K / L");
-    setBinding("split", null);
-    setBinding("zoomIn", null);
   });
 });
 
 describe("settings shortcuts", () => {
-  it("only offers Reset all when a key was changed", async () => {
+  it("only offers Reset to preset when a key was changed", async () => {
     render(<App />);
     fireEvent.click(screen.getByTestId("nav-settings"));
     fireEvent.click(await screen.findByTestId("set-shortcuts"));
@@ -179,6 +177,6 @@ describe("settings shortcuts", () => {
     await waitFor(() => expect(reset.disabled).toBe(false));
     fireEvent.click(reset);
     expect(reset.disabled).toBe(true);
-    expect(screen.getByTestId("bind-split").textContent).toBe("S");
+    expect(screen.getByTestId("bind-split").textContent).toBe("B");
   });
 });

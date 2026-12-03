@@ -74,14 +74,14 @@
   gap: 8px;
 }
 .cap-result.ok {
-  color: #8fd19e;
+  color: var(--state-ok-7);
 }
 .cap-result.err {
-  color: #f08c8c;
+  color: var(--state-danger-11);
 }
 .cap-preview {
   height: 78px;
-  background: linear-gradient(160deg, #2b3340, #15181f 70%);
+  background: linear-gradient(160deg, var(--decor-15), var(--decor-4) 70%);
 }
 .cap-preview[data-pos="bottom"] {
   align-items: end;
@@ -103,7 +103,7 @@
 .cap-styles .preset-label em.cap-style-caveat {
   font-size: 10px;
   line-height: 1.2;
-  color: #d9b26a;
+  color: var(--state-warn-7);
 }
 .cap-transcript {
   display: flex;
@@ -155,7 +155,7 @@
 .insp-caption-preview {
   height: 70px;
   border-radius: 8px;
-  background: linear-gradient(160deg, #2b3340, #15181f 70%);
+  background: linear-gradient(160deg, var(--decor-15), var(--decor-4) 70%);
 }
 
 /* Caption building limits (add-speakers-and-caption-tools D4). */

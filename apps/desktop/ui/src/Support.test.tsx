@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { RELEASE_NOTES } from "./releaseNotes";
-import { CRASH_OPT_IN_KEY, buildReport } from "./Support";
+import { buildReport } from "./Support";
+import { updatePreferences } from "./prefs/store";
 
 const CRASH = {
   path: "/logs/crash-reports/crash-1700000000000.txt",
@@ -127,7 +128,7 @@ describe("Send feedback", () => {
   });
 
   it("includes the latest crash report when opted in, and can leave it out", async () => {
-    localStorage.setItem(CRASH_OPT_IN_KEY, "on");
+    updatePreferences({ crashReports: true });
     window.__oveMock!.crashReports = [
       CRASH,
       { ...CRASH, path: "/logs/crash-reports/crash-1.txt", at: 1 },

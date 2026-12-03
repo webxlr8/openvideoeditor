@@ -4,6 +4,7 @@
 // phrase in every transcribed file. Each action runs the same tool agents use (`get_transcript`, `remove_words`, …).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useActionRequest } from "./keymap/actions";
 import { commands } from "./bridge";
 import { setCutPreview } from "./cutPreview";
 import type { PanelProps } from "./Panels";
@@ -213,6 +214,11 @@ export function TranscriptPanel({
     setSelected([]);
     setFillers(null);
   };
+
+  // Remove Silences (Shift+S by default): the pause cuts are previewed here, and the person confirms them.
+  useActionRequest("removeSilences", () => {
+    if (!busy) dryRun("remove_silence", {}).catch(fail);
+  });
 
   const reviewFillers = () => {
     setBusy(true);

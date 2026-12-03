@@ -243,16 +243,16 @@ impl ViewerThread {
         }
     }
 
-    /// Opens the GPU device on first use. With a discrete GPU on Windows the device holds about 250 MB of private
-    /// memory, so Home and the other screens without video do without it. Tried once: after a failure the viewer
-    /// stays on the CPU fallback.
+    /// Opens the GPU device on first use. With a discrete GPU on Windows a device holds about 100 MB of working set,
+    /// so Home and the other screens without video do without it, and the viewer shares the device with the timeline
+    /// compositor ([`GpuContext::shared`]). Tried once: after a failure the viewer stays on the CPU fallback.
     fn ensure_renderer(&mut self) {
         if self.gpu_tried {
             return;
         }
         self.gpu_tried = true;
         let started = Instant::now();
-        match GpuContext::new(GpuOptions { allow_software: true }) {
+        match GpuContext::shared() {
             Ok(ctx) => {
                 self.renderer = Some(ViewerRenderer::new(ctx));
                 tracing::info!(elapsed_ms = started.elapsed().as_millis() as u64, "viewer GPU device opened");

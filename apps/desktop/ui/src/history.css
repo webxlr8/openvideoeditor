@@ -19,7 +19,7 @@
   padding: 6px 8px;
   border-radius: 6px;
   font-size: 12px;
-  background: color-mix(in srgb, #e5484d 14%, transparent);
+  background: color-mix(in srgb, var(--state-danger-5) 14%, transparent);
 }
 .history-conflicts ul {
   margin: 4px 0 0;

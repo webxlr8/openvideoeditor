@@ -50,10 +50,10 @@
   font-size: 12px;
 }
 .version-changes .change-added {
-  color: #30a46c;
+  color: var(--state-ok-1);
 }
 .version-changes .change-removed {
-  color: #e5484d;
+  color: var(--state-danger-5);
 }
 .history-filter {
   display: flex;

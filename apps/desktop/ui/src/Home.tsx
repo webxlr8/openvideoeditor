@@ -5,7 +5,9 @@ import { reportError } from "./notify";
 import { type HelpActions, HelpMenu } from "./onboarding/HelpMenu";
 import { Settings, type SettingsSection } from "./Settings";
 import { FeedbackDialog, WhatsNew } from "./Support";
-import { MOD } from "./keys";
+import { keyToAction } from "./keys";
+import { shortcutOf } from "./keymap/live";
+import { useActionRequest } from "./keymap/actions";
 import {
   PROJECT_TEMPLATES,
   type ProjectTemplate,
@@ -104,10 +106,12 @@ export function Home({
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
-  // ⌘K / Ctrl+K: search projects.
+  // Search Projects (⌘F / Ctrl+F by default, Settings → Shortcuts), from the keyboard or the app menu.
+  useActionRequest("searchProjects", () => searchRef.current?.focus());
+  useActionRequest("openSettings", () => openSettings("shortcuts"));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
+      if (keyToAction(e)?.type === "searchProjects") {
         e.preventDefault();
         searchRef.current?.focus();
       }
@@ -140,7 +144,7 @@ export function Home({
               if (e.key === "Escape") search("");
             }}
           />
-          <kbd>{MOD === "⌘" ? "⌘K" : "Ctrl K"}</kbd>
+          <kbd>{shortcutOf("searchProjects")}</kbd>
         </label>
         <nav>
           {NAV.map((n) => (

@@ -5,6 +5,7 @@ import { FullscreenControls } from "./overlay/FullscreenControls";
 import { GuideLayer, GuidesMenu } from "./overlay/GuideLayer";
 import { type Guides, type Preset, loadGuides, loadPresets, saveGuides, savePresets } from "./overlay/guides";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useActionRequest } from "./keymap/actions";
 import type {
   Diagnostics_Serialize,
   MediaInfo_Serialize,
@@ -112,6 +113,8 @@ export function Viewer({
     },
     [onError],
   );
+  // The keymap's Toggle Fullscreen (F by default) and the app menu.
+  useActionRequest("toggleFullscreen", () => setFullscreen(!full));
   // Esc leaves full screen (a handle drag takes Esc first and cancels itself).
   useEffect(() => {
     if (!full) return;

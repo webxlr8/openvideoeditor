@@ -81,6 +81,14 @@ export class AppSession {
       await this.click("welcome-skip");
       await this.waitGone("welcome");
     }
+    // A profile from a build before the keymap change shows a one-time notice; the new keys are what the flows use.
+    // The preferences are read just after start, so give the notice a moment to appear.
+    await sleep(300);
+    if (await this.exists("keymap-notice")) {
+      this.opts.log("  (the changed-shortcuts notice was answered: use the new keys)");
+      await this.click("keymap-notice-accept");
+      await this.waitGone("keymap-notice");
+    }
     return this;
   }
 

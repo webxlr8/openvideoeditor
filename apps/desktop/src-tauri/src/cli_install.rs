@@ -38,13 +38,19 @@ pub fn path_has(list: &str, dir: &str) -> bool {
     list.split(';').any(|e| same_dir(e, dir))
 }
 
-/// `list` with `dir` appended (unchanged when it is already there).
+/// `list` with `dir` appended (unchanged when it is already there). The rest of the list stays as it was, a trailing
+/// separator included, so removing `dir` again gives back the same text.
 pub fn path_with(list: &str, dir: &str) -> String {
     if path_has(list, dir) {
         return list.to_string();
     }
-    let base = list.trim_end_matches(';');
-    if base.trim().is_empty() { dir.to_string() } else { format!("{base};{dir}") }
+    if list.is_empty() {
+        dir.to_string()
+    } else if let Some(base) = list.strip_suffix(';') {
+        format!("{base};{dir};")
+    } else {
+        format!("{list};{dir}")
+    }
 }
 
 /// `list` without `dir` (every occurrence), other entries untouched.
@@ -81,8 +87,8 @@ mod win {
         }
     }
 
-    /// The `Path` value under `root\sub` (`None` when the key or value is missing).
-    fn read(root: HKEY, sub: &str) -> Result<Option<String>, String> {
+    /// The `Path` value under `root\sub` and its type (`None` when the key or value is missing).
+    fn read(root: HKEY, sub: &str) -> Result<Option<(String, REG_VALUE_TYPE)>, String> {
         let mut key = HKEY::default();
         let sub = HSTRING::from(sub);
         // SAFETY: `sub` is a valid NUL-terminated wide string that outlives the call; `key` receives the handle.
@@ -117,11 +123,23 @@ mod win {
         r.ok().map_err(|e| e.to_string())?;
         let len = (bytes as usize / 2).min(buf.len());
         let s = String::from_utf16_lossy(&buf[..len]);
-        Ok(Some(s.trim_end_matches('\0').to_string()))
+        Ok(Some((s.trim_end_matches('\0').to_string(), kind)))
     }
 
-    /// Writes the `Path` value under `HKEY_CURRENT_USER\sub` (as REG_EXPAND_SZ, as Windows keeps it).
+    /// The type a new `Path` value gets, or the one it keeps: a REG_SZ value with a `%VAR%` entry must not start
+    /// expanding it, and a REG_EXPAND_SZ value keeps expanding. A new value holding a `%` is REG_EXPAND_SZ, as Windows
+    /// keeps it.
+    pub fn kind_for(existing: Option<REG_VALUE_TYPE>, value: &str) -> REG_VALUE_TYPE {
+        match existing {
+            Some(k) if k == REG_SZ || k == REG_EXPAND_SZ => k,
+            _ if value.contains('%') => REG_EXPAND_SZ,
+            _ => REG_SZ,
+        }
+    }
+
+    /// Writes the `Path` value under `HKEY_CURRENT_USER\sub`, keeping its type (see [`kind_for`]).
     fn write(sub: &str, value: &str) -> Result<(), String> {
+        let existing = read(HKEY_CURRENT_USER, sub)?.map(|(_, k)| k);
         let mut key = HKEY::default();
         let s = HSTRING::from(sub);
         // SAFETY: `s` is a valid wide string; `key` receives the handle; no class, default security.
@@ -144,7 +162,7 @@ mod win {
         let wide: Vec<u16> = value.encode_utf16().chain(std::iter::once(0)).collect();
         let bytes: Vec<u8> = wide.iter().flat_map(|w| w.to_le_bytes()).collect();
         let name = HSTRING::from("Path");
-        let kind = if value.contains('%') { REG_EXPAND_SZ } else { REG_SZ };
+        let kind = kind_for(existing, value);
         // SAFETY: an open key, a valid value name and a byte buffer holding the NUL-terminated wide string.
         unsafe { RegSetValueExW(key.0, PCWSTR(name.as_ptr()), None, kind, Some(&bytes)) }
             .ok()
@@ -152,11 +170,17 @@ mod win {
     }
 
     pub fn user_path(sub: &str) -> Result<String, String> {
-        Ok(read(HKEY_CURRENT_USER, sub)?.unwrap_or_default())
+        Ok(read(HKEY_CURRENT_USER, sub)?.map(|(v, _)| v).unwrap_or_default())
+    }
+
+    /// The type of the `Path` value under `HKEY_CURRENT_USER\sub` (tests).
+    #[cfg(test)]
+    pub fn user_path_kind(sub: &str) -> Result<Option<REG_VALUE_TYPE>, String> {
+        Ok(read(HKEY_CURRENT_USER, sub)?.map(|(_, k)| k))
     }
 
     pub fn machine_path() -> String {
-        read(HKEY_LOCAL_MACHINE, MACHINE_KEY).ok().flatten().unwrap_or_default()
+        read(HKEY_LOCAL_MACHINE, MACHINE_KEY).ok().flatten().map(|(v, _)| v).unwrap_or_default()
     }
 
     pub fn set_user_path(sub: &str, value: &str) -> Result<(), String> {
@@ -252,7 +276,11 @@ mod tests {
         let dir = r"C:\Program Files\OpenVideoEditor";
         assert_eq!(path_with("", dir), dir);
         assert_eq!(path_with(r"C:\a;C:\b", dir), format!(r"C:\a;C:\b;{dir}"));
-        assert_eq!(path_with(r"C:\a;", dir), format!(r"C:\a;{dir}"));
+        assert_eq!(path_with(r"C:\a;", dir), format!(r"C:\a;{dir};"));
+        // Add then remove gives back the same text: other entries, empty ones and a trailing separator stay.
+        for list in ["", r"C:\a", r"C:\a;", r"%USERPROFILE%\x;C:\b;", r"C:\a;;C:\b"] {
+            assert_eq!(path_without(&path_with(list, dir), dir), list, "{list:?}");
+        }
         let with = r"C:\a;c:\program files\openvideoeditor\;%USERPROFILE%\bin".to_string();
         assert!(path_has(&with, dir), "case and a trailing separator do not matter");
         assert_eq!(path_with(&with, dir), with, "not added twice");
@@ -271,6 +299,20 @@ mod tests {
         assert_eq!(win::user_path(&sub).unwrap(), v);
         win::set_user_path(&sub, &path_with(v, r"C:\Ove")).unwrap();
         assert!(path_has(&win::user_path(&sub).unwrap(), r"c:\ove\"));
+        // A REG_SZ value that holds `%USERPROFILE%` stays REG_SZ: adding and removing the folder must not start
+        // expanding the person's other entries.
+        use windows::Win32::System::Registry::{REG_EXPAND_SZ, REG_SZ};
+        let literal = r"C:\Tools;%USERPROFILE%\AppData\Local\Microsoft\WindowsApps;";
+        let reg = |args: &[&str]| std::process::Command::new("reg").args(args).output().unwrap();
+        reg(&["add", &format!(r"HKCU\{sub}"), "/v", "Path", "/t", "REG_SZ", "/d", literal, "/f"]);
+        assert_eq!(win::user_path_kind(&sub).unwrap(), Some(REG_SZ));
+        win::set_user_path(&sub, &path_with(literal, r"C:\Ove")).unwrap();
+        assert_eq!(win::user_path_kind(&sub).unwrap(), Some(REG_SZ));
+        win::set_user_path(&sub, &path_without(&win::user_path(&sub).unwrap(), r"C:\Ove")).unwrap();
+        assert_eq!(win::user_path(&sub).unwrap(), literal, "the value is as it was");
+        assert_eq!(win::user_path_kind(&sub).unwrap(), Some(REG_SZ));
+        assert_eq!(win::kind_for(None, literal), REG_EXPAND_SZ);
+        assert_eq!(win::kind_for(Some(REG_EXPAND_SZ), r"C:\a"), REG_EXPAND_SZ);
         // Clean up the test key.
         let parent = sub.trim_end_matches(r"\Environment");
         let _ = std::process::Command::new("reg").args(["delete", &format!(r"HKCU\{parent}"), "/f"]).output();

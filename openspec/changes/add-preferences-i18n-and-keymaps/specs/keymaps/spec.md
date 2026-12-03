@@ -58,12 +58,14 @@ and report unknown action ids without applying them.
 - **THEN** the app refuses with a message and the current keymap is unchanged
 
 ### Requirement: One source for menus and overlay
-Native menu accelerators and the shortcut overlay SHALL show the chords of the current keymap. A rebind SHALL update
+The app menu (native on macOS, in-window on Windows) and the shortcut overlay SHALL show the chords of the current
+keymap. A rebind SHALL update
 both at once.
 
 #### Scenario: Menu follows rebind
 - **WHEN** a person rebinds Export to Command+Shift+X
-- **THEN** the File menu shows Command+Shift+X next to Export and the overlay lists the same chord
+- **THEN** the app menu (native on macOS, in-window on Windows) shows Command+Shift+X next to Export and the overlay
+  lists the same chord
 
 ### Requirement: Layout-independent letter keys
 Letter shortcuts SHALL work when the active keyboard layout does not produce Latin letters, by using the physical key

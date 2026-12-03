@@ -427,6 +427,21 @@ export const commands = {
 	onboardingState: () => typedError<OnboardingState_Serialize, AppError>(__TAURI_INVOKE("onboarding_state")),
 	/**  Changes the onboarding state and returns it as it is now. */
 	onboardingUpdate: (change: OnboardingChange_Deserialize) => typedError<OnboardingState_Serialize, AppError>(__TAURI_INVOKE("onboarding_update", { change })),
+	/**  The preferences, and once after an unreadable file, where its copy is kept. */
+	preferencesGet: () => typedError<PreferencesView_Serialize, AppError>(__TAURI_INVOKE("preferences_get")),
+	/**  Changes preferences; every window hears the change. */
+	preferencesUpdate: (patch: PreferencesPatch_Deserialize) => typedError<Preferences_Serialize, AppError>(__TAURI_INVOKE("preferences_update", { patch })),
+	/**  Moves the old web-storage values in (once; later calls change nothing). The window deletes its keys after this. */
+	preferencesMigrateWeb: (web: WebStorageValues_Deserialize) => typedError<Preferences_Serialize, AppError>(__TAURI_INVOKE("preferences_migrate_web", { web })),
+	/**  Saves a keymap file the window wrote (Settings → Shortcuts → Export keymap). `None`: the person cancelled. */
+	keymapFileSave: (text: string) => typedError<string | null, AppError>(__TAURI_INVOKE("keymap_file_save", { text })),
+	/**
+	 *  Reads a keymap file the person picks (Settings → Shortcuts → Import keymap); the window checks its contents.
+	 *  `None`: the person cancelled.
+	 */
+	keymapFileOpen: () => typedError<string | null, AppError>(__TAURI_INVOKE("keymap_file_open")),
+	/**  The window reports the keymap's accelerators and the system language; the app menu follows them. */
+	appMenuSync: (accelerators: { [key in string]: string }, systemLanguage: string | null) => typedError<null, AppError>(__TAURI_INVOKE("app_menu_sync", { accelerators, systemLanguage })),
 	/**  "Try the sample": copies the sample project into the library and opens it in the editor. */
 	createSampleProject: () => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("create_sample_project")),
 	/**  Every known model, with what is installed. Speech models saved by earlier versions are recorded on first look. */
@@ -552,8 +567,10 @@ export const events = {
 	generationUpdated: makeEvent<GenerationUpdated, GenerationUpdated>("generation-updated"),
 	localModelInstallProgress: makeEvent<LocalModelInstallProgress_Serialize, LocalModelInstallProgress_Deserialize>("local-model-install-progress"),
 	localModelsChanged: makeEvent<LocalModelsChanged_Serialize, LocalModelsChanged_Deserialize>("local-models-changed"),
+	menuAction: makeEvent<MenuAction, MenuAction>("menu-action"),
 	openPathsRequested: makeEvent<OpenPathsRequested, OpenPathsRequested>("open-paths-requested"),
 	playbackChanged: makeEvent<PlaybackChanged, PlaybackChanged>("playback-changed"),
+	preferencesChanged: makeEvent<PreferencesChanged_Serialize, PreferencesChanged_Deserialize>("preferences-changed"),
 	projectChanged: makeEvent<ProjectChanged_Serialize, ProjectChanged_Deserialize>("project-changed"),
 	remoteOpened: makeEvent<RemoteOpened_Serialize, RemoteOpened_Deserialize>("remote-opened"),
 	spendRequested: makeEvent<SpendRequested, SpendRequested>("spend-requested"),
@@ -1028,6 +1045,31 @@ export type ChatSummaryView = {
 
 /**  A step of the guided first edit. */
 export type ChecklistStep = "import" | "cut" | "title" | "captions" | "export";
+
+/**  A key chord. `mod` is Command on macOS and Ctrl on Windows, so a keymap file moves between the two unchanged. */
+export type Chord = Chord_Serialize | Chord_Deserialize;
+
+/**  A key chord. `mod` is Command on macOS and Ctrl on Windows, so a keymap file moves between the two unchanged. */
+export type Chord_Deserialize = {
+	/**  `KeyboardEvent.key` as it reads on a Latin layout (`"b"`, `" "`, `"ArrowLeft"`, `"\\"`). */
+	key: string,
+	/**  `KeyboardEvent.code` for letter keys (`"KeyB"`), used when the layout does not type Latin letters. */
+	code?: string | null,
+	mod?: boolean,
+	shift?: boolean,
+	alt?: boolean,
+};
+
+/**  A key chord. `mod` is Command on macOS and Ctrl on Windows, so a keymap file moves between the two unchanged. */
+export type Chord_Serialize = {
+	/**  `KeyboardEvent.key` as it reads on a Latin layout (`"b"`, `" "`, `"ArrowLeft"`, `"\\"`). */
+	key: string,
+	/**  `KeyboardEvent.code` for letter keys (`"KeyB"`), used when the layout does not type Latin letters. */
+	code: string | null,
+	mod: boolean,
+	shift: boolean,
+	alt: boolean,
+};
 
 /**  What a clear did. */
 export type ClearResult = ClearResult_Serialize | ClearResult_Deserialize;
@@ -1818,6 +1860,34 @@ export type KeyframeTrackView_Serialize = {
 	keys: KeyView_Serialize[],
 };
 
+/**  The one-time notice that four default keys changed (S, B, M, D). */
+export type KeymapNotice = 
+/**  A new install: nothing to tell. */
+"notNeeded" | 
+/**  An older install was found; the window shows the notice. */
+"pending" | 
+/**  The person answered it (kept the old keys or took the new ones). */
+"done";
+
+/**  The person's keymap: a preset and their own rebinds on top of it. */
+export type KeymapPrefs = KeymapPrefs_Serialize | KeymapPrefs_Deserialize;
+
+/**  The person's keymap: a preset and their own rebinds on top of it. */
+export type KeymapPrefs_Deserialize = {
+	/**  `default`, `premiere`, `resolve`, `finalcut` or `capcut` (ids of `PRESETS` in `ui/src/keymap/keymap.ts`). */
+	preset?: string,
+	/**  Action id to chord; `null` leaves the action without a chord. Missing actions follow the preset. */
+	overrides?: { [key in string]: Chord_Deserialize | null },
+};
+
+/**  The person's keymap: a preset and their own rebinds on top of it. */
+export type KeymapPrefs_Serialize = {
+	/**  `default`, `premiere`, `resolve`, `finalcut` or `capcut` (ids of `PRESETS` in `ui/src/keymap/keymap.ts`). */
+	preset: string,
+	/**  Action id to chord; `null` leaves the action without a chord. Missing actions follow the preset. */
+	overrides: { [key in string]: Chord_Serialize | null },
+};
+
 /**  Where projects are kept, and who decided it. */
 export type LibraryChoice = LibraryChoice_Serialize | LibraryChoice_Deserialize;
 
@@ -2139,6 +2209,11 @@ export type MentionInput_Serialize = {
 	end: number | null,
 };
 
+/**  The window asks for a keymap action from the app menu. */
+export type MenuAction = {
+	action: string,
+};
+
 /**  One reading as the UI uses it. Times are media seconds; levels are dB. */
 export type MeterReadingView = MeterReadingView_Serialize | MeterReadingView_Deserialize;
 
@@ -2320,6 +2395,112 @@ export type PlaybackState = {
 	audioAvailable: boolean,
 	/**  Playback rate (0.5, 1, 1.25, 1.5 or 2): multiplies the speed. */
 	rate: number | null,
+};
+
+/**  What `preferences.json` holds. */
+export type Preferences = Preferences_Serialize | Preferences_Deserialize;
+
+/**  Every window hears each change, with the preferences as they are now. */
+export type PreferencesChanged = PreferencesChanged_Serialize | PreferencesChanged_Deserialize;
+
+/**  Every window hears each change, with the preferences as they are now. */
+export type PreferencesChanged_Deserialize = Preferences_Deserialize;
+
+/**  Every window hears each change, with the preferences as they are now. */
+export type PreferencesChanged_Serialize = Preferences_Serialize;
+
+/**  A change: every field that is set replaces the stored one; the rest stay as they are. */
+export type PreferencesPatch = PreferencesPatch_Serialize | PreferencesPatch_Deserialize;
+
+/**  A change: every field that is set replaces the stored one; the rest stay as they are. */
+export type PreferencesPatch_Deserialize = {
+	language?: string | null,
+	notifications?: boolean | null,
+	crashReports?: boolean | null,
+	keymap?: KeymapPrefs_Deserialize | null,
+	keymapNotice?: KeymapNotice | null,
+	clipColors?: { [key in string]: string } | null,
+	clipPalette?: string | null,
+};
+
+/**  A change: every field that is set replaces the stored one; the rest stay as they are. */
+export type PreferencesPatch_Serialize = {
+	language: string | null,
+	notifications: boolean | null,
+	crashReports: boolean | null,
+	keymap: KeymapPrefs_Serialize | null,
+	keymapNotice: KeymapNotice | null,
+	clipColors: { [key in string]: string } | null,
+	clipPalette: string | null,
+};
+
+/**  What the window reads at start. */
+export type PreferencesView = PreferencesView_Serialize | PreferencesView_Deserialize;
+
+/**  What the window reads at start. */
+export type PreferencesView_Deserialize = {
+	preferences: Preferences_Deserialize,
+	/**
+	 *  Set once after an unreadable file was replaced by defaults: where its copy is kept (`""` when it could not be
+	 *  kept). The next read returns `None`.
+	 */
+	recoveredFrom?: string | null,
+};
+
+/**  What the window reads at start. */
+export type PreferencesView_Serialize = {
+	preferences: Preferences_Serialize,
+	/**
+	 *  Set once after an unreadable file was replaced by defaults: where its copy is kept (`""` when it could not be
+	 *  kept). The next read returns `None`.
+	 */
+	recoveredFrom: string | null,
+};
+
+/**  What `preferences.json` holds. */
+export type Preferences_Deserialize = {
+	version?: number,
+	/**  A BCP 47 tag (`en`, `de`, `pt-BR`) or `system` for "Same as system". */
+	language?: string,
+	/**  Desktop notifications when long work finishes. */
+	notifications?: boolean,
+	/**  Crash reports may be sent (still one click per report). */
+	crashReports?: boolean,
+	keymap?: KeymapPrefs_Deserialize,
+	/**  The four changed default keys: whether the notice is due. */
+	keymapNotice?: KeymapNotice,
+	/**
+	 *  Clip kind (`video`, `audio`, `image`, `text`, `caption`, `motion`, `generated`) to a `#rrggbb` colour; a
+	 *  missing kind uses the palette's colour.
+	 */
+	clipColors?: { [key in string]: string },
+	/**  `default` or `colorblind` (Okabe–Ito). */
+	clipPalette?: string,
+	/**  The old web-storage keys were moved in (or there were none). */
+	webStorageMigrated?: boolean,
+};
+
+/**  What `preferences.json` holds. */
+export type Preferences_Serialize = {
+	version: number,
+	/**  A BCP 47 tag (`en`, `de`, `pt-BR`) or `system` for "Same as system". */
+	language: string,
+	/**  Desktop notifications when long work finishes. */
+	notifications: boolean,
+	/**  Crash reports may be sent (still one click per report). */
+	crashReports: boolean,
+	keymap: KeymapPrefs_Serialize,
+	/**  The four changed default keys: whether the notice is due. */
+	keymapNotice: KeymapNotice,
+	/**
+	 *  Clip kind (`video`, `audio`, `image`, `text`, `caption`, `motion`, `generated`) to a `#rrggbb` colour; a
+	 *  missing kind uses the palette's colour.
+	 */
+	clipColors: { [key in string]: string },
+	/**  `default` or `colorblind` (Okabe–Ito). */
+	clipPalette: string,
+	/**  The old web-storage keys were moved in (or there were none). */
+	webStorageMigrated: boolean,
 };
 
 /**  The open project changed (any source). */
@@ -3246,6 +3427,25 @@ export type VolumeKey = {
 	time: number | null,
 	/**  Percent, 0–200. */
 	value: number | null,
+};
+
+/**  The old web-storage values, as the window read them (raw strings; `None` when the key was not there). */
+export type WebStorageValues = WebStorageValues_Serialize | WebStorageValues_Deserialize;
+
+/**  The old web-storage values, as the window read them (raw strings; `None` when the key was not there). */
+export type WebStorageValues_Deserialize = {
+	/**  `ove.shortcuts`: a JSON object of action id to a single key (`""` meant unbound). */
+	shortcuts?: string | null,
+	/**  `ove.crashReports`: `"on"` or `"off"`. */
+	crashReports?: string | null,
+};
+
+/**  The old web-storage values, as the window read them (raw strings; `None` when the key was not there). */
+export type WebStorageValues_Serialize = {
+	/**  `ove.shortcuts`: a JSON object of action id to a single key (`""` meant unbound). */
+	shortcuts: string | null,
+	/**  `ove.crashReports`: `"on"` or `"off"`. */
+	crashReports: string | null,
 };
 
 /**  Where the welcome stands. */

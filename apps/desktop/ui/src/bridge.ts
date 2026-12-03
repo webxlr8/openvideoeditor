@@ -50,7 +50,11 @@ import type {
   ExportJobView_Serialize as ExportJobView,
   ExportOptions_Serialize as ExportOptions,
   ExportPresetView_Serialize as ExportPresetView,
+  Preferences_Serialize,
+  PreferencesPatch_Deserialize,
+  WebStorageValues_Deserialize,
 } from "./bindings";
+import { applyPatch, migrateWeb, MOCK_DEFAULT_PREFERENCES } from "./prefs/mockPrefs";
 import {
   type OnboardingChange,
   type OnboardingState,
@@ -191,6 +195,21 @@ export interface MockControl {
   skills: MockSkills;
   /** Settings → Agents: the desktop clients (Claude Desktop, Cursor) and what Connect does there. */
   connectors: MockConnectors;
+  /** The preferences file as the native side keeps it (`preferences.json`). */
+  preferences: Preferences_Serialize;
+  /** Set to simulate an unreadable preferences file: where its copy was kept; read once. */
+  preferencesRecovered?: string | null;
+  /** Whether an onboarding file exists (an older install) when the old web-storage keys are moved in. */
+  olderInstall?: boolean;
+  /** What the window last sent the native app menu (macOS menu bar): accelerators and the system language. */
+  appMenu?: { accelerators: Record<string, string>; systemLanguage: string | null };
+  /** Keymap files: the text the save dialog wrote, what the open dialog answers (`null`: cancelled), and
+   * `saveAnswer: null` to cancel the save dialog. */
+  keymapFiles?: { saved?: string; open?: string | null; saveAnswer?: null };
+  /** Simulates a click on a native app menu item (macOS). */
+  menuClick(action: string): void;
+  /** Simulates another window changing preferences: the file changes and `preferencesChanged` goes out. */
+  otherWindowPrefs(patch: PreferencesPatch_Deserialize): void;
 }
 
 declare global {
@@ -855,6 +874,14 @@ function createMock(): {
     denoise: { state: "ready", progress: null, error: null },
     localAgents: [],
     onboarding: { ...SETTLED },
+    preferences: structuredClone(MOCK_DEFAULT_PREFERENCES),
+    menuClick(action) {
+      emit("menu-action", { action });
+    },
+    otherWindowPrefs(patch) {
+      control.preferences = applyPatch(control.preferences, patch);
+      emit("preferences-changed", structuredClone(control.preferences));
+    },
     skills: initialSkills(),
     connectors: initialConnectors(),
     mediaSearch: {
@@ -3801,6 +3828,39 @@ function createMock(): {
     checkCode: (compositionJson: string) => ok(mockCheck(compositionJson)),
     // Onboarding: the state lives in `control.onboarding`; the sample is a project like the native one.
     onboardingState: () => ok(control.onboarding),
+    // Preferences: the file lives in `control.preferences`; every change goes to every window.
+    preferencesGet: () => {
+      const recoveredFrom = control.preferencesRecovered ?? null;
+      control.preferencesRecovered = null;
+      return ok({ preferences: structuredClone(control.preferences), recoveredFrom });
+    },
+    preferencesUpdate: (patch: PreferencesPatch_Deserialize) => {
+      track("preferencesUpdate");
+      const next = applyPatch(control.preferences, patch);
+      if (JSON.stringify(next) !== JSON.stringify(control.preferences)) {
+        control.preferences = next;
+        emit("preferences-changed", structuredClone(next));
+      }
+      return ok(structuredClone(control.preferences));
+    },
+    keymapFileSave: (text: string) => {
+      track("keymapFileSave");
+      control.keymapFiles = { ...control.keymapFiles, saved: text };
+      return ok<string | null>(control.keymapFiles?.saveAnswer === null ? null : "/mock/keymap.ove-keymap.json");
+    },
+    keymapFileOpen: () => {
+      track("keymapFileOpen");
+      return ok<string | null>(control.keymapFiles?.open ?? null);
+    },
+    appMenuSync: (accelerators: Record<string, string>, systemLanguage: string | null) => {
+      control.appMenu = { accelerators: { ...accelerators }, systemLanguage };
+      return ok(null);
+    },
+    preferencesMigrateWeb: (web: WebStorageValues_Deserialize) => {
+      track("preferencesMigrateWeb");
+      control.preferences = migrateWeb(control.preferences, web, !!control.olderInstall);
+      return ok(structuredClone(control.preferences));
+    },
     onboardingUpdate: (change: OnboardingChange) => {
       track(`onboardingUpdate:${change.kind}`);
       control.onboarding = applyChange(control.onboarding, change);
@@ -3889,6 +3949,8 @@ function createMock(): {
     exportProgress: makeEvent("export-progress"),
     openPathsRequested: makeEvent("open-paths-requested"),
     playbackChanged: makeEvent("playback-changed"),
+    preferencesChanged: makeEvent("preferences-changed"),
+    menuAction: makeEvent("menu-action"),
     projectChanged: makeEvent("project-changed"),
     remoteOpened: makeEvent("remote-opened"),
     generationUpdated: makeEvent("generation-updated"),

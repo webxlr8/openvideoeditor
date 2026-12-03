@@ -21,14 +21,16 @@ import { ChatPanel } from "./ChatPanel";
 import { onAssistantRequest } from "./chat/handoff";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Icon, type IconName } from "./icons";
-import { Dropdown } from "./Menu";
+import { COMING_LATER, Dropdown } from "./Menu";
 import { fire, runCommand } from "./notify";
 import { formatShort, formatTimecode, parseTimecode } from "./timecode";
 import { Viewer } from "./Viewer";
 import { Meters } from "./Meters";
-import { type EditResult, firstTrack, itemDetail, snapToFrame } from "./edit";
+import { type EditResult, firstTrack, itemDetail, snapToFrame, updateItems } from "./edit";
 import { Inspector } from "./Inspector";
-import { EDIT_ACTIONS, MOD, type Tool, keyToAction } from "./keys";
+import { EDIT_ACTIONS, type KeyAction, MOD, type Tool, actionFromId, keyToAction } from "./keys";
+import { onMenuAction, requestAction } from "./keymap/actions";
+import { shortcutOf } from "./keymap/live";
 import { CaptionsPanel } from "./CaptionsPanel";
 import { TranscriptPanel } from "./TranscriptPanel";
 import {
@@ -294,10 +296,7 @@ export function Editor({
 
   // Editing shortcuts (transport, undo/redo and diagnostics are handled by the app).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const a = keyToAction(e);
-      if (!a || !EDIT_ACTIONS.has(a.type)) return;
-      e.preventDefault();
+    const handle = (a: KeyAction) => {
       const at = snapToFrame(playhead);
       switch (a.type) {
         case "tool":
@@ -356,6 +355,43 @@ export function Editor({
         case "copy":
           if (selection.length) fire(copy(selection), onError);
           break;
+        case "cut":
+          if (selection.length) {
+            const ids = selection;
+            fire(
+              copy(ids).then(() => {
+                onEdit(commands.removeItems(ids));
+                onSelectMany([]);
+              }),
+              onError,
+            );
+          }
+          break;
+        case "muteSelected": {
+          const sound = (project?.items ?? []).filter(
+            (i) => selection.includes(i.id) && (i.kind === "video" || i.kind === "audio"),
+          );
+          if (sound.length) {
+            // Mixed selection: all muted; all muted: all unmuted.
+            const muted = !sound.every((i) => i.muted);
+            onEdit(updateItems(sound.map((i) => ({ id: i.id, set: { muted } })), muted ? "mute" : "unmute"));
+          }
+          break;
+        }
+        case "removeSilences":
+          // The transcript panel previews the cuts; the person confirms them there.
+          window.dispatchEvent(new CustomEvent("ove:open-panel", { detail: "transcript" }));
+          requestAction("removeSilences");
+          break;
+        case "toggleSnapping":
+          setSnap((v) => !v);
+          break;
+        case "toggleKeyframeLanes":
+          requestAction("toggleKeyframeLanes");
+          break;
+        case "exportFrame":
+          onError({ code: "unsupported", message: `Export frame: ${COMING_LATER.toLowerCase()}.` });
+          break;
         case "paste":
           paste(playhead);
           break;
@@ -386,8 +422,22 @@ export function Editor({
           break;
       }
     };
+    const onKey = (e: KeyboardEvent) => {
+      const a = keyToAction(e);
+      if (!a || !EDIT_ACTIONS.has(a.type)) return;
+      e.preventDefault();
+      handle(a);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // The app menu (macOS) runs the same actions.
+    const offMenu = onMenuAction((id) => {
+      const a = actionFromId(id);
+      if (a && EDIT_ACTIONS.has(a.type)) handle(a);
+    });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      offMenu();
+    };
   }, [
     selection,
     item,
@@ -899,7 +949,7 @@ function TransportBar({
         </button>
         <button
           className="icon-btn"
-          title="Split the selected clip at the playhead (S)"
+          title={`Split the selected clip at the playhead (${shortcutOf("split")})`}
           disabled={!canSplit}
           data-testid="split"
           onClick={onSplit}
@@ -909,9 +959,9 @@ function TransportBar({
         <span className="tool-group" role="group" aria-label="Timeline tool">
           {(
             [
-              ["select", "Select tool: move and trim (V)", "V"],
-              ["blade", "Blade tool: click a clip to cut it (B)", "B"],
-              ["trim", "Trim tool: drag to slip, Alt-drag to slide, drag an edit point to roll (T)", "T"],
+              ["select", `Select tool: move and trim (${shortcutOf("toolSelect")})`, "V"],
+              ["blade", `Blade tool: click a clip to cut it (${shortcutOf("toolBlade")})`, "B"],
+              ["trim", `Trim tool: drag to slip, Alt-drag to slide, drag an edit point to roll (${shortcutOf("toolTrim")})`, "T"],
             ] as const
           ).map(([id, title, label]) => (
             <button
@@ -928,7 +978,7 @@ function TransportBar({
         </span>
         <button
           className={`icon-btn${snap ? " on" : ""}`}
-          title={snap ? "Snapping on" : "Snapping off"}
+          title={`${snap ? "Snapping on" : "Snapping off"} (${shortcutOf("toggleSnapping")})`}
           aria-pressed={snap}
           data-testid="snap-toggle"
           onClick={() => setSnap(!snap)}

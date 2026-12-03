@@ -13,6 +13,9 @@ import { RATE, add, clickTrack, levelDb, musicBed, noise, readWav, resampled, sp
 import { By, Key, sleep } from "./lib/session.mjs";
 import { WINDOWS, bundleItems, captureScreen, ffprobe, logRecords, makeSpeech, revisionFiles, ssim, which } from "./lib/support.mjs";
 
+/** axe-core for the browser (a test-only dependency, MPL-2.0). */
+const AXE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "node_modules", "axe-core", "axe.min.js");
+
 // ---------------------------------------------------------------------------------------------------------------
 // Shared steps
 
@@ -2095,14 +2098,20 @@ export const FLOWS = [
       }
       await app.click("set-shortcuts");
       await app.click("bind-split");
-      await app.waitFor(async () => (await app.text("bind-split")) === "Press a key…", "key capture");
+      await app.waitFor(async () => (await app.text("bind-split")) === "Press a shortcut…", "key capture");
+      await app.keys("g");
+      await app.waitFor(async () => (await app.text("bind-split")).toLowerCase() === "g", "split bound to G");
+      // A chord another action uses asks first: X marks the clip.
+      await app.click("bind-split");
       await app.keys("x");
-      await app.waitFor(async () => (await app.text("bind-split")).toLowerCase() === "x", "split bound to X");
-      // Away and back: still X (stored with the app's web data; the restart flow checks it after a relaunch).
+      await app.find("keymap-conflict");
+      await app.click("keymap-cancel");
+      assert.equal((await app.text("bind-split")).toLowerCase(), "g", "Cancel changes nothing");
+      // Away and back: still G (kept in preferences.json; the restart flow checks it after a relaunch).
       await app.click("nav-home");
       await app.click("nav-settings");
       await app.click("set-shortcuts");
-      assert.equal((await app.text("bind-split")).toLowerCase(), "x");
+      assert.equal((await app.text("bind-split")).toLowerCase(), "g");
 
       // Every service's key is on the API keys page; the assistant's key test runs there.
       await app.click("set-keys");
@@ -2113,6 +2122,146 @@ export const FLOWS = [
       ctx.log(`    key test: ${await app.textOf(check)}`);
       assert.match(await check.getAttribute("class"), /key-ok/, await app.textOf(check));
       ctx.rebound = true;
+    },
+  },
+
+  {
+    name: "appearance: clip colours per kind in each palette pass the axe contrast check; only reviewed languages listed",
+    async run(ctx) {
+      const { app } = ctx;
+      await goHome(app);
+      // The sample project has video clips, a title and captions.
+      await app.click("help");
+      await app.click("help-sample");
+      await app.find("editor");
+      await app.waitFor(async () => (await app.count("clip")) > 3, "the sample's clips");
+      const kinds = await app.driver.executeScript(
+        `return [...document.querySelectorAll('[data-testid="clip"]')].map((c) => c.dataset.clipKind ?? "");`,
+      );
+      ctx.log(`    clip kinds: ${[...new Set(kinds)].join(", ")}`);
+      assert.ok(kinds.includes("video") && kinds.includes("text") && kinds.includes("caption"), kinds.join(","));
+      // axe-core (MPL-2.0, a test-only dependency) runs in the app's own web view.
+      const axeSource = fs.readFileSync(AXE, "utf8");
+      await app.driver.executeScript(axeSource);
+      const contrast = async (selector) =>
+        app.driver.executeAsyncScript(
+          `const cb = arguments[arguments.length - 1];
+           window.axe.run(document.querySelectorAll(arguments[0]), { runOnly: { type: "rule", values: ["color-contrast"] } })
+             .then((r) => cb({ violations: r.violations.flatMap((v) => v.nodes.map((n) => n.target.join(" ") + ": " + n.failureSummary)),
+                               passes: r.passes.reduce((s, v) => s + v.nodes.length, 0),
+                               incomplete: r.incomplete.reduce((s, v) => s + v.nodes.length, 0) }))
+             .catch((e) => cb({ error: String(e) }));`,
+          selector,
+        );
+      const palettes = [
+        ["default", {}],
+        ["colorblind", {}],
+        // A very light colour: labels switch to dark text.
+        ["default", { video: "#f4f1c8", audio: "#e6f7ff" }],
+      ];
+      for (const [clipPalette, clipColors] of palettes) {
+        await app.invoke("preferences_update", { patch: { clipPalette, clipColors } });
+        await sleep(300);
+        // The timeline's labels (clips with a picture behind them are reported as incomplete: axe cannot read an
+        // image's colours), then the Appearance swatches, which show each kind's label on its plain colour.
+        const timeline = await contrast('[data-testid="clip"] .clip-label');
+        assert.ok(!timeline.error, timeline.error);
+        assert.deepEqual(timeline.violations, [], `timeline, ${clipPalette} ${JSON.stringify(clipColors)}`);
+        ctx.log(`    ${clipPalette} ${JSON.stringify(clipColors)}: timeline labels ${timeline.passes} pass, ${timeline.incomplete} not decidable`);
+      }
+      await goHome(app);
+      await app.click("nav-settings");
+      await app.click("set-appearance");
+      await app.find("appearance-settings");
+      await app.driver.executeScript(axeSource);
+      for (const [clipPalette, clipColors] of palettes) {
+        await app.invoke("preferences_update", { patch: { clipPalette, clipColors } });
+        await sleep(300);
+        const swatches = await contrast(".clip-swatch");
+        assert.ok(!swatches.error, swatches.error);
+        assert.deepEqual(swatches.violations, [], `swatches, ${clipPalette} ${JSON.stringify(clipColors)}`);
+        assert.equal(swatches.passes, 7, "all seven kinds decided");
+        ctx.log(`    ${clipPalette} ${JSON.stringify(clipColors)}: 7 swatches pass`);
+      }
+      await app.invoke("preferences_update", { patch: { clipPalette: "default", clipColors: {} } });
+      // Settings → General lists Same as system and English only (no unreviewed language).
+      await app.click("set-general");
+      const langs = await app.driver.executeScript(
+        `return [...document.querySelector('[data-testid="language-select"]').options].map((o) => o.value);`,
+      );
+      assert.deepEqual(langs, ["system", "en"]);
+    },
+  },
+
+  {
+    name: "shortcuts: in each preset, split, export and fullscreen fire from their chords and no OS shortcut takes them",
+    async run(ctx) {
+      const { app, media } = ctx;
+      await newProject(app, "Presets E2E");
+      const view = await importWithButton(ctx, [media.video]);
+      const [clip] = mainClips(view);
+      // A chord: modifiers held down while the key is pressed.
+      const ctrl = (k) => [[Key.CONTROL], k];
+      const plain = (k) => [[], k];
+      const chord = async ([mods, k]) => {
+        let a = app.driver.actions({ async: true });
+        for (const m of mods) a = a.keyDown(m);
+        a = a.sendKeys(k);
+        for (const m of [...mods].reverse()) a = a.keyUp(m);
+        await a.perform();
+      };
+      // Windows chords per preset (docs/keymaps.md); macOS uses Command in their place.
+      const PRESETS = {
+        default: { split: plain("b"), export: ctrl("e"), fullscreen: plain("f") },
+        premiere: { split: ctrl("k"), export: ctrl("m"), fullscreen: plain("`") },
+        resolve: { split: ctrl("\\"), export: ctrl("e"), fullscreen: plain("p") },
+        finalcut: { split: ctrl("b"), export: ctrl("e"), fullscreen: [[Key.CONTROL, Key.SHIFT], "f"] },
+        capcut: { split: ctrl("b"), export: ctrl("e"), fullscreen: plain("f") },
+      };
+      const stillOurs = async (what) => {
+        // No OS shortcut took the chord: the window is still shown and has the keyboard.
+        const state = await app.driver.executeScript("return [document.visibilityState, document.hasFocus()];");
+        assert.deepEqual(state, ["visible", true], `${what}: the window lost the keyboard or was hidden`);
+      };
+      // The person's keymap (the settings flow rebinds split) comes back at the end, for the restart flow.
+      const saved = (await app.invoke("preferences_get")).preferences.keymap;
+      try {
+        for (const [preset, keys] of Object.entries(PRESETS)) {
+          await app.invoke("preferences_update", { patch: { keymap: { preset, overrides: {} } } });
+          await sleep(200);
+          // Split: the playhead inside the clip, then the preset's chord.
+          await clickClip(app, clip.id, 0.5);
+          // The click seeks; split works once the playhead is inside the clip (the Split button says so).
+          await app.waitFor(async () => (await app.find("split")).isEnabled(), `${preset}: playhead inside the clip`);
+          const before = mainClips(await app.project()).length;
+          await chord(keys.split);
+          await app.waitFor(async () => mainClips(await app.project()).length === before + 1, `${preset}: split`);
+          await stillOurs(`${preset} split`);
+          await chord(ctrl("z"));
+          await app.waitFor(async () => mainClips(await app.project()).length === before, `${preset}: undo the split`);
+          // Export: the dialog opens; its Close button closes it.
+          await chord(keys.export);
+          await app.find("export-dialog");
+          await stillOurs(`${preset} export`);
+          await app.click('[data-testid="export-dialog"] button[aria-label="Close"]');
+          await app.waitGone("export-dialog");
+          // Fullscreen: the viewer fills the window; Esc leaves.
+          await chord(keys.fullscreen);
+          await app.waitFor(
+            async () => (await (await app.find("viewer-area")).getAttribute("data-full")) === "true",
+            `${preset}: fullscreen`,
+          );
+          await stillOurs(`${preset} fullscreen`);
+          await app.keys(Key.ESCAPE);
+          await app.waitFor(
+            async () => (await (await app.find("viewer-area")).getAttribute("data-full")) === "false",
+            `${preset}: leave fullscreen`,
+          );
+          ctx.log(`    ${preset}: split, export and fullscreen fired`);
+        }
+      } finally {
+        await app.invoke("preferences_update", { patch: { keymap: saved } });
+      }
     },
   },
 
@@ -2175,16 +2324,14 @@ export const FLOWS = [
       const after = shape(await openFromHome(app, "Reopen E2E"));
       assert.deepEqual(after.items, before.items, "items survive a restart");
       assert.equal((await detail(app, clip.id)).opacity, 0.25);
-      if (ctx.rebound && WINDOWS) {
-        // Shortcuts are kept in the web profile, and msedgedriver gives every launch a new, empty one.
-        ctx.log("    not checked on Windows: the rebound shortcut after a restart (the driver starts each launch with a new web profile)");
-      } else if (ctx.rebound) {
+      if (ctx.rebound) {
+        // Shortcuts are kept in preferences.json, not in the web profile (msedgedriver gives every launch a new one).
         await goHome(app);
         await app.click("nav-settings");
         await app.click("set-shortcuts");
-        assert.equal((await app.text("bind-split")).toLowerCase(), "x", "the rebound shortcut survives a restart");
+        assert.equal((await app.text("bind-split")).toLowerCase(), "g", "the rebound shortcut survives a restart");
         await app.click("bind-reset-all");
-        await app.waitFor(async () => (await app.text("bind-split")).toLowerCase() === "s", "defaults restored");
+        await app.waitFor(async () => (await app.text("bind-split")).toLowerCase() === "b", "defaults restored");
       }
     },
   },

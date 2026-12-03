@@ -53,6 +53,9 @@ pub struct TurnConfig {
     /// prompt, with its own cache breakpoint: a change to the skills misses the cache from that block on, and the
     /// fixed prompt and tools stay cached. `None`: no skills block.
     pub skill_index: Option<String>,
+    /// The interface language's English name (`French`) when it is not English: a last system block asks the model to
+    /// reply in it (add-preferences-i18n-and-keymaps 2.4). The fixed prompt and the tools stay byte-identical.
+    pub reply_language: Option<String>,
 }
 
 impl Default for TurnConfig {
@@ -68,6 +71,7 @@ impl Default for TurnConfig {
             compact_at_tokens: None,
             summary_model: SUMMARY_MODEL.into(),
             skill_index: None,
+            reply_language: None,
         }
     }
 }
@@ -270,12 +274,22 @@ pub struct TurnSummary {
     pub revs: Vec<i64>,
 }
 
+/// The hint that follows the person's interface language. English, like every agent-facing text.
+pub fn reply_language_hint(language: &str) -> String {
+    format!(
+        "The person's interface language is {language}. Reply in {language} unless the person asks for another language."
+    )
+}
+
 /// The system blocks: the fixed prompt (byte-identical in every request), then the skill index when there is one,
 /// each with a cache breakpoint (design D2 of add-agent-skills-and-connectors).
 pub fn system_blocks(cfg: &TurnConfig) -> Value {
     let mut blocks = vec![json!({"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}})];
     if let Some(index) = cfg.skill_index.as_deref().filter(|s| !s.trim().is_empty()) {
         blocks.push(json!({"type": "text", "text": index, "cache_control": {"type": "ephemeral"}}));
+    }
+    if let Some(lang) = cfg.reply_language.as_deref().filter(|s| !s.trim().is_empty()) {
+        blocks.push(json!({"type": "text", "text": reply_language_hint(lang)}));
     }
     Value::Array(blocks)
 }

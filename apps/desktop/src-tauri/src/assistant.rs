@@ -1248,6 +1248,10 @@ fn send(app: AppHandle, chat_id: Option<String>, text: String, refs: Vec<Mention
                         project_cap,
                         // Read each turn: a skill installed between turns shows in the next one.
                         skill_index: skill_store(&app2).and_then(|s| ove_tools::skills::index_for(&s)),
+                        // Replies follow the interface language (add-preferences-i18n-and-keymaps 2.4).
+                        reply_language: app2
+                            .try_state::<crate::i18n::NativeLanguage>()
+                            .and_then(|l| l.reply_language()),
                         ..TurnConfig::default()
                     };
                     let _ =

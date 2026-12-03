@@ -27,12 +27,13 @@ moved into the file once.
 
 ### Requirement: Interface language
 The person SHALL choose the interface language in Settings → General, with "Same as system" as the default. A change
-SHALL apply at once to the interface and to native menus, without a restart. When a string has no translation, the
+SHALL apply at once to the interface and to the app menu (native on macOS, in-window on Windows), without a restart. When a string has no translation, the
 English text SHALL appear.
 
 #### Scenario: Live change
 - **WHEN** a person switches the language from English to German with a project open
-- **THEN** panels, dialogs and the native menu bar show German text without a restart, and the project stays open
+- **THEN** panels, dialogs and the app menu (native on macOS, in-window on Windows) show German text without a
+  restart, and the project stays open
 
 #### Scenario: Missing translation
 - **WHEN** a string has no German translation

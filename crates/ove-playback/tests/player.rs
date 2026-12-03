@@ -139,6 +139,28 @@ fn plays_every_frame_on_time_at_1x() {
     assert_eq!(p.transport().position, 89 * FRAME);
 }
 
+/// A parked timeline preview resumes with a seek to the frame shown before play (desktop engine `unpark`); reopening
+/// its decoders makes that seek slow. The clock must wait for the frame: latency, no dropped frames.
+#[test]
+fn a_slow_seek_before_play_delays_the_start_without_dropping_frames() {
+    let time = SimTime::new();
+    let mut p = new_player(FakeSource::cfr(120, FRAME, &time), &time);
+    p.command(Command::Seek(10 * FRAME), time.now_us());
+    run(&mut p, &time, 5_000);
+    assert_eq!(p.transport().position, 10 * FRAME);
+    // Resume: the source needs 300 ms for its first frame (decoder open + seek at 4K).
+    p.source_mut().seek_us = 300_000;
+    let resume = time.now_us();
+    p.command(Command::Seek(p.transport().position), resume);
+    p.command(Command::Play, resume);
+    let shown = run(&mut p, &time, 1_500_000);
+    assert_eq!(shown[0].1, 10 * FRAME, "the frame shown before parking comes first");
+    assert!(shown[0].0 - resume >= 300_000, "after the slow seek");
+    let pts: Vec<Micros> = shown.iter().map(|s| s.1).collect();
+    assert_eq!(pts[1..6], [11 * FRAME, 12 * FRAME, 13 * FRAME, 14 * FRAME, 15 * FRAME], "then every frame in order");
+    assert_eq!(p.diagnostics().dropped_frames, 0);
+}
+
 #[test]
 fn late_frames_are_dropped_and_counted() {
     let time = SimTime::new();

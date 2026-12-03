@@ -8,7 +8,7 @@ use ove_render::backend::{Backend, CpuBackend};
 use ove_render::parity::{self, TOLERANCE};
 
 use super::GpuBackend;
-use crate::renderer::{GpuContext, GpuOptions};
+use crate::renderer::GpuContext;
 
 /// Which backend to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,8 +120,7 @@ pub fn select_with(choice: Choice, opts: SelectOptions) -> Result<Selection, Str
     match choice {
         Choice::Cpu => Ok(cpu("the CPU backend was chosen".into())),
         Choice::Gpu => {
-            let ctx =
-                GpuContext::new(GpuOptions { allow_software: true }).map_err(|e| format!("no usable GPU: {e}"))?;
+            let ctx = GpuContext::shared().map_err(|e| format!("no usable GPU: {e}"))?;
             let gpu = GpuBackend::new(ctx);
             let adapter = gpu.adapter().to_string();
             Ok(Selection {
@@ -132,9 +131,9 @@ pub fn select_with(choice: Choice, opts: SelectOptions) -> Result<Selection, Str
             })
         }
         Choice::Auto => {
-            let ctx = match GpuContext::new(GpuOptions { allow_software: false }) {
+            let ctx = match GpuContext::shared() {
                 Ok(c) => c,
-                Err(e) => return Ok(cpu(format!("no hardware GPU ({e}): using the CPU backend"))),
+                Err(e) => return Ok(cpu(format!("no GPU ({e}): using the CPU backend"))),
             };
             if ctx.adapter.get_info().device_type == wgpu::DeviceType::Cpu {
                 return Ok(cpu("only a software GPU is available: using the CPU backend".into()));
