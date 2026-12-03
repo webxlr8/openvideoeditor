@@ -14,7 +14,12 @@
       crop, compound references for one-sided use, retime maps, keyframe offsets, volume dB); verify golden XML tests per
       target and version and the unsupported-version refusal.
 - [x] 2.2 Add Basic Motion, Crop, Opacity and Audio Levels to the FCP7 XML writer; verify golden XML tests.
-- [ ] 2.3 Measure the conversion factors by round trips in DaVinci Resolve 19/20 and Final Cut Pro 11 and record them in
+- [ ] 2.3a (Windows) Measure the conversion factors by round trips in DaVinci Resolve 19/20 and Final Cut Pro 11 and record them in
+      `docs/cli/interchange.md` with a manual checklist per editor release; verify the Resolve framing scenario with
+      SSIM ≥ 0.95.
+      Open (2026-12-03): needs DaVinci Resolve 19/20 (not installed on the Windows machine) and Final Cut Pro 11
+      (macOS).
+- [ ] 2.3b (macOS) Measure the conversion factors by round trips in DaVinci Resolve 19/20 and Final Cut Pro 11 and record them in
       `docs/cli/interchange.md` with a manual checklist per editor release; verify the Resolve framing scenario with
       SSIM ≥ 0.95.
 - [x] 2.4 Read the extended properties back in the FCPXML, FCP7 XML and OTIO importers; verify round-trip tests within
@@ -42,7 +47,16 @@
 
 ## 5. Integration checks
 
-- [ ] 5.1 In the built app on macOS and Windows: export the sample project for Resolve and open it in DaVinci Resolve;
+- [ ] 5.1a (Windows) In the built app on macOS and Windows: export the sample project for Resolve and open it in DaVinci Resolve;
       on macOS also export for Final Cut Pro and open it there; verify framing, levels and fades by eye and by SSIM.
-- [ ] 5.2 On both OSes: package a project with external media, copy it to the other OS, open it; verify no offline
+      Open (2026-12-03): DaVinci Resolve is not installed on the Windows machine; it was not installed for this check
+      (it needs an account and a licence acceptance by the owner).
+- [ ] 5.1b (macOS) In the built app on macOS and Windows: export the sample project for Resolve and open it in DaVinci Resolve;
+      on macOS also export for Final Cut Pro and open it there; verify framing, levels and fades by eye and by SSIM.
+- [x] 5.2a (Windows) On both OSes: package a project with external media, copy it to the other OS, open it; verify no offline
+      media and record packaging speed (MB/s) in design.md Results.
+      Done (2026-12-03, Windows half, release build): app e2e flow "package"; 119 MB of external media packaged at 82.5
+      MB/s (folder) and 75.8 MB/s (zip); the copy, opened elsewhere with the originals gone, has no offline media.
+      Opening on the other OS is 5.2b; design.md Results.
+- [ ] 5.2b (macOS) On both OSes: package a project with external media, copy it to the other OS, open it; verify no offline
       media and record packaging speed (MB/s) in design.md Results.

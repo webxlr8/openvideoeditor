@@ -204,3 +204,30 @@ Measured on Windows 11 (32-core desktop, debug builds).
 - Test runs in this group: `exporting::a_stalled_queue_still_starts_the_export_within_5s`, `scrub_latency_and_edits`
   and `ove-agent request_and_time_limits_name_the_limit` each failed once while other workers loaded the machine and
   passed when run again; they are timing tests this change does not touch.
+
+### Flood with the window in front (task 4.3a, Windows), 2026-12-03 (batch B8c)
+
+App e2e flow "activity flood in front" (flows-verify.mjs): the flood of the "activity flood" flow, after
+`lib/front-window.ps1` restores, maximises and raises the app window (topmost while it runs) and checks it is the
+foreground window. The display runs at 74 Hz. Page frames measured with requestAnimationFrame:
+
+| Build | Idle before the flood | During the flood (1,000 applies, 400 titles, 200 outlined) |
+| --- | --- | --- |
+| Debug | p50 13.3 ms, p95 13.4 ms | 1,000 applies in 14.1 s; p50 13.3 ms, p95 26.7 ms, max 80.0 ms; 149 of 937 frames over 16.7 ms; no long task |
+| Release | p50 13.3 ms, p95 13.4 ms | 1,000 applies in 14.2 s; p50 13.3 ms, p95 26.7 ms, p99 26.8 ms, max 79.9 ms; 124 of 968 frames over 16.7 ms; no long task |
+
+This is now a valid measurement (window in front, page visible and focused, frames at the display rate when idle),
+and it does not meet the target: about 13 % of frames take two display refreshes during the flood. No task is longer
+than 50 ms, so the cost is spread over many frames. 4.3a stays open.
+
+### Integration checks with the installed Claude Code (task 6.1a, Windows), 2026-12-03 (batch B8c)
+
+App e2e flow "chat with installed claude: mention …" (release build, `OVE_E2E_REAL_AGENTS=1`: the chat uses the
+installed Claude Code 2.1.332 with the person's own sign-in, no stand-in, no test key):
+
+- Mention: typing "@Beta" in the composer and Enter makes the chip "Beta text"; the request "Change the text of the
+  mentioned title to exactly: Hello from Claude" ends in 10–14 s with "Changed 1 item"; only that title changed.
+- Claude Code over MCP (`claude -p` with `ove mcp --project`) changes two other titles while the editor is open:
+  the change is live, the timeline showed 2 activity outlines and the badge "Claude Code · changing 2".
+- History: the Claude Code session has its own group with "Undo this agent's changes"; pressing it put both titles
+  back, and the chat assistant's earlier edit (another group) stayed.

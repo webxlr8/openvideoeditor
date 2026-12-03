@@ -420,3 +420,18 @@ Additive. Old bundles open unchanged. The MCP whole-file `source` mode stays. Th
 - App e2e (`flows.mjs`, "feedback", Windows 11 built debug app): an `ove mcp` session, with the same trap in place of
   every network address, files a report and a duplicate; Help → Feedback shows it from `e2e-agent`; the person edits,
   saves and deletes it. 0 trap connections and no request to the provider stand-in. Flow time 1.1–2.8 s.
+
+### Integration check 8.1a (Windows 11 x64, release build, 2026-12-03, batch B8c)
+
+App e2e flow "claude code: …" (`apps/desktop/e2e-app/flows-verify.mjs`): the installed Claude Code 2.1.332 (`claude -p`,
+model sonnet, the person's own sign-in) with `ove mcp --project "Claude Code E2E"` as its only MCP server and only
+that server's tools allowed, while the release app has the project open. The prompt asks for one print, 20 separate
+`apply_timeline` edits (titles c0–c19) chaining the rev from each receipt, then `undo_my_changes`. Meanwhile the
+person changes their own titles p0–p4 through the app every 1.5 s (27 edits).
+
+| Measure | Result |
+| --- | --- |
+| Tool calls | `print_timeline` 1, `apply_timeline` 20, `undo_my_changes` 1 (plus Claude Code's own ToolSearch 1) |
+| Revisions recorded for client `claude-code` | 21 (20 edits and the undo) |
+| After the undo | all 20 titles back to their text; the person's 27 edits all kept |
+| Wall time of the whole session | 41.4 s |

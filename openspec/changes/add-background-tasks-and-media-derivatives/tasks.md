@@ -85,9 +85,24 @@
 
 ## 7. Integration checks
 
-- [ ] 7.1 In the built app on macOS and Windows: play a 4K 10-bit clip for 60 s while indexing-like P3 tasks run;
+- [x] 7.1a (Windows) In the built app on macOS and Windows: play a 4K 10-bit clip for 60 s while indexing-like P3 tasks run;
       verify zero dropped frames caused by background work and record numbers in design.md Results.
-- [ ] 7.2 Start an export during a heavy background load on both OSes; verify the export starts within 1 s.
-- [ ] 7.3 Import 200 files, skim them, build proxies, relink the folder, and reopen the project on both OSes; verify
+      Done (2026-12-03, release build, synthetic 4K 10-bit HEVC made with OVE_FIXTURE_FFMPEG): app e2e flow "background
+      4K"; 60 s played three times (indexing held, paused by playback, running anyway over 186 index tasks): 0 dropped
+      frames each; design.md Results "Built app on Windows".
+- [ ] 7.1b (macOS) In the built app on macOS and Windows: play a 4K 10-bit clip for 60 s while indexing-like P3 tasks run;
+      verify zero dropped frames caused by background work and record numbers in design.md Results.
+- [x] 7.2a (Windows) Start an export during a heavy background load on both OSes; verify the export starts within 1 s.
+      Done (2026-12-03, release build): app e2e flow "background export"; three exports under 13 background tasks
+      (proxies, skim sheets, captions) were running after 711-750 ms (first frame 1.5-1.7 s); design.md Results "Built
+      app on Windows".
+- [ ] 7.2b (macOS) Start an export during a heavy background load on both OSes; verify the export starts within 1 s.
+- [x] 7.3a (Windows) Import 200 files, skim them, build proxies, relink the folder, and reopen the project on both OSes; verify
+      derived data is reused, the first skim tile shows within 16 ms of a pointer move, and idle RAM with an empty
+      queue stays ≤ 250 MB.
+      Done (2026-12-03, release build, synthetic media made with OVE_FIXTURE_FFMPEG): app e2e flow "background 200
+      files"; nothing rebuilt after the relink or the reopen, first skim tile p95 13.9 ms, idle RAM 146.6 MB with an
+      empty queue; design.md Results "Built app on Windows".
+- [ ] 7.3b (macOS) Import 200 files, skim them, build proxies, relink the folder, and reopen the project on both OSes; verify
       derived data is reused, the first skim tile shows within 16 ms of a pointer move, and idle RAM with an empty
       queue stays ≤ 250 MB.

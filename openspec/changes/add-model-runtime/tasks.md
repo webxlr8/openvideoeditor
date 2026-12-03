@@ -103,8 +103,21 @@
 
 ## 5. Integration checks
 
-- [ ] 5.1 Clean-profile run in the built app on macOS and Windows: install a small and a large model with consent, run
+- [x] 5.1a (Windows) Clean-profile run in the built app on macOS and Windows: install a small and a large model with consent, run
       inference, remove both; verify the flows work and record download and load times in Results.
-- [ ] 5.2 Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both
+      Done (2026-12-03, release build): app e2e flow "models"; clean store, Install pressed for the runtime,
+      campplus-voxceleb (29.6 MB, 3.4 s) and siglip2-base (0.76 GB, 62.2 s); speakers and search ran (first search 1.3 s
+      with the model load, then 0.1 s); both removed and reported missing; design.md R9.
+- [ ] 5.1b (macOS) Clean-profile run in the built app on macOS and Windows: install a small and a large model with consent, run
+      inference, remove both; verify the flows work and record download and load times in Results.
+- [ ] 5.2a (Windows) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both
       machines; verify the editor grows ≤ 50 MB during use and the worker has exited after idle.
-- [ ] 5.3 Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
+      Open (2026-12-03, Windows): the worker held 1.45 GB with the large model and exited 120.7 s after use, but the
+      editor grew 283 MB during use (302 to 585 MB) and kept 212 MB after idle;
+      the voice-activity step of Find speakers loads ONNX Runtime inside the editor (+270 MB); design.md R9.
+- [ ] 5.2b (macOS) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both
+      machines; verify the editor grows ≤ 50 MB during use and the worker has exited after idle.
+- [ ] 5.3a (Windows) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
+      Open (2026-12-03, Windows): NSIS installer of dev 36.4 MB against 28.6 MB for 0.1.0-alpha.1 (+7.8 MB, mostly other
+      changes; the runtime adds 83 KB, R3); the baseline needs a decision; design.md R9.
+- [ ] 5.3b (macOS) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.

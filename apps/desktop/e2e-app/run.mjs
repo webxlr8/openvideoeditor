@@ -37,6 +37,7 @@ import { fileURLToPath } from "node:url";
 
 import { FLOWS } from "./flows.mjs";
 import { WORKSPACE_FLOWS } from "./flows-workspace.mjs";
+import { VERIFY_FLOWS } from "./flows-verify.mjs";
 import { AppSession } from "./lib/session.mjs";
 import {
   ALLOWED_ERRORS,
@@ -137,6 +138,12 @@ const env = {
   OVE_LOG: process.env.OVE_LOG ?? "info",
   RUST_BACKTRACE: "1",
 };
+// OVE_E2E_REAL_AGENTS=1: the installed agents answer in the chat (the flows that check a real agent); the
+// person's own sign-in is used, so the test key is left out too.
+if (process.env.OVE_E2E_REAL_AGENTS === "1") {
+  delete env.OVE_AGENT_OVERRIDE;
+  delete env.ANTHROPIC_API_KEY;
+}
 if (!WINDOWS) {
   Object.assign(env, {
     HOME: home,
@@ -243,7 +250,7 @@ const results = [];
 // Launches in a row that the driver could not turn into a session. After two, the rest would fail the same way
 // (a minute each), so they are reported as not run.
 let launchFailures = 0;
-const selected = [...FLOWS, ...WORKSPACE_FLOWS].filter((f) => !only || only.some((o) => f.name.toLowerCase().includes(o)));
+const selected = [...FLOWS, ...WORKSPACE_FLOWS, ...VERIFY_FLOWS].filter((f) => !only || only.some((o) => f.name.toLowerCase().includes(o)));
 log(`app: ${APP}\nwork: ${work}\nartefacts: ${OUT}\n`);
 try {
   for (const [i, flow] of selected.entries()) {

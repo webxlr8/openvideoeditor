@@ -223,3 +223,48 @@ there are content addressed (`/packages/<2>/<2>/<60 hex>/<file>`), so the manife
 - `tract` stays buildable as the `ove-models` feature `tract`; the nightly job builds it. It is not in any shipped
   binary.
 - Not measured here: the macOS download and load (needs the macOS machine; part of 5.1).
+
+### R9. Built app on Windows (tasks 5.1a, 5.2a, 5.3a), 2026-12-03 (batch B8c)
+
+App e2e flow "models: from a clean store, …" (`apps/desktop/e2e-app/flows-verify.mjs`), release build of `dev`
+(b108e9f + B8c test changes), `OVE_VISUAL_SEARCH=1` (visual search is off in release builds until its licence review
+ends), a model store of its own (the e2e store). Machine: Ryzen 9 5950X, 128 GB, home connection.
+
+5.1a. The flow removes the runtime and both models first (a clean store), then presses Install in Settings → Storage
+for each (the press is the consent; the row shows the host first):
+
+| Model | Offer shown before the press | Download and install | Speed |
+| --- | --- | --- | --- |
+| `onnxruntime` (runtime) | "Downloads 16.7 MB from files.pythonhosted.org" | 1.6 s | 13.4 MB/s |
+| `campplus-voxceleb` (small, speakers) | "Downloads 29.6 MB from github.com" | 3.4 s | 8.2 MB/s |
+| `siglip2-base` (large, visual search) | "Downloads 0.76 GB from huggingface.co" | 62.2 s | 11.6 MB/s |
+
+Use: Find speakers on three files took 2.1 s, worker start and model load included (3 speakers). Indexing the
+project's 4K clip (P3 tasks in the worker) took 65.3 s; the first search took 1,298 ms (the large model loads into
+the worker) and the second 102 ms; the result named the right clip. Removing both models in Settings → Storage: each
+row goes back to "not installed", and then the speaker view reports the speaker model missing and the search status
+reports the search model missing.
+
+5.2a (not met). Private working set (Task Manager's Memory):
+
+| Process | Value |
+| --- | --- |
+| Editor before use (project open, 12 s idle) | 302.3 MB |
+| Editor peak during use (speakers, reopen, indexing, two searches) | 585.3 MB (+283 MB) |
+| Editor after use | 550.8 MB |
+| Model worker with SigLIP 2 base loaded | 1,453.1 MB |
+| Worker after idle | exited 120.7 s after the last search |
+| Editor after 150 s idle | 514.4 MB (+212 MB over the start) |
+
+The worker side meets the design (it holds the large model and exits after 120 s), but the editor grows far more
+than 50 MB. A second run logged each step: 351 MB before, 620.6 MB after Find speakers (+270 MB), 551 MB after
+indexing, 481 MB after 150 s idle (worker exited after 118 s). So the speaker pass is the cause, not the large model:
+its voice-activity step (`ove_tools::tools::deadair::compute_mask`) loads ONNX Runtime and the Silero model inside the
+editor process (`OnnxBackend::load`), and the runtime stays loaded; only the speaker embeddings go to the worker.
+Moving voice activity into the worker is a design change for this change's owner. 5.2a stays open.
+
+5.3a (not met as worded). Installer of `dev` (B2 report, tools/package.sh, 2026-12-03): NSIS 36,408,898 bytes;
+previous release 0.1.0-alpha.1: `OpenVideoEditor_0.1.0_x64-setup.exe` 28,612,249 bytes, so 7.8 MB larger. The growth
+comes mostly from other changes (the FFmpeg build with encoders, new features); the runtime itself adds 83 KB
+compressed (R3) and downloads its library on first use. The check as worded compares with the previous release, which
+cannot pass now; it needs a baseline decision (for example the installer just before this change). Left open.

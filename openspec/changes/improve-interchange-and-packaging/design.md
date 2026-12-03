@@ -205,3 +205,17 @@ output version.
 - Deviation from the task text: the app has no File menu. Packaging is a third tab, "Package project", in the export
   dialog. Its job shows in the Exports panel, and the dialog shows the report when the job is done. The same project
   keeps its id in the package, because the history is copied (a duplicate would get a new id and lose the history).
+
+### Packaging in the built app (task 5.2a, Windows half), 2026-12-03 (batch B8c)
+
+App e2e flow "package: …", release build. A project with 32 external media files (a 62 s 4K 10-bit HEVC clip, 30
+small H.264 clips, one WAV; 119 MB) is packaged with `queue_package` (strict, no trim):
+
+| Package | Time | Speed |
+| --- | --- | --- |
+| Folder | 1.4 s | 82.5 MB/s |
+| Zip | 1.6 s | 75.8 MB/s |
+
+The report lists no missing media. With the original folder renamed away, the package folder copied into another
+folder and opened in the app (`open_project`, as Open with does): 32 media, none offline, all inside the package.
+Copying to the other OS (the macOS half) is 5.2b. Same flow on the debug build: 42–59 MB/s (folder), 37–43 MB/s (zip).

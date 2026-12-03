@@ -220,3 +220,56 @@ Surfaces as built (group 6):
 | Cancel through the control link to the cancelled state | < 200 ms (asserted) |
 | `ove tasks wait --timeout 0.5` with a task still running | returns `timedOut: true, remaining: 1` after the time-out |
 | Popover updates while a task reports progress every 5 ms | at most 4 per second (250 ms coalescing) |
+
+### Built app on Windows (tasks 7.1a–7.3a), 2026-12-03 (batch B8c)
+
+App e2e flows in `apps/desktop/e2e-app/flows-verify.mjs`, release build of `dev` (b108e9f + B8c test changes),
+Ryzen 9 5950X, RTX 4070, 74 Hz display; other workers built on the machine at the same time. Test media is synthetic,
+made with the fixture FFmpeg (`OVE_FIXTURE_FFMPEG`): `testsrc2` pictures with a hue shift per file (so each file has
+its own content id), sine tones, and 4K files encoded as HEVC Main 10 (libx265, 10-bit 4:2:0).
+
+7.2a "background export: …" (three rounds). Load before each export: Use proxies turned on for six 8 s 4K 10-bit
+HEVC files (six proxy tasks), their skim sheets cleared and rebuilt (two skim tasks running, four queued), and a
+captions job on 40 s of speech with the transcript cache cleared (running): 13 tasks, three running. The YouTube
+1080p preset is queued (in a release build through `queue_export`, the command the dialog calls, because release
+builds show the real save dialog), then `export_jobs` is polled every 10 ms:
+
+| Round | Job running after | First frame after |
+| --- | --- | --- |
+| 1 | 740 ms | 1,528 ms |
+| 2 | 711 ms | 1,513 ms |
+| 3 | 750 ms | 1,656 ms |
+
+All three start within 1 s. Note: while the export ran, `list_tasks` reported no pause reason and the skim and
+captions tasks kept running; the export runs in the queue's worker process, so its decode does not take a slot of
+the app's scheduler.
+
+7.3a "background 200 files: …". 190 small H.264 files (640×360, 4 s, with sound) and ten 4K 10-bit HEVC files (3 s),
+copied into a folder of the run:
+
+| Measure | Result |
+| --- | --- |
+| Import of 200 files to the media list | 1.6 s |
+| Thumbnails, skim sheets and proxies done (Use proxies on) | 30 s: 200 thumbnails, 200 skim sheets (JPEG + layout), 10 proxies (only the 4K 10-bit files qualify) |
+| First skim tile, 40 thumbnails: pointer move (mousemove in the page) to the next frame with the tile set | p50 13.3 ms, p95 13.9 ms, max 14.3 ms; the tile showed on all 40 |
+| Relink after the folder was moved (project closed, folder renamed, project opened, MCP `relink_media` with the folder) | all 200 online at the new place in 0.4 s; no task queued; every thumbnail, skim sheet and proxy file unchanged (names and times) |
+| Reopen (app closed and started again, project opened from Home) | 6.1 s; no task queued; 200 skim sheets; derived files unchanged |
+| Idle RAM after 20 s with an empty queue (private working set) | ove-desktop.exe 146.6 MB; its WebView2 process 30 MB |
+
+Limits: the skim timing is the page's side (the event to the next animation frame); whether the sheet image was
+already decoded could not be read (the custom protocol does not appear in resource timing). Finding: after the folder
+was moved, the reopened project still listed all 200 files as online until the relink; offline files are only
+noticed when something reads them.
+
+7.1a "background 4K: …" (release build). A 62 s 3840×2160 30 fps HEVC Main 10 clip on Main, 200 more files (above)
+after it; the visual search model installed, so opening queues footage indexing (P3 tasks, image encoder in the model
+worker) for 201 files. Proxies off. Each run plays the first 60 s:
+
+| Run | Index tasks | Presented | Dropped |
+| --- | --- | --- | --- |
+| Quiet: indexing held by the person's pause | 198 waiting | 1,845 | 0 |
+| Default: indexing running, then paused by playback | 187 left, sampled paused throughout | 1,832 | 0 |
+| Run anyway (playback pause off): indexing runs during playback | 186 at the start, 0 at the end | 1,847 | 0 |
+
+No frame dropped in any run, also with indexing (decode of frames in the editor and inference in the worker) running
+through the whole 60 s.
