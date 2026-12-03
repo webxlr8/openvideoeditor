@@ -160,6 +160,26 @@ fn action_and_transition_commands_check_before_spending() {
         ],
     );
     assert_eq!((code, e["error"]["code"].as_str()), (Some(1), Some("file.outsideProject")), "{e}");
+    // A voice clone needs --consent, and even with --yes it only waits for the person in the app: an agent with a
+    // shell cannot clone a voice by itself.
+    let (code, _, e) =
+        ove(&lib, &config, &env, &["generate", "action", "voiceclone", "Promo", "--item", "i_clip", "--yes"]);
+    assert_eq!((code, e["error"]["code"].as_str()), (Some(1), Some("consent.required")), "{e}");
+    let el = [("ELEVENLABS_API_KEY", "el-test-key-0123456789abcdef"), ("OVE_ELEVENLABS_URL", base.as_str())];
+    let (code, v, e) = ove(
+        &lib,
+        &config,
+        &el,
+        &["generate", "action", "voiceclone", "Promo", "--item", "i_clip", "--consent", "--yes", "--name", "Host"],
+    );
+    assert_eq!(code, Some(0), "{e}");
+    assert_eq!(v["needsConfirmation"], true, "{v}");
+    assert_eq!(v["model"], "elevenlabs:voice-clone");
+    assert!(v["awaiting"]["reasons"][0].as_str().unwrap().contains("confirmation"));
+    let bundle = lib.join("Promo.ove");
+    let waiting = ove_generate::job::load(&bundle, v["id"].as_str().unwrap()).unwrap();
+    assert!(waiting.awaiting.is_some() && waiting.request.action.as_ref().unwrap().consent);
+    assert!(seen.lock().unwrap().is_empty(), "nothing sent to the provider");
     // A 20 s gap is too long.
     let (code, _, e) =
         ove(&lib, &config, &env, &["generate", "transition", "Promo", "--track", "t_v", "--at", "20", "--yes"]);

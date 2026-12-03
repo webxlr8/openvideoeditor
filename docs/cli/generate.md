@@ -55,7 +55,8 @@ ove generate models --refresh --json                                      # exit
   downscaled and transcoded to what the model accepts and uploaded to the provider's storage with the person's key.
 - An action that does not fit the clip is refused with the reason (for example, lip sync on an image: "needs a video
   clip"). An unknown item is refused with its id. Nothing is spent.
-- Cloning a voice needs `--consent`: you are the speaker, or you have their permission.
+- Cloning a voice needs `--consent`: you are the speaker, or you have their permission. It never runs on `--yes`:
+  it waits as a job until the person confirms it in the app's Generate panel, which then runs the clone.
 
 ```sh
 ove generate action upscale Promo --item i_clip --dry-run --json          # exit 0

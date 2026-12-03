@@ -331,26 +331,66 @@ fn action_req(ctx: &Ctx, a: &ActionArgs) -> Result<Request, Fail> {
 fn action(ctx: &Ctx, a: &ActionArgs) -> Out {
     let req = action_req(ctx, a)?;
     if a.kind == "voiceclone" {
-        let act = req.action.clone().unwrap_or_default();
-        ove_generate::actions::check_consent(&act).map_err(|e| Fail::new(&e.code, e.message))?;
-        if !a.yes {
-            return Err(Fail::new(
-                "confirm.required",
-                "this sends the clip's sound to ElevenLabs. Run again with --yes",
-            ));
-        }
-        let (key, _) = OsKeyStore
-            .get(Provider::ElevenLabs)
-            .ok_or_else(|| Fail::new("key.missing", "no ElevenLabs API key (`ove generate key set elevenlabs`)"))?;
-        let bundle = ctx.find(&a.project)?;
-        let doc = ctx.read(&a.project)?.doc().clone();
-        let name = a.name.clone().unwrap_or_else(|| "Cloned voice".into());
-        let prep = ove_tools::tools::ai_prep::preparer();
-        let v = ove_generate::actions::voice_clone(&bundle, &doc, &act, &name, &key, prep.as_ref(), None, now_ms())
-            .map_err(|e| Fail::new(&e.code, e.message))?;
-        return Ok((json!({"voice": v}), format!("cloned voice {} ({})", v.name, v.id)));
+        return voice_clone(ctx, a, req);
     }
     start_with(ctx, Kind::Video, &a.project, req, Flags { yes: a.yes, dry_run: a.dry_run, no_wait: a.no_wait })
+}
+
+/// A voice clone from the command line never runs on `--yes`: an agent with a shell could pass it. It needs
+/// `--consent`, and then waits as a job for the person to confirm it in the app (Generate panel), which runs the clone.
+fn voice_clone(ctx: &Ctx, a: &ActionArgs, req: Request) -> Out {
+    let act = req.action.clone().unwrap_or_default();
+    ove_generate::actions::check_consent(&act).map_err(|e| Fail::new(&e.code, e.message))?;
+    let bundle = ctx.find(&a.project)?;
+    let doc = ctx.read(&a.project)?.doc().clone();
+    let clone = ove_generate::actions::available(&doc, &act.item_id)
+        .map_err(|e| Fail::new("item.notFound", e))?
+        .into_iter()
+        .find(|x| x.kind == "voiceclone")
+        .ok_or_else(|| Fail::new("action.unavailable", "no voice clone action"))?;
+    if let Some(why) = clone.reason {
+        return Err(Fail::new("action.unavailable", format!("Clone this voice: {why}")));
+    }
+    let name = a.name.clone().unwrap_or_else(|| "Cloned voice".into());
+    let now = now_ms();
+    let job = Job {
+        id: ove_generate::job::new_id(now),
+        kind: Kind::Voice,
+        model: "elevenlabs:voice-clone".into(),
+        request: Request { prompt: format!("voice clone: {name}"), name: Some(name.clone()), ..req },
+        status: Status::Queued,
+        progress: None,
+        item_id: None,
+        estimate_usd: Some(0.0),
+        remote_id: None,
+        remote: None,
+        output: None,
+        error: None,
+        created_at: now,
+        updated_at: now,
+        worker_pid: None,
+        details: json!({"consent": true}),
+        actor: ctx.tools.borrow().inner.actor.clone(),
+        awaiting: Some(ove_generate::job::Awaiting {
+            reasons: vec!["cloning a voice needs the person's confirmation in the app".into()],
+            quote_id: None,
+        }),
+    };
+    ove_generate::job::save(&bundle, &job).map_err(|e| Fail::new("file.unwritable", e.to_string()))?;
+    let _ = ove_tools::ctx::ToolCtx::app(
+        &mut *ctx.tools.borrow_mut(),
+        "generation_waiting",
+        json!({"bundle": bundle, "jobId": job.id}),
+    );
+    let mut v = job_json(&job);
+    v["needsConfirmation"] = json!(true);
+    Ok((
+        v,
+        format!(
+            "needs confirmation: cloning the voice “{name}” waits for the person to confirm job {} in the app; nothing was sent",
+            job.id
+        ),
+    ))
 }
 
 fn transition(ctx: &Ctx, a: &TransitionArgs) -> Out {

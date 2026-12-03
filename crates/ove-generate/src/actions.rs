@@ -784,8 +784,9 @@ pub fn failed_ops(doc: &Document, job: &crate::job::Job) -> Vec<Op> {
 }
 
 /// Clones the voice of a clip with the person's ElevenLabs key (D6): refused without consent before anything is
-/// prepared or uploaded; the clip's visible sound is prepared as WAV and sent as the sample. The clone is recorded
-/// in the project's ledger (a job with no media, its consent and the new voice id).
+/// prepared or uploaded; the clip's visible sound is prepared as WAV and sent as the sample. The clone is recorded in
+/// the project's ledger (a job with no media, its consent and the new voice id): under `job_id` when it answers a
+/// clone that waited for the person's confirmation, else as a new record.
 #[allow(clippy::too_many_arguments, reason = "each input is distinct; a struct would only rename them")]
 pub fn voice_clone(
     bundle: &std::path::Path,
@@ -795,6 +796,7 @@ pub fn voice_clone(
     key: &str,
     prep: &dyn crate::prep::Preparer,
     actor: Option<ove_core::revision::Actor>,
+    job_id: Option<&str>,
     now_ms: i64,
 ) -> Result<crate::providers::elevenlabs::Voice, crate::GenError> {
     check_consent(a)?;
@@ -807,7 +809,8 @@ pub fn voice_clone(
     }
     let model = pick("voiceclone", None).map_err(|e| crate::GenError::new("model.unknown", e))?;
     let r = source_ref(item, a, &model, true).map_err(|e| crate::GenError::new("argument.invalid", e))?;
-    let id = crate::job::new_id(now_ms);
+    // The record of a clone that waited for the person's confirmation is replaced by its outcome.
+    let id = job_id.map_or_else(|| crate::job::new_id(now_ms), str::to_string);
     let work = crate::prep::work_dir(bundle, &id);
     std::fs::create_dir_all(&work).map_err(|e| crate::GenError::new("file.unwritable", e.to_string()))?;
     let spec = r.prep.clone().ok_or_else(|| crate::GenError::new("internal", "no sample"))?;

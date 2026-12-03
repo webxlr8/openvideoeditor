@@ -162,6 +162,41 @@ pub fn answer_waiting_generation(
     if waiting.awaiting.is_none() {
         return Err(bad("That job is not waiting for confirmation."));
     }
+    // A voice clone asked for from the command line: the person's confirmation here runs it (in the background).
+    if let Some(a) = waiting.request.action.clone().filter(|a| a.kind == "voiceclone") {
+        let (key, _) = g.keys().get(ove_generate::Provider::ElevenLabs).ok_or_else(|| {
+            AppError::new(ErrorCode::Unsupported, "Add your ElevenLabs API key in Settings → API keys first.")
+        })?;
+        let doc = {
+            let guard = crate::projects::lock(&state.projects.open)?;
+            guard.as_ref().ok_or_else(|| bad("Open a project first."))?.doc().clone()
+        };
+        let job = ove_generate::job::confirm(&bundle, &id, now).map_err(|e| bad(e.to_string()))?;
+        let name = waiting.request.name.clone().unwrap_or_else(|| "Cloned voice".into());
+        let (app2, actor) = (app.clone(), waiting.actor.clone());
+        crate::worker::spawn_contained(&format!("voice-clone-{id}"), move || {
+            let prep = ove_tools::tools::ai_prep::preparer();
+            let res = ove_generate::actions::voice_clone(
+                &bundle,
+                &doc,
+                &a,
+                &name,
+                &key,
+                prep.as_ref(),
+                actor,
+                Some(&id),
+                now_ms(),
+            );
+            if let Err(e) = &res {
+                tracing::warn!(job = %id, "voice clone failed: {}", e.message);
+            }
+            if let Some(j) = ove_generate::job::load(&bundle, &id) {
+                let _ = crate::generation::GenerationUpdated(serde_json::to_string(&j).unwrap_or_default()).emit(&app2);
+            }
+        })
+        .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;
+        return Ok(serde_json::to_string(&job).unwrap_or_default());
+    }
     let model = ove_generate::catalog::find(Some(&waiting.model), waiting.kind).map_err(bad)?;
     if g.keys().get(model.provider).is_none() {
         return Err(AppError::new(
@@ -260,7 +295,7 @@ pub async fn clone_voice_from_clip(
             AppError::new(ErrorCode::Unsupported, "Add your ElevenLabs API key in Settings → API keys first.")
         })?;
         let prep = ove_tools::tools::ai_prep::preparer();
-        let v = ove_generate::actions::voice_clone(&bundle, &doc, &a, &name, &key, prep.as_ref(), None, now_ms())
+        let v = ove_generate::actions::voice_clone(&bundle, &doc, &a, &name, &key, prep.as_ref(), None, None, now_ms())
             .map_err(|e| bad(e.message))?;
         Ok(serde_json::to_string(&v).unwrap_or_default())
     })

@@ -163,7 +163,9 @@ These are the owner's to make. The Windows implementation does not depend on the
   through rustls) verifies signatures. `schemars` (already in the tree) generates the format document.
 - **Dubbing** runs through fal's ElevenLabs dubbing endpoint, which is queued and polled like every fal request. So no
   separate polling protocol was needed. Voice cleanup and voice changer also run through fal's ElevenLabs endpoints.
-  Voice clone keeps the existing direct ElevenLabs call (`/v1/voices/add`), now behind a consent check.
+  Voice clone keeps the existing direct ElevenLabs call (`/v1/voices/add`), now behind a consent check. Agents cannot
+  start one: MCP refuses it, and `ove generate action voiceclone --consent` only saves a job that waits for the
+  person to confirm it in the app (security review).
 - **Luma reframe / modify** (planned as inferred) were not found in fal's current model documentation (the
   `llms.txt` of `fal-ai/luma-dream-machine/ray-2/reframe` and `…/ray-2/modify` answered 404 on 2026-12-03). The
   catalog uses Wan VACE reframe and Wan 2.2 video-to-video instead.

@@ -359,6 +359,7 @@ fn a_voice_clone_needs_consent_and_uploads_nothing_without_it() {
         "el-key-0123456789abcdef",
         &e.prep,
         None,
+        None,
         5,
     )
     .unwrap_err();
@@ -366,7 +367,8 @@ fn a_voice_clone_needs_consent_and_uploads_nothing_without_it() {
     assert!(seen.lock().unwrap().is_empty() && e.prep.0.lock().unwrap().is_empty(), "nothing prepared or uploaded");
     let mut yes = action("voiceclone", "clip");
     yes.consent = true;
-    let v = actions::voice_clone(e.dir.path(), &d, &yes, "Host", "el-key-0123456789abcdef", &e.prep, None, 6).unwrap();
+    let v = actions::voice_clone(e.dir.path(), &d, &yes, "Host", "el-key-0123456789abcdef", &e.prep, None, None, 6)
+        .unwrap();
     assert_eq!(v.id, "vc_123456789012345678");
     assert_eq!(e.prep.0.lock().unwrap()[0].encoding, "wav");
     let rec = ove_generate::job::list(e.dir.path()).into_iter().find(|j| j.model == "elevenlabs:voice-clone").unwrap();
