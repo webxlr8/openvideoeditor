@@ -17,6 +17,7 @@ import { commands, events } from "../bridge";
 import { runMenuAction } from "../keymap/actions";
 import { menuAccelerators } from "../keymap/live";
 import { setLanguage } from "../i18n";
+import { applyClipColors } from "../theme/clipColors";
 import { fire } from "../notify";
 
 export type { KeymapNotice, Preferences, PreferencesPatch };
@@ -47,8 +48,9 @@ let listening: Promise<void> | null = null;
 
 function set(next: Preferences) {
   current = next;
-  // The interface language follows at once (no restart).
+  // The interface language and the clip colours follow at once (no restart).
   setLanguage(next.language);
+  applyClipColors(next);
   listeners.forEach((l) => l());
 }
 

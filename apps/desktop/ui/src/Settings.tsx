@@ -28,8 +28,11 @@ import { Icon } from "./icons";
 import { fire, logError, runCommand } from "./notify";
 import { updatePreferences, usePreferences } from "./prefs/store";
 import { ShortcutsSettings } from "./keymap/ShortcutsSettings";
+import { GeneralSettings } from "./prefs/GeneralSettings";
+import { AppearanceSettings } from "./theme/AppearanceSettings";
 
 const SECTIONS = [
+  { id: "general", label: "General" },
   { id: "library", label: "Library" },
   { id: "keys", label: "API keys" },
   { id: "generation", label: "Generation" },
@@ -37,6 +40,7 @@ const SECTIONS = [
   { id: "agents", label: "Agents & command line" },
   { id: "skills", label: "Skills" },
   { id: "shortcuts", label: "Shortcuts" },
+  { id: "appearance", label: "Appearance" },
   { id: "storage", label: "Storage" },
   { id: "rendering", label: "Rendering" },
   { id: "privacy", label: "Privacy" },
@@ -606,7 +610,9 @@ export function Settings({
             <SkillsSection onError={onError} />
           </section>
         )}
+        {section === "general" && <GeneralSettings />}
         {section === "shortcuts" && <ShortcutsSection />}
+        {section === "appearance" && <AppearanceSettings />}
         {section === "storage" && (
           <section>
             <h3>Storage</h3>

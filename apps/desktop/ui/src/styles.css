@@ -915,6 +915,42 @@ kbd {
 .clip.kind-caption {
   background-color: var(--clip-7);
 }
+/* One colour per clip kind (Settings → Appearance); the label colour keeps names readable on it. */
+.clip[data-clip-kind="video"] {
+  background-color: var(--clip-video);
+  color: var(--clip-video-label);
+  --clip-label-shadow: var(--clip-video-shadow);
+}
+.clip[data-clip-kind="audio"] {
+  background-color: var(--clip-audio);
+  color: var(--clip-audio-label);
+  --clip-label-shadow: var(--clip-audio-shadow);
+}
+.clip[data-clip-kind="image"] {
+  background-color: var(--clip-image);
+  color: var(--clip-image-label);
+  --clip-label-shadow: var(--clip-image-shadow);
+}
+.clip[data-clip-kind="text"] {
+  background-color: var(--clip-text);
+  color: var(--clip-text-label);
+  --clip-label-shadow: var(--clip-text-shadow);
+}
+.clip[data-clip-kind="caption"] {
+  background-color: var(--clip-caption);
+  color: var(--clip-caption-label);
+  --clip-label-shadow: var(--clip-caption-shadow);
+}
+.clip[data-clip-kind="motion"] {
+  background-color: var(--clip-motion);
+  color: var(--clip-motion-label);
+  --clip-label-shadow: var(--clip-motion-shadow);
+}
+.clip[data-clip-kind="generated"] {
+  background-color: var(--clip-generated);
+  color: var(--clip-generated-label);
+  --clip-label-shadow: var(--clip-generated-shadow);
+}
 .clip.pending {
   background: repeating-linear-gradient(45deg, var(--clip-3) 0 8px, var(--clip-2) 8px 16px);
 }
@@ -924,7 +960,7 @@ kbd {
 }
 .clip-label {
   position: relative;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  text-shadow: var(--clip-label-shadow, 0 1px 2px rgba(0, 0, 0, 0.8));
 }
 .timeline-empty {
   position: absolute;
@@ -2824,4 +2860,34 @@ button.timeline-tab {
   align-items: center;
   gap: 8px;
   margin-top: 6px;
+}
+
+/* Settings → Appearance: a clip label on its colour, as the timeline draws it. */
+.clip-swatch {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+
+/* Settings → Shortcuts. */
+.keymap-tools {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.keymap-search {
+  width: 100%;
+  margin: 8px 0;
+}
+.keymap-conflict {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+.keymap-notice {
+  max-width: 420px;
 }

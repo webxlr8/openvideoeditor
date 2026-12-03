@@ -7,9 +7,13 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import readline from "node:readline";
+import { fileURLToPath } from "node:url";
 
 import { By, Key, sleep } from "./lib/session.mjs";
 import { WINDOWS, bundleItems, captureScreen, ffprobe, logRecords, makeSpeech, revisionFiles, ssim, which } from "./lib/support.mjs";
+
+/** axe-core for the browser (a test-only dependency, MPL-2.0). */
+const AXE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "node_modules", "axe-core", "axe.min.js");
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shared steps
@@ -1882,6 +1886,130 @@ export const FLOWS = [
       ctx.log(`    key test: ${await app.textOf(check)}`);
       assert.match(await check.getAttribute("class"), /key-ok/, await app.textOf(check));
       ctx.rebound = true;
+    },
+  },
+
+  {
+    name: "appearance: clip colours per kind in each palette pass the axe contrast check; only reviewed languages listed",
+    async run(ctx) {
+      const { app } = ctx;
+      await goHome(app);
+      // The sample project has video clips, a title and captions.
+      await app.click("help");
+      await app.click("help-sample");
+      await app.find("editor");
+      await app.waitFor(async () => (await app.count("clip")) > 3, "the sample's clips");
+      const kinds = await app.driver.executeScript(
+        `return [...document.querySelectorAll('[data-testid="clip"]')].map((c) => c.dataset.clipKind ?? "");`,
+      );
+      ctx.log(`    clip kinds: ${[...new Set(kinds)].join(", ")}`);
+      assert.ok(kinds.includes("video") && kinds.includes("text") && kinds.includes("caption"), kinds.join(","));
+      // axe-core (MPL-2.0, a test-only dependency) runs in the app's own web view.
+      const axeSource = fs.readFileSync(AXE, "utf8");
+      await app.driver.executeScript(axeSource);
+      const contrast = async (selector) =>
+        app.driver.executeAsyncScript(
+          `const cb = arguments[arguments.length - 1];
+           window.axe.run(document.querySelectorAll(arguments[0]), { runOnly: { type: "rule", values: ["color-contrast"] } })
+             .then((r) => cb({ violations: r.violations.flatMap((v) => v.nodes.map((n) => n.target.join(" ") + ": " + n.failureSummary)),
+                               passes: r.passes.reduce((s, v) => s + v.nodes.length, 0),
+                               incomplete: r.incomplete.reduce((s, v) => s + v.nodes.length, 0) }))
+             .catch((e) => cb({ error: String(e) }));`,
+          selector,
+        );
+      const palettes = [
+        ["default", {}],
+        ["colorblind", {}],
+        // A very light colour: labels switch to dark text.
+        ["default", { video: "#f4f1c8", audio: "#e6f7ff" }],
+      ];
+      for (const [clipPalette, clipColors] of palettes) {
+        await app.invoke("preferences_update", { patch: { clipPalette, clipColors } });
+        await sleep(300);
+        // The timeline's labels (clips with a picture behind them are reported as incomplete: axe cannot read an
+        // image's colours), then the Appearance swatches, which show each kind's label on its plain colour.
+        const timeline = await contrast('[data-testid="clip"] .clip-label');
+        assert.ok(!timeline.error, timeline.error);
+        assert.deepEqual(timeline.violations, [], `timeline, ${clipPalette} ${JSON.stringify(clipColors)}`);
+        ctx.log(`    ${clipPalette} ${JSON.stringify(clipColors)}: timeline labels ${timeline.passes} pass, ${timeline.incomplete} not decidable`);
+      }
+      await goHome(app);
+      await app.click("nav-settings");
+      await app.click("set-appearance");
+      await app.find("appearance-settings");
+      await app.driver.executeScript(axeSource);
+      for (const [clipPalette, clipColors] of palettes) {
+        await app.invoke("preferences_update", { patch: { clipPalette, clipColors } });
+        await sleep(300);
+        const swatches = await contrast(".clip-swatch");
+        assert.ok(!swatches.error, swatches.error);
+        assert.deepEqual(swatches.violations, [], `swatches, ${clipPalette} ${JSON.stringify(clipColors)}`);
+        assert.equal(swatches.passes, 7, "all seven kinds decided");
+        ctx.log(`    ${clipPalette} ${JSON.stringify(clipColors)}: 7 swatches pass`);
+      }
+      await app.invoke("preferences_update", { patch: { clipPalette: "default", clipColors: {} } });
+      // Settings → General lists Same as system and English only (no unreviewed language).
+      await app.click("set-general");
+      const langs = await app.driver.executeScript(
+        `return [...document.querySelector('[data-testid="language-select"]').options].map((o) => o.value);`,
+      );
+      assert.deepEqual(langs, ["system", "en"]);
+    },
+  },
+
+  {
+    name: "shortcuts: in each preset, split, export and fullscreen fire from their chords and no OS shortcut takes them",
+    async run(ctx) {
+      const { app, media } = ctx;
+      await newProject(app, "Presets E2E");
+      const view = await importWithButton(ctx, [media.video]);
+      const [clip] = mainClips(view);
+      const ctrl = (k) => Key.chord(Key.CONTROL, k);
+      // Windows chords per preset (docs/keymaps.md); macOS uses Command in their place.
+      const PRESETS = {
+        default: { split: ["b"], export: [ctrl("e")], fullscreen: ["f"] },
+        premiere: { split: [ctrl("k")], export: [ctrl("m")], fullscreen: ["`"] },
+        resolve: { split: [ctrl("\\")], export: [ctrl("e")], fullscreen: ["p"] },
+        finalcut: { split: [ctrl("b")], export: [ctrl("e")], fullscreen: [Key.chord(Key.CONTROL, Key.SHIFT, "f")] },
+        capcut: { split: [ctrl("b")], export: [ctrl("e")], fullscreen: ["f"] },
+      };
+      const stillOurs = async (what) => {
+        // No OS shortcut took the chord: the window is still shown and has the keyboard.
+        const state = await app.driver.executeScript("return [document.visibilityState, document.hasFocus()];");
+        assert.deepEqual(state, ["visible", true], `${what}: the window lost the keyboard or was hidden`);
+      };
+      for (const [preset, keys] of Object.entries(PRESETS)) {
+        await app.invoke("preferences_update", { patch: { keymap: { preset, overrides: {} } } });
+        await sleep(200);
+        // Split: the playhead inside the clip, then the preset's chord.
+        await clickClip(app, clip.id, 0.5);
+        const before = mainClips(await app.project()).length;
+        await app.keys(...keys.split);
+        await app.waitFor(async () => mainClips(await app.project()).length === before + 1, `${preset}: split`);
+        await stillOurs(`${preset} split`);
+        await app.keys(ctrl("z"));
+        await app.waitFor(async () => mainClips(await app.project()).length === before, `${preset}: undo the split`);
+        // Export: the dialog opens; its Close button closes it.
+        await app.keys(...keys.export);
+        await app.find("export-dialog");
+        await stillOurs(`${preset} export`);
+        await app.click('[data-testid="export-dialog"] button[aria-label="Close"]');
+        await app.waitGone("export-dialog");
+        // Fullscreen: the viewer fills the window; Esc leaves.
+        await app.keys(...keys.fullscreen);
+        await app.waitFor(
+          async () => (await (await app.find("viewer-area")).getAttribute("data-full")) === "true",
+          `${preset}: fullscreen`,
+        );
+        await stillOurs(`${preset} fullscreen`);
+        await app.keys(Key.ESCAPE);
+        await app.waitFor(
+          async () => (await (await app.find("viewer-area")).getAttribute("data-full")) === "false",
+          `${preset}: leave fullscreen`,
+        );
+        ctx.log(`    ${preset}: split, export and fullscreen fired`);
+      }
+      await app.invoke("preferences_update", { patch: { keymap: { preset: "default", overrides: {} } } });
     },
   },
 

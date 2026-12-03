@@ -19,6 +19,7 @@ import type { Tool } from "./keys";
 import { t as tr } from "./i18n";
 import { shortcutOf } from "./keymap/live";
 import { useActionRequest } from "./keymap/actions";
+import { clipKindOf } from "./theme/clipColors";
 
 export const HEADER_W = 188;
 const ROW_H = 41;
@@ -562,6 +563,7 @@ export function Timeline(props: TimelineProps) {
                           className={`clip kind-${i.kind}${sel ? " selected" : ""}${highlight?.includes(i.id) ? " reviewed" : ""}${i.pending ? " pending" : ""}${i.hidden ? " is-hidden" : ""}${
                             drag && "id" in drag && drag.id === i.id ? " dragging" : ""
                           }`}
+                          data-clip-kind={clipKindOf(i, project?.media) ?? undefined}
                           style={{ left: g.left, width: g.width, transform: g.top ? `translateY(${g.top}px)` : undefined, backgroundImage: thumb ? `url(${thumb})` : undefined }}
                           title={`${i.name} · ${fmtTime(i.start ?? 0)}–${fmtTime(i.end ?? 0)}`}
                           data-testid="clip"
