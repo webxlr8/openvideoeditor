@@ -1882,6 +1882,25 @@ export type KeymapPrefs_Serialize = {
 	overrides: { [key in string]: Chord_Serialize | null },
 };
 
+/**  The workspace layout: the active preset and the sizes the person set in each one. */
+export type LayoutPrefs = LayoutPrefs_Serialize | LayoutPrefs_Deserialize;
+
+/**  The workspace layout: the active preset and the sizes the person set in each one. */
+export type LayoutPrefs_Deserialize = {
+	/**  `edit`, `assistant`, `review` or `vertical` (ids of `PRESETS` in `ui/src/workspace/layout.ts`). */
+	preset?: string,
+	/**  Preset id to the sizes set in it; a missing preset uses its defaults. */
+	sizes?: { [key in string]: PanelSizes_Deserialize },
+};
+
+/**  The workspace layout: the active preset and the sizes the person set in each one. */
+export type LayoutPrefs_Serialize = {
+	/**  `edit`, `assistant`, `review` or `vertical` (ids of `PRESETS` in `ui/src/workspace/layout.ts`). */
+	preset: string,
+	/**  Preset id to the sizes set in it; a missing preset uses its defaults. */
+	sizes: { [key in string]: PanelSizes_Serialize },
+};
+
 /**  Where projects are kept, and who decided it. */
 export type LibraryChoice = LibraryChoice_Serialize | LibraryChoice_Deserialize;
 
@@ -2331,6 +2350,32 @@ export type PackageJobView = {
 	fontsNotIncluded: string[],
 };
 
+/**
+ *  One layout preset's panel sizes, in thousandths of the editor (add-workspace-modes-and-background-access D1):
+ *  `panel` and `chat` of its width, `timeline` of its height. Zero means the preset's own default.
+ */
+export type PanelSizes = PanelSizes_Serialize | PanelSizes_Deserialize;
+
+/**
+ *  One layout preset's panel sizes, in thousandths of the editor (add-workspace-modes-and-background-access D1):
+ *  `panel` and `chat` of its width, `timeline` of its height. Zero means the preset's own default.
+ */
+export type PanelSizes_Deserialize = {
+	panel?: number,
+	chat?: number,
+	timeline?: number,
+};
+
+/**
+ *  One layout preset's panel sizes, in thousandths of the editor (add-workspace-modes-and-background-access D1):
+ *  `panel` and `chat` of its width, `timeline` of its height. Zero means the preset's own default.
+ */
+export type PanelSizes_Serialize = {
+	panel: number,
+	chat: number,
+	timeline: number,
+};
+
 /**  An active reason background work is paused, with the words the popover shows after "Paused: ". */
 export type PauseView = {
 	reason: string,
@@ -2415,6 +2460,14 @@ export type PreferencesPatch_Deserialize = {
 	keymapNotice?: KeymapNotice | null,
 	clipColors?: { [key in string]: string } | null,
 	clipPalette?: string | null,
+	layout?: LayoutPrefs_Deserialize | null,
+	verticalSuggested?: string[] | null,
+	aspectChosen?: string[] | null,
+	aspectPrompt?: boolean | null,
+	backgroundMode?: boolean | null,
+	backgroundNoticeShown?: boolean | null,
+	theme?: string | null,
+	lastSeenVersion?: string | null,
 };
 
 /**  A change: every field that is set replaces the stored one; the rest stay as they are. */
@@ -2426,6 +2479,14 @@ export type PreferencesPatch_Serialize = {
 	keymapNotice: KeymapNotice | null,
 	clipColors: { [key in string]: string } | null,
 	clipPalette: string | null,
+	layout: LayoutPrefs_Serialize | null,
+	verticalSuggested: string[] | null,
+	aspectChosen: string[] | null,
+	aspectPrompt: boolean | null,
+	backgroundMode: boolean | null,
+	backgroundNoticeShown: boolean | null,
+	theme: string | null,
+	lastSeenVersion: string | null,
 };
 
 /**  What the window reads at start. */
@@ -2472,6 +2533,22 @@ export type Preferences_Deserialize = {
 	clipPalette?: string,
 	/**  The old web-storage keys were moved in (or there were none). */
 	webStorageMigrated?: boolean,
+	/**  The workspace layout preset and its panel sizes. */
+	layout?: LayoutPrefs_Deserialize,
+	/**  Projects (by id) the Vertical preset was already suggested for. */
+	verticalSuggested?: string[],
+	/**  Projects (by id) whose aspect ratio the person or a template chose (the first clip no longer sets it). */
+	aspectChosen?: string[],
+	/**  Ask before a first clip of another aspect changes a chosen aspect ("Don't ask again" turns it off). */
+	aspectPrompt?: boolean,
+	/**  Keep running with a tray icon when the last window closes. Off by default. */
+	backgroundMode?: boolean,
+	/**  The one-time "still running" notice was shown. */
+	backgroundNoticeShown?: boolean,
+	/**  `dark`, `light` or `system`. */
+	theme?: string,
+	/**  The app version whose what's-new slides were seen (or skipped on a fresh install). */
+	lastSeenVersion?: string | null,
 };
 
 /**  What `preferences.json` holds. */
@@ -2495,6 +2572,22 @@ export type Preferences_Serialize = {
 	clipPalette: string,
 	/**  The old web-storage keys were moved in (or there were none). */
 	webStorageMigrated: boolean,
+	/**  The workspace layout preset and its panel sizes. */
+	layout: LayoutPrefs_Serialize,
+	/**  Projects (by id) the Vertical preset was already suggested for. */
+	verticalSuggested: string[],
+	/**  Projects (by id) whose aspect ratio the person or a template chose (the first clip no longer sets it). */
+	aspectChosen: string[],
+	/**  Ask before a first clip of another aspect changes a chosen aspect ("Don't ask again" turns it off). */
+	aspectPrompt: boolean,
+	/**  Keep running with a tray icon when the last window closes. Off by default. */
+	backgroundMode: boolean,
+	/**  The one-time "still running" notice was shown. */
+	backgroundNoticeShown: boolean,
+	/**  `dark`, `light` or `system`. */
+	theme: string,
+	/**  The app version whose what's-new slides were seen (or skipped on a fresh install). */
+	lastSeenVersion: string | null,
 };
 
 /**  The open project changed (any source). */

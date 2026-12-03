@@ -2,11 +2,11 @@
 
 ## 1. Layouts and splitters
 
-- [ ] 1.1 Add the four layout presets, splitters with per-preset sizes in preferences, and maximise/restore; verify UI
+- [x] 1.1 Add the four layout presets, splitters with per-preset sizes in preferences, and maximise/restore; verify UI
       tests for size memory per preset and maximise twice.
 - [ ] 1.2 Throttle native viewer rect updates during splitter drags to one per animation frame, and freeze the frame on
       the stream backend while dragging; verify frame drops during a scripted drag and record them in design.md Results.
-- [ ] 1.3 Suggest the Vertical preset once for 9:16 projects; verify a UI test for accept and decline.
+- [x] 1.3 Suggest the Vertical preset once for 9:16 projects; verify a UI test for accept and decline.
 
 ## 2. Full-screen viewer and rates
 

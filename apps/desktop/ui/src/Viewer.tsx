@@ -17,6 +17,7 @@ import type {
 import { commands, events, frameUrl, isTauri, type Result } from "./bridge";
 import { COMING_LATER, ContextMenu, Dropdown, type MenuItem } from "./Menu";
 import { useViewerRectSync } from "./viewerRect";
+import { isSplitterDragging, onSplitterDrag } from "./workspace/Splitter";
 import { Icon } from "./icons";
 import { fire, logError, runCommand, unlisten } from "./notify";
 import type { AppError } from "./bindings";
@@ -156,6 +157,8 @@ export function Viewer({
     let busy = false;
     let again = false;
     const pull = async () => {
+      // A splitter drag keeps the last frame on screen (no fetch, no repaint); the frame is pulled when it ends.
+      if (isSplitterDragging()) return;
       if (busy) {
         again = true;
         return;
@@ -184,8 +187,14 @@ export function Viewer({
     };
     // `pull` catches its own failures (a dropped frame is replaced by the next one).
     const un = events.viewerFrameReady.listen(() => fire(pull()));
+    const offDrag = onSplitterDrag((on) => {
+      if (!on) fire(pull());
+    });
     fire(pull());
-    return () => unlisten(un);
+    return () => {
+      offDrag();
+      unlisten(un);
+    };
   }, [stream]);
 
   // Browser development: draw a local pattern instead of streamed frames.

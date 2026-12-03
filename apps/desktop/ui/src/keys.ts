@@ -49,7 +49,12 @@ export type KeyAction =
   | { type: "toggleTimeline" }
   | { type: "focusChat" }
   | { type: "searchProjects" }
-  | { type: "openSettings" };
+  | { type: "openSettings" }
+  | { type: "maximizePanel" }
+  | { type: "layoutEdit" }
+  | { type: "layoutAssistant" }
+  | { type: "layoutReview" }
+  | { type: "layoutVertical" };
 
 /** Timeline tool modes: select (move and trim), blade (click to cut), trim (slip, slide and roll). */
 export type Tool = "select" | "blade" | "trim";
@@ -171,6 +176,11 @@ export function actionFromId(id: string): KeyAction | null {
     case "focusChat":
     case "searchProjects":
     case "openSettings":
+    case "maximizePanel":
+    case "layoutEdit":
+    case "layoutAssistant":
+    case "layoutReview":
+    case "layoutVertical":
       // One object per id: TypeScript does not spread a union this long over the discriminant itself.
       return { type: id } as KeyAction;
     default:

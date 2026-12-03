@@ -137,6 +137,13 @@ pub fn build_model(s: &Strings, accelerators: &BTreeMap<String, String>, app_nam
                     action("toggleChat", "menu.view.chat"),
                     Entry::Separator,
                     action("toggleFullscreen", "menu.view.fullscreen"),
+                    // Layout presets and maximise (add-workspace-modes-and-background-access D1).
+                    Entry::Separator,
+                    action("layoutEdit", "action.layoutEdit"),
+                    action("layoutAssistant", "action.layoutAssistant"),
+                    action("layoutReview", "action.layoutReview"),
+                    action("layoutVertical", "action.layoutVertical"),
+                    action("maximizePanel", "action.maximizePanel"),
                 ],
             },
             Submenu { label: s.tr("menu.help", &[]), entries: vec![action("help", "menu.help.shortcuts")] },

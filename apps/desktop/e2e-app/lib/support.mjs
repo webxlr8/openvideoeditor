@@ -75,10 +75,25 @@ export function stop(child) {
   }
 }
 
-/** Kills every running app process at once, as a crash or power cut would (no shutdown code runs). */
-export function killApp(exeName) {
-  if (WINDOWS) spawnSync("taskkill", ["/F", "/T", "/IM", exeName], { stdio: "ignore" });
-  else spawnSync("pkill", ["-KILL", "-x", exeName.slice(0, 15)], { stdio: "ignore" });
+/**
+ * The app processes started from this binary (Windows: matched by full path, so another worktree's app with the same
+ * file name is never touched). `app` is the binary's path; a bare file name matches by name as before.
+ */
+function psFilter(app) {
+  const name = path.basename(app).replace(/\.exe$/i, "");
+  const full = path.isAbsolute(app) ? path.resolve(app).replace(/'/g, "''") : null;
+  const where = full ? ` | Where-Object { $_.Path -and ($_.Path -ieq '${full}') }` : "";
+  return `Get-Process -Name '${name}' -ErrorAction SilentlyContinue${where}`;
+}
+
+function ps(command, stdio = "ignore") {
+  return spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", command], { stdio, encoding: "utf8" });
+}
+
+/** Kills the app processes this suite started at once, as a crash or power cut would (no shutdown code runs). */
+export function killApp(app) {
+  if (WINDOWS) ps(`${psFilter(app)} | Stop-Process -Force`);
+  else spawnSync("pkill", ["-KILL", "-x", path.basename(app).slice(0, 15)], { stdio: "ignore" });
 }
 
 /**
@@ -86,23 +101,28 @@ export function killApp(exeName) {
  * Linux: WM_DELETE_WINDOW through X11 (python3-xlib). Windows: WM_CLOSE to the main window. Returns whether a
  * window was asked to close.
  */
-export function closeAppWindow(exeName, title) {
+export function closeAppWindow(app, title) {
   if (WINDOWS) {
-    const name = exeName.replace(/\.exe$/i, "");
-    const ps = `$n = 0; Get-Process -Name '${name}' -ErrorAction SilentlyContinue | ForEach-Object { if ($_.CloseMainWindow()) { $n++ } }; if ($n -eq 0) { exit 1 }`;
-    return spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { stdio: "inherit" }).status === 0;
+    const cmd = `$n = 0; ${psFilter(app)} | ForEach-Object { if ($_.CloseMainWindow()) { $n++ } }; if ($n -eq 0) { exit 1 }`;
+    return ps(cmd, "inherit").status === 0;
   }
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "close_window.py");
   return spawnSync("python3", [script, title], { stdio: "inherit" }).status === 0;
 }
 
-/** Whether an app process is still running. */
-export function appRunning(exeName) {
-  if (WINDOWS) {
-    const r = spawnSync("tasklist", ["/FI", `IMAGENAME eq ${exeName}`, "/NH"], { encoding: "utf8" });
-    return (r.stdout ?? "").toLowerCase().includes(exeName.toLowerCase());
-  }
-  return spawnSync("pgrep", ["-x", exeName.slice(0, 15)], { stdio: "ignore" }).status === 0;
+/** Whether an app process started from this binary is still running. */
+export function appRunning(app) {
+  if (WINDOWS) return ps(`if (@(${psFilter(app)}).Count -eq 0) { exit 1 }`).status === 0;
+  return spawnSync("pgrep", ["-x", path.basename(app).slice(0, 15)], { stdio: "ignore" }).status === 0;
+}
+
+/** Other copies of the app (another worktree's build) that hold the single-instance lock. Windows only. */
+export function otherAppsRunning(app) {
+  if (!WINDOWS) return [];
+  const name = path.basename(app).replace(/\.exe$/i, "");
+  const full = path.resolve(app).replace(/'/g, "''");
+  const r = ps(`Get-Process -Name '${name}*' -ErrorAction SilentlyContinue | Where-Object { $_.Path -ine '${full}' } | ForEach-Object { $_.Path }`, "pipe");
+  return (r.stdout ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 
 export function which(cmd) {

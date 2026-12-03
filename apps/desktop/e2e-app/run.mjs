@@ -46,6 +46,7 @@ import {
   closeAppWindow,
   freePort,
   killApp,
+  otherAppsRunning,
   logRecords,
   sleep,
   startFalStandIn,
@@ -61,7 +62,6 @@ const repo = path.resolve(here, "../../..");
 const exe = (n) => (WINDOWS ? `${n}.exe` : n);
 const targetDir = process.env.CARGO_TARGET_DIR ? path.resolve(process.env.CARGO_TARGET_DIR) : path.join(repo, "target");
 const APP = path.resolve(process.env.OVE_E2E_APP ?? path.join(targetDir, "debug", exe("ove-desktop")));
-const APP_EXE = path.basename(APP);
 const OVE = path.resolve(process.env.OVE_E2E_OVE ?? path.join(targetDir, "debug", exe("ove")));
 const MOCK = path.resolve(process.env.OVE_E2E_MOCK_SERVER ?? path.join(targetDir, "debug", "examples", exe("mock_server")));
 const STANDIN = path.resolve(process.env.OVE_E2E_STANDIN ?? path.join(targetDir, "debug", "examples", exe("standin_acp")));
@@ -86,6 +86,19 @@ for (const [what, p] of [
     console.error(`missing ${what}: ${p} (see the header of e2e-app/run.mjs)`);
     process.exit(2);
   }
+}
+
+// The app holds a single-instance lock per person: another build of it (another worktree's suite) must finish first.
+// It is never killed: this suite stops only the process it started.
+for (let waited = 0; ; waited += 15) {
+  const others = otherAppsRunning(APP);
+  if (others.length === 0) break;
+  if (waited >= 3600) {
+    console.error(`another copy of the app is still running after an hour: ${others.join(", ")}`);
+    process.exit(2);
+  }
+  if (waited % 120 === 0) log(`waiting for another copy of the app to quit: ${others.join(", ")}`);
+  await sleep(15000);
 }
 
 fs.rmSync(OUT, { recursive: true, force: true });
@@ -167,7 +180,7 @@ const newSession = () => new AppSession({ server: `http://127.0.0.1:${driverPort
 async function waitAppExit(ms) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
-    if (!appRunning(APP_EXE)) return true;
+    if (!appRunning(APP)) return true;
     await sleep(200);
   }
   return false;
@@ -193,7 +206,7 @@ const ctx = {
   },
   /** Kills the app process outright (no shutdown code runs). */
   async kill() {
-    killApp(APP_EXE);
+    killApp(APP);
     if (!(await waitAppExit(10000))) throw new Error("the app survived the kill");
     await ctx.app.abandon();
   },
@@ -204,7 +217,7 @@ const ctx = {
 
 /** Closes the window as the person would; the app shuts down normally (final save, lock released). */
 async function closeApp() {
-  if (!closeAppWindow(APP_EXE, "OpenVideoEditor")) throw new Error("no app window to close");
+  if (!closeAppWindow(APP, "OpenVideoEditor")) throw new Error("no app window to close");
   if (!(await waitAppExit(20000))) throw new Error("the app did not exit after its window closed");
   await ctx.app.abandon();
 }
@@ -244,7 +257,7 @@ try {
     let error = null;
     try {
       if (!ctx.app?.alive) {
-        if (appRunning(APP_EXE)) killApp(APP_EXE);
+        if (appRunning(APP)) killApp(APP);
         try {
           ctx.app = await newSession().start({ dismissWelcome: !flow.firstRun });
           launchFailures = 0;
@@ -287,7 +300,7 @@ try {
       log(`✗ ${id} FAILED (${seconds.toFixed(1)} s): ${error.message}\n  artefacts: ${dir} (${saved.length} captures)`);
       // A fresh app for the next flow.
       if (ctx.app) await ctx.app.abandon();
-      if (appRunning(APP_EXE)) killApp(APP_EXE);
+      if (appRunning(APP)) killApp(APP);
       await waitAppExit(10000);
     } else log(`✓ ${id} passed (${seconds.toFixed(1)} s)`);
     results.push({ flow: flow.name, ok: !error, seconds, error: error ? String(error.message) : undefined });
@@ -313,7 +326,7 @@ try {
   stop(mock.child);
   fal.close();
   pexels.close();
-  if (appRunning(APP_EXE)) killApp(APP_EXE);
+  if (appRunning(APP)) killApp(APP);
   copyAppLog(OUT);
   fs.writeFileSync(path.join(OUT, "summary.json"), JSON.stringify({ app: APP, results, allowedLogErrors: ALLOWED_ERRORS.map((a) => a.why) }, null, 2));
   if (!keep) fs.rmSync(work, { recursive: true, force: true });

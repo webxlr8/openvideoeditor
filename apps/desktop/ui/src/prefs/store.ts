@@ -33,6 +33,14 @@ export const DEFAULT_PREFERENCES: Preferences = {
   clipColors: {},
   clipPalette: "default",
   webStorageMigrated: false,
+  layout: { preset: "edit", sizes: {} },
+  verticalSuggested: [],
+  aspectChosen: [],
+  aspectPrompt: true,
+  backgroundMode: false,
+  backgroundNoticeShown: false,
+  theme: "dark",
+  lastSeenVersion: null,
 };
 
 /** The old web-storage keys moved into the file on the first start after this change. */

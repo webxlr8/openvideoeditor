@@ -581,6 +581,13 @@ export function App() {
           return owned("focusChat");
         case "toggleFullscreen":
           return owned("toggleFullscreen");
+        // Layout presets and maximise belong to the editor's workspace.
+        case "maximizePanel":
+        case "layoutEdit":
+        case "layoutAssistant":
+        case "layoutReview":
+        case "layoutVertical":
+          return owned(action.type);
         default:
           return false;
       }
