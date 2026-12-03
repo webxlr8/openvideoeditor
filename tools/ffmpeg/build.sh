@@ -255,6 +255,13 @@ case "$TARGET" in
       | sed 's|^// \{0,1\}||' > "$OUT/licenses/amf-headers-MIT.txt"
     ;;
 esac
+# libvpx and opus (BSD-3-Clause) ship as DLLs from vcpkg next to FFmpeg's on native Windows: their licence texts
+# ship with them (vcpkg keeps each port's licence as share/<port>/copyright).
+if [ "$TARGET" = windows-x64 ]; then
+  for port in libvpx opus; do
+    if [ -f "$VCPKG_DEPS/share/$port/copyright" ]; then cp "$VCPKG_DEPS/share/$port/copyright" "$OUT/licenses/$port-BSD-3-Clause.txt"; fi
+  done
+fi
 
 # configure compiles its checks against these headers.
 if [ "$TARGET" = windows-x64 ]; then ENC_INC="$(cygpath -m "$ENC/include")"; else ENC_INC="$ENC/include"; fi
@@ -380,12 +387,18 @@ fi
 esac
 
 # The export encoders this target must have (fix-render-and-edit-correctness task 3.1), as the built CLI lists them.
-WANT_ENCODERS="aac prores_ks mpeg4"
+# (extend-export-formats-and-queue task 1.1 adds DNxHR, FLAC, 24-bit PCM, VP9, Opus and the hardware AV1 encoders.)
+WANT_ENCODERS="aac prores_ks mpeg4 dnxhd flac pcm_s24le"
 if [ "$OPENH264" = 1 ]; then WANT_ENCODERS+=" libopenh264"; fi
+if [ ${#EXPORT_LIBS[@]} -gt 0 ]; then WANT_ENCODERS+=" libvpx-vp9 libopus"; fi
 case "$TARGET" in
   macos-arm64) WANT_ENCODERS+=" h264_videotoolbox hevc_videotoolbox" ;;
-  windows-x64|windows-x64-gnu) WANT_ENCODERS+=" h264_mf hevc_mf h264_nvenc hevc_nvenc h264_amf hevc_amf h264_qsv hevc_qsv" ;;
+  windows-x64|windows-x64-gnu)
+    WANT_ENCODERS+=" h264_mf hevc_mf h264_nvenc hevc_nvenc av1_nvenc h264_amf hevc_amf av1_amf h264_qsv hevc_qsv av1_qsv" ;;
 esac
+# The export muxers, as the built CLI lists them (`ffmpeg -muxers`).
+WANT_MUXERS="mp4 mov ipod matroska wav flac"
+if [ ${#EXPORT_LIBS[@]} -gt 0 ]; then WANT_MUXERS+=" webm"; fi
 if [ "$TARGET" = windows-x64-gnu ]; then
   echo "cross build: run 'bin/ffmpeg.exe -hide_banner -encoders' on Windows to list the encoders" > "$OUT/encoders.txt"
 else
@@ -394,6 +407,12 @@ else
     grep -Eq "^ [A-Z.]{6} $e " "$OUT/encoders.txt" || { echo "encoder $e is missing from the build" >&2; exit 1; }
   done
   echo "encoders present: $WANT_ENCODERS"
+  PATH="$OUT/bin:$PATH" DYLD_LIBRARY_PATH="$OUT/lib" LD_LIBRARY_PATH="$OUT/lib" "$OUT/bin/ffmpeg" -hide_banner -muxers \
+    > "$OUT/muxers.txt" 2>&1 || { cat "$OUT/muxers.txt"; exit 1; }
+  for m in $WANT_MUXERS; do
+    grep -Eq "^ [A-Z. ]{2,3} +$m " "$OUT/muxers.txt" || { echo "muxer $m is missing from the build" >&2; exit 1; }
+  done
+  echo "muxers present: $WANT_MUXERS"
 fi
 
 # --- records ----------------------------------------------------------------------------------------------------------
