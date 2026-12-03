@@ -61,7 +61,7 @@
 
 ## 5. Integration checks
 
-- [ ] 5.1a (Windows) In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result
+- [x] 5.1a (Windows) In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result
       summary, play back across the whole length and confirm no audible echo at start and end; record offsets in
       Results.
 - [ ] 5.1b (macOS) In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result

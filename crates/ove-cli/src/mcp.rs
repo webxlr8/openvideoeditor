@@ -18,8 +18,12 @@ const MAX_IMAGES: usize = 12;
 /// The `tools/call` result object for a call.
 pub fn call(ctx: &mut dyn ToolCtx, name: &str, args: &Map<String, Value>) -> Value {
     let spec = ove_tools::find(name);
+    // The pinned server is what the app's chat gives an installed agent: its pictures are capped like the built-in
+    // assistant's.
+    let pinned = ctx.surface() == Surface::Pinned;
     match ove_tools::call(ctx, name, args) {
         Ok(r) => {
+            let r = if pinned { r.fit_images(ove_tools::receipt::SEEN_MAX_SIDE) } else { r };
             let text = spec.map(|s| s.model_text(&r)).unwrap_or_else(|| r.json.to_string());
             let mut content = vec![json!({"type": "text", "text": text})];
             for img in r.images.iter().take(MAX_IMAGES) {

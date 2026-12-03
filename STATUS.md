@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **392 done**, **217 open**.
+Tasks across all changes: **394 done**, **215 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -69,7 +69,7 @@ Tasks across all changes: **392 done**, **217 open**.
 | 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 10 | 2 |
 | 🟡 | Agent skills and connectors | `add-agent-skills-and-connectors` | 14 | 4 |
 | 🟡 | AI generation | `add-ai-generation` | 5 | 1 |
-| 🟡 | Audio intelligence | `add-audio-intelligence` | 17 | 5 |
+| 🟡 | Audio intelligence | `add-audio-intelligence` | 18 | 4 |
 | 🟡 | Audio mixing and monitoring | `add-audio-mixing-and-monitoring` | 21 | 3 |
 | 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 16 | 4 |
 | ✅ | Captions | `add-captions` | 5 | 0 |
@@ -79,7 +79,7 @@ Tasks across all changes: **392 done**, **217 open**.
 | 🟡 | Edit planners and links | `add-edit-planners-and-links` | 20 | 3 |
 | ✅ | Effects and color | `add-effects-and-color` | 5 | 0 |
 | 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 15 | 7 |
-| 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 20 | 3 |
+| 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 21 | 2 |
 | 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 18 | 2 |
 | 🟡 | Model runtime | `add-model-runtime` | 14 | 5 |
 | ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
@@ -130,7 +130,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Audio intelligence (`add-audio-intelligence`)
 
 - [ ] 4.2b (macOS) Integrate the speech enhancement library and model through the model runtime, record the weight licence, and render the delay-compensated cleaned FLAC as a background task; verify the …
-- [ ] 5.1a (Windows) In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result summary, play back across the whole length and confirm no audible echo at start and …
 - [ ] 5.1b (macOS) In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result summary, play back across the whole length and confirm no audible echo at start and end; …
 - [ ] 5.2b (macOS) In the built app on macOS and Windows: detect beats on a music clip, cut three clips to downbeats with "Snap to beats", denoise a noisy interview at 70, export, and confirm the exported …
 - [ ] 5.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.
@@ -214,7 +213,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Local agents and onboarding (`add-local-agents-and-onboarding`)
 
-- [ ] 3.3a Tools for seeing the project in the pinned server and for the built-in assistant: timeline and media frames, contact sheet, frame statistics, sound levels, silences, loudness, transcripts; …
 - [ ] 3.7 Each of the six agents run once by hand against a real install; results recorded here. Results (Windows 11, 2026-12-01, `ove-agents/examples/acp_probe.rs` with `ove mcp --project` on a throwaway …
 - [ ] 4.2 Connect buttons for Codex, OpenCode, Hermes, Kimi and Grok as each command is checked against a real install. Done for Codex: `codex mcp add` / `codex mcp get` were run against codex-cli 0.101.0 …
 

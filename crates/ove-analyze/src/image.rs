@@ -46,6 +46,25 @@ impl Image {
         Ok(out)
     }
 
+    /// Decodes PNG bytes of any colour type and bit depth into RGBA8.
+    pub fn from_png(bytes: &[u8]) -> std::io::Result<Image> {
+        let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+        dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+        let mut reader = dec.read_info().map_err(std::io::Error::other)?;
+        let size = reader.output_buffer_size().ok_or_else(|| std::io::Error::other("PNG too large"))?;
+        let mut buf = vec![0; size];
+        let info = reader.next_frame(&mut buf).map_err(std::io::Error::other)?;
+        buf.truncate(info.buffer_size());
+        let rgba = match info.color_type {
+            png::ColorType::Rgba => buf,
+            png::ColorType::Rgb => buf.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
+            png::ColorType::GrayscaleAlpha => buf.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
+            png::ColorType::Grayscale => buf.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+            png::ColorType::Indexed => return Err(std::io::Error::other("indexed PNG was not expanded")),
+        };
+        Ok(Image { width: info.width, height: info.height, rgba })
+    }
+
     /// Resized to `width`×`height`: area averaging when shrinking, bilinear when enlarging.
     pub fn resize(&self, width: u32, height: u32) -> Image {
         let (width, height) = (width.max(1), height.max(1));

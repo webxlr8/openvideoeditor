@@ -2471,10 +2471,10 @@ export const FLOWS = [
       await seekTo(Math.max(0, st.totalFrames - Math.round((st.frameRate ?? 30) * 8)));
       const endFrames = await playFor(6000);
       ctx.log(`    played ${startFrames} frames at the start and ${endFrames} at the end (audio output: ${st.audioAvailable})`);
-      // Recorded, not asserted: on the Windows test machine (2026-12-03) the debug app's playback position stops after
-      // a few frames under WebDriver for every clip, the stock sample too, with or without this change; that is
-      // followed up on its own. The mix the playback hears is checked below, as export writes it.
-      if (!(startFrames > 10 && endFrames > 10)) ctx.log("    playback position did not advance (see the note above)");
+      // The playhead moves across both ends. (Until 2026-12-03 it stopped after a few frames in the debug build: its
+      // compositor is slower than real time and the player dropped every late frame; it now shows the newest frame
+      // due.) The mix the playback hears is checked below, as export writes it.
+      assert.ok(startFrames > 90 && endFrames > 90, `played ${startFrames} and ${endFrames} frames in 6 s`);
       await app.click("sync-summary-close");
 
       // Echo check on the synced mix as export writes it (the mixer playback uses): in the first and last 20 s, the

@@ -6,6 +6,8 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+# `cargo run -p ove-bench` (CI benchmark step) runs the playback benchmark, not `stale-apply`.
+default-run = "ove-bench"
 
 [dependencies]
 mimalloc = { version = "0.1", default-features = false }
