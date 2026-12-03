@@ -197,3 +197,9 @@ PC on 2026-12-03, with two other workers building, the disk measured 9.6-30 ms p
 there either: apply p95 12.5 and 13.7 ms passed the disk rule, and one run during a parallel build of this worktree
 failed it (46.5 ms against 30.2 + 10 ms).
 
+Follow-up (2026-12-03, approved by the CTO and CEO reviewers with conditions): when the spec budget is not judged, the
+note also goes to the GitHub job summary (`GITHUB_STEP_SUMMARY`), so it shows on the run's page; checked by forcing the
+slow-disk path locally. Later the same day the reference PC was quieter: disk durable write p95 4.3 ms, so the spec
+budget was judged, and it was met (open p50 47 ms, apply p50 6.0 ms, p95 7.1 ms; one run). Task 6.1 stays open: it
+needs repeated runs on a quiet reference PC and the macOS reference machine.
+

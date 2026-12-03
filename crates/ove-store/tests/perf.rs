@@ -144,11 +144,28 @@ fn apply_budget(disk_p95: Duration) -> Duration {
     if disk_p95 <= REFERENCE_DISK_P95 {
         return APPLY_P95;
     }
-    eprintln!(
+    let note = format!(
         "PERF note: this disk's durable write p95 is {disk_p95:?} (reference disks: at most {REFERENCE_DISK_P95:?}), \
          so the {APPLY_P95:?} apply budget cannot be judged here; checking apply p95 <= disk p95 + {APPLY_P95:?} instead"
     );
+    eprintln!("{note}");
+    job_summary(&note);
     disk_p95 + APPLY_P95
+}
+
+/// Appends a line to the GitHub Actions job summary when the test runs there (`GITHUB_STEP_SUMMARY` is set), so a
+/// budget that was not judged shows on the run's page, not only in its log.
+fn job_summary(line: &str) {
+    use std::io::Write;
+    let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY") else { return };
+    match std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        Ok(mut f) => {
+            if let Err(e) = writeln!(f, "{line}") {
+                eprintln!("could not write the job summary: {e}");
+            }
+        }
+        Err(e) => eprintln!("could not open the job summary: {e}"),
+    }
 }
 
 #[test]
