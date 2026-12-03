@@ -59,6 +59,9 @@ pub struct Renderer {
     /// Milliseconds of the current frame spent waiting for decoded frames and uploading them (stage timings: the
     /// rest of the frame is compositing).
     overhead_ms: f64,
+    /// The decoded and uploaded frames of the current frame's video and image layers, by item id and target height
+    /// (see [`Renderer::prepare_media`]).
+    prepared: HashMap<(String, u32), (Tex, Arc<Rgba>)>,
 }
 
 /// Records the time since `since` as one measurement of `stage` when stage timings are on, and returns it (0 when
@@ -452,6 +455,7 @@ impl Renderer {
             lottie: HashMap::new(),
             nests: Default::default(),
             overhead_ms: 0.0,
+            prepared: HashMap::new(),
         }
     }
 
@@ -517,6 +521,47 @@ impl Renderer {
     /// [`Sources::read_ahead`]). Decoders opened from now on use it.
     pub fn set_read_ahead(&mut self, frames: usize) {
         self.sources.read_ahead = frames;
+    }
+
+    /// The decoded frame a video or image layer draws into a target `h` pixels high.
+    fn media_frame(&mut self, doc: &Document, layer: &Layer, h: u32) -> Option<Arc<Rgba>> {
+        let (media_id, src_us, image) = match &layer.kind {
+            LayerKind::Video { media_id, src_us, .. } => (media_id, *src_us, false),
+            LayerKind::Image { media_id } => (media_id, 0, true),
+            _ => return None,
+        };
+        let path =
+            if image { media_path(doc, self.bundle.as_deref(), media_id) } else { self.video_path(doc, media_id) }?;
+        // Decode at the size it is shown (up to 2× for zoomed layers), never above 2160 lines.
+        let max_h = ((h as f64 * layer.xform.scale.abs().clamp(1.0, 2.0)).ceil() as u32).min(2160);
+        let waited = std::time::Instant::now();
+        let frame = self.sources.frame(&layer.item_id, &path, src_us, max_h, image);
+        self.overhead_ms += stage_ms(Stage::DecodeWait, waited);
+        frame
+    }
+
+    /// Decodes the frames of the video and image layers among `layers` (drawn into targets `h` pixels high) and
+    /// uploads them together, so a GPU backend copies them in parallel; `draw_layer` takes them from there.
+    fn prepare_media(&mut self, doc: &Document, layers: &[Layer], h: u32) {
+        let mut keys = Vec::new();
+        let mut frames = Vec::new();
+        for layer in layers {
+            if let Some(f) = self.media_frame(doc, layer, h) {
+                keys.push((layer.item_id.clone(), h));
+                frames.push(f);
+            }
+        }
+        if frames.is_empty() {
+            return;
+        }
+        let uploading = std::time::Instant::now();
+        let texs = self.backend.upload_many(&frames);
+        self.overhead_ms += stage_ms(Stage::Upload, uploading);
+        for ((key, frame), tex) in keys.into_iter().zip(frames).zip(texs) {
+            if let Some((old, _)) = self.prepared.insert(key, (tex, frame)) {
+                self.backend.release(old);
+            }
+        }
     }
 
     /// The file a video layer reads: the proxy when proxies are on and it exists, else the original.
@@ -605,28 +650,18 @@ impl Renderer {
         // A layout slot replaces the frame as the area the layer is placed in.
         let (_, _, area_w, area_h, centre) = layer_area(layer, w, h, k);
         match &layer.kind {
-            LayerKind::Video { media_id, .. } | LayerKind::Image { media_id } => {
-                let image = matches!(layer.kind, LayerKind::Image { .. });
-                let src_us = match &layer.kind {
-                    LayerKind::Video { src_us, .. } => *src_us,
-                    _ => 0,
+            LayerKind::Video { .. } | LayerKind::Image { .. } => {
+                let (tex, frame) = match self.prepared.remove(&(layer.item_id.clone(), h)) {
+                    Some(p) => p,
+                    None => {
+                        let Some(frame) = self.media_frame(doc, layer, h) else { return };
+                        let uploading = std::time::Instant::now();
+                        let tex = self.backend.upload(&frame);
+                        self.overhead_ms += stage_ms(Stage::Upload, uploading);
+                        (tex, frame)
+                    }
                 };
-                let path = if image {
-                    media_path(doc, self.bundle.as_deref(), media_id)
-                } else {
-                    self.video_path(doc, media_id)
-                };
-                let Some(path) = path else { return };
-                // Decode at the size it is shown (up to 2× for zoomed layers), never above 2160 lines.
-                let max_h = ((h as f64 * x.scale.abs().clamp(1.0, 2.0)).ceil() as u32).min(2160);
-                let waited = std::time::Instant::now();
-                let frame = self.sources.frame(&layer.item_id, &path, src_us, max_h, image);
-                self.overhead_ms += stage_ms(Stage::DecodeWait, waited);
-                let Some(frame) = frame else { return };
                 let cg = self.color_grade(&layer.item_id, &layer.fields);
-                let uploading = std::time::Instant::now();
-                let tex = self.backend.upload(&frame);
-                self.overhead_ms += stage_ms(Stage::Upload, uploading);
                 if let Some(g) = &layer.grade {
                     self.backend.grade(tex, g);
                 }
@@ -901,6 +936,7 @@ impl Renderer {
     /// the memory back (about 100 MB per open 4K decoder). The next frame reopens what it needs.
     pub fn release_media(&mut self) {
         self.sources.clear();
+        self.backend.trim();
         self.nests = crate::nest::NestCache::default();
     }
 
@@ -956,7 +992,13 @@ impl Renderer {
         let k = h as f64 / ref_h as f64;
         let canvas = self.backend.create(w, h, if self.transparent { [0, 0, 0, 0] } else { [0, 0, 0, 255] });
         self.sources.next_frame();
-        self.draw_layers(doc, canvas, layers_at(doc, t_us), k);
+        let layers = layers_at(doc, t_us);
+        self.prepare_media(doc, &layers, h);
+        self.draw_layers(doc, canvas, layers, k);
+        // Prepared frames no layer drew (a layer that draws nothing at this time).
+        for (_, (tex, _)) in self.prepared.drain() {
+            self.backend.release(tex);
+        }
         self.frames += 1;
         self.sources.trim(KEEP_DECODER_FRAMES);
         if self.frames.is_multiple_of(120) && self.grades.len() > 256 {

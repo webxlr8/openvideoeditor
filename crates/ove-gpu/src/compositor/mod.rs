@@ -164,7 +164,22 @@ pub struct GpuBackend {
     blur_mid: Option<wgpu::Buffer>,
     /// The last readback buffer (see [`GpuBackend::readback_buffer`]).
     readback: Option<wgpu::Buffer>,
+    /// Upload staging buffers (see [`Staging`]): free ones (mapped again, or being mapped) and the ones the current
+    /// batch copies from.
+    staging: Vec<Staging>,
+    staging_used: Vec<Staging>,
 }
+
+/// A buffer the CPU writes a picture into and the GPU copies to a texture. It is written while mapped, copied by
+/// the batch it was used in, and mapped again after that batch is submitted, for a later frame.
+struct Staging {
+    buffer: wgpu::Buffer,
+    /// Mapped and free to write.
+    ready: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// Staging buffers kept for later frames (four layers in each of three frames in flight).
+const STAGING_POOL: usize = 12;
 
 impl GpuBackend {
     /// A backend on an opened GPU.
@@ -186,6 +201,8 @@ impl GpuBackend {
             readback: None,
             blur_mid: None,
             read_pool: Arc::default(),
+            staging: Vec::new(),
+            staging_used: Vec::new(),
         }
     }
 
@@ -228,7 +245,98 @@ impl GpuBackend {
     fn submit(&mut self) -> wgpu::SubmissionIndex {
         let cmds: Vec<wgpu::CommandBuffer> = self.enc.take().map(|e| e.finish()).into_iter().collect();
         self.batch += 1;
-        self.ctx.queue.submit(cmds)
+        let index = self.ctx.queue.submit(cmds);
+        // The staging buffers this batch copied from are mapped again once the GPU is done with them.
+        for s in self.staging_used.drain(..) {
+            let ready = s.ready.clone();
+            s.buffer.slice(..).map_async(wgpu::MapMode::Write, move |r| {
+                if r.is_ok() {
+                    ready.store(true, Ordering::Release);
+                }
+            });
+            if self.staging.len() < STAGING_POOL {
+                self.staging.push(s);
+            }
+        }
+        index
+    }
+
+    /// A mapped staging buffer of `size` bytes: a free one, else a new one (mapped at creation).
+    fn staging_buffer(&mut self, size: u64) -> Staging {
+        if self.staging.iter().any(|s| s.buffer.size() == size && !s.ready.load(Ordering::Acquire)) {
+            // Let finished mappings call back.
+            let _ = self.ctx.device.poll(wgpu::PollType::Poll);
+        }
+        self.staging.retain(|s| s.buffer.size() == size || !s.ready.load(Ordering::Acquire));
+        if let Some(i) = self.staging.iter().position(|s| s.buffer.size() == size && s.ready.load(Ordering::Acquire)) {
+            return self.staging.swap_remove(i);
+        }
+        let buffer = self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("compositor upload"),
+            size,
+            usage: wgpu::BufferUsages::MAP_WRITE | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: true,
+        });
+        Staging { buffer, ready: Arc::new(std::sync::atomic::AtomicBool::new(true)) }
+    }
+
+    /// Uploads `imgs` into new images: each picture is copied into a mapped staging buffer (on threads of their own
+    /// when there are several; wgpu's queue writes hold one lock for their copies, so they ran one after the other),
+    /// then the batch copies the buffers to the textures, in order with the passes that use them.
+    fn upload_staged(&mut self, imgs: &[Arc<Rgba>]) -> Vec<Tex> {
+        let row = |img: &Rgba| img.w as u64 * 4;
+        // Rows must start at 256-byte steps for a buffer-to-texture copy; other widths take the queue write.
+        let staged =
+            |img: &Rgba| img.w > 0 && img.h > 0 && row(img) % u64::from(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) == 0;
+        let texs: Vec<wgpu::Texture> = imgs.iter().map(|img| self.upload_texture(img.w, img.h)).collect();
+        let buffers: Vec<Option<Staging>> =
+            imgs.iter().map(|img| staged(img).then(|| self.staging_buffer(row(img) * u64::from(img.h)))).collect();
+        let fill = |s: &Staging, img: &Rgba| {
+            s.ready.store(false, Ordering::Release);
+            if let Ok(mut view) = s.buffer.slice(..).get_mapped_range_mut() {
+                view.copy_from_slice(&img.data[..view.len()]);
+            }
+            s.buffer.unmap();
+        };
+        if imgs.len() > 1 {
+            std::thread::scope(|scope| {
+                for (s, img) in buffers.iter().zip(imgs) {
+                    if let Some(s) = s {
+                        scope.spawn(move || fill(s, img));
+                    }
+                }
+            });
+        } else {
+            for (s, img) in buffers.iter().zip(imgs) {
+                if let Some(s) = s {
+                    fill(s, img);
+                }
+            }
+        }
+        let mut out = Vec::with_capacity(imgs.len());
+        for ((tex, img), s) in texs.into_iter().zip(imgs).zip(buffers) {
+            match s {
+                Some(s) => {
+                    self.enc().copy_buffer_to_texture(
+                        wgpu::TexelCopyBufferInfo {
+                            buffer: &s.buffer,
+                            layout: wgpu::TexelCopyBufferLayout {
+                                offset: 0,
+                                bytes_per_row: Some(img.w * 4),
+                                rows_per_image: Some(img.h),
+                            },
+                        },
+                        tex.as_image_copy(),
+                        wgpu::Extent3d { width: img.w, height: img.h, depth_or_array_layers: 1 },
+                    );
+                    self.counters.upload_bytes.fetch_add(img.data.len() as u64, Ordering::Relaxed);
+                    self.staging_used.push(s);
+                }
+                None => self.write(&tex, img),
+            }
+            out.push(self.images.insert(Image { tex, w: img.w, h: img.h }));
+        }
+        out
     }
 
     /// The counts of `scope` for image `t` (`ove_render::scopes::SIZE`² bins), from a compute pass with atomic
@@ -361,21 +469,7 @@ impl GpuBackend {
     }
 
     fn write(&self, tex: &wgpu::Texture, img: &Rgba) {
-        if img.w == 0 || img.h == 0 {
-            return;
-        }
-        self.ctx.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: tex,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            &img.data,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(img.w * 4), rows_per_image: Some(img.h) },
-            wgpu::Extent3d { width: img.w, height: img.h, depth_or_array_layers: 1 },
-        );
-        self.counters.upload_bytes.fetch_add(img.data.len() as u64, Ordering::Relaxed);
+        write_texture(&self.ctx.queue, &self.counters, tex, img);
     }
 
     fn insert(&mut self, img: &Rgba) -> Tex {
@@ -605,6 +699,26 @@ impl GpuBackend {
     }
 }
 
+/// Writes `img` into `tex` through the queue (a staging copy now, the texture copy at the next submit). Callable from
+/// several threads at once: the copy into staging memory runs outside the queue's lock.
+fn write_texture(queue: &wgpu::Queue, counters: &Counters, tex: &wgpu::Texture, img: &Rgba) {
+    if img.w == 0 || img.h == 0 {
+        return;
+    }
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: tex,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        &img.data,
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(img.w * 4), rows_per_image: Some(img.h) },
+        wgpu::Extent3d { width: img.w, height: img.h, depth_or_array_layers: 1 },
+    );
+    counters.upload_bytes.fetch_add(img.data.len() as u64, Ordering::Relaxed);
+}
+
 /// Readback buffers kept for the next frames of the same size (one per frame in flight).
 const READ_POOL: usize = 4;
 
@@ -750,7 +864,22 @@ impl Backend for GpuBackend {
     }
 
     fn upload(&mut self, img: &Arc<Rgba>) -> Tex {
-        self.insert(img)
+        self.upload_staged(std::slice::from_ref(img)).pop().unwrap_or_else(|| self.insert(img))
+    }
+
+    fn upload_many(&mut self, imgs: &[Arc<Rgba>]) -> Vec<Tex> {
+        self.upload_staged(imgs)
+    }
+
+    fn trim(&mut self) {
+        // An idle preview gives back the memory kept for the next frames.
+        self.submit();
+        self.staging.clear();
+        self.staging_used.clear();
+        self.pool.clear();
+        self.readback = None;
+        self.blur_mid = None;
+        self.read_pool.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
     }
 
     fn read(&mut self, t: Tex) -> Rgba {

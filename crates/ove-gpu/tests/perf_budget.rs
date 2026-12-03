@@ -254,19 +254,8 @@ fn preview_and_export_budgets() {
     stages::enable(true);
     let mut failures = Vec::new();
 
-    // Preview: 1080 lines on the GPU, 540 on the CPU (the app's preview heights).
-    let doc = project(f64::from(CLIP_S) - 1.0);
-    let (median, p95) = preview(&doc, Renderer::with_backend(None, 1080, Box::new(g)), "GPU 1080p");
-    if std::env::var_os("OVE_PERF_CPU_PREVIEW").is_some() {
-        preview(&doc, Renderer::new(None, 540), "CPU 540p");
-    }
-    if median > PREVIEW_MEDIAN_MS || p95 > PREVIEW_P95_MS {
-        failures.push(format!(
-            "GPU preview at 1080p: median {median:.1} ms (budget {PREVIEW_MEDIAN_MS}), p95 {p95:.1} ms (budget {PREVIEW_P95_MS})"
-        ));
-    }
-
-    // Export: 10 s at 2160 lines on each backend.
+    // Export first, in a process that has rendered nothing yet (as an export worker starts): 10 s at 2160 lines on
+    // each backend.
     let out = tempfile::tempdir().unwrap();
     let doc10 = project(10.0);
     let gpu_file = out.path().join("gpu-4k.mp4");
@@ -286,6 +275,18 @@ fn preview_and_export_budgets() {
         if same < MIN_SSIM {
             failures.push(format!("SSIM between the GPU and CPU exports {same:.5} (budget ≥ {MIN_SSIM})"));
         }
+    }
+
+    // Preview: 1080 lines on the GPU, 540 on the CPU (the app's preview heights).
+    let doc = project(f64::from(CLIP_S) - 1.0);
+    let (median, p95) = preview(&doc, Renderer::with_backend(None, 1080, Box::new(g)), "GPU 1080p");
+    if std::env::var_os("OVE_PERF_CPU_PREVIEW").is_some() {
+        preview(&doc, Renderer::new(None, 540), "CPU 540p");
+    }
+    if median > PREVIEW_MEDIAN_MS || p95 > PREVIEW_P95_MS {
+        failures.push(format!(
+            "GPU preview at 1080p: median {median:.1} ms (budget {PREVIEW_MEDIAN_MS}), p95 {p95:.1} ms (budget {PREVIEW_P95_MS})"
+        ));
     }
     stages::enable(false);
     if hw {

@@ -71,6 +71,10 @@ pub trait Backend: Send {
     fn create(&mut self, w: u32, h: u32, fill: [u8; 4]) -> Tex;
     /// An image with the pixels of `img` (the CPU backend shares the buffer until it is changed).
     fn upload(&mut self, img: &Arc<Rgba>) -> Tex;
+    /// Images with the pixels of `imgs`, in order (a GPU backend copies them in parallel).
+    fn upload_many(&mut self, imgs: &[Arc<Rgba>]) -> Vec<Tex> {
+        imgs.iter().map(|img| self.upload(img)).collect()
+    }
     /// A copy of the pixels of `t`.
     fn read(&mut self, t: Tex) -> Rgba;
     /// Frees `t`.
@@ -88,6 +92,9 @@ pub trait Backend: Send {
 
     /// Waits until the work handed to the backend so far is done (stage timings; a no-op on the CPU backend).
     fn flush(&mut self) {}
+
+    /// Drops what the backend keeps for the next frames (buffers, spare images); an idle preview gives it back.
+    fn trim(&mut self) {}
 
     /// Starts reading `t` back and returns at once; the pixels are waited for through the result, which may move to
     /// another thread (export converts and encodes one frame while the next is composited). `t` may be released
