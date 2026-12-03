@@ -168,6 +168,41 @@ fn action_and_transition_commands_check_before_spending() {
     assert!(m["models"].as_array().unwrap().iter().any(|x| x["actions"].as_array().is_some_and(|a| !a.is_empty())));
 }
 
+/// Task 4.4: every `ove … # exit N` example in docs/cli/generate.md runs against the stand-ins with its exit code.
+#[test]
+fn the_generate_page_examples_run_with_their_exit_codes() {
+    let d = tempfile::tempdir().unwrap();
+    let (lib, config) = (d.path().join("lib"), d.path().join("config"));
+    project(&lib, &d.path().join("missing.mp4"));
+    let (base, seen) = fal();
+    let env = [
+        ("OVE_FAL_QUEUE_URL", base.as_str()),
+        ("OVE_FAL_REST_URL", base.as_str()),
+        ("FAL_KEY", "fal-test-key-0123456789"),
+    ];
+    let page =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/cli/generate.md")).unwrap();
+    let mut in_sh = false;
+    let mut ran = 0;
+    for line in page.lines() {
+        if line.starts_with("```") {
+            in_sh = line == "```sh";
+            continue;
+        }
+        if !in_sh || !line.starts_with("ove ") || !line.contains("# exit") {
+            continue;
+        }
+        let (cmd, comment) = line.split_once('#').unwrap();
+        let want: i32 = comment.trim().strip_prefix("exit ").unwrap().parse().unwrap();
+        let args: Vec<&str> = cmd.split_whitespace().skip(1).filter(|a| *a != "--json").collect();
+        let (code, out, err) = ove(&lib, &config, &env, &args);
+        assert_eq!(code, Some(want), "`{}`\n{out}\n{err}", cmd.trim());
+        ran += 1;
+    }
+    assert_eq!(ran, 9);
+    assert!(seen.lock().unwrap().is_empty(), "no example sends anything");
+}
+
 #[cfg(feature = "media")]
 #[test]
 fn an_upscale_from_the_command_line_lands_as_a_take() {

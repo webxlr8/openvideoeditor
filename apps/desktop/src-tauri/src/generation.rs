@@ -180,7 +180,12 @@ pub fn start_generation(
 }
 
 /// Runs a saved job on a background thread: a new one, or one resumed after its worker died.
-pub(crate) fn spawn_job(app: &AppHandle, bundle: std::path::PathBuf, job: Job, keys: Arc<dyn KeyStore>) -> std::io::Result<()> {
+pub(crate) fn spawn_job(
+    app: &AppHandle,
+    bundle: std::path::PathBuf,
+    job: Job,
+    keys: Arc<dyn KeyStore>,
+) -> std::io::Result<()> {
     let a = app.clone();
     let task = format!("generate-{}", job.id);
     crate::worker::spawn_contained(&task, move || {

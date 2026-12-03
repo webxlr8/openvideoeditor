@@ -333,7 +333,10 @@ export async function startFalStandIn() {
     };
     req.resume();
     req.on("end", () => {
-      if (req.method === "POST") {
+      if (req.method === "POST" && req.url.startsWith("/storage/upload/initiate")) {
+        // fal storage (extend-ai-generation-actions): a reference upload, not a submission.
+        json({ upload_url: `${base}/upload`, file_url: `${base}/files/reference` });
+      } else if (req.method === "POST") {
         posts += 1;
         json({ request_id: `req${posts}`, status_url: `${base}/q/r/status`, response_url: `${base}/q/r`, cancel_url: `${base}/q/r/cancel` });
       } else if (req.url === "/q/r/status") {

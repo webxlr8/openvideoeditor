@@ -116,7 +116,10 @@ pub fn clip_actions(state: tauri::State<'_, crate::AppState>, item_id: String) -
 
 /// The control method `generation_waiting`: an agent's request went over a budget and waits for the person. The
 /// window refreshes its jobs (it lists the waiting ones with Confirm and Decline) and comes forward.
-pub fn waiting_notice(app: &tauri::AppHandle, params: serde_json::Value) -> Result<serde_json::Value, ove_control::Refusal> {
+pub fn waiting_notice(
+    app: &tauri::AppHandle,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, ove_control::Refusal> {
     use tauri::Manager;
     use tauri_specta::Event;
     let bundle = params["bundle"].as_str().map(std::path::PathBuf::from).unwrap_or_default();
@@ -171,9 +174,15 @@ pub fn answer_waiting_generation(
         let p = guard.as_mut().ok_or_else(|| bad("Open a project first."))?;
         let item_id = waiting.item_id.clone().unwrap_or_else(|| format!("i_gen_{now:x}"));
         let plan = ove_generate::place::plan_job(p.doc(), waiting.kind, &waiting.request, &item_id).map_err(bad)?;
-        let source = if waiting.actor.is_some() { ove_core::revision::Source::Agent } else { ove_core::revision::Source::Gui };
+        let source =
+            if waiting.actor.is_some() { ove_core::revision::Source::Agent } else { ove_core::revision::Source::Gui };
         if !plan.ops.is_empty() {
-            p.apply_as(plan.ops.clone(), source, Some(format!("generate {}: placeholder", plan.kind.as_str())), waiting.actor.clone())?;
+            p.apply_as(
+                plan.ops.clone(),
+                source,
+                Some(format!("generate {}: placeholder", plan.kind.as_str())),
+                waiting.actor.clone(),
+            )?;
         }
         crate::projects::emit(&app, Some(p));
     }
@@ -181,7 +190,8 @@ pub fn answer_waiting_generation(
     tracing::info!(job = %id, "over-budget generation confirmed by the person");
     let text = serde_json::to_string(&job).unwrap_or_default();
     let _ = crate::generation::GenerationUpdated(text.clone()).emit(&app);
-    crate::generation::spawn_job(&app, bundle, job, g.keys()).map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;
+    crate::generation::spawn_job(&app, bundle, job, g.keys())
+        .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;
     Ok(text)
 }
 
@@ -246,9 +256,9 @@ pub async fn clone_voice_from_clip(
     };
     let keys = app.state::<crate::generation::Generation>().keys();
     crate::worker::blocking("clone_voice_from_clip", move || {
-        let (key, _) = keys
-            .get(ove_generate::Provider::ElevenLabs)
-            .ok_or_else(|| AppError::new(ErrorCode::Unsupported, "Add your ElevenLabs API key in Settings → API keys first."))?;
+        let (key, _) = keys.get(ove_generate::Provider::ElevenLabs).ok_or_else(|| {
+            AppError::new(ErrorCode::Unsupported, "Add your ElevenLabs API key in Settings → API keys first.")
+        })?;
         let prep = ove_tools::tools::ai_prep::preparer();
         let v = ove_generate::actions::voice_clone(&bundle, &doc, &a, &name, &key, prep.as_ref(), None, now_ms())
             .map_err(|e| bad(e.message))?;

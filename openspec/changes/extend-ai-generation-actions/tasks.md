@@ -45,14 +45,18 @@
 - [x] 4.3 Rebuild the Generate panel from capabilities with the mention picker; add the timeline AI submenu, the
       Inspector AI section and take-lane show / hide; verify UI tests for unsupported-mode hiding and the unavailable
       reason.
-- [ ] 4.4 Update `docs/cli/` generation pages and the agent guide with actions, transitions, budgets and takes; verify
+- [x] 4.4 Update `docs/cli/` generation pages and the agent guide with actions, transitions, budgets and takes; verify
       their examples run in the CLI integration tests against stand-ins.
 
 ## 5. Integration checks
 
 - [ ] 5.1 In the built app on macOS and Windows with real keys: upscale a clip as a take, replace with a reframe,
       generate a transition in a gap, add video-to-sound-effects; verify placements, undo and the spend ledger.
-- [ ] 5.2 Agent path on both OSes: an MCP client runs an action within budget, then one over budget that waits for the
-      person's confirmation; verify both outcomes.
+      Open (owner-blocked): needs the owner's real provider keys.
+- [x] 5.2a (Windows) Agent path on both OSes: an MCP client runs an action within budget, then one over budget that
+      waits for the person's confirmation; verify both outcomes. Against a stand-in provider; see design.md Results.
+- [ ] 5.2b (macOS) Agent path on both OSes: an MCP client runs an action within budget, then one over budget that
+      waits for the person's confirmation; verify both outcomes.
 - [ ] 5.3 Weekly live smoke test with a maintainer key runs once against every catalog action; record pass / fail and
       estimate-versus-reported cost in design.md Results.
+      Open (owner-blocked): needs a maintainer key.
