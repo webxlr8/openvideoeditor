@@ -13,6 +13,7 @@ mod error;
 mod fallback;
 mod frame;
 mod probe;
+pub mod stages;
 pub mod proxy;
 pub mod skim;
 pub mod timecode;

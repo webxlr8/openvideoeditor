@@ -601,6 +601,10 @@ impl Backend for GpuBackend {
         !self.ctx.is_lost()
     }
 
+    fn flush(&mut self) {
+        self.finish();
+    }
+
     fn cpu(&mut self, t: Tex, f: &mut dyn FnMut(&mut Rgba)) {
         let mut img = self.read(t);
         f(&mut img);

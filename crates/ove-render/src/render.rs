@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use ove_core::model::Document;
 use ove_core::time::Micros;
+use ove_media::stages::{self, Stage};
 use serde_json::{Map, Value};
 
 use crate::backend::{Backend, CpuBackend, Tex};
@@ -55,6 +56,20 @@ pub struct Renderer {
     lottie: HashMap<PathBuf, Option<LottieSource>>,
     /// Drawn nested timelines (nest and multicam items).
     pub nests: crate::nest::NestCache,
+    /// Milliseconds of the current frame spent waiting for decoded frames and uploading them (stage timings: the
+    /// rest of the frame is compositing).
+    overhead_ms: f64,
+}
+
+/// Records the time since `since` as one measurement of `stage` when stage timings are on, and returns it (0 when
+/// off).
+fn stage_ms(stage: Stage, since: std::time::Instant) -> f64 {
+    if !stages::enabled() {
+        return 0.0;
+    }
+    let ms = since.elapsed().as_secs_f64() * 1e3;
+    stages::record(stage, ms);
+    ms
 }
 
 /// The animation frame a `lottie` item shows `rel_s` seconds after its start (design D9): its `speed`, then `loop`
@@ -436,6 +451,7 @@ impl Renderer {
             proxies: HashMap::new(),
             lottie: HashMap::new(),
             nests: Default::default(),
+            overhead_ms: 0.0,
         }
     }
 
@@ -596,9 +612,14 @@ impl Renderer {
                 let Some(path) = path else { return };
                 // Decode at the size it is shown (up to 2× for zoomed layers), never above 2160 lines.
                 let max_h = ((h as f64 * x.scale.abs().clamp(1.0, 2.0)).ceil() as u32).min(2160);
-                let Some(frame) = self.sources.frame(&layer.item_id, &path, src_us, max_h, image) else { return };
+                let waited = std::time::Instant::now();
+                let frame = self.sources.frame(&layer.item_id, &path, src_us, max_h, image);
+                self.overhead_ms += stage_ms(Stage::DecodeWait, waited);
+                let Some(frame) = frame else { return };
                 let cg = self.color_grade(&layer.item_id, &layer.fields);
+                let uploading = std::time::Instant::now();
                 let tex = self.backend.upload(&frame);
+                self.overhead_ms += stage_ms(Stage::Upload, uploading);
                 if let Some(g) = &layer.grade {
                     self.backend.grade(tex, g);
                 }
@@ -885,6 +906,8 @@ impl Renderer {
     }
 
     fn render_once(&mut self, doc: &Document, t_us: Micros) -> Rgba {
+        let started = std::time::Instant::now();
+        self.overhead_ms = 0.0;
         let (w, h) = self.size(doc);
         let (_, ref_h) = reference_size(&doc.project.aspect_ratio);
         let k = h as f64 / ref_h as f64;
@@ -899,7 +922,14 @@ impl Renderer {
         if !self.transparent {
             self.backend.opaque(canvas);
         }
+        if stages::enabled() {
+            // Wait for the GPU here, so the readback below measures only the copy.
+            self.backend.flush();
+            stages::record(Stage::Composite, started.elapsed().as_secs_f64() * 1e3 - self.overhead_ms);
+        }
+        let reading = std::time::Instant::now();
         let out = self.backend.read(canvas);
+        stage_ms(Stage::Readback, reading);
         self.backend.release(canvas);
         out
     }

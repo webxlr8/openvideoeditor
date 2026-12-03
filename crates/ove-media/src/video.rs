@@ -515,12 +515,14 @@ impl VideoDecoder for FfmpegVideoDecoder {
         {
             return Err(MediaError::Hardware(format!("injected failure after {k} frames")));
         }
-        let Some(raw) = self.next_raw()? else {
+        use crate::stages::{Stage, time};
+        let Some(raw) = time(Stage::Decode, || self.next_raw())? else {
             return Ok(None);
         };
         self.last_pts = Some(raw.pts_us);
         self.frames_out += 1;
-        self.convert(raw).map(Some)
+        // The copy back from a hardware decoder happens in `convert` and is counted as scaling.
+        time(Stage::Scale, || self.convert(raw)).map(Some)
     }
 
     fn seek(&mut self, t_us: Micros) -> Result<()> {

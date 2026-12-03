@@ -25,6 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use ffmpeg_the_third::ffi;
 use ove_core::model::Document;
 use ove_core::time::Micros;
+use ove_media::stages::{self, Stage};
 use serde::Serialize;
 
 pub use encoders::{Choice, Inventory, encoder_label, is_hardware_encoder};
@@ -1405,6 +1406,7 @@ impl Muxer {
             }
             let src = [data.as_ptr(), ptr::null(), ptr::null(), ptr::null()];
             let strides = [stride as i32, 0, 0, 0];
+            let converting = std::time::Instant::now();
             ffi::sws_scale(
                 v.sws,
                 src.as_ptr(),
@@ -1414,13 +1416,17 @@ impl Muxer {
                 (*v.frame).data.as_ptr(),
                 (*v.frame).linesize.as_ptr(),
             );
+            stages::record(Stage::ColourConvert, converting.elapsed().as_secs_f64() * 1e3);
+            let encoding = std::time::Instant::now();
             (*v.frame).pts = pts;
             let r = ffi::avcodec_send_frame(v.ctx, v.frame);
             if r < 0 {
                 return Err(err("send video frame", r));
             }
             let (ctx, st) = (v.ctx, v.st);
-            self.drain(ctx, st)
+            let r = self.drain(ctx, st);
+            stages::record(Stage::Encode, encoding.elapsed().as_secs_f64() * 1e3);
+            r
         }
     }
 

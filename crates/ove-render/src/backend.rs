@@ -47,6 +47,9 @@ pub trait Backend: Send {
         true
     }
 
+    /// Waits until the work handed to the backend so far is done (stage timings; a no-op on the CPU backend).
+    fn flush(&mut self) {}
+
     /// A copy of `t` as a new image.
     fn copy(&mut self, t: Tex) -> Tex {
         let img = Arc::new(self.read(t));
