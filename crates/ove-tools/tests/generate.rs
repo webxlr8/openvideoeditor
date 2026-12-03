@@ -393,11 +393,14 @@ fn over_budget_requests_wait_for_the_person_in_the_app() {
     assert_eq!(cards.lock().unwrap().len(), 1, "the agent's client could not approve it");
     let waiting = ove_generate::job::load(&f.bundle, &id).unwrap();
     assert!(waiting.awaiting.is_some());
-    assert!(ove_store::project::Project::open(&f.bundle, ove_store::project::Mode::ReadOnly, clock())
-        .unwrap()
-        .doc()
-        .item(waiting.item_id.as_deref().unwrap())
-        .is_none(), "no placeholder while it waits");
+    assert!(
+        ove_store::project::Project::open(&f.bundle, ove_store::project::Mode::ReadOnly, clock())
+            .unwrap()
+            .doc()
+            .item(waiting.item_id.as_deref().unwrap())
+            .is_none(),
+        "no placeholder while it waits"
+    );
     let st = call(&mut ctx, "generation_status", json!({"id": id})).unwrap();
     assert_eq!(st.json["awaiting"]["reasons"][0].as_str().map(|s| s.contains("cap")), Some(true));
     assert!(st.text.contains("needsConfirmation"), "{}", st.text);

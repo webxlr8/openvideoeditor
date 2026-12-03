@@ -67,11 +67,13 @@ pub fn list_models(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
             Kind::parse(k).ok_or_else(|| Fail::new("argument.invalid", "kind is image, video, voice, music or sfx"))
         })
         .transpose()?;
+    let action = a.str("action");
     let session = session_of(ctx)?;
     let keys = session.keys();
     let models: Vec<Value> = ove_generate::catalog::models()
         .into_iter()
         .filter(|m| kind.is_none_or(|k| m.kind == k))
+        .filter(|m| action.is_none_or(|x| m.has_action(x)))
         .map(|m| {
             let mut v = serde_json::to_value(&m).unwrap_or(Value::Null);
             v["priceText"] = price_text(&m.price).into();
@@ -199,6 +201,8 @@ pub(crate) fn paid(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, req: Request, to
         let plan = ove_generate::place::plan_job(p.doc(), kind, &req, "i_gen_quote").map_err(invalid)?;
         Ok((plan, p.doc().project.name.clone(), p.doc().project.id.clone()))
     })?;
+    // An action's kind is its model's.
+    let kind = plan.kind;
     let estimate = plan.estimate_usd.filter(|v| v.is_finite() && *v >= 0.0).ok_or_else(|| {
         Fail::new(
             "spend.unknown",
@@ -451,6 +455,82 @@ pub fn generate_sfx(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
     generate(ctx, a, Kind::Sfx, "generate_sfx")
 }
 
+/// `ai_clip_action`: an AI action on a clip, as a paid call ([`paid`]). A voice clone needs the person's own consent,
+/// so agents cannot start one.
+pub fn ai_clip_action(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
+    let action = a.req_str("action")?.to_string();
+    if action == "voiceclone" {
+        return Err(Fail::new(
+            "action.personOnly",
+            "cloning a voice needs the person's consent in the app; agents cannot start it",
+        ));
+    }
+    let item = a.req_str("item")?.to_string();
+    let bundle = ctx.bundle(a.project())?;
+    let media_ids = read(ctx, &bundle, |p| {
+        if p.doc().item(&item).is_none() {
+            return Err(Fail::new(
+                "item.notFound",
+                format!("there is no item {item} in the project; nothing was spent"),
+            ));
+        }
+        Ok(p.doc().project.media.keys().cloned().collect::<Vec<_>>())
+    })?;
+    let mut refs = Vec::new();
+    if let Some(audio) = a.str("audio") {
+        let r = if media_ids.iter().any(|m| m == audio) {
+            ove_generate::refs::Ref { media: Some(audio.to_string()), ..Default::default() }
+        } else {
+            let c = dunce::canonicalize(audio).map_err(|e| Fail::new("file.notFound", format!("{audio}: {e}")))?;
+            ove_generate::refs::Ref { path: Some(c), ..Default::default() }
+        };
+        refs.push(ove_generate::refs::Ref { role: Some(ove_generate::refs::Role::Audio), ..r });
+    }
+    let seed = match a.i64("seed") {
+        Some(s) if s >= 0 => Some(s as u64),
+        Some(_) => return Err(Fail::new("argument.invalid", "seed must be ≥ 0")),
+        None => None,
+    };
+    let req = Request {
+        prompt: a.str("prompt").unwrap_or_default().to_string(),
+        model: a.str("model").map(str::to_string),
+        aspect: a.str("aspect").map(str::to_string),
+        resolution: a.str("resolution").map(str::to_string),
+        language: a.str("language").map(str::to_string),
+        voice: a.str("voice").map(str::to_string),
+        seed,
+        draft: a.bool("draft"),
+        refs,
+        action: Some(ove_generate::actions::ActionRequest {
+            kind: action,
+            item_id: item,
+            replace: a.bool("replace"),
+            range_only: !a.bool("wholeMedia"),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    paid(ctx, a, Kind::Video, req, "ai_clip_action")
+}
+
+/// `generate_transition`: fills a gap or bridges a cut, as a paid call ([`paid`]).
+pub fn generate_transition(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
+    let at = a.f64("at").ok_or_else(|| Fail::new("argument.missing", "at: the time of the gap or cut, in seconds"))?;
+    let req = Request {
+        prompt: a.str("prompt").unwrap_or_default().to_string(),
+        model: a.str("model").map(str::to_string),
+        action: Some(ove_generate::actions::ActionRequest {
+            kind: "transition".into(),
+            track_id: Some(a.req_str("track")?.to_string()),
+            at: Some(at),
+            fit: a.str("fit").map(str::to_string),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    paid(ctx, a, Kind::Video, req, "generate_transition")
+}
+
 /// The projects a job can be in: the one the call names (or the session's), else every project of the library.
 fn job_bundles(ctx: &mut dyn ToolCtx, project: Option<&str>) -> Result<Vec<PathBuf>, Fail> {
     match ctx.bundle(project) {
@@ -511,7 +591,11 @@ pub fn generation_status(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fai
         job = ove_generate::job::load(&bundle, &job.id).unwrap_or(job);
     }
     let text = job_text(&job);
-    Ok(Receipt::new(job_json(&job), text))
+    let mut v = job_json(&job);
+    // The job's state in words: needsConfirmation (over budget, waiting for the person in the app) and declined
+    // are not job statuses of their own.
+    v["state"] = ove_generate::spend::ledger::status_word(&job).into();
+    Ok(Receipt::new(v, text))
 }
 
 /// `cancel_generation`: asks the job's worker to stop; a finished job is left as it is.

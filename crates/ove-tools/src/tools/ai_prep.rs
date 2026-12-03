@@ -7,9 +7,9 @@ use std::path::Path;
 
 #[cfg(feature = "media")]
 use ove_generate::GenError;
+use ove_generate::prep::Preparer;
 #[cfg(feature = "media")]
 use ove_generate::prep::{PrepSource, PrepSpec};
-use ove_generate::prep::Preparer;
 
 /// The renderer-backed [`Preparer`] (media builds); without media support every step is refused.
 pub fn preparer() -> Box<dyn Preparer> {

@@ -334,7 +334,10 @@ fn action(ctx: &Ctx, a: &ActionArgs) -> Out {
         let act = req.action.clone().unwrap_or_default();
         ove_generate::actions::check_consent(&act).map_err(|e| Fail::new(&e.code, e.message))?;
         if !a.yes {
-            return Err(Fail::new("confirm.required", "this sends the clip's sound to ElevenLabs. Run again with --yes"));
+            return Err(Fail::new(
+                "confirm.required",
+                "this sends the clip's sound to ElevenLabs. Run again with --yes",
+            ));
         }
         let (key, _) = OsKeyStore
             .get(Provider::ElevenLabs)
@@ -369,7 +372,8 @@ fn transition(ctx: &Ctx, a: &TransitionArgs) -> Out {
 fn start_with(ctx: &Ctx, kind: Kind, project: &str, req: Request, f: Flags) -> Out {
     let item_id = format!("i_gen_{:x}", now_ms());
     let p = ctx.read(project)?;
-    let plan = ove_generate::place::plan_job(p.doc(), kind, &req, &item_id).map_err(|e| Fail::new("generate.invalid", e))?;
+    let plan =
+        ove_generate::place::plan_job(p.doc(), kind, &req, &item_id).map_err(|e| Fail::new("generate.invalid", e))?;
     let project_id = p.doc().project.id.clone();
     let kind = plan.kind;
     let plan_v = serde_json::to_value(&plan).unwrap_or(Value::Null);
@@ -439,7 +443,8 @@ fn start_with(ctx: &Ctx, kind: Kind, project: &str, req: Request, f: Flags) -> O
     }
     // Placeholder (re-planned on the document the edit is applied to).
     let (job, bundle, how) = edit(ctx, project, |w| {
-        let plan = ove_generate::place::plan_job(w.doc(), kind, &req, &item_id).map_err(|e| Fail::new("generate.invalid", e))?;
+        let plan = ove_generate::place::plan_job(w.doc(), kind, &req, &item_id)
+            .map_err(|e| Fail::new("generate.invalid", e))?;
         let job = ove_generate::new_job(&plan, &plan.request, &ove_generate::job::new_id(now_ms()), now_ms());
         w.apply(plan.ops.clone(), format!("generate {}: placeholder", kind.as_str()))?;
         ove_generate::job::save(w.bundle(), &job).map_err(|e| Fail::new("file.unwritable", e.to_string()))?;

@@ -38,9 +38,9 @@
 
 ## 4. Surfaces
 
-- [ ] 4.1 Add `ove generate action|transition|models --refresh`; verify CLI integration tests including exit codes and
+- [x] 4.1 Add `ove generate action|transition|models --refresh`; verify CLI integration tests including exit codes and
       the unknown-item error.
-- [ ] 4.2 Add MCP `ai_clip_action`, `generate_transition` and catalog-driven `list_models` in the tool registry with
+- [x] 4.2 Add MCP `ai_clip_action`, `generate_transition` and catalog-driven `list_models` in the tool registry with
       quote and confirm; verify MCP contract tests including a refused unconfirmed call.
 - [ ] 4.3 Rebuild the Generate panel from capabilities with the mention picker; add the timeline AI submenu, the
       Inspector AI section and take-lane show / hide; verify UI tests for unsupported-mode hiding and the unavailable

@@ -58,7 +58,11 @@ fn fal() -> (String, Arc<Mutex<Vec<String>>>) {
                     _ => vec![7; 2048],
                 };
                 let mut w = c;
-                let _ = write!(w, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", out.len());
+                let _ = write!(
+                    w,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    out.len()
+                );
                 let _ = w.write_all(&out);
             });
         }
@@ -105,10 +109,15 @@ fn action_and_transition_commands_check_before_spending() {
     let (lib, config) = (d.path().join("lib"), d.path().join("config"));
     let project_id = project(&lib, &d.path().join("missing.mp4"));
     let (base, seen) = fal();
-    let env = [("OVE_FAL_QUEUE_URL", base.as_str()), ("OVE_FAL_REST_URL", base.as_str()), ("FAL_KEY", "fal-test-key-0123456789")];
+    let env = [
+        ("OVE_FAL_QUEUE_URL", base.as_str()),
+        ("OVE_FAL_REST_URL", base.as_str()),
+        ("FAL_KEY", "fal-test-key-0123456789"),
+    ];
 
     // Dry run: the plan and the estimate (4 s at $0.08/s), nothing placed.
-    let (code, v, e) = ove(&lib, &config, &env, &["generate", "action", "upscale", "Promo", "--item", "i_clip", "--dry-run"]);
+    let (code, v, e) =
+        ove(&lib, &config, &env, &["generate", "action", "upscale", "Promo", "--item", "i_clip", "--dry-run"]);
     assert_eq!(code, Some(0), "{e}");
     assert_eq!(v["plan"]["estimateUsd"], 0.32);
     assert_eq!(v["plan"]["model"]["id"], "fal:topaz-upscale");
@@ -116,7 +125,8 @@ fn action_and_transition_commands_check_before_spending() {
     let (code, _, e) = ove(&lib, &config, &env, &["generate", "action", "upscale", "Promo", "--item", "i_clip"]);
     assert_eq!((code, e["error"]["code"].as_str()), (Some(1), Some("confirm.required")));
     // An unknown item: the error names it.
-    let (code, _, e) = ove(&lib, &config, &env, &["generate", "action", "upscale", "Promo", "--item", "i_nope", "--yes"]);
+    let (code, _, e) =
+        ove(&lib, &config, &env, &["generate", "action", "upscale", "Promo", "--item", "i_nope", "--yes"]);
     assert_eq!(code, Some(1));
     assert!(e["error"]["message"].as_str().unwrap().contains("i_nope"), "{e}");
     // An action that does not fit the clip.
@@ -124,18 +134,24 @@ fn action_and_transition_commands_check_before_spending() {
     assert_eq!(code, Some(1));
     assert!(e["error"]["message"].as_str().unwrap().contains("language"), "{e}");
     // A 20 s gap is too long.
-    let (code, _, e) = ove(&lib, &config, &env, &["generate", "transition", "Promo", "--track", "t_v", "--at", "20", "--yes"]);
+    let (code, _, e) =
+        ove(&lib, &config, &env, &["generate", "transition", "Promo", "--track", "t_v", "--at", "20", "--yes"]);
     assert_eq!(code, Some(1));
     assert!(e["error"]["message"].as_str().unwrap().contains("15 s"), "{e}");
     // The 3 s gap: the plan asks the transition model for 5 s, fitted by trim.
-    let (code, v, _) = ove(&lib, &config, &env, &["generate", "transition", "Promo", "--track", "t_v", "--at", "5", "--dry-run"]);
+    let (code, v, _) =
+        ove(&lib, &config, &env, &["generate", "transition", "Promo", "--track", "t_v", "--at", "5", "--dry-run"]);
     assert_eq!(code, Some(0));
-    assert_eq!((v["plan"]["seconds"].as_f64(), v["plan"]["model"]["id"].as_str()), (Some(5.0), Some("fal:kling-2.1-pro")));
+    assert_eq!(
+        (v["plan"]["seconds"].as_f64(), v["plan"]["model"]["id"].as_str()),
+        (Some(5.0), Some("fal:kling-2.1-pro"))
+    );
     assert!(seen.lock().unwrap().is_empty(), "nothing sent so far");
 
     // Over the project's budget: the job waits for the person in the app; nothing placed or sent.
     ove_generate::spend::ledger::set_project_budget(&config, &project_id, Some(0.1)).unwrap();
-    let (code, v, e) = ove(&lib, &config, &env, &["generate", "action", "upscale", "Promo", "--item", "i_clip", "--yes"]);
+    let (code, v, e) =
+        ove(&lib, &config, &env, &["generate", "action", "upscale", "Promo", "--item", "i_clip", "--yes"]);
     assert_eq!(code, Some(0), "{e}");
     assert_eq!(v["needsConfirmation"], true);
     assert!(v["awaiting"]["reasons"][0].as_str().unwrap().contains("budget"));
@@ -171,8 +187,13 @@ fn an_upscale_from_the_command_line_lands_as_a_take() {
     let (lib, config) = (d.path().join("lib"), d.path().join("config"));
     project(&lib, &footage);
     let (base, seen) = fal();
-    let env = [("OVE_FAL_QUEUE_URL", base.as_str()), ("OVE_FAL_REST_URL", base.as_str()), ("FAL_KEY", "fal-test-key-0123456789")];
-    let (code, v, e) = ove(&lib, &config, &env, &["generate", "action", "upscale", "Promo", "--item", "i_clip", "--yes"]);
+    let env = [
+        ("OVE_FAL_QUEUE_URL", base.as_str()),
+        ("OVE_FAL_REST_URL", base.as_str()),
+        ("FAL_KEY", "fal-test-key-0123456789"),
+    ];
+    let (code, v, e) =
+        ove(&lib, &config, &env, &["generate", "action", "upscale", "Promo", "--item", "i_clip", "--yes"]);
     assert_eq!(code, Some(0), "{e}");
     assert_eq!(v["status"], "succeeded", "{v}");
     assert!(v["id"].as_str().unwrap().starts_with("g_"), "the job id");
