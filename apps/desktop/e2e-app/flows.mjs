@@ -2724,6 +2724,82 @@ export const FLOWS = [
   },
 
   {
+    name: "activity flood: 1,000 agent applies in 10 s over the control link keep the page's frames under 16 ms",
+    timeoutMs: 5 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      await newProject(app, "Flood E2E");
+      const ep = JSON.parse(fs.readFileSync(path.join(ctx.library, ".ove-control.json"), "utf8"));
+      // One request per connection, as `ove` sends them.
+      const call = (method, params) =>
+        new Promise((resolve, reject) => {
+          const s = net.connect(ep.port, "127.0.0.1", () => s.write(`${JSON.stringify({ token: ep.token, method, params })}\n`));
+          let buf = "";
+          s.on("data", (d) => {
+            buf += d;
+            if (buf.includes("\n")) {
+              s.end();
+              const r = JSON.parse(buf);
+              if (r.ok) resolve(r.result);
+              else reject(new Error(JSON.stringify(r.error)));
+            }
+          });
+          s.on("error", reject);
+        });
+      const bundle = (await call("context", {})).project.bundle;
+      const actor = { kind: "mcp", session: "flood", client: "e2e-flood" };
+      // 400 text items to outline.
+      const items = Array.from({ length: 400 }, (_, i) => ({
+        op: "addItem",
+        item: { id: `f${i}`, trackId: "t_text", type: "text", startTime: i * 0.25, endTime: i * 0.25 + 0.25, textContent: `T${i}` },
+      }));
+      await call("apply", { bundle, ops: items, source: "mcp", actor, summary: "add 400 titles" });
+      await app.waitFor(async () => (await app.count('[data-testid="clip"]')) >= 400, "400 items drawn");
+      // Frame times in the page while the flood runs: requestAnimationFrame intervals and long tasks.
+      await app.driver.executeScript(`
+        window.__flood = { frames: [], long: [] };
+        let last = performance.now();
+        const tick = (t) => { window.__flood.frames.push(t - last); last = t; window.__floodRaf = requestAnimationFrame(tick); };
+        window.__floodRaf = requestAnimationFrame(tick);
+        try {
+          window.__floodObs = new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__flood.long.push(e.duration)));
+          window.__floodObs.observe({ entryTypes: ["longtask"] });
+        } catch {}`);
+      const t0 = Date.now();
+      let applied = 0;
+      const pending = [];
+      for (let i = 0; i < 1000; i++) {
+        const at = t0 + i * 10;
+        const wait = at - Date.now();
+        if (wait > 0) await sleep(wait);
+        const id = `f${(i * 37) % 400}`;
+        pending.push(
+          call("apply", { bundle, ops: [{ op: "updateItem", id, set: { textContent: `T${i}` } }], source: "mcp", actor, summary: `flood ${i}` }).then(
+            () => applied++,
+            () => undefined,
+          ),
+        );
+      }
+      await Promise.all(pending);
+      const seconds = (Date.now() - t0) / 1000;
+      await sleep(500);
+      const r = await app.driver.executeScript(`
+        cancelAnimationFrame(window.__floodRaf); window.__floodObs?.disconnect();
+        return window.__flood;`);
+      const f = r.frames.slice(1).sort((a, b) => a - b);
+      const q = (p) => f[Math.min(f.length - 1, Math.floor(p * f.length))];
+      const over = f.filter((x) => x > 16.7).length;
+      const outlined = await app.count('[data-testid="activity-outline"]').catch(() => -1);
+      ctx.log(
+        `    ${applied} applies in ${seconds.toFixed(1)} s; ${f.length} frames: interval p50 ${q(0.5).toFixed(1)} ms, p95 ${q(0.95).toFixed(1)} ms, p99 ${q(0.99).toFixed(1)} ms, max ${f[f.length - 1].toFixed(1)} ms; ${over} over 16.7 ms; long tasks ${r.long.length} (max ${Math.max(0, ...r.long).toFixed(0)} ms); outlines ${outlined}`,
+      );
+      ctx.flood = { applied, seconds, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: f[f.length - 1], over, frames: f.length, long: r.long };
+      assert.equal(applied, 1000, "every apply landed");
+      assert.ok(q(0.95) <= 16.7, `95% of frames within 16.7 ms (p95 ${q(0.95).toFixed(1)} ms)`);
+    },
+  },
+
+  {
     name: "control link: the endpoint file is readable only by this user and the system; ove reaches the app with it",
     async run(ctx) {
       const { app } = ctx;
