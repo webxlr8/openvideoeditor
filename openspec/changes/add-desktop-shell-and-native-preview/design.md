@@ -332,3 +332,67 @@ Observations:
     alpha.3 (`docs/releases/plan-0.1.0-alpha.2.md`).
   - Candidates: the playback frame queue (8 frames, filled even while paused) and the compositor's spare textures
     (up to 4 per size).
+
+### Idle memory budget (task 6.2a, Windows; 2026-12-03)
+
+Reference PC as above (Ryzen 9 5950X, 128 GB, RTX 4070, driver 32.0.16.1088), release build of `dev` at dcfc156 and
+of this change. Method: fresh library with one project holding one clip, the app started,
+the project opened through `ove app open`, background tasks waited for, 15 s idle, then the address space of
+`ove-desktop.exe` walked (`VirtualQueryEx` + `QueryWorkingSetEx`). WS = working set; private WS = resident pages
+not shared with other processes; private bytes = commit. Other workers were building on the machine during the
+measurements, so it was not quiet; idle memory does not depend on that, timings do.
+
+Where the memory went before (320×180 H.264 clip, `ove-desktop.exe`, WS 494–520 MB, private WS 496–498 MB): almost
+all private allocations. Resident blocks of exactly 128, 64 and 64 MB, and two of 30.6 MB: wgpu's D3D12 suballocator
+(gpu-allocator) with its default `MemoryHints::Performance` reserves 64–128 MB host-visible blocks (upload and
+readback heaps), which are resident process memory on Windows, and every device has its own. The viewer and the
+timeline compositor each opened a device. Rust heap (one mimalloc arena): 70 MB resident. DLL code: 89 MB WS, 5 MB
+of it private. Forcing the CPU compositor (`OVE_BACKEND=cpu`) alone gave 294 MB WS, which pointed at the second
+device.
+
+Each change, measured on its own where possible (MB):
+
+| Build | 320×180 clip: WS / private WS / private bytes | 3840×2160 60p clip: WS / private WS / private bytes |
+|---|---|---|
+| Before (dcfc156) | 494–520 / 496–498 / 843–845 | 698 / 700 / 1050 |
+| wgpu `MemoryHints::MemoryUsage` only (two devices) | 245 / 246 / 457 | – |
+| One shared device only (default hints) | 342 / 312 / 536 | – |
+| Both | 216–224 / 186–194 / 404–406 | 435 / 406 / 626 |
+| Both + at most 4 software decoder threads above 1080p (final) | 220–247 / 190–193 / 404–405 | 337–341 / 308–311 / 523–525 |
+| Not adopted: timeline prefetch queue 4 → 2 frames | 206 / 176 / 389 | 413 / 383 / 600 |
+| Not adopted: mimalloc `MIMALLOC_PURGE_DELAY=0` (on the old build) | 487 / 488 / 847 | – |
+
+Final build, other cases: 1280×720 HEVC Main10 clip 266 / 235 / 447; Home (no project) 71 / 33 / 72, unchanged
+(72 / 33 / 73 before). Left in the final 320×180 case (private WS about 190 MB): Rust heap about 76 MB (mostly 1080p
+RGBA frames: the 4-frame prefetch queue of the timeline renderer and the frame shown), one D3D12 device's driver
+allocations and gpu-allocator blocks about 100 MB, DLLs about 5 MB private.
+
+WebView2 is not in the numbers above. Its six processes (browser, GPU, renderer, network, storage, crashpad) hold
+private WS 81 MB on Home and 106–115 MB with a project open (WS 331–384 MB, mostly shared DLL pages; private bytes
+255–328 MB), the same before and after this change: a floor that the app's own code does not move.
+
+The check in CI (`tools/idle-memory.py`, release workflow, real-Windows job) reads Windows' own private working set
+(`PROCESS_MEMORY_COUNTERS_EX2.PrivateWorkingSetSize`, Task Manager's "Memory" column), which counts somewhat lower
+than the page walk. With it, 320×180 clip, three runs: `ove-desktop.exe` **153–156 MB** (budget 250 MB, met); with
+WebView2 264–268 MB (ratchet 300 MB; over the 250 MB budget if the budget includes WebView2). The build before the
+change fails the check (418 MB; 531 MB with WebView2). A 3840×2160 clip: 267 MB for `ove-desktop.exe`, 376 MB with
+WebView2: still over the budget.
+
+Not degraded:
+- Playback, `ove-bench` software decode, 100 seeks, 8 → 4 threads: 4K60 H.264 0 dropped either way, seek p50 58–61
+  → 60–62 ms, p95 75 → 83–85 ms, peak 358 → 261 MB; 320×180 H.264 and 720p HEVC keep 8 threads.
+- In-app timeline playback (release, new log line "playback stopped" with presented and dropped counts), five 4K60
+  clips in a row, 4.5 s from the start, ten interleaved runs per setting on the loaded machine: 4 threads dropped 29
+  frames in total (4 of 10 runs, at most 12), 8 threads 146 (4 of 10 runs, up to 61); 320×180 + 720p HEVC: 0 dropped
+  in 2 runs. Memory after that 4K playback (five decoders open): 851–872 MB with 4 threads, 1332–1348 MB with 8.
+- Cold start, process start to `ui ready`, ten runs each: before 364–455 ms, after 355–417 ms (budget 1.5 s).
+- Installers (`tools/package.sh`, release): NSIS **34.1 MB**, MSI **47.9 MB** (budget 60 MB).
+
+Options for the rest (not done here): release the timeline renderer's decoders and prefetched frames after some idle
+time (about 100 MB at 4K, at the price of a slower first frame when playback resumes); hardware decode for timeline
+preview (frames stay on the GPU; needs the zero-copy import of 5.1); for WebView2, the
+`MemoryUsageTargetLevel` low setting while the window is hidden or minimised (does not help an open, visible project)
+or running the network service in the browser process (Chromium flag, about 7 MB). With WebView2 counted, 250 MB
+needs about 140 MB or less for `ove-desktop.exe` with a clip open, which takes a design change (for example a
+second, smaller preview resolution, or decoding to the GPU), not more trimming.
+
