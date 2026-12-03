@@ -57,6 +57,8 @@ interface TrackProps {
   role?: "angle" | "mic" | "both";
   /** Multicam member label shown in the angle grid. */
   label?: string;
+  /** Caption track language (ISO 639-1), set on translated caption tracks. */
+  language?: string;
   children?: unknown;
   [attribute: string]: unknown;
 }
@@ -682,6 +684,8 @@ interface MulticamProps extends ItemBase {
   angle?: string;
   /** Track ids of the members whose sound plays; absent means the angle's. */
   audio?: string[];
+  /** Id of the program item an angle switch split this one from; a later switch joins them again when they match. */
+  seam?: string;
   /** Position, scale, rotation, flip. */
   transform?: { x?: number; y?: number; scale?: number; rotation?: number; flipX?: boolean; rotationX?: number; rotationY?: number; [key: string]: unknown };
   /** Crop in percent per edge. */
