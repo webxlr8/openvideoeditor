@@ -324,6 +324,31 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/ci.yml
 
+  catalog:
+    # Signs the generation model catalog (extend-ai-generation-actions task 1.4) when the signing-key secret is set,
+    # and keeps the signed catalog as a build artifact. Without the secret it skips with a message: who holds the
+    # release key and where the catalog is hosted are the owner's decisions, and the app ignores unsigned catalogs.
+    runs-on: ${{ fromJSON(vars.OVE_RUNNER_LINUX || '"ubuntu-24.04"') }}
+    env:
+      OVE_CATALOG_SIGNING_KEY: ${{ secrets.OVE_CATALOG_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: skip without a signing key
+        if: env.OVE_CATALOG_SIGNING_KEY == ''
+        run: echo "No OVE_CATALOG_SIGNING_KEY secret is set; the model catalog is not signed in this build."
+      - uses: dtolnay/rust-toolchain@1.97.0
+        if: env.OVE_CATALOG_SIGNING_KEY != ''
+      - name: sign the model catalog
+        if: env.OVE_CATALOG_SIGNING_KEY != ''
+        run: |
+          cargo run --locked -p ove-generate --bin ove-catalog-sign -- \
+            crates/ove-generate/src/catalog/embedded.json dist/catalog
+      - uses: actions/upload-artifact@v4
+        if: env.OVE_CATALOG_SIGNING_KEY != ''
+        with:
+          name: model-catalog
+          path: dist/catalog
+
   publish:
     # Only for tags: a draft pre-release with the installers that were built and checksums. A person reviews and
     # publishes it. Needs the Windows installer; macOS is added when its job succeeded.

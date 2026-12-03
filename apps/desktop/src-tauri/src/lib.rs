@@ -2,6 +2,7 @@
 //! containment, the native viewer, and playback through ove-media / ove-playback (change 1).
 
 pub mod activity;
+pub mod ai_actions;
 pub mod agents;
 pub mod app_menu;
 pub mod assistant;
@@ -204,6 +205,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             generation::generation_jobs,
             generation::cancel_generation,
             generation::list_voices,
+            ai_actions::catalog_settings,
+            ai_actions::set_catalog_settings,
+            ai_actions::refresh_catalog,
             stock::stock_search,
             stock::stock_import,
             voice_clone::clone_voice,
@@ -774,6 +778,7 @@ pub fn run() -> ExitCode {
             control::start(&handle);
             compositing::init(&handle);
             app.manage(generation::Generation::default());
+            ai_actions::init_catalog();
             app.manage(onboarding::Onboarding::new(app.path().app_config_dir().ok()));
             let prefs = preferences::PreferencesStore::new(preferences::config_dir(app.path().app_config_dir().ok()));
             let language = i18n::NativeLanguage::default();

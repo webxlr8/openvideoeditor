@@ -247,7 +247,7 @@ pub fn refresh(config: &Path, now_ms: i64, force: bool) -> Refreshed {
         return outcome("noSource", "no catalog address or file is set; the embedded catalog is in use");
     }
     let mut st = state(config);
-    if !force && now_ms - st.last_check_ms < REFRESH_EVERY_MS {
+    if !force && st.last_check_ms > 0 && now_ms - st.last_check_ms < REFRESH_EVERY_MS {
         return outcome("notDue", "the catalog was checked less than a day ago");
     }
     st.last_check_ms = now_ms;

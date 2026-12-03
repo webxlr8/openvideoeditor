@@ -425,6 +425,8 @@ fn side(s: Side) -> &'static str {
 
 /// Runs a parsed command. `source` records where edits come from.
 fn run(cli: &Cli, source: Source) -> Out {
+    // The verified cached model catalog, if any (no network).
+    ove_generate::catalog::init(ove_tools::session::config_dir().as_deref());
     // Commands that need no library.
     match &cli.cmd {
         Cmd::Docs { topic } => {
@@ -551,6 +553,7 @@ fn main() -> ExitCode {
         return model_worker::main(idle_secs);
     }
     if let Cmd::Mcp { project, turn } = &cli.cmd {
+        ove_generate::catalog::init(ove_tools::session::config_dir().as_deref());
         return match mcp::serve(cli.library.as_deref(), project.as_deref(), turn.as_deref()) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
