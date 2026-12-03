@@ -136,8 +136,10 @@
 - [ ] 6.1a (Windows) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the
       UI idle and with a panel animating; record all numbers in design.md Results and compare to the
       media-playback performance requirement.
-      Open: the `ove-bench` numbers for the full matrix and in-app 4K playback are in design.md, Results (Windows 11, owner's machine); in-app
-      playback of the full matrix, and with a panel animating, is not measured.
+      Open: the `ove-bench` numbers for the full matrix and in-app 4K playback are in design.md, Results (Windows 11, owner's machine);
+      in-app playback of the full matrix, idle and with a panel animating, was measured on the release build
+      (2026-12-03, design.md "In-app playback of the matrix"): no 60 s files of the required formats exist (2.1),
+      and the two variable-frame-rate files drop 7–11 frames in 3 s.
 - [ ] 6.1b (macOS) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the
       UI idle and with a panel animating; record all numbers in design.md Results and compare to the
       media-playback performance requirement.
