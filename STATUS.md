@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **435 done**, **200 open**.
+Tasks across all changes: **441 done**, **198 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -78,9 +78,9 @@ Tasks across all changes: **435 done**, **200 open**.
 | 🟡 | Distribution | `add-distribution` | 3 | 2 |
 | 🟡 | Edit planners and links | `add-edit-planners-and-links` | 20 | 3 |
 | ✅ | Effects and color | `add-effects-and-color` | 5 | 0 |
-| 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 15 | 7 |
+| 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 19 | 6 |
 | 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 21 | 2 |
-| 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 18 | 2 |
+| 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 20 | 1 |
 | 🟡 | Model runtime | `add-model-runtime` | 14 | 5 |
 | ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
 | 🟡 | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 19 | 12 |
@@ -205,13 +205,12 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### GPU compositor and scopes (`add-gpu-compositor-and-scopes`)
 
-- [ ] 2.2 Build the tolerance parity harness (charts plus 3 reference frames, max, mean and CIEDE2000 p99) and replace the Linux-only effect golden hashes; verify the harness runs on Linux, macOS and …
-- [ ] 2.3 Add WARP and lavapipe GPU jobs to CI and a nightly real-GPU job that records timings; verify a deliberately wrong shader fails the parity job and names the case.
-- [ ] 4.3 Port separable blurs, then the 24 transitions, then the remaining per-pixel effects, then distortion effects to WGSL with the shared integer noise hash; verify parity for each one as it lands. …
-- [ ] 4.4 Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s for the four-layer project on the reference machines and record numbers in Results.
-- [ ] 5.1 Implement `chroma-key` (CbCr distance scaled by luma, spill suppression, choke, matte levels, edge blur, matte view) on CPU and GPU; verify against the CC0 green and blue test plates with …
-- [ ] 7.1 Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers in …
-- [ ] 7.2 Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the CPU and GPU files match within the parity tolerance.
+- [ ] 4.4a (Windows) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s for the four-layer project on the reference machines and record numbers in Results. …
+- [ ] 4.4b (macOS) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s for the four-layer project on the reference machines and record numbers in Results.
+- [ ] 7.1a (Windows) Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers …
+- [ ] 7.1b (macOS) Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers in …
+- [ ] 7.2a (Windows) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the CPU and GPU files match within the parity tolerance. Status (open): measured on the …
+- [ ] 7.2b (macOS) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the CPU and GPU files match within the parity tolerance.
 
 #### Local agents and onboarding (`add-local-agents-and-onboarding`)
 
@@ -220,8 +219,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Markers keyframe lanes and versions (`add-markers-keyframe-lanes-and-versions`)
 
-- [ ] 3.5 Render `gaussianBlur` (the item's blur radius and its keyframes) in the CPU and GPU compositors, then remove the `keyframe.notRendered` warning that `edit_keyframes`, `apply_timeline` and verify …
-- [ ] 5.1 In the built app on macOS and Windows: marker review round trip with an MCP agent, keyframe lane edits, save and restore a version, agent-only undo; verify each behaves as specified and each …
+- [ ] 5.1b (macOS) In the built app on macOS and Windows: marker review round trip with an MCP agent, keyframe lane edits, save and restore a version, agent-only undo; verify each behaves as specified and …
 
 #### Model runtime (`add-model-runtime`)
 

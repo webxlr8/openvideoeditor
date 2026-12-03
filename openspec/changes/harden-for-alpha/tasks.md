@@ -46,6 +46,14 @@
       the wgpu viewer shader. Verified: GPU, CPU and compositor agree within 1 code value on PQ and HLG fixtures.
 - [ ] 4.2 Desktop viewer uses the GPU HDR path (`OutputFormat::DisplayHdr` + `upload_with_transfer`). HDR already
       displays correctly through the CPU path; needs verification on macOS/Windows hardware (phase 1).
+      Status (open; Windows-phase batch B3, 2026-12-03): wired. The single-file viewer decodes with `DisplayHdr`, so
+      PQ / HLG frames arrive as P010 with their transfer; the viewer uploads them with `upload_with_transfer` and
+      tone-maps on the GPU, and the CPU fallback uses `compose_letterboxed_with_transfer`. The diagnostics overlay
+      names the transfer ("P010 Pq"). Test `engine::tests::hdr_reaches_the_viewer_untouched_and_tone_maps_like_the_
+      decoder` (PQ fixture `hevc_hdr_vfr.mov`): P010 + PQ reach the viewer; against the decoder's own CPU
+      tone-mapping, the CPU fallback differs by mean 0.91/255 and the GPU pass (RTX 4070) by mean 0.91/255. SDR
+      sources are unchanged (`DisplayHdr` differs from `Display` only for HDR). Open: the check on an HDR monitor
+      (none on this machine) and on macOS.
 - [x] 4.3 Mixdown: −1 dBFS soft-knee limiter; band-limited speed changes (rubato). Verified: limiter and aliasing
       tests.
 - [x] 4.4 Transcription in 30 s windows with 2 s overlap; desktop captions use `transcribe_file`; stable SHA-256

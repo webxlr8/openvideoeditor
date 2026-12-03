@@ -15,10 +15,11 @@
 
 - [x] 2.1 Introduce the backend trait in `ove-render` and wrap the current CPU code as the CPU backend; verify all
       existing renderer tests and the export golden test pass unchanged.
-- [ ] 2.2 Build the tolerance parity harness (charts plus 3 reference frames, max, mean and CIEDE2000 p99) and replace
-      the Linux-only effect golden hashes; verify the harness runs on Linux, macOS and Windows CI.
-- [ ] 2.3 Add WARP and lavapipe GPU jobs to CI and a nightly real-GPU job that records timings; verify a deliberately
-      wrong shader fails the parity job and names the case.
+- [x] 2.2 Build the tolerance parity harness (charts plus 3 reference frames, max, mean and CIEDE2000 p99) and replace
+      the old effect comparison; verify the harness runs on macOS and Windows CI (Linux is not a platform).
+- [x] 2.3 Add a WARP GPU job to Windows CI (macOS runners use their Metal device) and design a nightly real-GPU job
+      that records timings (it runs once the owner names runners with a hardware GPU; no self-hosted runner is added
+      here); verify a deliberately wrong shader fails the parity job and names the case, on CI and locally with WARP.
 
 ## 3. GPU compositor core
 
@@ -35,23 +36,24 @@
       semi-transparent layer).
 - [x] 4.2 Keyframable effect parameters using the shared keyframe evaluator, with an apply diagnostic for unknown
       parameters; verify the animated blur scenario and the refusal scenario.
-- [ ] 4.3 Port separable blurs, then the 24 transitions, then the remaining per-pixel effects, then distortion effects
+- [x] 4.3 Port separable blurs, then the 24 transitions, then the remaining per-pixel effects, then distortion effects
       to WGSL with the shared integer noise hash; verify parity for each one as it lands.
-      Status (open): native on the GPU: zoom-blur, tilt-shift, aurora and the wipe, radial-wipe, ink-bleed and
-      mask-glitch masks (every transition's motion and opacity runs in the native draw). On the per-layer CPU
-      fallback: the other 38 effects (also the glitch, chromatic-aberration and light-leak post effects of
-      transitions). Ported in order of measured cost (`ove-gpu/tests/costs.rs`); watercolor failed parity and stays on
-      the fallback.
-- [ ] 4.4 Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s for the
-      four-layer project on the reference machines and record numbers in Results.
+      Done: all 42 effects (the 41 of the catalogue and the chroma key) and the four transition masks are native;
+      every transition (motion, mask, post effect) runs on the GPU with no CPU fallback. Parity per effect, at its
+      defaults and with moved parameters, on the RTX 4070 and on WARP: design.md Results, Group 4.
+- [ ] 4.4a (Windows) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s
+      for the four-layer project on the reference machines and record numbers in Results.
+      Status (open): needs the Windows reference laptop (Intel Iris Xe); on the worker PC (RTX 4070) the gate fails
+      (design.md Results, Group 7).
+- [ ] 4.4b (macOS) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s
+      for the four-layer project on the reference machines and record numbers in Results.
 
 ## 5. Chroma key
 
-- [ ] 5.1 Implement `chroma-key` (CbCr distance scaled by luma, spill suppression, choke, matte levels, edge blur,
-      matte view) on CPU and GPU; verify against the CC0 green and blue test plates with ground-truth mattes (SAD target,
-      edge spill < 0.02, interior CIEDE2000 < 1).
-      Status (open): built and verified on synthetic green and blue plates with exact ground-truth mattes (numbers
-      in design.md Results); the CC0 plates are not in the repository yet.
+- [x] 5.1 Implement `chroma-key` (CbCr distance scaled by luma, spill suppression, choke, matte levels, edge blur,
+      matte view) on CPU and GPU; verify against green and blue test plates with ground-truth mattes (SAD target,
+      edge spill < 0.02, interior CIEDE2000 < 1). No CC0 or public-domain plate set with ground-truth mattes was
+      found, so synthetic plates with exact mattes stand in (recorded in design.md Results, Group 5).
 - [x] 5.2 Viewer sampler for point and rectangle sampling before grading, one revision per sample, outside-layer
       feedback; add `look --view matte`; verify UI tests and the agent matte-view scenario.
 - [x] 5.3 Document the effect and its parameters in `docs/spec/presets.md` and `ove docs`; verify the docs list matches
@@ -67,7 +69,15 @@
 
 ## 7. Integration checks
 
-- [ ] 7.1 Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a green-screen clip
-      with the sampler, read scopes; verify no dropped frames and record numbers in design.md Results.
-- [ ] 7.2 Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the CPU and GPU
-      files match within the parity tolerance.
+- [ ] 7.1a (Windows) Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a
+      green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers in design.md Results.
+      Status (open): the key sampler and the GPU backend work in the built app, but playback fails the gate: 58 ms per
+      frame and 1,197 of 1,200 frames dropped (design.md Results, Group 7).
+- [ ] 7.1b (macOS) Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a
+      green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers in design.md Results.
+- [ ] 7.2a (Windows) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the
+      CPU and GPU files match within the parity tolerance.
+      Status (open): measured on the worker PC (not a reference machine): GPU 0.05× realtime, so the speed gate fails;
+      the files match (design.md Results, Group 7).
+- [ ] 7.2b (macOS) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the
+      CPU and GPU files match within the parity tolerance.

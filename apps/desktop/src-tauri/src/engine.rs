@@ -245,7 +245,9 @@ struct Session {
     timeline: Option<PathBuf>,
 }
 
-fn to_gpu_frame(f: ove_media::VideoFrame) -> Option<ove_gpu::VideoFrame> {
+/// A decoded frame as the viewer takes it, with its transfer: HDR sources arrive as P010 with PQ or HLG
+/// (`OutputFormat::DisplayHdr`) and the viewer tone-maps them on the GPU (harden-for-alpha 4.2).
+fn to_gpu_frame(f: ove_media::VideoFrame) -> Option<(ove_gpu::VideoFrame, ove_gpu::Transfer)> {
     use ove_gpu::{PixelFormat as G, YuvMatrix};
     let format = match f.format {
         ove_media::PixelFormat::Nv12 => G::Nv12,
@@ -258,9 +260,14 @@ fn to_gpu_frame(f: ove_media::VideoFrame) -> Option<ove_gpu::VideoFrame> {
         ove_media::ColorMatrix::Bt709 => YuvMatrix::Bt709,
         ove_media::ColorMatrix::Bt2020 => YuvMatrix::Bt2020,
     };
+    let transfer = match f.color.transfer {
+        ove_media::Transfer::Pq => ove_gpu::Transfer::Pq,
+        ove_media::Transfer::Hlg => ove_gpu::Transfer::Hlg,
+        _ => ove_gpu::Transfer::Sdr,
+    };
     let strides = f.planes.iter().map(|p| p.stride as u32).collect();
     let planes = f.planes.into_iter().map(|p| Arc::<[u8]>::from(p.data)).collect();
-    Some(ove_gpu::VideoFrame {
+    let frame = ove_gpu::VideoFrame {
         width: f.width,
         height: f.height,
         format,
@@ -269,7 +276,14 @@ fn to_gpu_frame(f: ove_media::VideoFrame) -> Option<ove_gpu::VideoFrame> {
         pts: f.pts_us,
         matrix,
         full_range: f.color.full_range,
-    })
+    };
+    Some((frame, transfer))
+}
+
+/// How the single-file viewer decodes: HDR stays 10-bit YUV with its transfer, and the viewer tone-maps it on the
+/// GPU (or on the CPU without one) instead of the decoder tone-mapping every frame on the CPU.
+fn viewer_decoder_options() -> DecoderOptions {
+    DecoderOptions { output: ove_media::OutputFormat::DisplayHdr, ..Default::default() }
 }
 
 fn friendly(path: &std::path::Path, e: &ove_media::MediaError) -> AppError {
@@ -290,7 +304,7 @@ impl Session {
         })?;
         let fps = video.frame_rate.as_f64().filter(|f| *f > 0.0).unwrap_or(30.0);
         let interval = (1_000_000.0 / fps).round() as i64;
-        let decoder = ove_media::open_video(path, DecoderOptions::default()).map_err(|e| friendly(path, &e))?;
+        let decoder = ove_media::open_video(path, viewer_decoder_options()).map_err(|e| friendly(path, &e))?;
         let worker =
             DecodeWorker::spawn(Box::new(decoder), ove_media::DEFAULT_QUEUE_FRAMES).map_err(|e| friendly(path, &e))?;
         let source = AnySource::Media(WorkerSource::new(worker));
@@ -747,7 +761,7 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
             meters.emit(&app, time.now_us(), position, s.player.transport().is_playing());
             let shown = match out.present {
                 Some(AnyFrame::Media(f)) => to_gpu_frame(f),
-                Some(AnyFrame::Timeline(f)) => Some(crate::timeline::to_viewer(&f)),
+                Some(AnyFrame::Timeline(f)) => Some((crate::timeline::to_viewer(&f), ove_gpu::Transfer::Sdr)),
                 None => None,
             };
             if shown.is_some()
@@ -759,7 +773,7 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
                 );
             }
             if let Some(f) = shown {
-                let _ = viewer.send(ViewerMsg::Frame(f));
+                let _ = viewer.send(ViewerMsg::Frame(f.0, f.1));
             }
             if let Some(err) = out.error {
                 let name = s.info.name.clone();
@@ -875,7 +889,53 @@ pub fn precheck(path: &std::path::Path) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::frame_index;
+    use super::{frame_index, to_gpu_frame, viewer_decoder_options};
+    use ove_media::VideoDecoder;
+
+    /// harden-for-alpha 4.2: an HDR (PQ) source reaches the viewer as P010 with its transfer, and both the GPU
+    /// pass and the CPU fallback tone-map it to the same SDR picture the decoder's own CPU tone-mapping gives.
+    /// Uses `tests/media/files/hevc_hdr_vfr.mov` from the generated matrix; skipped with a message when it is absent.
+    #[test]
+    fn hdr_reaches_the_viewer_untouched_and_tone_maps_like_the_decoder() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/media/files/hevc_hdr_vfr.mov");
+        if !path.is_file() {
+            eprintln!("skipped: {} is missing (generate tests/media first)", path.display());
+            return;
+        }
+        let mut opts = viewer_decoder_options();
+        opts.hwaccel = ove_media::HwAccel::Off;
+        let mut dec = ove_media::open_video(&path, opts).unwrap();
+        let (frame, transfer) = to_gpu_frame(dec.next_frame().unwrap().unwrap()).unwrap();
+        assert_eq!(frame.format, ove_gpu::PixelFormat::P010);
+        assert_eq!(transfer, ove_gpu::Transfer::Pq);
+
+        // The decoder's CPU tone-mapping (the SDR path the viewer used before) as the reference.
+        let sdr = ove_media::DecoderOptions { hwaccel: ove_media::HwAccel::Off, ..Default::default() };
+        let mut dec = ove_media::open_video(&path, sdr).unwrap();
+        let (reference, t) = to_gpu_frame(dec.next_frame().unwrap().unwrap()).unwrap();
+        assert_eq!((reference.format, t), (ove_gpu::PixelFormat::Rgba8, ove_gpu::Transfer::Sdr));
+        let (w, h) = (frame.width, frame.height);
+        let want = ove_gpu::cpu::compose_letterboxed(&reference, w, h, [0, 0, 0, 255]);
+        let cpu = ove_gpu::cpu::compose_letterboxed_with_transfer(&frame, transfer, w, h, [0, 0, 0, 255]);
+        let mean =
+            |a: &[u8], b: &[u8]| a.iter().zip(b).map(|(x, y)| x.abs_diff(*y) as f64).sum::<f64>() / a.len() as f64;
+        let cpu_diff = mean(&cpu, &want);
+        eprintln!("CPU fallback against the decoder's tone-mapping: mean {cpu_diff:.2}/255");
+        assert!(cpu_diff < 2.0, "CPU fallback mean difference {cpu_diff}");
+        // The GPU pass, when an adapter exists (any, software included).
+        match ove_gpu::GpuContext::new(ove_gpu::GpuOptions { allow_software: true }) {
+            Ok(ctx) => {
+                let adapter = ctx.summary();
+                let mut r = ove_gpu::ViewerRenderer::new(ctx);
+                r.upload_with_transfer(&frame, transfer).unwrap();
+                let (gpu, _) = r.render_to_rgba(w, h).unwrap();
+                let gpu_diff = mean(&gpu, &want);
+                eprintln!("GPU ({adapter}) against the decoder's tone-mapping: mean {gpu_diff:.2}/255");
+                assert!(gpu_diff < 2.0, "GPU mean difference {gpu_diff}");
+            }
+            Err(e) => eprintln!("GPU part skipped: no adapter ({e})"),
+        }
+    }
 
     #[test]
     fn frame_index_is_exact_at_frame_boundaries() {

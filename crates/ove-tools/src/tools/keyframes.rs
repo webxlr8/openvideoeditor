@@ -14,7 +14,7 @@ use crate::spec::{Arg, Args, arg, req};
 const KEYS: &str = r#"{"type": ["array", "string"], "items": {"type": "object", "properties": {"time": {"type": "number"}, "value": {"type": "number"}, "easing": {"type": "string", "enum": ["linear", "ease-in", "ease-out", "ease-in-out", "hold"]}}, "required": ["time", "value"], "additionalProperties": false}}"#;
 const TIMES: &str = r#"{"type": ["array", "string"], "items": {"type": "number"}}"#;
 
-pub const EDIT_KEYFRAMES_ABOUT: &str = "Set, add or remove the keyframes of one property of one item, as one revision. Properties: x, y, scale, rotation, opacity, gaussianBlur, borderRadius, volume (sound items, 0-200), crop.top, crop.right, crop.bottom, crop.left (percent). Times are seconds from the item's start and must lie inside the item (`keyframe.outOfRange` otherwise). Each keyframe may set `easing` for the segment that starts at it (linear, ease-in, ease-out, ease-in-out, hold: keep the value until the next keyframe). `set` replaces the list (empty removes it), `add` adds or replaces keyframes at their times, `remove` takes times. gaussianBlur keyframes are saved but not rendered yet: the receipt lists a `keyframe.notRendered` finding.";
+pub const EDIT_KEYFRAMES_ABOUT: &str = "Set, add or remove the keyframes of one property of one item, as one revision. Properties: x, y, scale, rotation, opacity, gaussianBlur, borderRadius, volume (sound items, 0-200), crop.top, crop.right, crop.bottom, crop.left (percent). Times are seconds from the item's start and must lie inside the item (`keyframe.outOfRange` otherwise). Each keyframe may set `easing` for the segment that starts at it (linear, ease-in, ease-out, ease-in-out, hold: keep the value until the next keyframe). `set` replaces the list (empty removes it), `add` adds or replaces keyframes at their times, `remove` takes times.";
 pub const EDIT_KEYFRAMES_ARGS: &[Arg] = &[
     crate::registry::PROJECT,
     req("item", Str, "Item id"),
@@ -63,24 +63,6 @@ pub fn key_edit(a: &Args) -> Result<KeyEdit, Fail> {
     }
 }
 
-/// Adds `keyframe.notRendered` warnings (as `findings`, the shape `verify_timeline` returns, and one text line each)
-/// when the edit from `before` to `after` writes keyframes the renderer does not draw yet.
-pub fn note_unrendered(
-    before: &ove_core::model::Document,
-    after: &ove_core::model::Document,
-    v: &mut Value,
-    text: &mut String,
-) {
-    let findings = ove_projection::verify::unrendered_keyframes_changed(before, after);
-    if findings.is_empty() {
-        return;
-    }
-    for f in &findings {
-        text.push_str(&format!("\nwarning\t{}\t{}", f.lint, f.message));
-    }
-    v["findings"] = json!(findings);
-}
-
 pub fn edit_keyframes(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
     let item = a.req_str("item")?.to_string();
     let property = a.req_str("property")?.to_string();
@@ -98,18 +80,13 @@ pub fn edit_keyframes(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> 
         .cloned();
         let mut v =
             json!({"item": item, "property": property, "summary": plan.summary, "track": track, "dryRun": preview});
-        let before = w.doc().clone();
         if preview || plan.ops.is_empty() {
             v["rev"] = w.rev().into();
             let what = if plan.ops.is_empty() { "no change" } else { "would apply" };
-            let mut text = format!("{what}: {}", plan.summary);
-            note_unrendered(&before, &plan.result, &mut v, &mut text);
-            return Ok(Receipt::new(v, text));
+            return Ok(Receipt::new(v, format!("{what}: {}", plan.summary)));
         }
         let rev = w.apply(plan.ops.clone(), plan.summary.clone())?;
         v["rev"] = rev.into();
-        let mut text = format!("rev {rev}: {} on {item}{}", plan.summary, via(w));
-        note_unrendered(&before, w.doc(), &mut v, &mut text);
-        Ok(Receipt::new(v, text))
+        Ok(Receipt::new(v, format!("rev {rev}: {} on {item}{}", plan.summary, via(w))))
     })
 }

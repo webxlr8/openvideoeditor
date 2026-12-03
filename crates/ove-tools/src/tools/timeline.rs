@@ -286,12 +286,11 @@ pub fn apply_timeline(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> 
         v["changed"] = json!(changed);
         v["viaApp"] = json!(w.via_app());
         v["summary"] = json!(plan.summary());
-        let mut text = if changed {
+        let text = if changed {
             format!("rev {}: {}{}", w.rev(), plan_text(&plan), via(w))
         } else {
             format!("no changes (rev {})", w.rev())
         };
-        crate::tools::keyframes::note_unrendered(&before, w.doc(), &mut v, &mut text);
         Ok(Receipt::new(v, text))
     })
 }

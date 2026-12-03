@@ -265,12 +265,12 @@ export const WORKSPACE_FLOWS = [
       await app.waitFor(async () => (await app.invoke("preferences_get")).preferences.backgroundMode, "background mode on");
 
       // Close the window: the app keeps running, with its control link.
-      assert.ok(closeAppWindow(path.basename(ctx.appPath), "OpenVideoEditor"), "the window was asked to close");
+      assert.ok(closeAppWindow(ctx.appPath, "OpenVideoEditor"), "the window was asked to close");
       // The web view is gone with the window; the WebDriver session is dropped without quitting it (quitting ends the
       // process the driver started, which is the app that must keep running).
       ctx.app.driver = null;
       await sleep(3000);
-      assert.ok(appRunning(path.basename(ctx.appPath)), "the app keeps running with no window");
+      assert.ok(appRunning(ctx.appPath), "the app keeps running with no window");
       const c1 = JSON.parse(ove(ctx, "app", "context", "--json").stdout);
       assert.equal(c1.window, false, "no window");
       assert.equal(c1.backgroundMode, true);
@@ -328,8 +328,8 @@ export const WORKSPACE_FLOWS = [
       // Quit from the tray: the app saves and exits; `ove app` then says it is not running (exit code 3).
       await control(ctx, "debug.tray", { id: "tray.quit" }).catch(() => {});
       const quitBy = Date.now() + 20000;
-      while (appRunning(path.basename(ctx.appPath)) && Date.now() < quitBy) await sleep(200);
-      assert.ok(!appRunning(path.basename(ctx.appPath)), "the app quit from the tray");
+      while (appRunning(ctx.appPath) && Date.now() < quitBy) await sleep(200);
+      assert.ok(!appRunning(ctx.appPath), "the app quit from the tray");
       assert.equal(ove(ctx, "app", "context").status, 3, "app commands report the app is not running");
 
       // Background mode off again for the flows after this one.
