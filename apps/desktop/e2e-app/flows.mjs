@@ -1697,6 +1697,87 @@ export const FLOWS = [
   },
 
   {
+    // add-agent-cli-and-mcp 3.5: the real installed agents, so it runs where Claude or Codex is installed (Windows).
+    name: "agent terminal: Open in a terminal starts Claude and Codex in the project folder with the app's tools for that session",
+    async run(ctx) {
+      const { app } = ctx;
+      if (!WINDOWS) return ctx.log("    (checked on Windows only)");
+      const agents = ["claude", "codex"].filter((id) => which(id));
+      if (agents.length === 0) return ctx.log("    skipped: neither Claude nor Codex is installed");
+      // Processes whose command line holds `needle`, as {pid, cmd}.
+      const processes = (needle) => {
+        const ps = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${needle}') } | ForEach-Object { "$($_.ProcessId)\`t$($_.CommandLine)" }`;
+        return execFileSync("powershell", ["-NoProfile", "-Command", ps], { encoding: "utf8" })
+          .split(/\r?\n/)
+          .filter((l) => l.includes("\t") && !l.includes("Get-CimInstance"))
+          .map((l) => ({ pid: Number(l.split("\t")[0]), cmd: l.slice(l.indexOf("\t") + 1) }));
+      };
+      // The server the agent is given, started as the agent would start it: its tools.
+      const toolsOf = async (command, args) => {
+        const child = spawn(command, args, { env: ctx.env, stdio: ["pipe", "pipe", "ignore"] });
+        const lines = readline.createInterface({ input: child.stdout });
+        const replies = [];
+        lines.on("line", (l) => replies.push(JSON.parse(l)));
+        const send = (m) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
+        send({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } } });
+        await app.waitFor(async () => replies.some((r) => r.id === 1), "the server to start", 30000);
+        send({ method: "notifications/initialized" });
+        send({ id: 2, method: "tools/list" });
+        await app.waitFor(async () => replies.some((r) => r.id === 2), "the tool list", 30000);
+        child.stdin.end();
+        child.kill();
+        return replies.find((r) => r.id === 2).result.tools.map((t) => t.name);
+      };
+      const view = await newProject(app, "Terminal E2E");
+      await app.click("go-home");
+      await app.click("nav-settings");
+      await app.click("set-agents");
+      const started = [];
+      try {
+        for (const id of agents) {
+          // Claude gets `--mcp-config <file>`; Codex gets `-c mcp_servers.openvideoeditor.…` overrides.
+          const needle = id === "claude" ? "claude-mcp.json" : "mcp_servers.openvideoeditor.command";
+          const before = new Set(processes(needle).map((p) => p.pid));
+          await app.click(`agent-terminal-${id}`);
+          const mine = await app.waitFor(async () => {
+            const now = processes(needle).filter((p) => !before.has(p.pid));
+            return now.length > 0 ? now : null;
+          }, `${id} started in a terminal`, 30000);
+          started.push(...mine.map((p) => p.pid));
+          const cmd = mine[mine.length - 1].cmd;
+          ctx.log(`    ${id}: ${cmd}`);
+          assert.ok(!/""/.test(cmd), "no argument lost its quotes on the way through Windows Terminal");
+          if (id === "claude") {
+            const file = cmd.match(/--mcp-config\s+"?([^"]*claude-mcp\.json)/)[1];
+            const server = JSON.parse(fs.readFileSync(file, "utf8")).mcpServers.openvideoeditor;
+            assert.deepEqual(server.args, ["--library", ctx.library, "mcp"], "the session's server is on the app's library");
+            const tools = await toolsOf(server.command, server.args);
+            ctx.log(`    claude: ${file} gives ${tools.length} tools`);
+            assert.ok(tools.includes("print_timeline") && tools.includes("apply_timeline"), tools.join(", "));
+          } else {
+            // Codex reads the same overrides: its own listing shows the server, enabled, for this run only.
+            const overrides = [...cmd.matchAll(/-c\s+(mcp_servers\.openvideoeditor\.[^ ]+)/g)].map((m) => m[1].replace(/"/g, ""));
+            assert.equal(overrides.length, 2, cmd);
+            const list = spawnSync("cmd", ["/d", "/c", "codex", ...overrides.flatMap((o) => ["-c", o]), "mcp", "list"], { encoding: "utf8" });
+            ctx.log(`    codex mcp list: ${list.stdout.split(/\r?\n/).filter((l) => l.includes("openvideoeditor")).join(" | ")}`);
+            assert.match(list.stdout, /openvideoeditor.*enabled/, list.stdout + list.stderr);
+          }
+        }
+        // The terminal opens in the project's folder.
+        const bundles = [view.bundle, fs.realpathSync.native(view.bundle)];
+        const records = logRecords(app.info.logDir).filter(
+          (r) => r.includes("agent started in a terminal") && bundles.some((b) => r.includes(`dir=${b}`)),
+        );
+        for (const id of agents) {
+          assert.ok(records.some((r) => r.includes(`"${id}"`)), `${id}'s terminal opens in the project folder`);
+        }
+      } finally {
+        for (const pid of started) spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"]);
+      }
+    },
+  },
+
+  {
     name: "generate: the estimate shows, confirming asks again, cancel spends nothing",
     async run(ctx) {
       const { app } = ctx;
