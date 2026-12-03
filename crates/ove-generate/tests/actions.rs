@@ -455,5 +455,13 @@ fn transitions_fit_their_gap() {
     assert_eq!(after.item("far").unwrap().end, 39_500_000);
     assert_eq!(after.item("c2").unwrap().start, 40_500_000);
     assert_eq!((after.item("i_c").unwrap().start, after.item("i_c").unwrap().end), (39_500_000, 40_500_000));
+    // If that job fails, the placeholder goes and the handles go back: the cut is as it was.
+    let mut failed = new_job(&p, &p.request, "g_cut", 1);
+    failed.status = Status::Failed;
+    let back = apply_batch(&after, &ove_generate::place::failed_ops(&after, &failed)).unwrap().doc;
+    assert!(back.item("i_c").is_none());
+    assert_eq!(back.item("far").unwrap(), d2.item("far").unwrap());
+    let c2 = back.item("c2").unwrap();
+    assert_eq!((c2.start, c2.end, c2.time_field("trimStart")), (40_000_000, 44_000_000, 0));
     let _ = Arc::new(());
 }

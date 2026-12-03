@@ -248,7 +248,12 @@ pub fn finish_ops(doc: &Document, job: &Job, rel_path: &str, probed: &Probed, no
 /// under a retry. The job record keeps the error.
 pub fn failed_ops(doc: &Document, job: &Job) -> Vec<Op> {
     match job.item_id.as_deref().and_then(|id| doc.item(id)) {
-        Some(item) if item.is_pending() => vec![Op::RemoveItems { ids: vec![item.id.clone()] }],
+        Some(item) if item.is_pending() => {
+            let mut ops = vec![Op::RemoveItems { ids: vec![item.id.clone()] }];
+            // A transition at a cut gives its handles back.
+            ops.extend(crate::actions::failed_ops(doc, job));
+            ops
+        }
         _ => vec![],
     }
 }

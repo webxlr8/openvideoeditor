@@ -54,6 +54,9 @@ pub struct ActionRequest {
     /// Voice clone: the person confirmed they have the right to clone this voice.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub consent: bool,
+    /// Transition at a cut: the clips before and after, whose handles it took (given back if the job fails).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cut: Option<[String; 2]>,
 }
 
 impl Default for ActionRequest {
@@ -69,6 +72,7 @@ impl Default for ActionRequest {
             fit: None,
             gap: None,
             consent: false,
+            cut: None,
         }
     }
 }
@@ -613,6 +617,7 @@ fn plan_transition(doc: &Document, req: &Request, a: &ActionRequest, item_id: &s
     let at = us(a.at.ok_or("a transition needs --at <seconds>")?);
     let (mut gs, mut ge, before, after) = gap_at(doc, &t.id, at)?;
     let mut ops = Vec::new();
+    let mut cut = None;
     if ge - gs > us(MAX_GAP_S) {
         return Err(format!("the gap is {:.1} s; a transition fills at most {MAX_GAP_S:.0} s", secs(ge - gs)));
     }
@@ -634,6 +639,7 @@ fn plan_transition(doc: &Document, req: &Request, a: &ActionRequest, item_id: &s
         set_n.insert("startTime".into(), micros_to_json(n.start + h));
         set_n.insert("trimStart".into(), micros_to_json(n.time_field("trimStart") + (h as f64 * speed) as Micros));
         ops.push(Op::UpdateItem { id: n.id.clone(), set: set_n });
+        cut = Some([b.id.clone(), n.id.clone()]);
         gs -= h;
         ge += h;
     }
@@ -678,6 +684,7 @@ fn plan_transition(doc: &Document, req: &Request, a: &ActionRequest, item_id: &s
     if let Some(x) = run.action.as_mut() {
         x.track_id = Some(t.id.clone());
         x.gap = Some([secs(gs), secs(ge)]);
+        x.cut = cut.clone();
         x.fit = Some(fit.into());
     }
     ops.push(Op::AddItem {
@@ -753,6 +760,27 @@ pub fn finish_ops(doc: &Document, job: &crate::job::Job, media_id: &str, duratio
     ops.push(Op::UpdateItem { id: item.id.clone(), set });
     ops.push(Op::UnsetItemFields { id: item.id.clone(), fields: vec!["pendingDescription".into()] });
     ops
+}
+
+/// What undoes a failed transition at a cut besides removing its placeholder: the handles go back to the clips on
+/// either side, so the cut is as it was.
+pub fn failed_ops(doc: &Document, job: &crate::job::Job) -> Vec<Op> {
+    let Some(a) = job.request.action.as_ref().filter(|a| a.kind == "transition") else { return vec![] };
+    let (Some([b, n]), Some([gs, ge])) = (&a.cut, a.gap) else { return vec![] };
+    let (Some(b), Some(n)) = (doc.item(b), doc.item(n)) else { return vec![] };
+    let mid = us((gs + ge) / 2.0);
+    let (gs, ge) = (us(gs), us(ge));
+    // Only when the clips still end and start where the transition left them.
+    if b.end != gs || n.start != ge {
+        return vec![];
+    }
+    let speed = num(n, "playbackSpeed", 1.0);
+    let mut set_b = Map::new();
+    set_b.insert("endTime".into(), micros_to_json(mid));
+    let mut set_n = Map::new();
+    set_n.insert("startTime".into(), micros_to_json(mid));
+    set_n.insert("trimStart".into(), micros_to_json(n.time_field("trimStart") - ((ge - mid) as f64 * speed) as Micros));
+    vec![Op::UpdateItem { id: b.id.clone(), set: set_b }, Op::UpdateItem { id: n.id.clone(), set: set_n }]
 }
 
 /// Clones the voice of a clip with the person's ElevenLabs key (D6): refused without consent before anything is
