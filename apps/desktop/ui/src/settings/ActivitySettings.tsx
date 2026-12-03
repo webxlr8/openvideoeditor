@@ -7,6 +7,7 @@ import type { ActivityUsageView, AppError, SpendView } from "../bindings";
 import { commands } from "../bridge";
 import { useT } from "../i18n";
 import { runCommand } from "../notify";
+import { GenerationSpend } from "./GenerationSpend";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 const tokens = (s: SpendView) => Math.round((s.inputTokens ?? 0) + (s.outputTokens ?? 0)).toLocaleString();
@@ -63,6 +64,7 @@ export function ActivitySettings({ onError }: { onError: (e: AppError) => void }
               </tbody>
             </table>
           )}
+          <GenerationSpend onError={onError} />
         </>
       )}
     </section>

@@ -360,36 +360,72 @@ fn an_expired_quote_is_refused_and_nobody_is_asked() {
 }
 
 #[test]
-fn the_session_cap_refuses_spending_above_it() {
+fn over_budget_requests_wait_for_the_person_in_the_app() {
+    // extend-ai-generation-actions D5: a request over the session's cap or the project's budget is not refused and not
+    // run: it waits, with nothing placed or sent, until the person confirms it in the app.
     let f = fixture();
     set_spend_cap_usd(&f.config, 0.04).unwrap();
     let cards = Arc::new(Mutex::new(Vec::new()));
     let mut ctx = agent(&f, clock());
     ctx.confirm = Some(approving(&cards));
     ctx.runner = Some(worker(&f));
-    let one = |ctx: &mut BundleCtx, prompt: &str| -> Result<Receipt, Fail> {
+    let quote = |ctx: &mut BundleCtx, prompt: &str| -> Result<(Value, Receipt), Fail> {
         let req = json!({"project": "Demo", "prompt": prompt});
         let q = call(ctx, "generate_image", req.clone())?;
         let mut c = req;
         c["confirm"] = q.json["quoteId"].clone();
-        call(ctx, "generate_image", c)
+        Ok((c, q))
     };
-    one(&mut ctx, "first (cap test)").unwrap();
-    // 0.025 + 0.025 > 0.04: refused at the quote, nothing spent.
-    let e = one(&mut ctx, "second (cap test)").unwrap_err();
-    assert_eq!(e.code, "spend.cap");
-    assert_eq!(e.details["capUsd"], 0.04);
-    assert_eq!(submitted("second (cap test)"), 0);
-    // A quote made under a higher cap is refused when the cap is lowered before it is confirmed.
+    // Within the cap: the person approves the price card and it runs.
+    let (c, q) = quote(&mut ctx, "first (cap test)").unwrap();
+    assert_eq!(q.json["needsConfirmation"], false);
+    call(&mut ctx, "generate_image", c).unwrap();
+    assert_eq!(cards.lock().unwrap().len(), 1);
+    // 0.025 + 0.025 > 0.04: the quote says so, and the confirmed call waits for the person.
+    let (c, q) = quote(&mut ctx, "second (cap test)").unwrap();
+    assert_eq!(q.json["needsConfirmation"], true);
+    assert!(q.json["overBudget"][0].as_str().unwrap().contains("cap of $0.04"));
+    let r = call(&mut ctx, "generate_image", c.clone()).unwrap();
+    assert_eq!(r.json["status"], "needsConfirmation");
+    assert_eq!(r.json["spent"], false);
+    let id = r.json["jobId"].as_str().unwrap().to_string();
+    assert_eq!(submitted("second (cap test)"), 0, "nothing sent");
+    assert_eq!(cards.lock().unwrap().len(), 1, "the agent's client could not approve it");
+    let waiting = ove_generate::job::load(&f.bundle, &id).unwrap();
+    assert!(waiting.awaiting.is_some());
+    assert!(
+        ove_store::project::Project::open(&f.bundle, ove_store::project::Mode::ReadOnly, clock())
+            .unwrap()
+            .doc()
+            .item(waiting.item_id.as_deref().unwrap())
+            .is_none(),
+        "no placeholder while it waits"
+    );
+    let st = call(&mut ctx, "generation_status", json!({"id": id})).unwrap();
+    assert_eq!(st.json["awaiting"]["reasons"][0].as_str().map(|s| s.contains("cap")), Some(true));
+    assert!(st.text.contains("needsConfirmation"), "{}", st.text);
+    assert_eq!(call(&mut ctx, "generate_image", c).unwrap_err().code, "quote.used", "the quote is used up");
+    assert_eq!(ctx.session.spent_usd(), 0.025, "nothing spent by the session");
+    // A quote made under a higher cap waits too when the cap is lowered before it is confirmed.
     set_spend_cap_usd(&f.config, 1.0).unwrap();
-    let req = json!({"project": "Demo", "prompt": "third (cap test)"});
-    let q = call(&mut ctx, "generate_image", req.clone()).unwrap();
+    let (c, q) = quote(&mut ctx, "third (cap test)").unwrap();
+    assert_eq!(q.json["needsConfirmation"], false);
     set_spend_cap_usd(&f.config, 0.03).unwrap();
-    let mut c = req;
-    c["confirm"] = q.json["quoteId"].clone();
-    assert_eq!(call(&mut ctx, "generate_image", c).unwrap_err().code, "spend.cap");
-    assert_eq!(cards.lock().unwrap().len(), 1, "only the first request reached the person");
-    assert_eq!(ctx.session.spent_usd(), 0.025);
+    assert_eq!(call(&mut ctx, "generate_image", c).unwrap().json["status"], "needsConfirmation");
+    // A project budget works the same way, whatever the session's cap.
+    set_spend_cap_usd(&f.config, 5.0).unwrap();
+    let project_id = ove_store::project::Project::open(&f.bundle, ove_store::project::Mode::ReadOnly, clock())
+        .unwrap()
+        .doc()
+        .project
+        .id
+        .clone();
+    ove_generate::spend::ledger::set_project_budget(&f.config, &project_id, Some(0.03)).unwrap();
+    let (c, q) = quote(&mut ctx, "fourth (budget test)").unwrap();
+    assert!(q.json["overBudget"][0].as_str().unwrap().contains("project"));
+    assert_eq!(call(&mut ctx, "generate_image", c).unwrap().json["status"], "needsConfirmation");
+    assert_eq!(cards.lock().unwrap().len(), 1, "only the first request reached the price card");
+    assert_eq!(submitted("fourth (budget test)"), 0);
 }
 
 #[test]
@@ -502,4 +538,146 @@ fn generation_is_unavailable_without_a_session() {
     let mut ctx = AppCtx::assistant(&mut host);
     let e = call(&mut ctx, "generate_image", json!({"prompt": "x"})).unwrap_err();
     assert_eq!(e.code, "tool.unavailable");
+}
+
+/// A request that waited over budget and was confirmed by the person in the app counts toward the session's cap
+/// (security review, extend-ai-generation-actions): cap $5, spent $4, a $3 request confirmed, then $1 more hits the cap.
+#[test]
+fn a_confirmed_waiting_request_counts_toward_the_session_cap() {
+    let d = tempfile::tempdir().unwrap();
+    let config = d.path().join("config");
+    set_spend_cap_usd(&config, 5.0).unwrap();
+    let s = ove_tools::session::Session::with(Some(config), clock(), Arc::new(MemoryKeyStore::default()));
+    let q = s.quote("h1".into(), 4.0, json!({}));
+    s.commit(&q.id).unwrap();
+    assert_eq!(s.spent_usd(), 4.0);
+    // $4 + $3 is over the cap: the request waits for the person.
+    let w = s.quote("h2".into(), 3.0, json!({}));
+    assert_eq!(s.check_cap(3.0).unwrap_err().code, "spend.cap");
+    s.hold(&w.id).unwrap();
+    let bundle = d.path().join("p.ove");
+    let job: ove_generate::Job = serde_json::from_value(json!({
+        "id": "g_wait", "kind": "video", "model": "fal:topaz-upscale", "request": {"prompt": ""},
+        "status": "queued", "progress": null, "itemId": "i_take", "estimateUsd": 3.0, "remoteId": null,
+        "output": null, "error": null, "createdAt": 1, "updatedAt": 1, "workerPid": null,
+        "awaiting": {"reasons": ["over the cap"], "quoteId": w.id}
+    }))
+    .unwrap();
+    ove_generate::job::save(&bundle, &job).unwrap();
+    s.track_waiting(&bundle, "g_wait", 3.0);
+    assert_eq!(s.spent_usd(), 4.0, "not counted while it waits");
+    s.check_cap(1.0).unwrap();
+    // The person confirms it in the app (another process): it now counts.
+    ove_generate::job::confirm(&bundle, "g_wait", 2).unwrap();
+    assert_eq!(s.spent_usd(), 7.0);
+    assert_eq!(s.check_cap(1.0).unwrap_err().code, "spend.cap");
+    let next = s.quote("h3".into(), 1.0, json!({}));
+    assert_eq!(s.commit(&next.id).unwrap_err().code, "spend.cap");
+    // Declined instead, it would not have counted.
+    let mut other = job.clone();
+    other.id = "g_declined".into();
+    ove_generate::job::save(&bundle, &other).unwrap();
+    s.track_waiting(&bundle, "g_declined", 3.0);
+    ove_generate::job::decline(&bundle, "g_declined", 3).unwrap();
+    assert_eq!(s.spent_usd(), 7.0);
+}
+
+/// Two requests that each fit the project's budget, but not together, approved by the person at the same moment from
+/// two agent sessions: only one runs; the other waits for the person in the app (security review: the project budget
+/// is checked again under the project's spending lock after the approval).
+#[test]
+fn two_parallel_confirms_cannot_both_pass_the_project_budget() {
+    let f = fixture();
+    let project_id = ove_store::project::Project::open(&f.bundle, ove_store::project::Mode::ReadOnly, clock())
+        .unwrap()
+        .doc()
+        .project
+        .id
+        .clone();
+    // Each image is $0.025; the budget fits one.
+    ove_generate::spend::ledger::set_project_budget(&f.config, &project_id, Some(0.04)).unwrap();
+    let both_asked = Arc::new(std::sync::Barrier::new(2));
+    let results: Vec<Receipt> = std::thread::scope(|scope| {
+        let handles: Vec<_> = ["first (race)", "second (race)"]
+            .into_iter()
+            .map(|prompt| {
+                let (f, barrier) = (&f, both_asked.clone());
+                scope.spawn(move || {
+                    let mut ctx = agent(f, clock());
+                    ctx.runner = Some(worker(f));
+                    // The person approves both cards only once both are shown.
+                    ctx.confirm = Some(Box::new(move |_: &Value| {
+                        barrier.wait();
+                        Ok(true)
+                    }));
+                    let req = json!({"project": "Demo", "prompt": prompt});
+                    let q = call(&mut ctx, "generate_image", req.clone()).unwrap();
+                    assert_eq!(q.json["needsConfirmation"], false, "each fits alone");
+                    let mut c = req;
+                    c["confirm"] = q.json["quoteId"].clone();
+                    call(&mut ctx, "generate_image", c).unwrap()
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let waiting = results.iter().filter(|r| r.json["status"] == "needsConfirmation").count();
+    assert_eq!(waiting, 1, "{:?}", results.iter().map(|r| &r.json).collect::<Vec<_>>());
+    assert_eq!(submitted("(race)"), 1, "only one was sent");
+    assert!(ove_generate::spend::ledger::spent_usd(&f.bundle) <= 0.04 + 1e-9);
+    assert!(!ove_generate::job::jobs_dir(&f.bundle).join("budget.lock").exists(), "the lock is released");
+}
+
+/// Security review: an agent sends only the project's own media or files inside the project folder, and the price card
+/// names what is sent.
+#[test]
+fn agents_send_only_project_files_and_the_card_names_them() {
+    let f = fixture();
+    // A clip with a media file in the project, and files inside and outside the project folder.
+    std::fs::create_dir_all(f.bundle.join("media")).unwrap();
+    std::fs::write(f.bundle.join("media").join("frame.png"), b"\x89PNG inside the project").unwrap();
+    std::fs::write(f.bundle.join("media").join("clip.mp4"), b"video").unwrap();
+    let outside = f._dir.path().join("secret-notes.png");
+    std::fs::write(&outside, b"\x89PNG private").unwrap();
+    {
+        let mut p = ove_store::project::Project::open(&f.bundle, ove_store::project::Mode::Write, clock()).unwrap();
+        let ops: Vec<Op> = serde_json::from_value(json!([
+            {"op": "addMedia", "media": {"id": "m_clip", "createdAt": 1, "addedAt": 1,
+                "data": {"type": "video", "fileName": "clip.mp4", "duration": 10, "hasAudio": true}},
+                "entry": {"mediaId": "m_clip", "nativePath": "media/clip.mp4", "ownedByBundle": true}},
+            {"op": "addItem", "item": {"id": "v1", "trackId": "t_main", "type": "video", "mediaItemId": "m_clip",
+                "startTime": 2, "endTime": 4}}
+        ]))
+        .unwrap();
+        p.apply(ops, Source::Gui, None).unwrap();
+        p.close().unwrap();
+    }
+    let cards = Arc::new(Mutex::new(Vec::new()));
+    let mut ctx = agent(&f, clock());
+    ctx.confirm = Some(approving(&cards));
+    // Outside the project: refused before a quote.
+    let e = call(&mut ctx, "generate_video", json!({"project": "Demo", "prompt": "x", "image": outside})).unwrap_err();
+    assert_eq!(e.code, "file.outsideProject");
+    let e = call(
+        &mut ctx,
+        "ai_clip_action",
+        json!({"project": "Demo", "action": "lipsync", "item": "v1", "audio": outside}),
+    )
+    .unwrap_err();
+    assert_eq!(e.code, "file.outsideProject");
+    // Inside the project folder: quoted, and the card names the file.
+    let inside = f.bundle.join("media").join("frame.png");
+    let req = json!({"project": "Demo", "prompt": "the same scene (upload test)", "image": inside});
+    let q = call(&mut ctx, "generate_video", req.clone()).unwrap();
+    assert_eq!(q.json["uploads"], json!(["frame.png"]));
+    let mut c = req;
+    c["confirm"] = q.json["quoteId"].clone();
+    ctx.runner = Some(worker(&f));
+    call(&mut ctx, "generate_video", c).unwrap();
+    let card = cards.lock().unwrap()[0].clone();
+    let text = ove_tools::tools::generate::card_text(&card);
+    assert!(text.contains("Sends to fal.ai: frame.png"), "{text}");
+    // An action names the clip it sends.
+    let q = call(&mut ctx, "ai_clip_action", json!({"project": "Demo", "action": "upscale", "item": "v1"})).unwrap();
+    assert_eq!(q.json["uploads"], json!(["clip.mp4 (the clip's range)"]));
 }

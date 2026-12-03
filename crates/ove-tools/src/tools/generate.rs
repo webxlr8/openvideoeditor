@@ -40,19 +40,9 @@ pub fn job_json(j: &Job) -> Value {
     serde_json::to_value(j).unwrap_or(Value::Null)
 }
 
-fn status_word(s: Status) -> &'static str {
-    match s {
-        Status::Queued => "queued",
-        Status::Running => "running",
-        Status::Succeeded => "done",
-        Status::Failed => "failed",
-        Status::Cancelled => "cancelled",
-    }
-}
-
 /// One line about a job: id, kind, status, model, progress, output or error.
 pub fn job_text(j: &Job) -> String {
-    let mut s = format!("{} {} {} ({})", j.id, j.kind.as_str(), status_word(j.status), j.model);
+    let mut s = format!("{} {} {} ({})", j.id, j.kind.as_str(), ove_generate::spend::ledger::status_word(j), j.model);
     if let Some(p) = j.progress.filter(|_| !j.status.done()) {
         s.push_str(&format!(" {:.0}%", p * 100.0));
     }
@@ -66,12 +56,7 @@ pub fn job_text(j: &Job) -> String {
 }
 
 pub fn price_text(p: &Price) -> String {
-    match p {
-        Price::Image { usd } => format!("${usd}/image"),
-        Price::Second { usd } => format!("${usd}/s"),
-        Price::KiloChar { usd } => format!("${usd}/1k chars"),
-        Price::Unknown => "?".into(),
-    }
+    p.text()
 }
 
 /// `list_models`: the generation models (embedded catalog), their list prices and whether the person has a key.
@@ -82,11 +67,13 @@ pub fn list_models(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
             Kind::parse(k).ok_or_else(|| Fail::new("argument.invalid", "kind is image, video, voice, music or sfx"))
         })
         .transpose()?;
+    let action = a.str("action");
     let session = session_of(ctx)?;
     let keys = session.keys();
     let models: Vec<Value> = ove_generate::catalog::models()
         .into_iter()
         .filter(|m| kind.is_none_or(|k| m.kind == k))
+        .filter(|m| action.is_none_or(|x| m.has_action(x)))
         .map(|m| {
             let mut v = serde_json::to_value(&m).unwrap_or(Value::Null);
             v["priceText"] = price_text(&m.price).into();
@@ -154,6 +141,7 @@ fn request(a: &Args, kind: Kind) -> Result<Request, Fail> {
         start: a.f64("start"),
         track: a.str("track").map(str::to_string),
         name: a.str("name").map(str::to_string),
+        ..Default::default()
     })
 }
 
@@ -188,7 +176,89 @@ pub fn card_text(card: &Value) -> String {
         card["prompt"].as_str().unwrap_or_default(),
         usd("spentUsd"),
         usd("capUsd"),
-    )
+    ) + &uploads_line(card)
+}
+
+/// The files a request sends to the provider, as the price card names them (empty: none).
+fn uploads_line(card: &Value) -> String {
+    let names: Vec<&str> =
+        card["uploads"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    if names.is_empty() {
+        return String::new();
+    }
+    format!("\nSends to {}: {}", card["plan"]["provider"].as_str().unwrap_or("the provider"), names.join(", "))
+}
+
+/// Checks the files an agent's request sends (the legacy `image` and the references) and names them for the price
+/// card. An agent may send only the project's own media (by media id, or by its file's path) or files inside the
+/// project folder; anything else is refused before a quote (`file.outsideProject`). A path that is a project media
+/// file becomes a reference to that media.
+pub fn agent_files(doc: &ove_core::model::Document, bundle: &Path, req: &mut Request) -> Result<Vec<String>, Fail> {
+    let root = dunce::canonicalize(bundle).unwrap_or_else(|_| bundle.to_path_buf());
+    let media_file = |id: &str| -> Option<PathBuf> {
+        let e = doc.registry.get(id)?;
+        let p = PathBuf::from(&e.native_path);
+        let p = if p.is_relative() { bundle.join(p) } else { p };
+        Some(dunce::canonicalize(&p).unwrap_or(p))
+    };
+    let media_name = |id: &str| -> String {
+        doc.project
+            .media
+            .get(id)
+            .and_then(|m| m.data().and_then(|d| d.get("fileName")).and_then(Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| id.to_string())
+    };
+    // Which media a path is, when it is one; else whether it is inside the project folder.
+    let allowed = |path: &Path| -> Result<(PathBuf, Option<String>), Fail> {
+        let c =
+            dunce::canonicalize(path).map_err(|e| Fail::new("file.notFound", format!("{}: {e}", path.display())))?;
+        let media = doc.registry.keys().find(|id| media_file(id).as_deref() == Some(c.as_path())).cloned();
+        if media.is_none() && !c.starts_with(&root) {
+            return Err(Fail::new(
+                "file.outsideProject",
+                format!(
+                    "{} is not media of this project nor a file in its folder; an agent sends only the project's own media (add the file with add_media first); nothing was spent",
+                    path.display()
+                ),
+            ));
+        }
+        Ok((c, media))
+    };
+    let name_of = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let mut names = Vec::new();
+    if let Some(img) = &req.image {
+        let (c, media) = allowed(img)?;
+        names.push(media.map(|m| media_name(&m)).unwrap_or_else(|| name_of(&c)));
+        req.image = Some(c);
+    }
+    for r in &mut req.refs {
+        match (&r.path, &r.media) {
+            (Some(p), _) => {
+                let (c, media) = allowed(p)?;
+                names.push(media.as_deref().map(media_name).unwrap_or_else(|| name_of(&c)));
+                if r.media.is_none() {
+                    r.media = media;
+                }
+                r.path = Some(c);
+            }
+            (None, Some(m)) => {
+                if !doc.registry.contains_key(m) {
+                    return Err(Fail::new("media.notFound", format!("there is no media {m} in the project")));
+                }
+                names.push(media_name(m));
+            }
+            (None, None) => {}
+        }
+    }
+    // The clip an action sends (prepared from its media).
+    if let Some(a) = &req.action
+        && let Some(item) = doc.item(&a.item_id)
+        && let Some(m) = item.media_id()
+    {
+        let name = media_name(m);
+        names.push(if a.range_only { format!("{name} (the clip's range)") } else { name });
+    }
+    Ok(names)
 }
 
 fn capitalized(s: &str) -> String {
@@ -198,13 +268,27 @@ fn capitalized(s: &str) -> String {
 
 /// `generate_image`, `generate_video`, `generate_voice`, `generate_music`, `generate_sfx`.
 fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<Receipt, Fail> {
-    let session = session_of(ctx)?;
     let req = request(a, kind)?;
+    paid(ctx, a, kind, req, tool)
+}
+
+/// A paid call in two steps (quote, then confirm with a person's approval), shared by the generation tools and the
+/// AI actions on clips. Over a budget (the project's or the session's), the confirmed request waits for the person in
+/// the app instead (extend-ai-generation-actions D5): a job is saved without a placeholder and nothing is sent, and
+/// the agent gets a "needs confirmation" result it can follow with `generation_status`.
+pub(crate) fn paid(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, req: Request, tool: &str) -> Result<Receipt, Fail> {
+    let session = session_of(ctx)?;
     let bundle = ctx.bundle(a.project())?;
-    let (plan, project_name) = read(ctx, &bundle, |p| {
-        let plan = ove_generate::plan(p.doc(), kind, &req, "i_gen_quote").map_err(invalid)?;
-        Ok((plan, p.doc().project.name.clone()))
+    let mut req = req;
+    let (plan, project_name, project_id, uploads) = read(ctx, &bundle, |p| {
+        // An agent sends only the project's own media or files inside the project folder.
+        let uploads = agent_files(p.doc(), &bundle, &mut req)?;
+        let plan = ove_generate::place::plan_job(p.doc(), kind, &req, "i_gen_quote").map_err(invalid)?;
+        Ok((plan, p.doc().project.name.clone(), p.doc().project.id.clone(), uploads))
     })?;
+    let req = req;
+    // An action's kind is its model's.
+    let kind = plan.kind;
     let estimate = plan.estimate_usd.filter(|v| v.is_finite() && *v >= 0.0).ok_or_else(|| {
         Fail::new(
             "spend.unknown",
@@ -224,10 +308,22 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
         "seconds": plan.seconds,
         "track": plan.track_id,
         "start": plan.start,
+        "action": req.action.as_ref().map(|x| x.kind.clone()),
+        "sourceItemId": req.action.as_ref().map(|x| x.item_id.clone()),
+        "priceAsOf": plan.model.price_as_of,
     });
+    let budget = |s: &Session| {
+        ove_generate::spend::ledger::check(
+            &bundle,
+            s.config(),
+            &project_id,
+            estimate,
+            Some((s.spent_usd(), s.cap_usd())),
+        )
+    };
     let Some(quote_id) = a.str("confirm") else {
         // Step 1: a quote. Nothing is spent and nothing changes.
-        session.check_cap(estimate)?;
+        let check = budget(&session);
         let card = json!({
             "tool": tool,
             "kind": kind.as_str(),
@@ -237,21 +333,35 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
             "estimateUsd": estimate,
             "requestHash": hash,
             "actor": ctx.actor(),
+            "uploads": uploads,
         });
         let q = session.quote(hash, estimate, card);
         return Ok(Receipt::new(
             json!({
                 "quoteId": q.id,
                 "estimateUsd": estimate,
+                "uploads": uploads,
                 "expiresAt": q.expires_ms(),
                 "plan": plan_v,
                 "spentUsd": session.spent_usd(),
                 "capUsd": session.cap_usd(),
+                "projectSpentUsd": check.project_spent_usd,
+                "projectBudgetUsd": check.project_budget_usd,
+                "needsConfirmation": check.over_budget(),
+                "overBudget": check.over,
                 "spent": false,
-                "next": format!(
-                    "Nothing was spent. To go ahead, call {tool} again with the same arguments and confirm: \"{}\". A person then approves the price; the quote lasts 10 minutes.",
-                    q.id
-                ),
+                "next": if check.over_budget() {
+                    format!(
+                        "Nothing was spent. This is over budget ({}). Calling {tool} again with confirm: \"{}\" makes it wait for the person to confirm it in the app; nothing runs until they do.",
+                        check.over.join("; "),
+                        q.id
+                    )
+                } else {
+                    format!(
+                        "Nothing was spent. To go ahead, call {tool} again with the same arguments and confirm: \"{}\". A person then approves the price; the quote lasts 10 minutes.",
+                        q.id
+                    )
+                },
             }),
             format!(
                 "quote {}: {} with {} ({}, {:.1} s) ≈ {}, billed to the {} account; nothing spent",
@@ -267,7 +377,6 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
     };
     // Step 2: the quote must be this request's, still valid, and within the cap; then a person decides.
     let q = session.redeem(quote_id, &hash)?;
-    session.check_cap(q.estimate_usd)?;
     if session.keys().get(plan.model.provider).is_none() {
         return Err(Fail::new(
             "key.missing",
@@ -278,6 +387,11 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
             ),
         ));
     }
+    let check = budget(&session);
+    if check.over_budget() {
+        // Over a budget: the request waits for the person in the app, whatever the quote says.
+        return wait_for_person(ctx, &bundle, kind, &req, &session, &q, &check);
+    }
     let mut card = q.card.clone();
     card["quoteId"] = q.id.clone().into();
     card["expiresAt"] = q.expires_ms().into();
@@ -285,6 +399,14 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
     card["capUsd"] = session.cap_usd().into();
     if !ctx.ask_spend(&card)? {
         return Err(Fail::new("confirm.declined", "The person declined this spend. Nothing was spent."));
+    }
+    // The person may have taken a while, and another request may have spent meanwhile: the budgets are checked
+    // again under the project's spending lock, held until this request's job is saved.
+    let _lock = ove_generate::spend::ledger::BudgetLock::acquire(&bundle)
+        .map_err(|e| Fail::new("spend.busy", format!("{e}; nothing was spent")))?;
+    let check = budget(&session);
+    if check.over_budget() {
+        return wait_for_person(ctx, &bundle, kind, &req, &session, &q, &check);
     }
     let spent = session.commit(&q.id)?;
     match place_and_start(ctx, &bundle, kind, &req, &session) {
@@ -297,7 +419,7 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
                 .to_string();
             let mut v = json!({
                 "jobId": job.id,
-                "status": status_word(job.status),
+                "status": ove_generate::spend::ledger::status_word(&job),
                 "itemId": job.item_id,
                 "line": line,
                 "rev": rev,
@@ -324,6 +446,67 @@ fn generate(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, tool: &str) -> Result<R
     }
 }
 
+/// An over-budget request: the quote is used up without spending, a job waits for the person in the app (nothing
+/// placed or sent), and the agent is told so.
+fn wait_for_person(
+    ctx: &mut dyn ToolCtx,
+    bundle: &Path,
+    kind: Kind,
+    req: &Request,
+    session: &Session,
+    q: &crate::session::Quote,
+    check: &ove_generate::spend::ledger::BudgetCheck,
+) -> Result<Receipt, Fail> {
+    session.hold(&q.id)?;
+    let awaiting = ove_generate::job::Awaiting { reasons: check.over.clone(), quote_id: Some(q.id.clone()) };
+    let job = save_waiting(ctx, bundle, kind, req, session, awaiting)?;
+    // Confirmed later in the app, it counts toward this session's cap.
+    session.track_waiting(bundle, &job.id, q.estimate_usd);
+    let _ = ctx.app("generation_waiting", json!({"bundle": bundle, "jobId": job.id}));
+    Ok(Receipt::new(
+        json!({
+            "jobId": job.id,
+            "status": "needsConfirmation",
+            "needsConfirmation": true,
+            "overBudget": check.over,
+            "estimateUsd": q.estimate_usd,
+            "spent": false,
+            "spentUsd": session.spent_usd(),
+            "capUsd": session.cap_usd(),
+            "projectSpentUsd": check.project_spent_usd,
+            "projectBudgetUsd": check.project_budget_usd,
+            "next": "The person confirms or declines this in the app; nothing runs until then. Follow it with generation_status (wait: true).",
+        }),
+        format!(
+            "needs confirmation: job {} is over budget ({}) and waits for the person in the app; nothing was spent",
+            job.id,
+            check.over.join("; ")
+        ),
+    ))
+}
+
+/// Saves a job that waits for the person's confirmation: planned on the current document (its estimate and item id),
+/// but nothing is placed and no worker starts.
+fn save_waiting(
+    ctx: &mut dyn ToolCtx,
+    bundle: &Path,
+    kind: Kind,
+    req: &Request,
+    session: &Session,
+    awaiting: ove_generate::job::Awaiting,
+) -> Result<Job, Fail> {
+    let now = session.now();
+    let job_id = ove_generate::job::new_id(now);
+    let item_id = format!("i_gen_{}", job_id.trim_start_matches("g_"));
+    let actor = ctx.actor();
+    let plan = read(ctx, bundle, |p| ove_generate::place::plan_job(p.doc(), kind, req, &item_id).map_err(invalid))?;
+    let mut job = ove_generate::new_job(&plan, req, &job_id, now);
+    job.actor = actor;
+    job.awaiting = Some(awaiting);
+    ove_generate::job::save(bundle, &job).map_err(|e| Fail::new("file.unwritable", e.to_string()))?;
+    Ok(job)
+}
+
 /// Places the placeholder and saves the job (one revision, the caller's), then starts the worker. When the worker
 /// cannot start, the job fails and its placeholder is removed again.
 fn place_and_start(
@@ -339,7 +522,7 @@ fn place_and_start(
     let actor = ctx.actor();
     let (job, rev, receipt) = edit(ctx, bundle, |w| {
         let before = w.doc().clone();
-        let plan = ove_generate::plan(w.doc(), kind, req, &item_id).map_err(invalid)?;
+        let plan = ove_generate::place::plan_job(w.doc(), kind, req, &item_id).map_err(invalid)?;
         let mut job = ove_generate::new_job(&plan, req, &job_id, now);
         job.actor = actor.clone();
         let rev = w.apply(plan.ops.clone(), format!("generate {}: placeholder", kind.as_str()))?;
@@ -382,6 +565,82 @@ pub fn generate_music(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> 
 
 pub fn generate_sfx(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
     generate(ctx, a, Kind::Sfx, "generate_sfx")
+}
+
+/// `ai_clip_action`: an AI action on a clip, as a paid call ([`paid`]). A voice clone needs the person's own consent,
+/// so agents cannot start one.
+pub fn ai_clip_action(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
+    let action = a.req_str("action")?.to_string();
+    if action == "voiceclone" {
+        return Err(Fail::new(
+            "action.personOnly",
+            "cloning a voice needs the person's consent in the app; agents cannot start it",
+        ));
+    }
+    let item = a.req_str("item")?.to_string();
+    let bundle = ctx.bundle(a.project())?;
+    let media_ids = read(ctx, &bundle, |p| {
+        if p.doc().item(&item).is_none() {
+            return Err(Fail::new(
+                "item.notFound",
+                format!("there is no item {item} in the project; nothing was spent"),
+            ));
+        }
+        Ok(p.doc().project.media.keys().cloned().collect::<Vec<_>>())
+    })?;
+    let mut refs = Vec::new();
+    if let Some(audio) = a.str("audio") {
+        let r = if media_ids.iter().any(|m| m == audio) {
+            ove_generate::refs::Ref { media: Some(audio.to_string()), ..Default::default() }
+        } else {
+            let c = dunce::canonicalize(audio).map_err(|e| Fail::new("file.notFound", format!("{audio}: {e}")))?;
+            ove_generate::refs::Ref { path: Some(c), ..Default::default() }
+        };
+        refs.push(ove_generate::refs::Ref { role: Some(ove_generate::refs::Role::Audio), ..r });
+    }
+    let seed = match a.i64("seed") {
+        Some(s) if s >= 0 => Some(s as u64),
+        Some(_) => return Err(Fail::new("argument.invalid", "seed must be ≥ 0")),
+        None => None,
+    };
+    let req = Request {
+        prompt: a.str("prompt").unwrap_or_default().to_string(),
+        model: a.str("model").map(str::to_string),
+        aspect: a.str("aspect").map(str::to_string),
+        resolution: a.str("resolution").map(str::to_string),
+        language: a.str("language").map(str::to_string),
+        voice: a.str("voice").map(str::to_string),
+        seed,
+        draft: a.bool("draft"),
+        refs,
+        action: Some(ove_generate::actions::ActionRequest {
+            kind: action,
+            item_id: item,
+            replace: a.bool("replace"),
+            range_only: !a.bool("wholeMedia"),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    paid(ctx, a, Kind::Video, req, "ai_clip_action")
+}
+
+/// `generate_transition`: fills a gap or bridges a cut, as a paid call ([`paid`]).
+pub fn generate_transition(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
+    let at = a.f64("at").ok_or_else(|| Fail::new("argument.missing", "at: the time of the gap or cut, in seconds"))?;
+    let req = Request {
+        prompt: a.str("prompt").unwrap_or_default().to_string(),
+        model: a.str("model").map(str::to_string),
+        action: Some(ove_generate::actions::ActionRequest {
+            kind: "transition".into(),
+            track_id: Some(a.req_str("track")?.to_string()),
+            at: Some(at),
+            fit: a.str("fit").map(str::to_string),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    paid(ctx, a, Kind::Video, req, "generate_transition")
 }
 
 /// The projects a job can be in: the one the call names (or the session's), else every project of the library.
@@ -444,7 +703,11 @@ pub fn generation_status(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fai
         job = ove_generate::job::load(&bundle, &job.id).unwrap_or(job);
     }
     let text = job_text(&job);
-    Ok(Receipt::new(job_json(&job), text))
+    let mut v = job_json(&job);
+    // The job's state in words: needsConfirmation (over budget, waiting for the person in the app) and declined
+    // are not job statuses of their own.
+    v["state"] = ove_generate::spend::ledger::status_word(&job).into();
+    Ok(Receipt::new(v, text))
 }
 
 /// `cancel_generation`: asks the job's worker to stop; a finished job is left as it is.
@@ -492,7 +755,8 @@ pub fn run_job(
 ) -> Result<Job, Fail> {
     let mut job =
         ove_generate::job::load(bundle, id).ok_or_else(|| Fail::new("job.notFound", format!("no job {id}")))?;
-    let res = ove_generate::execute(bundle, &mut job, keys, &|| false);
+    let prep = crate::tools::ai_prep::preparer();
+    let res = ove_generate::execute_with(bundle, &mut job, keys, &|| false, prep.as_ref());
     let actor = job.actor.clone();
     match res {
         Ok(()) => {

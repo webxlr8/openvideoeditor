@@ -1,5 +1,6 @@
 //! Tool handlers, grouped by what they work on.
 
+pub mod ai_prep;
 pub mod analyze;
 pub mod app;
 pub mod audio;

@@ -124,6 +124,7 @@ const env = {
     { id: "opencode", program: STANDIN, args: ["--mode", "stubborn", "--child-pid", path.join(work, "stubborn-child.pid")] },
   ]),
   OVE_FAL_QUEUE_URL: fal.url,
+  OVE_FAL_REST_URL: fal.url,
   OVE_PEXELS_URL: pexels.url,
   OVE_GENERATE_POLL_MS: "200",
   // The export queue the app, `ove` and MCP share, kept out of the person's app data; its worker is the `ove` under test.

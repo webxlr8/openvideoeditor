@@ -60,7 +60,7 @@ const CONFIRM: Arg = arg(
 /// How spending works, the same for every generate tool.
 macro_rules! spend_steps {
     () => {
-        " Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a session cannot spend above the person's cap (spend.cap). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status."
+        " Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a request over this session's cap or the project's budget is not sent: it waits for the person to confirm it in the app (status needsConfirmation; follow it with generation_status). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status."
     };
 }
 const GENERATE_IMAGE: &str = concat!("Generate a still image and place it as a clip.", spend_steps!());
@@ -69,6 +69,17 @@ const GENERATE_VIDEO: &str =
 const GENERATE_VOICE: &str = concat!("Generate speech from text and place it on an audio track.", spend_steps!());
 const GENERATE_MUSIC: &str = concat!("Generate music from a description.", spend_steps!());
 const GENERATE_SFX: &str = concat!("Generate a sound effect from a description.", spend_steps!());
+// AI actions on clips and transitions (change extend-ai-generation-actions, D8).
+const CLIP_ACTION: &str = r#"{"type": "string", "enum": ["upscale", "reframe", "lipsync", "edit", "rerun", "enhance", "v2sfx", "v2music", "dub", "cleanup", "voicechange"]}"#;
+const TRANSITION_FIT: &str = r#"{"type": "string", "enum": ["trim", "speed"]}"#;
+const AI_CLIP_ACTION: &str = concat!(
+    "Run an AI action on a clip: upscale, reframe (another aspect), lipsync (to new speech in `audio`), edit (with a prompt), rerun or enhance a generated clip, v2sfx / v2music (sound for the picture), dub (to `language`), cleanup or voicechange (the clip's speech). Only the clip's visible range is sent unless `wholeMedia`. A picture result lands as a take on the lane above the clip over the same span, or with `replace` swaps the clip's media when done and keeps its speed, transform, effects and volume; a sound result lands on an audio lane at the same span. list_models shows which models do which action.",
+    spend_steps!()
+);
+const GENERATE_TRANSITION: &str = concat!(
+    "Fill a gap of at most 15 s on a video track (or bridge a cut) with a clip generated from the frame before and the frame after. `fit: trim` (default) trims the result to the gap without distorting motion; `fit: speed` changes its speed to fill the gap exactly. If the gap was filled meanwhile, the result lands on the lane above.",
+    spend_steps!()
+);
 
 // Feedback (change unify-agent-tool-layer, D8).
 const FEEDBACK_CATEGORY: &str = r#"{"type": "string", "enum": ["bug", "confusing", "missing", "idea"]}"#;
@@ -754,8 +765,11 @@ pub static TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "list_models",
         aliases: &[],
-        about: "List the AI generation models (id, kind, provider, durations, aspect ratios, list price, whether the person has added the provider's key), with this session's confirmed spend and its cap. Prices are estimates; the provider bills the person.",
-        args: &[arg("kind", Json(GEN_KIND), "Only models of this kind")],
+        about: "List the AI generation models from the model catalog (id, kind, provider, modes with what each takes, durations, aspect ratios, reference limits, price rules and the date they were checked, action tags, typed settings, whether the person has added the provider's key), with this session's confirmed spend and its cap. Prices are estimates; the provider bills the person.",
+        args: &[
+            arg("kind", Json(GEN_KIND), "Only models of this kind"),
+            arg("action", Json(CLIP_ACTION), "Only models that do this AI action (or `transition`)"),
+        ],
         annotations: READ,
         surfaces: AGENTS,
         run: generate::list_models,
@@ -867,9 +881,53 @@ pub static TOOLS: &[ToolSpec] = &[
         model: ModelText::Json,
     },
     ToolSpec {
+        name: "ai_clip_action",
+        aliases: &[],
+        about: AI_CLIP_ACTION,
+        args: &[
+            PROJECT,
+            req("action", Json(CLIP_ACTION), ""),
+            req("item", Str, "The clip's item id"),
+            GEN_MODEL,
+            arg("replace", Bool, "Swap the clip's media when done instead of placing a take"),
+            arg("wholeMedia", Bool, "Send the clip's whole media instead of its visible range"),
+            arg("prompt", Str, "What to change (edit), or a hint for the model"),
+            arg("audio", Str, "Lip sync: the new speech, a media id of the project or a file path"),
+            arg("language", Str, "Dub: the target language code (es, de, …)"),
+            arg("voice", Str, "Voice changer: the voice"),
+            arg("aspect", Json(VIDEO_ASPECT), "Reframe: the target aspect (default: the project's)"),
+            arg("resolution", Str, "Output resolution where the model offers a choice"),
+            arg("seed", Int, ""),
+            arg("draft", Bool, "A cheaper draft; enhance it later"),
+            CONFIRM,
+        ],
+        annotations: SPENDS,
+        surfaces: AGENTS,
+        run: generate::ai_clip_action,
+        model: ModelText::Json,
+    },
+    ToolSpec {
+        name: "generate_transition",
+        aliases: &[],
+        about: GENERATE_TRANSITION,
+        args: &[
+            PROJECT,
+            req("track", Str, "The video track with the gap or cut (id or name)"),
+            req("at", Num, "A time inside the gap, or the cut, in seconds"),
+            arg("fit", Json(TRANSITION_FIT), "trim (default) or speed"),
+            GEN_MODEL,
+            arg("prompt", Str, "How the shot moves (default: a smooth continuous shot)"),
+            CONFIRM,
+        ],
+        annotations: SPENDS,
+        surfaces: AGENTS,
+        run: generate::generate_transition,
+        model: ModelText::Json,
+    },
+    ToolSpec {
         name: "generation_status",
         aliases: &[],
-        about: "A generation job's state (queued, running, done, failed, cancelled), progress, output and error. `wait` waits until it finishes (at most two minutes per call); `cancel` asks it to stop.",
+        about: "A generation job's state (queued, running, done, failed, cancelled, needsConfirmation: over budget and waiting for the person in the app, declined), progress, output and error. `wait` waits until it finishes (at most two minutes per call); `cancel` asks it to stop.",
         args: &[
             req("id", Str, "The job id (jobId from the generate call)"),
             PROJECT,

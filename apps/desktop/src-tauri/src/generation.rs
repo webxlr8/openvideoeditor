@@ -126,8 +126,20 @@ pub fn plan_generation(state: State<'_, AppState>, kind: String, request: String
     let req = request_of(&request)?;
     let g = lock(&state.projects.open)?;
     let p = g.as_ref().ok_or_else(|| bad("Open a project first."))?;
-    let plan = ove_generate::plan(p.doc(), k, &req, "preview").map_err(bad)?;
-    Ok(serde_json::to_string(&plan).unwrap_or_default())
+    let plan = ove_generate::place::plan_job(p.doc(), k, &req, "preview").map_err(bad)?;
+    // The budget check (extend-ai-generation-actions D5): the window shows it, and starting over a budget is the
+    // person's own confirmation in the app.
+    let check = ove_generate::spend::ledger::check(
+        p.bundle(),
+        ove_tools::session::config_dir().as_deref(),
+        &p.doc().project.id,
+        plan.estimate_usd.unwrap_or(0.0),
+        None,
+    );
+    let mut v = serde_json::to_value(&plan).unwrap_or_default();
+    v["budget"] = serde_json::to_value(&check).unwrap_or_default();
+    v["usageUrl"] = plan.model.provider.usage_url().into();
+    Ok(v.to_string())
 }
 
 /// Starts a job on the open project after the person confirmed the estimate: places the placeholder (one revision)
@@ -148,15 +160,15 @@ pub fn start_generation(
         let mut guard = lock(&state.projects.open)?;
         let p = guard.as_mut().ok_or_else(|| bad("Open a project first."))?;
         let item_id = format!("i_gen_{now:x}");
-        let plan = ove_generate::plan(p.doc(), k, &req, &item_id).map_err(bad)?;
+        let plan = ove_generate::place::plan_job(p.doc(), k, &req, &item_id).map_err(bad)?;
         if g.keys.get(plan.model.provider).is_none() {
             return Err(AppError::new(
                 ErrorCode::Unsupported,
                 format!("Add your {} API key in Settings → API keys first.", plan.model.provider.label()),
             ));
         }
-        let job = ove_generate::new_job(&plan, &req, &ove_generate::job::new_id(now), now);
-        p.apply(plan.ops.clone(), Source::Gui, Some(format!("generate {}: placeholder", k.as_str())))?;
+        let job = ove_generate::new_job(&plan, &plan.request, &ove_generate::job::new_id(now), now);
+        p.apply(plan.ops.clone(), Source::Gui, Some(format!("generate {}: placeholder", plan.kind.as_str())))?;
         ove_generate::job::save(p.bundle(), &job).map_err(|e| AppError::new(ErrorCode::Io, e.to_string()))?;
         emit(&app, Some(p));
         (job, p.bundle().to_path_buf())
@@ -168,7 +180,12 @@ pub fn start_generation(
 }
 
 /// Runs a saved job on a background thread: a new one, or one resumed after its worker died.
-fn spawn_job(app: &AppHandle, bundle: std::path::PathBuf, job: Job, keys: Arc<dyn KeyStore>) -> std::io::Result<()> {
+pub(crate) fn spawn_job(
+    app: &AppHandle,
+    bundle: std::path::PathBuf,
+    job: Job,
+    keys: Arc<dyn KeyStore>,
+) -> std::io::Result<()> {
     let a = app.clone();
     let task = format!("generate-{}", job.id);
     crate::worker::spawn_contained(&task, move || {
@@ -272,7 +289,8 @@ fn apply_to(app: &AppHandle, bundle: &Path, ops: Vec<ove_core::ops::Op>, summary
 }
 
 fn run(app: &AppHandle, bundle: &Path, mut job: Job, keys: &dyn KeyStore) {
-    let res = ove_generate::execute(bundle, &mut job, keys, &|| false);
+    let prep = ove_tools::tools::ai_prep::preparer();
+    let res = ove_generate::execute_with(bundle, &mut job, keys, &|| false, prep.as_ref());
     match res {
         Ok(()) => {
             let rel = job.output.clone().unwrap_or_default();

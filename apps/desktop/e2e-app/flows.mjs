@@ -2261,6 +2261,76 @@ export const FLOWS = [
   },
 
   {
+    // extend-ai-generation-actions task 5.2a (Windows, stand-in provider): an MCP agent upscales a clip within the
+    // session's budget (price card, then a take above the clip); a second action over the budget waits, with nothing
+    // placed or sent, until the person confirms it in the Generate panel.
+    name: "ai actions: an agent's upscale within budget lands as a take; one over budget waits for the person in the app",
+    timeoutMs: 6 * 60 * 1000,
+    async run(ctx) {
+      const { app, fal } = ctx;
+      fal.finish();
+      const project = "AI Actions E2E";
+      await newProject(app, project);
+      const mcp = startMcp(ctx, ["--project", project]);
+      try {
+        await mcp.request("initialize", {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "e2e-agent", version: "1.0" },
+        });
+        const added = await mcp.call("add_media", { paths: [ctx.media.video] });
+        assert.equal(added.isError, false, JSON.stringify(added));
+        const clip = await app.waitFor(async () => (await app.project()).items.find((i) => i.kind === "video"), "the clip on the timeline");
+        const args = { action: "upscale", item: clip.id };
+        const q1 = await mcp.call("ai_clip_action", args);
+        assert.equal(q1.isError, false, JSON.stringify(q1));
+        const estimate = q1.structuredContent.estimateUsd;
+        // The session's budget fits one upscale of the clip, not two.
+        await app.invoke("set_spend_cap", { usd: Math.ceil(estimate * 150) / 100 });
+        const postsBefore = fal.posts();
+
+        // 1. Within budget: the person approves the price card; the take fills on the lane above.
+        const approved = mcp.call("ai_clip_action", { ...args, confirm: q1.structuredContent.quoteId });
+        await app.find("spend-card", 30000);
+        await app.click("spend-approve");
+        const r1 = await approved;
+        assert.equal(r1.isError, false, JSON.stringify(r1));
+        const take = await app.waitFor(async () => {
+          const it = await detail(app, r1.structuredContent.itemId).catch(() => null);
+          return it && !it.pending && it.mediaItemId ? it : null;
+        }, "the take to be filled", 120000);
+        assert.notEqual(take.trackId, clip.trackId, "the take is on its own lane");
+        assert.equal(fal.posts(), postsBefore + 1, "one submission");
+        ctx.log(`    within budget: take ${take.id} on ${take.trackId}, $${estimate}`);
+
+        // 2. Over budget: no price card, nothing placed or sent; the agent is told it waits.
+        const q2 = await mcp.call("ai_clip_action", args);
+        assert.equal(q2.structuredContent.needsConfirmation, true, JSON.stringify(q2));
+        const rev = (await app.project()).rev;
+        const r2 = await mcp.call("ai_clip_action", { ...args, confirm: q2.structuredContent.quoteId });
+        assert.equal(r2.structuredContent.status, "needsConfirmation", JSON.stringify(r2));
+        assert.equal(await app.exists("spend-card"), false, "no price card for an over-budget request");
+        assert.equal(fal.posts(), postsBefore + 1, "nothing sent while it waits");
+        assert.equal((await app.project()).rev, rev, "nothing placed while it waits");
+
+        // The person confirms it in the Generate panel; it runs and fills a take.
+        await app.click("rail-generate");
+        await app.find("gen-job-waiting", 30000);
+        await app.click("gen-approve");
+        const jobId = r2.structuredContent.jobId;
+        await app.waitFor(async () => {
+          const st = await mcp.call("generation_status", { id: jobId });
+          return st.structuredContent.status === "succeeded" ? st : null;
+        }, "the confirmed job to finish", 120000);
+        assert.equal(fal.posts(), postsBefore + 2, "sent once the person confirmed");
+        ctx.log(`    over budget: ${r2.structuredContent.overBudget.join("; ")}; confirmed in the app`);
+      } finally {
+        mcp.close();
+      }
+    },
+  },
+
+  {
     // unify-agent-tool-layer task 7.1.
     name: "feedback: an agent's send_feedback appears in Help > Feedback to edit, copy and delete; no network request",
     timeoutMs: 3 * 60 * 1000,

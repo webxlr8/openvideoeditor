@@ -1666,7 +1666,7 @@
     },
     {
       "name": "list_models",
-      "description": "List the AI generation models (id, kind, provider, durations, aspect ratios, list price, whether the person has added the provider's key), with this session's confirmed spend and its cap. Prices are estimates; the provider bills the person.",
+      "description": "List the AI generation models from the model catalog (id, kind, provider, modes with what each takes, durations, aspect ratios, reference limits, price rules and the date they were checked, action tags, typed settings, whether the person has added the provider's key), with this session's confirmed spend and its cap. Prices are estimates; the provider bills the person.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1680,6 +1680,23 @@
               "sfx"
             ],
             "description": "Only models of this kind"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "upscale",
+              "reframe",
+              "lipsync",
+              "edit",
+              "rerun",
+              "enhance",
+              "v2sfx",
+              "v2music",
+              "dub",
+              "cleanup",
+              "voicechange"
+            ],
+            "description": "Only models that do this AI action (or `transition`)"
           }
         },
         "required": [],
@@ -1693,7 +1710,7 @@
     },
     {
       "name": "generate_image",
-      "description": "Generate a still image and place it as a clip. Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a session cannot spend above the person's cap (spend.cap). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status.",
+      "description": "Generate a still image and place it as a clip. Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a request over this session's cap or the project's budget is not sent: it waits for the person to confirm it in the app (status needsConfirmation; follow it with generation_status). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1758,7 +1775,7 @@
     },
     {
       "name": "generate_video",
-      "description": "Generate a video clip from a prompt, or from a first frame (`image`). Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a session cannot spend above the person's cap (spend.cap). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status.",
+      "description": "Generate a video clip from a prompt, or from a first frame (`image`). Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a request over this session's cap or the project's budget is not sent: it waits for the person to confirm it in the app (status needsConfirmation; follow it with generation_status). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1828,7 +1845,7 @@
     },
     {
       "name": "generate_voice",
-      "description": "Generate speech from text and place it on an audio track. Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a session cannot spend above the person's cap (spend.cap). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status.",
+      "description": "Generate speech from text and place it on an audio track. Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a request over this session's cap or the project's budget is not sent: it waits for the person to confirm it in the app (status needsConfirmation; follow it with generation_status). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1887,7 +1904,7 @@
     },
     {
       "name": "generate_music",
-      "description": "Generate music from a description. Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a session cannot spend above the person's cap (spend.cap). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status.",
+      "description": "Generate music from a description. Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a request over this session's cap or the project's budget is not sent: it waits for the person to confirm it in the app (status needsConfirmation; follow it with generation_status). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1941,7 +1958,7 @@
     },
     {
       "name": "generate_sfx",
-      "description": "Generate a sound effect from a description. Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a session cannot spend above the person's cap (spend.cap). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status.",
+      "description": "Generate a sound effect from a description. Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a request over this session's cap or the project's budget is not sent: it waits for the person to confirm it in the app (status needsConfirmation; follow it with generation_status). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1990,8 +2007,154 @@
       }
     },
     {
+      "name": "ai_clip_action",
+      "description": "Run an AI action on a clip: upscale, reframe (another aspect), lipsync (to new speech in `audio`), edit (with a prompt), rerun or enhance a generated clip, v2sfx / v2music (sound for the picture), dub (to `language`), cleanup or voicechange (the clip's speech). Only the clip's visible range is sent unless `wholeMedia`. A picture result lands as a take on the lane above the clip over the same span, or with `replace` swaps the clip's media when done and keeps its speed, transform, effects and volume; a sound result lands on an audio lane at the same span. list_models shows which models do which action. Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a request over this session's cap or the project's budget is not sent: it waits for the person to confirm it in the app (status needsConfirmation; follow it with generation_status). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "upscale",
+              "reframe",
+              "lipsync",
+              "edit",
+              "rerun",
+              "enhance",
+              "v2sfx",
+              "v2music",
+              "dub",
+              "cleanup",
+              "voicechange"
+            ]
+          },
+          "item": {
+            "type": "string",
+            "description": "The clip's item id"
+          },
+          "model": {
+            "type": "string",
+            "description": "Model id from list_models (default: the kind's default model)"
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Swap the clip's media when done instead of placing a take"
+          },
+          "wholeMedia": {
+            "type": "boolean",
+            "description": "Send the clip's whole media instead of its visible range"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What to change (edit), or a hint for the model"
+          },
+          "audio": {
+            "type": "string",
+            "description": "Lip sync: the new speech, a media id of the project or a file path"
+          },
+          "language": {
+            "type": "string",
+            "description": "Dub: the target language code (es, de, …)"
+          },
+          "voice": {
+            "type": "string",
+            "description": "Voice changer: the voice"
+          },
+          "aspect": {
+            "type": "string",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ],
+            "description": "Reframe: the target aspect (default: the project's)"
+          },
+          "resolution": {
+            "type": "string",
+            "description": "Output resolution where the model offers a choice"
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "draft": {
+            "type": "boolean",
+            "description": "A cheaper draft; enhance it later"
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The quoteId from the first call. Spending still needs a person to approve the price; this argument alone never spends."
+          }
+        },
+        "required": [
+          "action",
+          "item"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "generate_transition",
+      "description": "Fill a gap of at most 15 s on a video track (or bridge a cut) with a clip generated from the frame before and the frame after. `fit: trim` (default) trims the result to the gap without distorting motion; `fit: speed` changes its speed to fill the gap exactly. If the gap was filled meanwhile, the result lands on the lane above. Spends the person's money in two steps: call without `confirm` to get the plan, the estimate and a quoteId (nothing is spent); then call again with the same arguments and `confirm: <quoteId>`, and a person approves the price in the app or their client. The quote lasts 10 minutes and is valid only for that exact request; a request over this session's cap or the project's budget is not sent: it waits for the person to confirm it in the app (status needsConfirmation; follow it with generation_status). Approved, a pending placeholder goes on the timeline (one revision you can undo) and the receipt gives its item id, its printed line and the jobId for generation_status.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project name, id or bundle path (optional when the session has a project: the open one in the app, or the one set with use_project)"
+          },
+          "track": {
+            "type": "string",
+            "description": "The video track with the gap or cut (id or name)"
+          },
+          "at": {
+            "type": "number",
+            "description": "A time inside the gap, or the cut, in seconds"
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "trim",
+              "speed"
+            ],
+            "description": "trim (default) or speed"
+          },
+          "model": {
+            "type": "string",
+            "description": "Model id from list_models (default: the kind's default model)"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "How the shot moves (default: a smooth continuous shot)"
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The quoteId from the first call. Spending still needs a person to approve the price; this argument alone never spends."
+          }
+        },
+        "required": [
+          "track",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
       "name": "generation_status",
-      "description": "A generation job's state (queued, running, done, failed, cancelled), progress, output and error. `wait` waits until it finishes (at most two minutes per call); `cancel` asks it to stop.",
+      "description": "A generation job's state (queued, running, done, failed, cancelled, needsConfirmation: over budget and waiting for the person in the app, declined), progress, output and error. `wait` waits until it finishes (at most two minutes per call); `cancel` asks it to stop.",
       "inputSchema": {
         "type": "object",
         "properties": {

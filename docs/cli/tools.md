@@ -187,12 +187,14 @@ ove source print Nope                              # exit 1
 | `transcribe_media` |  | in-app, mcp, pinned | write | `project`? `media` `format`? `language`? `model`? `verbatim`? `force`? |
 | `duck_audio` |  | in-app, mcp, pinned | write | `project`? `music` `under` `depth`? `attack`? `release`? `hold`? `source`? `mode`? `dryRun`? |
 | `extract_audio` |  | mcp, pinned | write | `project`? `media` `format`? |
-| `list_models` |  | in-app, mcp, pinned | read | `kind`? |
+| `list_models` |  | in-app, mcp, pinned | read | `kind`? `action`? |
 | `generate_image` |  | in-app, mcp, pinned | spends | `project`? `prompt` `model`? `aspect`? `image`? `durationSeconds`? `start`? `track`? `name`? `confirm`? |
 | `generate_video` |  | in-app, mcp, pinned | spends | `project`? `prompt` `model`? `durationSeconds`? `aspect`? `image`? `negativePrompt`? `seed`? `start`? `track`? `name`? `confirm`? |
 | `generate_voice` |  | in-app, mcp, pinned | spends | `project`? `text` `model`? `voice`? `speed`? `stability`? `style`? `start`? `track`? `name`? `confirm`? |
 | `generate_music` |  | in-app, mcp, pinned | spends | `project`? `prompt` `model`? `durationSeconds`? `instrumental`? `start`? `track`? `name`? `confirm`? |
 | `generate_sfx` |  | in-app, mcp, pinned | spends | `project`? `prompt` `model`? `durationSeconds`? `start`? `track`? `name`? `confirm`? |
+| `ai_clip_action` |  | in-app, mcp, pinned | spends | `project`? `action` `item` `model`? `replace`? `wholeMedia`? `prompt`? `audio`? `language`? `voice`? `aspect`? `resolution`? `seed`? `draft`? `confirm`? |
+| `generate_transition` |  | in-app, mcp, pinned | spends | `project`? `track` `at` `fit`? `model`? `prompt`? `confirm`? |
 | `generation_status` |  | in-app, mcp, pinned | write | `id` `project`? `wait`? `cancel`? |
 | `cancel_generation` |  | in-app, mcp, pinned | destructive | `id` `project`? |
 | `send_feedback` |  | in-app, mcp, pinned | write | `category` `severity` `summary` |

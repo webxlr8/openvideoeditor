@@ -1,6 +1,7 @@
 // Properties of the selected item. Every control commits one revision when the gesture ends (slider released,
 // field confirmed); while dragging, the value is shown locally.
 
+import { AiSection } from "./ai/AiSection";
 import { WordStyles } from "./WordStyles";
 import { useEffect, useState } from "react";
 import type { ItemView_Serialize, ProjectView_Serialize } from "./bindings";
@@ -462,6 +463,16 @@ export function Inspector({
         {detail === null && <p className="muted">Loading…</p>}
         {detail !== null && tab === "general" && (
           <>
+            {(item.kind === "video" || item.kind === "image" || item.kind === "audio") && (
+              <Section title="AI">
+                <AiSection
+                  itemId={item.id}
+                  itemName={item.name || item.id}
+                  rev={project.rev ?? 0}
+                  audio={project.media.filter((m) => m.kind === "audio").map((m) => ({ id: m.id, name: m.name }))}
+                />
+              </Section>
+            )}
             {(item.kind === "video" || item.kind === "audio") && (
               <Section title="Playback">
                 {item.kind === "video" && (

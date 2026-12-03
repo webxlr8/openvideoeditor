@@ -68,6 +68,92 @@ pub struct GenArgs {
     pub no_wait: bool,
 }
 
+/// `ove generate action <kind> <project> --item <id>` (extend-ai-generation-actions D8).
+#[derive(Args, Clone)]
+pub struct ActionArgs {
+    /// upscale, reframe, lipsync, edit, rerun, enhance, v2sfx, v2music, dub, cleanup, voicechange or voiceclone.
+    pub kind: String,
+    pub project: String,
+    /// The clip to change.
+    #[arg(long)]
+    pub item: String,
+    /// A catalog model that does this action (default: the first one).
+    #[arg(long)]
+    pub model: Option<String>,
+    /// Swap the clip's media when done (keeps its speed, transform, effects and volume) instead of placing a take.
+    #[arg(long)]
+    pub replace: bool,
+    /// Send only the clip's visible range (the default).
+    #[arg(long, conflicts_with = "whole_media")]
+    pub range_only: bool,
+    /// Send the clip's whole media instead of its visible range.
+    #[arg(long)]
+    pub whole_media: bool,
+    /// What to do (edit), or a hint for the model (other actions).
+    #[arg(long)]
+    pub prompt: Option<String>,
+    /// The new speech for lip sync: a media id of the project or a file.
+    #[arg(long)]
+    pub audio: Option<String>,
+    /// Target language for dubbing (es, de, …).
+    #[arg(long)]
+    pub language: Option<String>,
+    /// Voice for the voice changer.
+    #[arg(long)]
+    pub voice: Option<String>,
+    /// Target aspect ratio (reframe).
+    #[arg(long)]
+    pub aspect: Option<String>,
+    /// Output resolution where the model offers a choice (480p, 720p, …).
+    #[arg(long)]
+    pub resolution: Option<String>,
+    #[arg(long)]
+    pub seed: Option<u64>,
+    /// A cheaper draft at the model's draft resolution (enhance it later).
+    #[arg(long)]
+    pub draft: bool,
+    /// Voice clone: you have the right to clone this voice.
+    #[arg(long)]
+    pub consent: bool,
+    /// Voice clone: the new voice's name.
+    #[arg(long)]
+    pub name: Option<String>,
+    /// Confirm spending (required to start).
+    #[arg(short, long)]
+    pub yes: bool,
+    /// Show the plan and estimate; spend nothing.
+    #[arg(long)]
+    pub dry_run: bool,
+    /// Return once started; a background worker finishes the job.
+    #[arg(long)]
+    pub no_wait: bool,
+}
+
+/// `ove generate transition <project> --track <id> --at <seconds>`.
+#[derive(Args, Clone)]
+pub struct TransitionArgs {
+    pub project: String,
+    /// The video track with the gap or cut (id or name).
+    #[arg(long)]
+    pub track: String,
+    /// A time inside the gap, or the cut (seconds).
+    #[arg(long)]
+    pub at: f64,
+    /// Fit the result to the gap by `trim` (default, no distortion) or `speed`.
+    #[arg(long)]
+    pub fit: Option<String>,
+    #[arg(long)]
+    pub model: Option<String>,
+    #[arg(long)]
+    pub prompt: Option<String>,
+    #[arg(short, long)]
+    pub yes: bool,
+    #[arg(long)]
+    pub dry_run: bool,
+    #[arg(long)]
+    pub no_wait: bool,
+}
+
 #[derive(Subcommand)]
 pub enum GenerateCmd {
     /// A still image placed as a clip.
@@ -80,6 +166,10 @@ pub enum GenerateCmd {
     Music(GenArgs),
     /// A sound effect from a description.
     Sfx(GenArgs),
+    /// An AI action on a clip: the result lands as a take above it, on an audio lane, or replaces its media.
+    Action(ActionArgs),
+    /// Fill a gap (at most 15 s) or bridge a cut with a generated clip from the frames before and after.
+    Transition(TransitionArgs),
     /// A job's status; --wait until it finishes, --cancel to stop it.
     Status {
         job: String,
@@ -90,10 +180,13 @@ pub enum GenerateCmd {
     },
     /// Jobs of a project, newest first.
     List { project: String },
-    /// Models with provider, kind, durations, aspects and list price.
+    /// Models with provider, kind, durations, aspects, list price, modes and actions (the catalog).
     Models {
         #[arg(long)]
         kind: Option<String>,
+        /// Check for a newer signed catalog now (Settings → Generation → Model catalog).
+        #[arg(long)]
+        refresh: bool,
     },
     /// Voices in the ElevenLabs account.
     Voices {
@@ -144,6 +237,7 @@ fn request(a: &GenArgs) -> Request {
         start: a.start,
         track: a.track.clone(),
         name: a.name.clone(),
+        ..Default::default()
     }
 }
 
@@ -188,10 +282,146 @@ fn start(ctx: &Ctx, kind: Kind, a: &GenArgs) -> Out {
     {
         return Err(Fail::new("file.notFound", format!("{} is not a file", img.display())));
     }
+    start_with(ctx, kind, &a.project, req, Flags { yes: a.yes, dry_run: a.dry_run, no_wait: a.no_wait })
+}
+
+/// The spend flags of a generation command.
+#[derive(Clone, Copy)]
+struct Flags {
+    yes: bool,
+    dry_run: bool,
+    no_wait: bool,
+}
+
+fn action_req(ctx: &Ctx, a: &ActionArgs) -> Result<Request, Fail> {
+    let mut refs = Vec::new();
+    if let Some(audio) = &a.audio {
+        let p = ctx.read(&a.project)?;
+        let r = if p.doc().project.media.contains_key(audio) {
+            ove_generate::refs::Ref { media: Some(audio.clone()), ..Default::default() }
+        } else {
+            let path = dunce::canonicalize(audio).map_err(|e| Fail::new("file.notFound", format!("{audio}: {e}")))?;
+            ove_generate::refs::Ref { path: Some(path), ..Default::default() }
+        };
+        refs.push(ove_generate::refs::Ref { role: Some(ove_generate::refs::Role::Audio), ..r });
+    }
+    Ok(Request {
+        prompt: a.prompt.clone().unwrap_or_default(),
+        model: a.model.clone(),
+        aspect: a.aspect.clone(),
+        resolution: a.resolution.clone(),
+        voice: a.voice.clone(),
+        language: a.language.clone(),
+        seed: a.seed,
+        draft: a.draft,
+        refs,
+        action: Some(ove_generate::actions::ActionRequest {
+            kind: a.kind.clone(),
+            item_id: a.item.clone(),
+            replace: a.replace,
+            range_only: !a.whole_media,
+            consent: a.consent,
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+}
+
+/// `ove generate action`: a voice clone runs at once (it needs --consent); every other action is a paid job.
+fn action(ctx: &Ctx, a: &ActionArgs) -> Out {
+    let req = action_req(ctx, a)?;
+    if a.kind == "voiceclone" {
+        return voice_clone(ctx, a, req);
+    }
+    start_with(ctx, Kind::Video, &a.project, req, Flags { yes: a.yes, dry_run: a.dry_run, no_wait: a.no_wait })
+}
+
+/// A voice clone from the command line never runs on `--yes`: an agent with a shell could pass it. It needs
+/// `--consent`, and then waits as a job for the person to confirm it in the app (Generate panel), which runs the clone.
+fn voice_clone(ctx: &Ctx, a: &ActionArgs, req: Request) -> Out {
+    let act = req.action.clone().unwrap_or_default();
+    ove_generate::actions::check_consent(&act).map_err(|e| Fail::new(&e.code, e.message))?;
+    let bundle = ctx.find(&a.project)?;
+    let doc = ctx.read(&a.project)?.doc().clone();
+    let clone = ove_generate::actions::available(&doc, &act.item_id)
+        .map_err(|e| Fail::new("item.notFound", e))?
+        .into_iter()
+        .find(|x| x.kind == "voiceclone")
+        .ok_or_else(|| Fail::new("action.unavailable", "no voice clone action"))?;
+    if let Some(why) = clone.reason {
+        return Err(Fail::new("action.unavailable", format!("Clone this voice: {why}")));
+    }
+    let name = a.name.clone().unwrap_or_else(|| "Cloned voice".into());
+    let now = now_ms();
+    let job = Job {
+        id: ove_generate::job::new_id(now),
+        kind: Kind::Voice,
+        model: "elevenlabs:voice-clone".into(),
+        request: Request { prompt: format!("voice clone: {name}"), name: Some(name.clone()), ..req },
+        status: Status::Queued,
+        progress: None,
+        item_id: None,
+        estimate_usd: Some(0.0),
+        remote_id: None,
+        remote: None,
+        output: None,
+        error: None,
+        created_at: now,
+        updated_at: now,
+        worker_pid: None,
+        details: json!({"consent": true}),
+        actor: ctx.tools.borrow().inner.actor.clone(),
+        awaiting: Some(ove_generate::job::Awaiting {
+            reasons: vec!["cloning a voice needs the person's confirmation in the app".into()],
+            quote_id: None,
+        }),
+    };
+    ove_generate::job::save(&bundle, &job).map_err(|e| Fail::new("file.unwritable", e.to_string()))?;
+    let _ = ove_tools::ctx::ToolCtx::app(
+        &mut *ctx.tools.borrow_mut(),
+        "generation_waiting",
+        json!({"bundle": bundle, "jobId": job.id}),
+    );
+    let mut v = job_json(&job);
+    v["needsConfirmation"] = json!(true);
+    Ok((
+        v,
+        format!(
+            "needs confirmation: cloning the voice “{name}” waits for the person to confirm job {} in the app; nothing was sent",
+            job.id
+        ),
+    ))
+}
+
+fn transition(ctx: &Ctx, a: &TransitionArgs) -> Out {
+    let req = Request {
+        prompt: a.prompt.clone().unwrap_or_default(),
+        model: a.model.clone(),
+        action: Some(ove_generate::actions::ActionRequest {
+            kind: "transition".into(),
+            track_id: Some(a.track.clone()),
+            at: Some(a.at),
+            fit: a.fit.clone(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    start_with(ctx, Kind::Video, &a.project, req, Flags { yes: a.yes, dry_run: a.dry_run, no_wait: a.no_wait })
+}
+
+fn start_with(ctx: &Ctx, kind: Kind, project: &str, req: Request, f: Flags) -> Out {
     let item_id = format!("i_gen_{:x}", now_ms());
-    let p = ctx.read(&a.project)?;
-    let plan = ove_generate::plan(p.doc(), kind, &req, &item_id).map_err(|e| Fail::new("generate.invalid", e))?;
-    let plan_v = serde_json::to_value(&plan).unwrap_or(Value::Null);
+    let p = ctx.read(project)?;
+    // The command line is an agent's way in too: it sends only the project's own media or files in its folder.
+    let mut req = req;
+    let uploads = ove_tools::tools::generate::agent_files(p.doc(), &ctx.find(project)?, &mut req)?;
+    let req = req;
+    let plan =
+        ove_generate::place::plan_job(p.doc(), kind, &req, &item_id).map_err(|e| Fail::new("generate.invalid", e))?;
+    let project_id = p.doc().project.id.clone();
+    let kind = plan.kind;
+    let mut plan_v = serde_json::to_value(&plan).unwrap_or(Value::Null);
+    plan_v["uploads"] = json!(uploads);
     let summary = format!(
         "{} with {} ({}, {:.1} s) on {} at {:.2} s — {} (billed by {})",
         kind.as_str(),
@@ -202,11 +432,25 @@ fn start(ctx: &Ctx, kind: Kind, a: &GenArgs) -> Out {
         plan.start,
         money(plan.estimate_usd),
         plan.model.provider.label()
+    ) + &if uploads.is_empty() {
+        String::new()
+    } else {
+        format!("; sends {} to {}", uploads.join(", "), plan.model.provider.label())
+    };
+    let check = ove_generate::spend::ledger::check(
+        &ctx.find(project)?,
+        ove_tools::session::config_dir().as_deref(),
+        &project_id,
+        plan.estimate_usd.unwrap_or(0.0),
+        None,
     );
-    if a.dry_run {
-        return Ok((json!({"plan": plan_v, "dryRun": true}), format!("would generate {summary}")));
+    if f.dry_run {
+        return Ok((
+            json!({"plan": plan_v, "dryRun": true, "overBudget": check.over, "needsConfirmation": check.over_budget()}),
+            format!("would generate {summary}"),
+        ));
     }
-    if !a.yes {
+    if !f.yes {
         return Err(Fail::new(
             "confirm.required",
             format!(
@@ -228,15 +472,34 @@ fn start(ctx: &Ctx, kind: Kind, a: &GenArgs) -> Out {
             ),
         ));
     }
+    if check.over_budget() {
+        // Over the project's budget: the job waits for the person in the app; nothing is placed or sent.
+        let bundle = ctx.find(project)?;
+        let mut job = ove_generate::new_job(&plan, &plan.request, &ove_generate::job::new_id(now_ms()), now_ms());
+        job.awaiting = Some(ove_generate::job::Awaiting { reasons: check.over.clone(), quote_id: None });
+        ove_generate::job::save(&bundle, &job).map_err(|e| Fail::new("file.unwritable", e.to_string()))?;
+        let mut v = job_json(&job);
+        v["needsConfirmation"] = json!(true);
+        return Ok((
+            v,
+            format!(
+                "needs confirmation: {} is over budget ({}); confirm or decline job {} in the app. Nothing was spent.",
+                summary,
+                check.over.join("; "),
+                job.id
+            ),
+        ));
+    }
     // Placeholder (re-planned on the document the edit is applied to).
-    let (job, bundle, how) = edit(ctx, &a.project, |w| {
-        let plan = ove_generate::plan(w.doc(), kind, &req, &item_id).map_err(|e| Fail::new("generate.invalid", e))?;
-        let job = ove_generate::new_job(&plan, &req, &ove_generate::job::new_id(now_ms()), now_ms());
+    let (job, bundle, how) = edit(ctx, project, |w| {
+        let plan = ove_generate::place::plan_job(w.doc(), kind, &req, &item_id)
+            .map_err(|e| Fail::new("generate.invalid", e))?;
+        let job = ove_generate::new_job(&plan, &plan.request, &ove_generate::job::new_id(now_ms()), now_ms());
         w.apply(plan.ops.clone(), format!("generate {}: placeholder", kind.as_str()))?;
         ove_generate::job::save(w.bundle(), &job).map_err(|e| Fail::new("file.unwritable", e.to_string()))?;
         Ok((job, w.bundle().to_path_buf(), via(w)))
     })?;
-    if a.no_wait {
+    if f.no_wait {
         spawn_worker(ctx, &bundle, &job.id)?;
         let mut v = job_json(&job);
         v["started"] = json!(true);
@@ -303,6 +566,8 @@ pub fn run(ctx: &Ctx, cmd: &GenerateCmd) -> Out {
         GenerateCmd::Voice(a) => start(ctx, Kind::Voice, a),
         GenerateCmd::Music(a) => start(ctx, Kind::Music, a),
         GenerateCmd::Sfx(a) => start(ctx, Kind::Sfx, a),
+        GenerateCmd::Action(a) => action(ctx, a),
+        GenerateCmd::Transition(a) => transition(ctx, a),
         GenerateCmd::Run { bundle, job } => {
             let j = run_job(ctx, bundle, job)?;
             Ok((job_json(&j), job_text(&j)))
@@ -344,7 +609,14 @@ pub fn run(ctx: &Ctx, cmd: &GenerateCmd) -> Out {
             };
             Ok((json!({"jobs": jobs}), text))
         }
-        GenerateCmd::Models { kind } => {
+        GenerateCmd::Models { kind, refresh } => {
+            let refreshed = match (*refresh, ove_tools::session::config_dir()) {
+                (true, Some(dir)) => Some(ove_generate::catalog::remote::refresh(&dir, now_ms(), true)),
+                (true, None) => {
+                    return Err(Fail::new("config.unavailable", "no configuration folder for the catalog settings"));
+                }
+                (false, _) => None,
+            };
             let k = kind
                 .as_deref()
                 .map(|k| {
@@ -359,17 +631,13 @@ pub fn run(ctx: &Ctx, cmd: &GenerateCmd) -> Out {
                 .iter()
                 .map(|m| {
                     format!(
-                        "{}\t{}\t{}{}\t{}{}",
+                        "{}\t{}\t{}{}\t{}{}{}",
                         m.id,
                         m.kind.as_str(),
                         m.label,
                         if m.default { " (default)" } else { "" },
-                        match m.price {
-                            ove_generate::catalog::Price::Image { usd } => format!("${usd}/image"),
-                            ove_generate::catalog::Price::Second { usd } => format!("${usd}/s"),
-                            ove_generate::catalog::Price::KiloChar { usd } => format!("${usd}/1k chars"),
-                            ove_generate::catalog::Price::Unknown => "?".into(),
-                        },
+                        m.price.text(),
+                        if m.actions.is_empty() { String::new() } else { format!("\t[{}]", m.actions.join(", ")) },
                         if store.get(m.provider).is_none() {
                             format!("\t(no {} key)", m.provider.label())
                         } else {
@@ -379,9 +647,15 @@ pub fn run(ctx: &Ctx, cmd: &GenerateCmd) -> Out {
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
+            let catalog = ove_generate::catalog::current();
+            let head = refreshed.as_ref().map(|r| format!("{}\n", r.message)).unwrap_or_default();
             Ok((
-                json!({"models": ms, "keys": ove_generate::keys::status(&store)}),
-                format!("{text}\nPrices are list prices to estimate cost; your provider bills you."),
+                json!({"models": ms, "keys": ove_generate::keys::status(&store), "priceAsOf": catalog.price_as_of,
+                       "refresh": refreshed}),
+                format!(
+                    "{head}{text}\nPrices are list prices as of {} to estimate cost; your provider bills you.",
+                    catalog.price_as_of
+                ),
             ))
         }
         GenerateCmd::Voices { search } => {

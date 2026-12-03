@@ -22,6 +22,33 @@ export interface GenModel {
   aspects: string[];
   default: boolean;
   price: { per: string; usd?: number };
+  /** From the model catalog (extend-ai-generation-actions D2): what the model takes. Absent: text only. */
+  modes?: { mode: string }[];
+  caps?: {
+    maxImages?: number;
+    resolutions?: string[];
+    audioToggle?: boolean;
+    draft?: { resolution: string; enhance: string } | null;
+  };
+  settings?: { key: string; label: string; type: string; default?: unknown; min?: number; max?: number; options?: string[] }[];
+  actions?: string[];
+  priceAsOf?: string;
+}
+
+/** A setting's value as form text. */
+function text(v: unknown) {
+  return typeof v === "string" || typeof v === "number" ? String(v) : "";
+}
+
+/** Whether a model has a mode (`text`, `firstFrame`, `firstLast`, `references`, `sourceVideo`, `sourceAudio`). */
+export function supports(m: GenModel | undefined, mode: string) {
+  if (!m) return false;
+  return (m.modes ?? [{ mode: "text" }]).some((x) => x.mode === mode);
+}
+
+/** A model the Generate panel offers: one that makes something from a prompt (not an action-only model). */
+function generative(m: GenModel) {
+  return ["text", "firstFrame", "firstLast", "references"].some((mode) => supports(m, mode));
 }
 
 export interface KeyStatus {
@@ -45,6 +72,8 @@ export interface GenJob {
   error: string | null;
   estimateUsd: number | null;
   createdAt: number;
+  /** Over a budget: it waits for the person's confirmation. */
+  awaiting?: { reasons: string[] } | null;
 }
 
 interface Plan {
@@ -52,6 +81,8 @@ interface Plan {
   seconds: number;
   trackId: string;
   start: number;
+  model?: { priceAsOf?: string };
+  budget?: { over: string[] };
 }
 
 export interface Catalog {
@@ -215,8 +246,29 @@ export function KeyEntry({
   );
 }
 
-function JobRow({ job }: { job: GenJob }) {
-  const running = job.status === "queued" || job.status === "running";
+function JobRow({ job, onError }: { job: GenJob; onError?: (e: AppError) => void }) {
+  const waiting = !!job.awaiting && job.status === "queued";
+  const running = !waiting && (job.status === "queued" || job.status === "running");
+  if (waiting)
+    return (
+      <li className="gen-job waiting" data-testid="gen-job-waiting">
+        <Icon name="media" size={14} />
+        <div className="gen-job-text">
+          <span className="gen-job-prompt" title={job.request.prompt}>
+            {job.request.prompt || job.model}
+          </span>
+          <span className="muted small">
+            Over budget, waits for you{job.estimateUsd != null && ` · ${usd(job.estimateUsd)}`}: {job.awaiting?.reasons.join("; ")}
+          </span>
+        </div>
+        <button className="btn" onClick={() => runCommand(commands.answerWaitingGeneration(job.id, false), undefined, onError)} data-testid="gen-decline">
+          Decline
+        </button>
+        <button className="btn primary" onClick={() => runCommand(commands.answerWaitingGeneration(job.id, true), undefined, onError)} data-testid="gen-approve">
+          Spend anyway
+        </button>
+      </li>
+    );
   return (
     <li className={`gen-job ${job.status}`} data-testid="gen-job">
       <Icon
@@ -265,9 +317,18 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
 
   useEffect(() => fire(loadCatalog().then(setCatalog)), []);
   const models = useMemo(
-    () => catalog.models.filter((m) => m.kind === kind),
+    () => catalog.models.filter((m) => m.kind === kind && generative(m)),
     [catalog, kind],
   );
+  // References (extend-ai-generation-actions D3): frames and images of the project, only where the model takes them.
+  const [firstFrame, setFirstFrame] = useState("");
+  const [lastFrame, setLastFrame] = useState("");
+  const [refImages, setRefImages] = useState<string[]>([]);
+  const [resolution, setResolution] = useState("");
+  const [audioOn, setAudioOn] = useState(true);
+  const [draft, setDraft] = useState(false);
+  const [settingValues, setSettingValues] = useState<Record<string, unknown>>({});
+  const images = project.media.filter((m) => m.kind === "image");
   const model =
     models.find((m) => m.id === modelId) ??
     models.find((m) => m.default) ??
@@ -311,7 +372,22 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
     setKind(k);
     setModelId("");
     setDuration(null);
+    setFirstFrame("");
+    setLastFrame("");
+    setRefImages([]);
   };
+  const takesFirst = kind === "video" && supports(model, "firstFrame");
+  const takesLast = kind === "video" && supports(model, "firstLast");
+  const maxRefs = supports(model, "references") ? (model?.caps?.maxImages ?? 0) : 0;
+  const refs = useMemo(
+    () => [
+      ...(takesFirst && firstFrame ? [{ role: "first", media: firstFrame }] : []),
+      ...(takesLast && firstFrame && lastFrame ? [{ role: "last", media: lastFrame }] : []),
+      ...refImages.slice(0, maxRefs).map((m) => ({ role: "image", media: m })),
+    ],
+    [takesFirst, takesLast, firstFrame, lastFrame, refImages, maxRefs],
+  );
+  const tags = refImages.slice(0, maxRefs).map((_, i) => `@Image${i + 1}`);
 
   const request = useMemo(
     () => ({
@@ -321,8 +397,15 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
       aspect: kind === "image" || kind === "video" ? aspect : null,
       voice: kind === "voice" && voice ? voice : null,
       start: atPlayhead ? Math.round(playhead * 1000) / 1000 : null,
+      refs,
+      resolution: resolution && model?.caps?.resolutions?.includes(resolution) ? resolution : null,
+      audio: model?.caps?.audioToggle ? audioOn : null,
+      draft: !!model?.caps?.draft && draft,
+      settings: Object.fromEntries(
+        Object.entries(settingValues).filter(([k]) => model?.settings?.some((x) => x.key === k)),
+      ),
     }),
-    [prompt, model, duration, kind, aspect, voice, atPlayhead, playhead],
+    [prompt, model, duration, kind, aspect, voice, atPlayhead, playhead, refs, resolution, audioOn, draft, settingValues],
   );
 
   // Live plan and estimate for the current request (stale answers are ignored by key).
@@ -409,6 +492,15 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
         onChange={(e) => setPrompt(e.target.value)}
         data-testid="gen-prompt"
       />
+      {tags.length > 0 && prompt.endsWith("@") && (
+        <div className="gen-mentions" role="listbox" data-testid="gen-mentions">
+          {tags.map((t) => (
+            <button key={t} className="pill" role="option" aria-selected={false} onClick={() => setPrompt(prompt.slice(0, -1) + t + " ")}>
+              {t}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="gen-grid">
         <label>
           <span>Model</span>
@@ -502,6 +594,105 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
           </label>
         )}
       </div>
+      {(takesFirst || takesLast || maxRefs > 0 || model?.caps?.resolutions?.length || model?.caps?.audioToggle || model?.caps?.draft || model?.settings?.length) && (
+        <div className="gen-grid" data-testid="gen-inputs">
+          {takesFirst && (
+            <label>
+              <span>First frame</span>
+              <select value={firstFrame} onChange={(e) => setFirstFrame(e.target.value)} data-testid="gen-first-frame">
+                <option value="">None</option>
+                {images.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {takesLast && (
+            <label>
+              <span>Last frame</span>
+              <select value={lastFrame} onChange={(e) => setLastFrame(e.target.value)} data-testid="gen-last-frame">
+                <option value="">None</option>
+                {images.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {maxRefs > 0 && (
+            <label>
+              <span>
+                References ({refImages.length}/{maxRefs}) {tags.length > 0 && <span className="muted small">{tags.join(" ")}</span>}
+              </span>
+              <select
+                value=""
+                disabled={refImages.length >= maxRefs}
+                onChange={(e) => e.target.value && setRefImages((r) => [...r, e.target.value])}
+                data-testid="gen-add-ref"
+              >
+                <option value="">Add an image…</option>
+                {images.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {!!model?.caps?.resolutions?.length && (
+            <label>
+              <span>Resolution</span>
+              <select value={resolution || model.caps.resolutions[model.caps.resolutions.length - 1]} onChange={(e) => setResolution(e.target.value)} data-testid="gen-resolution">
+                {model.caps.resolutions.map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {model?.caps?.audioToggle && (
+            <label className="gen-check">
+              <input type="checkbox" checked={audioOn} onChange={(e) => setAudioOn(e.target.checked)} data-testid="gen-audio" /> With sound
+            </label>
+          )}
+          {model?.caps?.draft && (
+            <label className="gen-check">
+              <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} data-testid="gen-draft" /> Draft at{" "}
+              {model.caps.draft.resolution} (enhance it later)
+            </label>
+          )}
+          {model?.settings?.map((st) => (
+            <label key={st.key}>
+              <span>{st.label}</span>
+              {st.type === "select" ? (
+                <select value={text(settingValues[st.key] ?? st.default)} onChange={(e) => setSettingValues((v) => ({ ...v, [st.key]: e.target.value }))}>
+                  {(st.options ?? []).map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
+                </select>
+              ) : st.type === "boolean" ? (
+                <input type="checkbox" checked={Boolean(settingValues[st.key] ?? st.default)} onChange={(e) => setSettingValues((v) => ({ ...v, [st.key]: e.target.checked }))} />
+              ) : (
+                <input
+                  type={st.type === "text" ? "text" : "number"}
+                  min={st.min}
+                  max={st.max}
+                  step={st.type === "integer" ? 1 : 0.1}
+                  value={text(settingValues[st.key] ?? st.default)}
+                  onChange={(e) => setSettingValues((v) => ({ ...v, [st.key]: st.type === "text" ? e.target.value : Number(e.target.value) }))}
+                />
+              )}
+            </label>
+          ))}
+        </div>
+      )}
+      {refs.length > 0 && (
+        <p className="muted small" data-testid="gen-upload-note">
+          References are uploaded to {key?.label ?? "the provider"} with your key.
+        </p>
+      )}
       {kind === "voice" && key?.hasKey && (
         <CloneVoice
           project={project}
@@ -528,6 +719,12 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
           {project.tracks.find((t) => t.id === plan.trackId)?.name ??
             plan.trackId}{" "}
           · billed to your {key?.label ?? "provider"} account
+          {plan.model?.priceAsOf && ` · prices as of ${plan.model.priceAsOf}`}
+        </p>
+      )}
+      {plan?.budget && plan.budget.over.length > 0 && (
+        <p className="key-error small" data-testid="gen-over-budget">
+          Over budget: {plan.budget.over.join("; ")}.
         </p>
       )}
       <div className="xp-actions">
@@ -550,7 +747,7 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
           <h4 className="gen-jobs-title">Jobs</h4>
           <ul className="gen-jobs">
             {jobs.slice(0, 12).map((j) => (
-              <JobRow key={j.id} job={j} />
+              <JobRow key={j.id} job={j} onError={fail} />
             ))}
           </ul>
         </>

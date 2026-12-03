@@ -131,6 +131,7 @@ fn queued_fal_requests_resume_without_a_second_submit() {
         endpoint: "fal-ai/x".into(),
         request_id: Some("r9".into()),
         submitted_at,
+        output: None,
     };
 
     // A fresh job: the queued request is saved on the job.
