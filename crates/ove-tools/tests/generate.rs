@@ -581,3 +581,49 @@ fn a_confirmed_waiting_request_counts_toward_the_session_cap() {
     ove_generate::job::decline(&bundle, "g_declined", 3).unwrap();
     assert_eq!(s.spent_usd(), 7.0);
 }
+
+/// Two requests that each fit the project's budget, but not together, approved by the person at the same moment from
+/// two agent sessions: only one runs; the other waits for the person in the app (security review: the project budget
+/// is checked again under the project's spending lock after the approval).
+#[test]
+fn two_parallel_confirms_cannot_both_pass_the_project_budget() {
+    let f = fixture();
+    let project_id = ove_store::project::Project::open(&f.bundle, ove_store::project::Mode::ReadOnly, clock())
+        .unwrap()
+        .doc()
+        .project
+        .id
+        .clone();
+    // Each image is $0.025; the budget fits one.
+    ove_generate::spend::ledger::set_project_budget(&f.config, &project_id, Some(0.04)).unwrap();
+    let both_asked = Arc::new(std::sync::Barrier::new(2));
+    let results: Vec<Receipt> = std::thread::scope(|scope| {
+        let handles: Vec<_> = ["first (race)", "second (race)"]
+            .into_iter()
+            .map(|prompt| {
+                let (f, barrier) = (&f, both_asked.clone());
+                scope.spawn(move || {
+                    let mut ctx = agent(f, clock());
+                    ctx.runner = Some(worker(f));
+                    // The person approves both cards only once both are shown.
+                    ctx.confirm = Some(Box::new(move |_: &Value| {
+                        barrier.wait();
+                        Ok(true)
+                    }));
+                    let req = json!({"project": "Demo", "prompt": prompt});
+                    let q = call(&mut ctx, "generate_image", req.clone()).unwrap();
+                    assert_eq!(q.json["needsConfirmation"], false, "each fits alone");
+                    let mut c = req;
+                    c["confirm"] = q.json["quoteId"].clone();
+                    call(&mut ctx, "generate_image", c).unwrap()
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let waiting = results.iter().filter(|r| r.json["status"] == "needsConfirmation").count();
+    assert_eq!(waiting, 1, "{:?}", results.iter().map(|r| &r.json).collect::<Vec<_>>());
+    assert_eq!(submitted("(race)"), 1, "only one was sent");
+    assert!(ove_generate::spend::ledger::spent_usd(&f.bundle) <= 0.04 + 1e-9);
+    assert!(!ove_generate::job::jobs_dir(&f.bundle).join("budget.lock").exists(), "the lock is released");
+}

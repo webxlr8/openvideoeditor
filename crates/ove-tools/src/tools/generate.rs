@@ -302,32 +302,7 @@ pub(crate) fn paid(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, req: Request, to
     let check = budget(&session);
     if check.over_budget() {
         // Over a budget: the request waits for the person in the app, whatever the quote says.
-        session.hold(&q.id)?;
-        let awaiting = ove_generate::job::Awaiting { reasons: check.over.clone(), quote_id: Some(q.id.clone()) };
-        let job = save_waiting(ctx, &bundle, kind, &req, &session, awaiting)?;
-        // Confirmed later in the app, it counts toward this session's cap.
-        session.track_waiting(&bundle, &job.id, q.estimate_usd);
-        let _ = ctx.app("generation_waiting", json!({"bundle": bundle, "jobId": job.id}));
-        return Ok(Receipt::new(
-            json!({
-                "jobId": job.id,
-                "status": "needsConfirmation",
-                "needsConfirmation": true,
-                "overBudget": check.over,
-                "estimateUsd": q.estimate_usd,
-                "spent": false,
-                "spentUsd": session.spent_usd(),
-                "capUsd": session.cap_usd(),
-                "projectSpentUsd": check.project_spent_usd,
-                "projectBudgetUsd": check.project_budget_usd,
-                "next": "The person confirms or declines this in the app; nothing runs until then. Follow it with generation_status (wait: true).",
-            }),
-            format!(
-                "needs confirmation: job {} is over budget ({}) and waits for the person in the app; nothing was spent",
-                job.id,
-                check.over.join("; ")
-            ),
-        ));
+        return wait_for_person(ctx, &bundle, kind, &req, &session, &q, &check);
     }
     let mut card = q.card.clone();
     card["quoteId"] = q.id.clone().into();
@@ -336,6 +311,14 @@ pub(crate) fn paid(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, req: Request, to
     card["capUsd"] = session.cap_usd().into();
     if !ctx.ask_spend(&card)? {
         return Err(Fail::new("confirm.declined", "The person declined this spend. Nothing was spent."));
+    }
+    // The person may have taken a while, and another request may have spent meanwhile: the budgets are checked
+    // again under the project's spending lock, held until this request's job is saved.
+    let _lock = ove_generate::spend::ledger::BudgetLock::acquire(&bundle)
+        .map_err(|e| Fail::new("spend.busy", format!("{e}; nothing was spent")))?;
+    let check = budget(&session);
+    if check.over_budget() {
+        return wait_for_person(ctx, &bundle, kind, &req, &session, &q, &check);
     }
     let spent = session.commit(&q.id)?;
     match place_and_start(ctx, &bundle, kind, &req, &session) {
@@ -373,6 +356,45 @@ pub(crate) fn paid(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, req: Request, to
             Err(f)
         }
     }
+}
+
+/// An over-budget request: the quote is used up without spending, a job waits for the person in the app (nothing
+/// placed or sent), and the agent is told so.
+fn wait_for_person(
+    ctx: &mut dyn ToolCtx,
+    bundle: &Path,
+    kind: Kind,
+    req: &Request,
+    session: &Session,
+    q: &crate::session::Quote,
+    check: &ove_generate::spend::ledger::BudgetCheck,
+) -> Result<Receipt, Fail> {
+    session.hold(&q.id)?;
+    let awaiting = ove_generate::job::Awaiting { reasons: check.over.clone(), quote_id: Some(q.id.clone()) };
+    let job = save_waiting(ctx, bundle, kind, req, session, awaiting)?;
+    // Confirmed later in the app, it counts toward this session's cap.
+    session.track_waiting(bundle, &job.id, q.estimate_usd);
+    let _ = ctx.app("generation_waiting", json!({"bundle": bundle, "jobId": job.id}));
+    Ok(Receipt::new(
+        json!({
+            "jobId": job.id,
+            "status": "needsConfirmation",
+            "needsConfirmation": true,
+            "overBudget": check.over,
+            "estimateUsd": q.estimate_usd,
+            "spent": false,
+            "spentUsd": session.spent_usd(),
+            "capUsd": session.cap_usd(),
+            "projectSpentUsd": check.project_spent_usd,
+            "projectBudgetUsd": check.project_budget_usd,
+            "next": "The person confirms or declines this in the app; nothing runs until then. Follow it with generation_status (wait: true).",
+        }),
+        format!(
+            "needs confirmation: job {} is over budget ({}) and waits for the person in the app; nothing was spent",
+            job.id,
+            check.over.join("; ")
+        ),
+    ))
 }
 
 /// Saves a job that waits for the person's confirmation: planned on the current document (its estimate and item id),

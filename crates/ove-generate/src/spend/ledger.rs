@@ -153,6 +153,57 @@ pub fn set_project_budget(config: &Path, project_id: &str, usd: Option<f64>) -> 
     Ok(usd)
 }
 
+/// An exclusive lock on a project's spending, across processes (the app, `ove`, every `ove mcp`): held from the last
+/// budget check until the job that spends is saved, so two requests approved at the same moment cannot both pass a
+/// budget that only one of them fits. A lock file older than [`BudgetLock::STALE_MS`] (its holder died) is taken
+/// over.
+#[derive(Debug)]
+pub struct BudgetLock {
+    path: std::path::PathBuf,
+}
+
+impl BudgetLock {
+    pub const STALE_MS: u128 = 30_000;
+    const WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+    pub fn acquire(bundle: &Path) -> std::io::Result<BudgetLock> {
+        let dir = crate::job::jobs_dir(bundle);
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join("budget.lock");
+        let deadline = std::time::Instant::now() + Self::WAIT;
+        loop {
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(_) => return Ok(BudgetLock { path }),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    let stale = std::fs::metadata(&path)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.elapsed().ok())
+                        .is_some_and(|age| age.as_millis() > Self::STALE_MS);
+                    if stale {
+                        let _ = std::fs::remove_file(&path);
+                        continue;
+                    }
+                    if std::time::Instant::now() >= deadline {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::TimedOut,
+                            "another request holds the project's spending lock",
+                        ));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
+impl Drop for BudgetLock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
 /// A spend checked against the budgets.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
