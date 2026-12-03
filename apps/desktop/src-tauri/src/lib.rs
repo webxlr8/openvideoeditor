@@ -54,6 +54,7 @@ pub mod timeline;
 pub mod timelines;
 pub mod transcript;
 pub mod transport;
+pub mod two_up;
 pub mod versions;
 pub mod viewer;
 pub mod voice_clone;
@@ -264,6 +265,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             versions::version_diff,
             versions::version_restore,
             edits::edit_preview,
+            two_up::two_up,
             edits::add_track,
             edits::rename_track,
             edits::reorder_tracks,

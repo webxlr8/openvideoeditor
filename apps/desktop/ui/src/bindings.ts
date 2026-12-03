@@ -313,6 +313,11 @@ export const commands = {
 	versionRestore: (name: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("version_restore", { name })),
 	/**  Plans an edit verb without applying it (no revision): what a drag would do while it is held. */
 	editPreview: (request: string) => typedError<EditPreview_Serialize, AppError>(__TAURI_INVOKE("edit_preview", { request })),
+	/**
+	 *  Frames for a slip, slide or roll request (the `ove-edit` request JSON the drag would apply), each side at most
+	 *  `width` pixels wide. `seq` numbers the requests of a drag; a lower number than the latest seen answers `stale`.
+	 */
+	twoUp: (request: string, seq: number | null, width: number) => typedError<TwoUpView_Serialize, AppError>(__TAURI_INVOKE("two_up", { request, seq, width })),
 	/**  Adds a track. Video/caption/adjustment/layout tracks go on top, audio tracks at the bottom. */
 	addTrack: (kind: string, name: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("add_track", { kind, name })),
 	renameTrack: (id: string, name: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("rename_track", { id, name })),
@@ -3172,6 +3177,60 @@ export type TurnUsageView_Serialize = {
 	plan: string | null,
 	/**  With `plan`: billed to the API key in this environment variable instead of the plan. */
 	apiKeyEnv: string | null,
+};
+
+/**  One side of the two-up view. */
+export type TwoUpFrame = TwoUpFrame_Serialize | TwoUpFrame_Deserialize;
+
+/**  One side of the two-up view. */
+export type TwoUpFrame_Deserialize = {
+	/**  The item whose frame this is. */
+	item: string,
+	/**  Source time of the frame, seconds. */
+	source: number | null,
+	/**  PNG data URL; absent when the item has no picture to grab. */
+	url?: string | null,
+};
+
+/**  One side of the two-up view. */
+export type TwoUpFrame_Serialize = {
+	/**  The item whose frame this is. */
+	item: string,
+	/**  Source time of the frame, seconds. */
+	source: number | null,
+	/**  PNG data URL; absent when the item has no picture to grab. */
+	url: string | null,
+};
+
+/**  The frames of a planned slip, slide or roll. */
+export type TwoUpView = TwoUpView_Serialize | TwoUpView_Deserialize;
+
+/**  The frames of a planned slip, slide or roll. */
+export type TwoUpView_Deserialize = {
+	/**  The request number it answers. */
+	seq: number | null,
+	/**  A newer request overtook this one: nothing was decoded for it. */
+	stale: boolean,
+	/**  Outgoing side: the slipped item's first frame, or the last frame before the edit point. */
+	left?: TwoUpFrame_Deserialize | null,
+	/**  Incoming side: the slipped item's last frame, or the first frame after the edit point. */
+	right?: TwoUpFrame_Deserialize | null,
+	/**  Time spent in the core for this answer, milliseconds. */
+	ms: number | null,
+};
+
+/**  The frames of a planned slip, slide or roll. */
+export type TwoUpView_Serialize = {
+	/**  The request number it answers. */
+	seq: number | null,
+	/**  A newer request overtook this one: nothing was decoded for it. */
+	stale: boolean,
+	/**  Outgoing side: the slipped item's first frame, or the last frame before the edit point. */
+	left: TwoUpFrame_Serialize | null,
+	/**  Incoming side: the slipped item's last frame, or the first frame after the edit point. */
+	right: TwoUpFrame_Serialize | null,
+	/**  Time spent in the core for this answer, milliseconds. */
+	ms: number | null,
 };
 
 /**  What the UI shows that only it knows: the selection and the viewer mode. */

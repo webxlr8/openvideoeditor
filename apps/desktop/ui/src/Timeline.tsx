@@ -14,6 +14,7 @@ import { MarkerLane } from "./MarkerLane";
 import { ActivityLayer } from "./activity/ActivityLayer";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { useCutPreview } from "./cutPreview";
+import { beginTwoUp, endTwoUp, requestTwoUp } from "./twoUpStore";
 import { resetScrub, scrubAudio } from "./scrubAudio";
 import type { Tool } from "./keys";
 import { t as tr } from "./i18n";
@@ -317,16 +318,22 @@ export function Timeline(props: TimelineProps) {
     onSelect(item);
     const x0 = e.clientX;
     let moved = false;
+    const slipRequest = (ev: PointerEvent) => {
+      const dt = (ev.clientX - x0) / pps;
+      return ev.altKey ? { op: "slide", item: item.id, delta: dt } : { op: "slip", item: item.id, delta: -dt };
+    };
+    beginTwoUp();
     const move = (ev: PointerEvent) => {
       if (Math.abs(ev.clientX - x0) > 3) moved = true;
+      // The viewer shows the frames at the edit points the drag would make (two-up).
+      if (moved) requestTwoUp(slipRequest(ev));
     };
     const up = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      endTwoUp();
       if (!moved) return;
-      const dt = (ev.clientX - x0) / pps;
-      const request = ev.altKey ? { op: "slide", item: item.id, delta: dt } : { op: "slip", item: item.id, delta: -dt };
-      onEdit(commands.editPlan(JSON.stringify(request)));
+      onEdit(commands.editPlan(JSON.stringify(slipRequest(ev))));
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -338,25 +345,32 @@ export function Timeline(props: TimelineProps) {
     onSelect(item);
     const x0 = e.clientX;
     let moved = false;
+    const base = edge === "start" ? (item.start ?? 0) : (item.end ?? 0);
+    // Trim tool: an edit point between two touching clips rolls (both edges move together).
+    const neighbour =
+      tool === "trim"
+        ? items.find((o) => o.trackId === item.trackId && o.id !== item.id && Math.abs((edge === "start" ? (o.end ?? 0) : (o.start ?? 0)) - base) < 1e-6)
+        : undefined;
+    const rollRequest = (n: ItemView_Serialize, to: number, altKey: boolean) => {
+      const [left, right] = edge === "start" ? [n.id, item.id] : [item.id, n.id];
+      return { op: "roll", left, right, to: snapToFrame(to), linked: !altKey };
+    };
+    if (neighbour) beginTwoUp();
     const move = (ev: PointerEvent) => {
       moved = true;
       setDrag({ kind: "trim", id: item.id, edge, dt: (ev.clientX - x0) / pps });
+      // A roll shows the frames either side of the new edit point (two-up).
+      if (neighbour) requestTwoUp(rollRequest(neighbour, base + (ev.clientX - x0) / pps, ev.altKey));
     };
     const up = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       setDrag(null);
+      if (neighbour) endTwoUp();
       if (!moved) return;
-      const base = edge === "start" ? (item.start ?? 0) : (item.end ?? 0);
       const t = snapTime(base + (ev.clientX - x0) / pps, [item.id]);
-      // Trim tool: an edit point between two touching clips rolls (both edges move together).
-      const neighbour =
-        tool === "trim"
-          ? items.find((o) => o.trackId === item.trackId && o.id !== item.id && Math.abs((edge === "start" ? (o.end ?? 0) : (o.start ?? 0)) - base) < 1e-6)
-          : undefined;
       if (neighbour) {
-        const [left, right] = edge === "start" ? [neighbour.id, item.id] : [item.id, neighbour.id];
-        onEdit(commands.editPlan(JSON.stringify({ op: "roll", left, right, to: snapToFrame(t), linked: !ev.altKey })));
+        onEdit(commands.editPlan(JSON.stringify(rollRequest(neighbour, t, ev.altKey))));
         return;
       }
       // Alt trims this side only (a J or L cut).

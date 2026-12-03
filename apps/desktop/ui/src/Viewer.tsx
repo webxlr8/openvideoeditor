@@ -1,4 +1,5 @@
 import { KeySamplerOverlay } from "./KeySampler";
+import { TwoUp } from "./TwoUp";
 import { ViewerOverlay } from "./overlay/ViewerOverlay";
 import "./overlay/overlay.css";
 import { FullscreenControls } from "./overlay/FullscreenControls";
@@ -229,6 +230,7 @@ export function Viewer({
         <GuideLayer guides={guides} presets={presets} width={box.width} height={box.height} />
         {overlay && media && <ViewerOverlay {...overlay} width={box.width} height={box.height} onError={onError} />}
         <KeySamplerOverlay onError={onError} />
+        <TwoUp />
       </div>
       {full && transport && (
         <FullscreenControls

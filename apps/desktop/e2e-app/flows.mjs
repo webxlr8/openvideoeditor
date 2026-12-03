@@ -868,6 +868,94 @@ export const FLOWS = [
   },
 
   {
+    name: "two-up: slip, slide and roll drags show both edit-point frames within 100 ms; release brings the normal view back",
+    async run(ctx) {
+      const { app, media } = ctx;
+      await newProject(app, "Two-up E2E");
+      let view = await importWithButton(ctx, [media.video]);
+      const [clip] = mainClips(view);
+      // Three pieces, so the middle one has neighbours: cut at a third, then at the middle of the second piece.
+      await clickClip(app, clip.id, 1 / 3);
+      await app.click("split");
+      const two = await app.waitFor(async () => {
+        const p = await app.project();
+        return mainClips(p).length === 2 ? p : null;
+      }, "the first cut");
+      await clickClip(app, mainClips(two).sort((a, b) => a.start - b.start)[1].id, 0.5);
+      await app.click("split");
+      await app.waitFor(async () => mainClips(await app.project()).length === 3, "the second cut");
+      view = await app.project();
+      const [, mid, right] = mainClips(view).sort((a, b) => a.start - b.start);
+      await app.click("snap-toggle");
+      await app.keys("t");
+      await app.waitFor(async () => (await (await app.find("timeline")).getAttribute("data-tool")) === "trim", "the trim tool");
+
+      // Holds a drag on `el` (press, then `steps` moves of `dx` pixels with a pause after each), and reads the two-up
+      // view after each move: the latency of the pair on screen, and which items it shows.
+      const held = async (el, dx, steps, alt, from = { x: 0, y: 0 }) => {
+        await app.scrollIntoView(el);
+        const r = await app.rect(el);
+        const x0 = Math.round(r.x + r.width / 2 + from.x);
+        const y0 = Math.round(r.y + r.height / 2 + from.y);
+        let chain = app.driver.actions({ async: true });
+        if (alt) chain = chain.keyDown(Key.ALT);
+        await chain.move({ origin: "viewport", x: x0, y: y0 }).press().perform();
+        const latencies = [];
+        let items = null;
+        let shown = 0;
+        for (let i = 1; i <= steps; i++) {
+          await app.driver.actions({ async: true }).move({ origin: "viewport", x: x0 + dx * i, y: y0, duration: 10 }).perform();
+          const t = await app.waitFor(async () => {
+            const box = await app.driver.findElements(By.css('[data-testid="two-up"]'));
+            if (!box.length) return null;
+            const n = Number(await box[0].getAttribute("data-shown"));
+            return n > shown ? box[0] : null;
+          }, `two-up frames after move ${i}`, 5000, 10);
+          shown = Number(await t.getAttribute("data-shown"));
+          latencies.push(Number(await t.getAttribute("data-latency")));
+          items = [
+            await (await app.find("two-up-left")).getAttribute("data-item"),
+            await (await app.find("two-up-right")).getAttribute("data-item"),
+          ];
+          await sleep(120);
+        }
+        let end = app.driver.actions({ async: true }).release();
+        if (alt) end = end.keyUp(Key.ALT);
+        await end.perform();
+        await app.waitFor(async () => !(await app.exists("two-up")), "the normal view after release");
+        return { latencies, items };
+      };
+      const report = (what, l) => {
+        const s = [...l].sort((a, b) => a - b);
+        const med = s[Math.floor(s.length / 2)];
+        ctx.log(`    ${what}: ${l.length} moves, median ${med.toFixed(1)} ms, max ${s[s.length - 1].toFixed(1)} ms`);
+        ctx.twoUp = { ...(ctx.twoUp ?? {}), [what]: l };
+        assert.ok(s[s.length - 1] <= 100, `${what}: both frames within 100 ms (${l.map((x) => x.toFixed(0)).join(", ")})`);
+      };
+      const clipEl = (id) => app.find(`[data-testid="clip"][data-id="${id}"]`);
+
+      // Slip the middle piece: its new first and last frames.
+      const slip = await held(await clipEl(mid.id), -12, 8, false);
+      assert.deepEqual(slip.items, [mid.id, mid.id], "a slip shows the item's own first and last frames");
+      report("slip", slip.latencies);
+      await app.waitFor(async () => (await app.project()).rev > view.rev, "the slip applied");
+      // Slide it (Alt): the neighbours' frames at its new edges.
+      view = await app.project();
+      const slide = await held(await clipEl(mid.id), 6, 8, true);
+      report("slide", slide.latencies);
+      // Roll the edit point between the middle and the right piece.
+      view = await app.project();
+      await clickClip(app, mid.id, 0.5);
+      const handle = await app.find(`[data-testid="clip"][data-id="${mid.id}"] [data-testid="trim-end"]`);
+      const roll = await held(handle, 6, 8, false);
+      assert.deepEqual(roll.items, [mid.id, right.id], "a roll shows the frames either side of the edit point");
+      report("roll", roll.latencies);
+      await app.click("snap-toggle");
+      await app.keys("v");
+    },
+  },
+
+  {
     name: "inspector: opacity, scale and volume persist after reopening the project",
     async run(ctx) {
       const { app, media } = ctx;
