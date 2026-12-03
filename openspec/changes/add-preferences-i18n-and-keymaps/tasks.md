@@ -11,14 +11,18 @@
 
 ## 2. Localization runtime
 
-- [ ] 2.1 Add the typed `t()` hook with ICU plural and select support and the generated key union; verify `tsc` fails on
+- [x] 2.1 Add the typed `t()` hook with ICU plural and select support and the generated key union; verify `tsc` fails on
       an unknown key and unit tests cover plural rules for en, pl and ar.
-- [ ] 2.2 Load the same locale files in the native shell with `{name}` substitution, and rebuild native menus on
-      language change; verify a native unit test and a check that the menu labels change without restart.
-- [ ] 2.3 Translate errors by code with English fallback; verify a test for a translated code and an untranslated code.
-- [ ] 2.4 Add the "reply in the interface language" hint to assistant requests; verify an agent test with a mock model
+- [x] 2.2a (Windows) Load the same locale files in the native shell with `{name}` substitution, and rebuild the app
+      menu (native on macOS, in-window on Windows) on language change; verify a native unit test and a check that the
+      menu labels change without restart.
+- [ ] 2.2b (macOS) Load the same locale files in the native shell with `{name}` substitution, and rebuild the app
+      menu (native on macOS, in-window on Windows) on language change; verify a native unit test and a check that the
+      menu labels change without restart.
+- [x] 2.3 Translate errors by code with English fallback; verify a test for a translated code and an untranslated code.
+- [x] 2.4 Add the "reply in the interface language" hint to assistant requests; verify an agent test with a mock model
       inspects the request.
-- [ ] 2.5 Document how to add strings and locales in `docs/`; verify the documented commands run in CI.
+- [x] 2.5 Document how to add strings and locales in `docs/`; verify the documented commands run in CI.
 
 ## 3. String check and pseudo-locales
 
@@ -49,7 +53,10 @@
       listed overrides and for refusal of reserved chords.
 - [ ] 6.3 Build Settings → Shortcuts (search, rebind, conflict swap or cancel, reset per action, import and export);
       verify UI tests for conflict, reserved chord, invalid file and a macOS-to-Windows round trip.
-- [ ] 6.4 Generate native menu accelerators and the overlay from the keymap; verify a test that a rebind updates both.
+- [ ] 6.4a (Windows) Generate the app menu accelerators (native on macOS, in-window on Windows) and the overlay from
+      the keymap; verify a test that a rebind updates both.
+- [ ] 6.4b (macOS) Generate the app menu accelerators (native on macOS, in-window on Windows) and the overlay from
+      the keymap; verify a test that a rebind updates both.
 - [ ] 6.5 Match letter keys by physical position on non-Latin layouts; verify a unit test with Cyrillic key events.
 - [ ] 6.6 Document actions and presets in `docs/`; verify the doc list matches the registry in a CI check.
 

@@ -423,6 +423,8 @@ export const commands = {
 	preferencesUpdate: (patch: PreferencesPatch_Deserialize) => typedError<Preferences_Serialize, AppError>(__TAURI_INVOKE("preferences_update", { patch })),
 	/**  Moves the old web-storage values in (once; later calls change nothing). The window deletes its keys after this. */
 	preferencesMigrateWeb: (web: WebStorageValues_Deserialize) => typedError<Preferences_Serialize, AppError>(__TAURI_INVOKE("preferences_migrate_web", { web })),
+	/**  The window reports the keymap's accelerators and the system language; the app menu follows them. */
+	appMenuSync: (accelerators: { [key in string]: string }, systemLanguage: string | null) => typedError<null, AppError>(__TAURI_INVOKE("app_menu_sync", { accelerators, systemLanguage })),
 	/**  "Try the sample": copies the sample project into the library and opens it in the editor. */
 	createSampleProject: () => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("create_sample_project")),
 	/**  Every known model, with what is installed. Speech models saved by earlier versions are recorded on first look. */
@@ -548,6 +550,7 @@ export const events = {
 	generationUpdated: makeEvent<GenerationUpdated, GenerationUpdated>("generation-updated"),
 	localModelInstallProgress: makeEvent<LocalModelInstallProgress_Serialize, LocalModelInstallProgress_Deserialize>("local-model-install-progress"),
 	localModelsChanged: makeEvent<LocalModelsChanged_Serialize, LocalModelsChanged_Deserialize>("local-models-changed"),
+	menuAction: makeEvent<MenuAction, MenuAction>("menu-action"),
 	openPathsRequested: makeEvent<OpenPathsRequested, OpenPathsRequested>("open-paths-requested"),
 	playbackChanged: makeEvent<PlaybackChanged, PlaybackChanged>("playback-changed"),
 	preferencesChanged: makeEvent<PreferencesChanged_Serialize, PreferencesChanged_Deserialize>("preferences-changed"),
@@ -2150,6 +2153,11 @@ export type MentionInput_Serialize = {
 	/**  A range's start and end, seconds. */
 	start: number | null,
 	end: number | null,
+};
+
+/**  The window asks for a keymap action from the app menu. */
+export type MenuAction = {
+	action: string,
 };
 
 /**  One reading as the UI uses it. Times are media seconds; levels are dB. */

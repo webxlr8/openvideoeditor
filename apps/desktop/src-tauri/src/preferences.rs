@@ -400,6 +400,8 @@ pub async fn preferences_migrate_web(app: AppHandle, web: WebStorageValues) -> A
 
 fn on_changed(app: &AppHandle, prefs: &Preferences) {
     let _ = PreferencesChanged(prefs.clone()).emit(app);
+    // Native strings follow the language at once: the app menu is rebuilt, with no restart.
+    crate::app_menu::language_preference_changed(app, &prefs.language);
 }
 
 #[cfg(test)]

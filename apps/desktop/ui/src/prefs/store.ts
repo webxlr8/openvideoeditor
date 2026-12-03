@@ -14,6 +14,9 @@ import type {
   Preferences_Serialize as Preferences,
 } from "../bindings";
 import { commands, events } from "../bridge";
+import { runMenuAction } from "../keymap/actions";
+import { menuAccelerators } from "../keymap/live";
+import { setLanguage } from "../i18n";
 import { fire } from "../notify";
 
 export type { KeymapNotice, Preferences, PreferencesPatch };
@@ -42,6 +45,8 @@ let started: Promise<void> | null = null;
 
 function set(next: Preferences) {
   current = next;
+  // The interface language follows at once (no restart).
+  setLanguage(next.language);
   listeners.forEach((l) => l());
 }
 
@@ -77,6 +82,7 @@ function readOld(key: string): string | null {
 export function initPreferences(): Promise<void> {
   started ??= (async () => {
     await events.preferencesChanged.listen((e) => set(e.payload));
+    await events.menuAction.listen((e) => runMenuAction(e.payload.action));
     const view = await commands.preferencesGet();
     if (view.status === "error") return;
     recovered = view.data.recoveredFrom ?? null;
@@ -96,8 +102,23 @@ export function initPreferences(): Promise<void> {
         }
       }
     }
+    // The native app menu (macOS) follows the keymap and the language; the window knows the system language.
+    syncAppMenu();
+    subscribePreferences(syncAppMenu);
   })();
   return started;
+}
+
+let menuSent = "";
+
+/** Sends the keymap's accelerators and the system language to the native app menu when they changed. */
+function syncAppMenu() {
+  const accelerators = menuAccelerators();
+  const system = typeof navigator !== "undefined" ? (navigator.language ?? null) : null;
+  const key = JSON.stringify([accelerators, system]);
+  if (key === menuSent) return;
+  menuSent = key;
+  fire(commands.appMenuSync(accelerators, system));
 }
 
 /** Changes preferences: here at once, then in the file and in every other window. */
@@ -117,6 +138,7 @@ export function updatePreferences(patch: PreferencesPatch): void {
 /** Tests: back to defaults and not started. */
 export function resetPreferencesForTests(): void {
   started = null;
+  menuSent = "";
   recovered = null;
   set(DEFAULT_PREFERENCES);
 }

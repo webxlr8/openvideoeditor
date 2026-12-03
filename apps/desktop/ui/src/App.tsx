@@ -26,7 +26,7 @@ import {
 import { Home } from "./Home";
 import { fire, logError, runCommand, setErrorSink, unlisten } from "./notify";
 import { initPreferences, takeRecoveredNotice } from "./prefs/store";
-import { t } from "./i18n";
+import { errorText, t, useT } from "./i18n";
 import { Checklist } from "./onboarding/Checklist";
 import type { HelpActions } from "./onboarding/HelpMenu";
 import { useOnboarding } from "./onboarding/useOnboarding";
@@ -97,6 +97,8 @@ function projectNameFrom(text: string): string {
 }
 
 export function App() {
+  // Re-render on a language change (toasts, and whatever reads `t`).
+  useT();
   const [route, setRoute] = useState<"home" | "editor">("home");
   const [project, setProject] = useState<ProjectView_Serialize | null>(null);
   // Edits snap to the open timeline's frame grid.
@@ -699,7 +701,7 @@ export function App() {
             data-testid="toast"
             data-code={t.info ? "info" : t.error.code}
           >
-            {t.error.message}
+            {t.info ? t.error.message : errorText(t.error)}
             <button
               className="icon-btn"
               aria-label="Dismiss"

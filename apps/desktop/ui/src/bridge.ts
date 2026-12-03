@@ -197,6 +197,10 @@ export interface MockControl {
   preferencesRecovered?: string | null;
   /** Whether an onboarding file exists (an older install) when the old web-storage keys are moved in. */
   olderInstall?: boolean;
+  /** What the window last sent the native app menu (macOS menu bar): accelerators and the system language. */
+  appMenu?: { accelerators: Record<string, string>; systemLanguage: string | null };
+  /** Simulates a click on a native app menu item (macOS). */
+  menuClick(action: string): void;
   /** Simulates another window changing preferences: the file changes and `preferencesChanged` goes out. */
   otherWindowPrefs(patch: PreferencesPatch_Deserialize): void;
 }
@@ -863,6 +867,9 @@ function createMock(): {
     localAgents: [],
     onboarding: { ...SETTLED },
     preferences: structuredClone(MOCK_DEFAULT_PREFERENCES),
+    menuClick(action) {
+      emit("menu-action", { action });
+    },
     otherWindowPrefs(patch) {
       control.preferences = applyPatch(control.preferences, patch);
       emit("preferences-changed", structuredClone(control.preferences));
@@ -3812,6 +3819,10 @@ function createMock(): {
       }
       return ok(structuredClone(control.preferences));
     },
+    appMenuSync: (accelerators: Record<string, string>, systemLanguage: string | null) => {
+      control.appMenu = { accelerators: { ...accelerators }, systemLanguage };
+      return ok(null);
+    },
     preferencesMigrateWeb: (web: WebStorageValues_Deserialize) => {
       track("preferencesMigrateWeb");
       control.preferences = migrateWeb(control.preferences, web, !!control.olderInstall);
@@ -3906,6 +3917,7 @@ function createMock(): {
     openPathsRequested: makeEvent("open-paths-requested"),
     playbackChanged: makeEvent("playback-changed"),
     preferencesChanged: makeEvent("preferences-changed"),
+    menuAction: makeEvent("menu-action"),
     projectChanged: makeEvent("project-changed"),
     remoteOpened: makeEvent("remote-opened"),
     generationUpdated: makeEvent("generation-updated"),

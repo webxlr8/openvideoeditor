@@ -11,7 +11,7 @@ is a native JSON file. Requirements: specs/localization, specs/keymaps.
 
 **Goals:**
 - One source of truth for every string, every shortcut and every colour token.
-- Language change without restart, in the UI and in native menus.
+- Language change without restart, in the UI and in the app menu (native on macOS, in-window on Windows).
 - Agent-facing contracts stay byte-identical in every locale.
 
 **Non-Goals:**
@@ -61,8 +61,8 @@ editor. Alternative: mirror everything (time reversed, confusing for editors tra
 `ui/src/keymap/registry.ts` lists each action with id, category, label key and default chord. A chord is
 `{key, code, mod, shift, alt}`; `mod` means Command on macOS and Ctrl on Windows. Presets are override maps on top of
 Default. Matching uses `KeyboardEvent.key` for Latin layouts and `KeyboardEvent.code` when `key` is not a Latin letter,
-so Cyrillic and Greek layouts still trigger letter shortcuts. The shortcut overlay and native menu accelerators are
-both generated from the registry. Alternative: keep menu accelerators hand-written (they drift from the overlay).
+so Cyrillic and Greek layouts still trigger letter shortcuts. The shortcut overlay and the app menu accelerators are
+both generated from the registry (see D12). Alternative: keep menu accelerators hand-written (they drift from the overlay).
 
 ### D9. Presets
 Default, Premiere-style, Resolve-style, Final Cut-style, CapCut-style, with the overrides listed in
@@ -81,6 +81,17 @@ Alternative: per-clip custom colours stored in the document (changes the documen
 Wave 1: es, pt-BR, de, fr, ja, zh-Hans and ar (ar proves right-to-left). The first translation is machine-assisted and
 reviewed by a fluent reviewer per locale before release. Alternative: more locales at once (review capacity is the
 limit).
+
+### D12. The app menu: native on macOS, in-window on Windows
+The app has no native menu bar on Windows; its menus are in the window (`Menu.tsx`, `HelpMenu.tsx`, the clip context
+menu). The menu model is built in Rust (`app_menu.rs`) from the native strings and the keymap's accelerators, which
+the window sends (`app_menu_sync`), and installed as the menu bar on macOS only. It is rebuilt on a language or
+keymap change, with no restart. Only chords with Command become native accelerators: a plain-key accelerator would
+take that key from text fields. Edit items are the system's own, so text fields keep native undo, copy and paste. On
+Windows the in-window menus show translated labels (`t()`) and the keymap's chords (`shortcutOf`), and the "menu
+follows rebind" and "live change" checks run against them. Alternatives: a Win32 menu bar on Windows (changes the
+window's look, and the in-window menus would duplicate it); keymap and strings in Rust only (the registry and ICU
+formatting live in the window, so the native side would need a second copy).
 
 ## Risks / Trade-offs
 
@@ -149,3 +160,25 @@ rename them.
   `onboarding.json` (every install since the welcome shipped has one). A new install sees no notice.
 - Decision: only `ove.shortcuts` and `ove.crashReports` move (D1). Per-window conveniences (chat panel open, reasoning
   open, speaker tint, overlay guides) stay in web storage.
+
+### Group 2: localization runtime, English only (2026-12-03, Windows 11)
+
+- Runtime: `intl-messageformat` 12.1.5 (BSD-3-Clause; JS licence gate: `licences ok: 235 packages (8 runtime)`).
+  `locales/en.json` is the only shipped catalog; translated locales wait for reviewers (group 5).
+- `ui/src/i18n/i18n.test.tsx`: 8 passed: English plural and placeholders; Polish forms for 1, 2, 5, 22, 25 and 1.5;
+  Arabic forms for 0, 1, 2, 3, 11 and 100 (fixture catalogs); fallback to English, never the key; an unknown key is a
+  type error (`@ts-expect-error`, so `tsc` fails if it ever type-checks); "Same as system" resolution; errors by code
+  (a translated code, and an untranslated code shown in English with the code); the in-window Help menu relabels at
+  once when the language preference changes.
+- Native (`cargo test -p ove-desktop --lib -- i18n app_menu`): 9 passed: English parses, `{name}` substitution,
+  English fallback, language resolution, native keys use no plural or select forms, the menu model has the English
+  labels and the keymap accelerators (Command chords only), a rebind changes the next build, and a language change
+  relabels the model without a restart (German fixture).
+- The macOS menu bar install (`app_menu::install`) is compiled only on macOS and was not built or run here: 2.2b.
+- Assistant hint (`ove-agent` test `the_request_asks_for_the_interface_language`, mock Messages API): with
+  `reply_language: French` the request ends its system blocks with "The person's interface language is French. Reply
+  in French unless the person asks for another language."; the fixed prompt and the tools are byte-identical to the
+  English request. English sends no hint. The desktop passes the resolved interface language; local agents (Claude
+  Code, Codex) get no hint yet.
+- Docs: `docs/i18n.md`. CI runs `pnpm run i18n:keys --check`, `pnpm run typecheck` and `pnpm run test` (UI step of
+  `.github/workflows/ci.yml`) and the workspace Rust tests.

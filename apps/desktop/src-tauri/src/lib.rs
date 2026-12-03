@@ -3,6 +3,7 @@
 
 pub mod activity;
 pub mod agents;
+pub mod app_menu;
 pub mod assistant;
 pub mod audio_intel;
 pub mod background;
@@ -22,6 +23,7 @@ pub mod feedback;
 pub mod fx;
 pub mod generation;
 pub mod history;
+pub mod i18n;
 pub mod interchange;
 pub mod keyframes;
 pub mod local_agent;
@@ -309,6 +311,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             preferences::preferences_get,
             preferences::preferences_update,
             preferences::preferences_migrate_web,
+            // The app menu: native on macOS, built from the keymap and the native strings.
+            app_menu::app_menu_sync,
             sample::create_sample_project,
             // Settings → Storage: local machine-learning models (add-model-runtime).
             models::local_models,
@@ -370,6 +374,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             models::LocalModelInstallProgress,
             background::TasksChanged,
             preferences::PreferencesChanged,
+            app_menu::MenuAction,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
@@ -642,6 +647,7 @@ pub fn run() -> ExitCode {
             route_paths(app, paths);
         }))
         .plugin(tauri_plugin_dialog::init())
+        .on_menu_event(|app, event| app_menu::on_menu_event(app, event.id().as_ref()))
         // Every command's panic is contained (see `worker`).
         .invoke_handler(worker::contain_handler(builder.invoke_handler()))
         .register_uri_scheme_protocol("ove-frame", |ctx, _request| {
@@ -732,7 +738,16 @@ pub fn run() -> ExitCode {
             compositing::init(&handle);
             app.manage(generation::Generation::default());
             app.manage(onboarding::Onboarding::new(app.path().app_config_dir().ok()));
-            app.manage(preferences::PreferencesStore::new(app.path().app_config_dir().ok()));
+            let prefs = preferences::PreferencesStore::new(app.path().app_config_dir().ok());
+            let language = i18n::NativeLanguage::default();
+            language.set(Some(&prefs.get().language), None);
+            app.manage(prefs);
+            let menu = app_menu::AppMenu::default();
+            // macOS gets its menu bar before the window loads; the window then sends the keymap's accelerators.
+            #[cfg(target_os = "macos")]
+            menu.rebuild(&handle, &language);
+            app.manage(menu);
+            app.manage(language);
             app.manage(local_agent::LocalAgents::default());
             local_agent::start_reaper(&handle);
 
