@@ -1728,17 +1728,18 @@ export const FLOWS = [
         child.kill();
         return replies.find((r) => r.id === 2).result.tools.map((t) => t.name);
       };
+      // From the editor's chat header, so the terminal opens in this project's folder (Settings is on Home, where no
+      // project is open, and opens it in the library).
       const view = await newProject(app, "Terminal E2E");
-      await app.click("go-home");
-      await app.click("nav-settings");
-      await app.click("set-agents");
+      if (!(await app.exists("chat"))) await app.click("toggle-chat");
       const started = [];
       try {
         for (const id of agents) {
           // Claude gets `--mcp-config <file>`; Codex gets `-c mcp_servers.openvideoeditor.…` overrides.
           const needle = id === "claude" ? "claude-mcp.json" : "mcp_servers.openvideoeditor.command";
           const before = new Set(processes(needle).map((p) => p.pid));
-          await app.click(`agent-terminal-${id}`);
+          await app.click("chat-terminal-button");
+          await app.click(`chat-terminal-item-${id}`);
           const mine = await app.waitFor(async () => {
             const now = processes(needle).filter((p) => !before.has(p.pid));
             return now.length > 0 ? now : null;

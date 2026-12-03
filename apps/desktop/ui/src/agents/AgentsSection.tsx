@@ -18,7 +18,7 @@ function outcomeText(name: string, r: AgentConnect): string {
 }
 
 /** Agents the app can start in a terminal with its editing tools for that session (checked against real installs). */
-const TERMINAL_AGENTS = ["claude", "codex"];
+export const TERMINAL_AGENTS = ["claude", "codex"];
 
 export function AgentsSection({
   onError,
@@ -76,7 +76,7 @@ export function AgentsSection({
                   <button
                     className="btn"
                     data-testid={`agent-terminal-${a.id}`}
-                    title={`Start ${a.name} in a terminal on the open project, with the app's editing tools for that session`}
+                    title={`Start ${a.name} in a terminal in the open project's folder (your library when none is open), with the app's editing tools for that session`}
                     onClick={() => runCommand(commands.openAgentTerminal(a.id), undefined, onError)}
                   >
                     Open in a terminal

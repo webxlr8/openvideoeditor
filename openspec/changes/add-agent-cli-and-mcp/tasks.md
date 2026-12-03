@@ -22,4 +22,8 @@
 - [x] 3.2 `ove skills install` (Claude Code / Codex skills folders) and the agents guide (`ove docs agents`).
 - [x] 3.3 Ship `ove` as an installer sidecar (tools/package.sh).
 - [x] 3.4 "Install command line tool" in Settings (symlink into PATH on macOS; PATH entry on Windows) — change 13. Settings adds `ove` to the user's PATH on Windows (registry, then a settings-changed broadcast) and shows the one command on macOS; ported from phase2.
-- [ ] 3.5 Launch Claude Code / Codex from the app in the project folder with the skill and MCP preconfigured — change 9.
+- [x] 3.5a (Windows) Launch Claude Code / Codex from the app in the project folder with the skill and MCP preconfigured —
+      change 9. Ported from phase2 (83fe482): the editor's chat header ("Terminal") and Settings → Agents start the
+      installed Claude or Codex in Windows Terminal; results in design.md (Results, task 3.5).
+- [ ] 3.5b (macOS) Launch Claude Code / Codex from the app in the project folder with the skill and MCP preconfigured —
+      change 9.

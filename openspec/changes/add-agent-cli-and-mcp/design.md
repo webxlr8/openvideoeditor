@@ -39,3 +39,34 @@ percentile), and a 4× oversampled true-peak estimate. Verified against FFmpeg's
 
 Commands that read media need FFmpeg; they are behind the `media` feature (`export` is kept as an alias). Builds
 without it refuse those commands with `media.unavailable`; installers build the CLI with it.
+
+## Results
+
+### Agent in a terminal (task 3.5a, Windows 11 x64, 2026-12-03)
+
+Ported from the phase2 branch (83fe482) onto the Agents section and the onboarding Connect code. The command
+`open_agent_terminal` starts Windows Terminal (`wt -d <folder> <agent> <args>`, or a console window without it) in the
+open project's folder, or in the library when no project is open. Settings is on Home, where no project is open, so
+the editor's chat header has a "Terminal" menu for the installed Claude and Codex; Settings → Agents and the chat's
+assistants card keep their "Open in a terminal" button. No new setting. The editing guide is installed into the
+agent's skills folder first. The app's MCP server is given for that session only:
+
+- Claude: `--mcp-config <app local data>/agent-terminal/claude-mcp.json`.
+- Codex: `-c mcp_servers.openvideoeditor.command='''…'''` and `-c mcp_servers.openvideoeditor.args=[…]` (TOML
+  literal strings).
+
+No argument holds a double quote, because Windows Terminal re-parses its command line and drops them
+(`ove-agents` unit test `terminal_start_gives_the_session_the_server_without_changing_the_agent`).
+
+App e2e flow "agent terminal" (debug build, Claude Code 2.1.332, codex-cli 0.101.0), passed:
+
+| Check | Result |
+| --- | --- |
+| Chat header → Terminal → Claude | `claude.exe --mcp-config …\agent-terminal\claude-mcp.json` starts; the file names `ove --library <the app's library> mcp` |
+| That server, started as Claude starts it | answers `initialize`; `tools/list` gives 104 tools, `print_timeline` and `apply_timeline` among them |
+| Chat header → Terminal → Codex | `codex.exe -c mcp_servers.openvideoeditor.command='''…\ove.exe''' -c mcp_servers.openvideoeditor.args=[…]` starts |
+| `codex <the same overrides> mcp list` | lists `openvideoeditor`, enabled, for that run only |
+| Folder | the app logs `agent started in a terminal` with the project's bundle folder for both agents |
+
+The macOS half (Terminal.app through `osascript`) is task 3.5b.
+

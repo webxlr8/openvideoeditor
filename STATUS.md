@@ -61,12 +61,12 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **391 done**, **217 open**.
+Tasks across all changes: **392 done**, **217 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
 | 🟡 | Agent chat context and activity | `add-agent-chat-context-and-activity` | 10 | 2 |
-| 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 9 | 2 |
+| 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 10 | 2 |
 | 🟡 | Agent skills and connectors | `add-agent-skills-and-connectors` | 14 | 4 |
 | 🟡 | AI generation | `add-ai-generation` | 5 | 1 |
 | 🟡 | Audio intelligence | `add-audio-intelligence` | 17 | 5 |
@@ -114,7 +114,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Agent CLI and MCP (`add-agent-cli-and-mcp`)
 
 - [ ] 1.3 Verify the link on macOS and Windows builds (endpoint file permissions on Windows: library ACL).
-- [ ] 3.5 Launch Claude Code / Codex from the app in the project folder with the skill and MCP preconfigured — change 9.
+- [ ] 3.5b (macOS) Launch Claude Code / Codex from the app in the project folder with the skill and MCP preconfigured — change 9.
 
 #### Agent skills and connectors (`add-agent-skills-and-connectors`)
 
