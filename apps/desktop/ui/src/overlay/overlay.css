@@ -29,7 +29,7 @@
 }
 
 .viewer-overlay .overlay-handle {
-  fill: #fff;
+  fill: var(--text-13);
   stroke: var(--accent);
   stroke-width: 1.5;
   pointer-events: all;
@@ -37,11 +37,11 @@
 
 .viewer-overlay .overlay-crop {
   fill: var(--accent);
-  stroke: #fff;
+  stroke: var(--text-13);
 }
 
 .viewer-overlay .overlay-snap {
-  stroke: #ff4fa3;
+  stroke: var(--state-danger-7);
   stroke-width: 1;
 }
 
@@ -117,7 +117,7 @@
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: #000;
+  background: var(--surface-1);
 }
 .fullscreen-controls {
   position: absolute;
@@ -152,6 +152,6 @@
 }
 
 .viewer-overlay .overlay-tilt {
-  fill: #ffd84a;
+  fill: var(--state-warn-8);
   stroke: var(--accent);
 }

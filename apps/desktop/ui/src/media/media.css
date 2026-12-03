@@ -23,7 +23,7 @@
 }
 
 .ms-chip {
-  border: 1px solid var(--border, #333);
+  border: 1px solid var(--border, var(--surface-13));
   background: transparent;
   color: inherit;
   border-radius: 999px;
@@ -37,7 +37,7 @@
 
 .ms-chip.on {
   background: var(--accent-soft, rgba(90, 140, 255, 0.18));
-  border-color: var(--accent, #5a8cff);
+  border-color: var(--accent, var(--accent-5));
 }
 
 .ms-pill {
@@ -46,19 +46,19 @@
   border-radius: 999px;
   padding: 2px 9px;
   font-size: 11px;
-  background: var(--surface-2, #2a2a2e);
-  color: var(--muted, #aaa);
+  background: var(--surface-11);
+  color: var(--muted, var(--text-3));
   cursor: pointer;
 }
 
 .ms-pill.busy {
-  color: var(--accent, #5a8cff);
+  color: var(--accent, var(--accent-5));
 }
 
 .ms-install {
   margin: 0 12px 10px;
   padding: 10px;
-  border: 1px solid var(--border, #333);
+  border: 1px solid var(--border, var(--surface-13));
   border-radius: 8px;
   font-size: 12px;
 }
@@ -78,7 +78,7 @@
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--muted, #aaa);
+  color: var(--muted, var(--text-3));
   margin: 10px 0 6px;
 }
 
@@ -101,7 +101,7 @@
 }
 
 .ms-hit:hover {
-  background: var(--surface-2, #2a2a2e);
+  background: var(--surface-11);
 }
 
 .ms-hit-text {
@@ -127,7 +127,7 @@
   height: 36px;
   flex: none;
   border-radius: 4px;
-  background-color: #000;
+  background-color: var(--surface-1);
   background-repeat: no-repeat;
   object-fit: cover;
   display: inline-flex;
@@ -186,12 +186,12 @@
   border: 2px solid transparent;
   border-radius: 6px;
   overflow: hidden;
-  background: #0b0b0c;
+  background: var(--bg-0);
   aspect-ratio: 16 / 10;
   cursor: pointer;
 }
 .stock-tile.picked {
-  border-color: #7ad1ff;
+  border-color: var(--accent-8);
 }
 .stock-tile img {
   width: 100%;
@@ -206,7 +206,7 @@
   padding: 1px 4px;
   border-radius: 3px;
   background: rgba(0, 0, 0, 0.6);
-  color: #fff;
+  color: var(--text-13);
 }
 .stock-dur {
   top: 3px;

@@ -25,7 +25,7 @@
   text-transform: capitalize;
 }
 .feedback-tag.sev-high {
-  color: var(--danger, #d9534f);
+  color: var(--danger, var(--state-danger-4));
 }
 .feedback-draft-actions {
   display: flex;
