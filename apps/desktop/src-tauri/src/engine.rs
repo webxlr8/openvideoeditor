@@ -830,6 +830,7 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
                 path = %d.decode_path,
                 "playback stopped"
             );
+            log_stages();
         }
         if last_sent.as_ref() != Some(&snap) {
             *relock(&shared.state) = snap.clone();
@@ -837,6 +838,25 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
             last_sent = Some(snap);
         }
     }
+}
+
+/// Logs the stage timings since the last call and starts counting again (only with `OVE_STAGE_TIMINGS=1`).
+fn log_stages() {
+    use ove_render::stages;
+    if !stages::enabled() {
+        return;
+    }
+    for (stage, s) in stages::snapshot() {
+        tracing::info!(
+            stage = stage.name(),
+            calls = s.count,
+            mean_ms = format!("{:.2}", s.mean_ms()),
+            median_ms = format!("{:.2}", s.median_ms),
+            p95_ms = format!("{:.2}", s.p95_ms),
+            "stage timing"
+        );
+    }
+    stages::reset();
 }
 
 /// How long a play request waits for a resumed preview to render ahead before it plays anyway.

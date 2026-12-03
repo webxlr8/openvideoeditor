@@ -3068,6 +3068,56 @@ export const FLOWS = [
   },
 
   {
+    // add-gpu-compositor-and-scopes, Results "Preview and export performance": the timeline preview of a 4K clip,
+    // parked after 10 s idle (decoders closed), plays again without dropping frames from 1 s after the resume.
+    name: "idle park resume: a 4K timeline preview parked after 10 s idle plays without drops from 1 s after resume",
+    timeoutMs: 10 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const ffmpeg = process.env.OVE_FIXTURE_FFMPEG || which("ffmpeg");
+      assert.ok(ffmpeg, "a full ffmpeg is needed to make the 4K clip: set OVE_FIXTURE_FFMPEG");
+      const dir = path.join(ctx.work, "idle-park");
+      fs.mkdirSync(dir, { recursive: true });
+      // 4K60 with a 2 s keyframe interval, as cameras record; the timeline plays it at 30 fps.
+      const clip = path.join(dir, "UHD 4K60.mp4");
+      if (!fs.existsSync(clip)) {
+        execFileSync(ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=3840x2160:r=60", "-t", "24", "-c:v", "libx264", "-preset", "veryfast", "-g", "120", "-pix_fmt", "yuv420p", clip]);
+      }
+      await newProject(app, "Idle park E2E");
+      const view = await importWithButton(ctx, [clip]);
+      assert.ok(view.items.some((i) => i.kind === "video"), "the clip is on the timeline");
+      const rounds = [];
+      for (const at of [2, 8, 14]) {
+        await app.invoke("transport", { command: { kind: "seekFrame", frame: at * 30 } });
+        // Left alone past the park timeout (10 s); the log says when it parked.
+        const parkedBefore = logRecords(app.info.logDir).filter((r) => /timeline preview parked/.test(r)).length;
+        await app.waitFor(
+          async () => (logRecords(app.info.logDir).filter((r) => /timeline preview parked/.test(r)).length > parkedBefore ? true : null),
+          "the idle preview to park",
+          30000,
+          500,
+        );
+        const d0 = await app.invoke("diagnostics");
+        await app.click("play");
+        await sleep(1000);
+        const d1 = await app.invoke("diagnostics");
+        await sleep(6000);
+        const d2 = await app.invoke("diagnostics");
+        await app.invoke("transport", { command: { kind: "pause" } });
+        const first = d1.droppedFrames - d0.droppedFrames;
+        const after = d2.droppedFrames - d1.droppedFrames;
+        const shown = d2.viewer.presentedFrames - d1.viewer.presentedFrames;
+        rounds.push({ at, first, after, shown, av: d2.avOffsetMs });
+        ctx.log(`    resume at ${at} s: dropped ${first} in the first second, ${after} from 1 s to 7 s (${shown} presented); A/V offset ${d2.avOffsetMs ?? "?"} ms; ${d2.decodePath}`);
+      }
+      const resumes = logRecords(app.info.logDir).filter((r) => /resumed: (first frame|playing)/.test(r));
+      for (const r of resumes.slice(-6)) ctx.log(`    ${r.replace(/^.*?(timeline preview resumed)/, "$1").slice(0, 120)}`);
+      assert.deepEqual(rounds.filter((r) => r.after !== 0), [], "no frame dropped from 1 s after a resume");
+      assert.ok(rounds.every((r) => r.shown >= 170), `about 30 frames a second presented: ${JSON.stringify(rounds)}`);
+    },
+  },
+
+  {
     // add-markers-keyframe-lanes-and-versions 5.1a (Windows).
     name: "markers, lanes, versions: an MCP agent's marker review round trip, keyframe lane edits, a version saved and restored, agent-only undo; one undo step each",
     timeoutMs: 10 * 60 * 1000,

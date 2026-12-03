@@ -675,6 +675,11 @@ pub fn run() -> ExitCode {
             if let Some(g) = guard {
                 app.manage(Mutex::new(g));
             }
+            // Per-stage timings of preview and export (decode, scale, upload, composite, readback, present, …), logged
+            // when playback stops: for performance checks of a built app.
+            if std::env::var_os("OVE_STAGE_TIMINGS").is_some() {
+                ove_render::stages::enable(true);
+            }
 
             let (viewer_tx, viewer_rx) = std::sync::mpsc::channel();
             let stream = Arc::new(viewer::stream::StreamSink::default());
