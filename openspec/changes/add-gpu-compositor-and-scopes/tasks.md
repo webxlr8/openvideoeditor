@@ -44,7 +44,8 @@
 - [ ] 4.4a (Windows) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s
       for the four-layer project on the reference machines and record numbers in Results.
       Status (open): needs the Windows reference laptop (Intel Iris Xe). On the worker PC (RTX 4070, a proxy) the gate
-      now passes: 0 of 1,811 frames dropped over 61 s in the built app (design.md Results, "Preview and export
+      now passes: 0 of 1,811 frames dropped over 61 s in the built app (e2e), 0 of 1,804 in each of two 60 s runs of
+      the release build, whole frame 11.2-11.4 ms median and 20.7-20.9 ms p95 (design.md Results, "Preview and export
       performance").
 - [ ] 4.4b (macOS) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s
       for the four-layer project on the reference machines and record numbers in Results.
@@ -79,8 +80,8 @@
       green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers in design.md Results.
 - [ ] 7.2a (Windows) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the
       CPU and GPU files match within the parity tolerance.
-      Status (open): needs the reference machines. On the worker PC (a proxy) the release build exports 10 s at 2160
-      lines in 6.05 s on the GPU (1.65× realtime) and 99 s on the CPU, SSIM 0.9966 between the files (design.md Results,
-      "Preview and export performance").
+      Status (open): needs the reference machines. On the worker PC (a proxy) the release `ove export` takes 5.81-6.26 s
+      for 10 s at 2160 lines on the GPU (1.60-1.72× realtime) and 124 s on the CPU, SSIM 0.99595 between the files
+      (design.md Results, "Preview and export performance").
 - [ ] 7.2b (macOS) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the
       CPU and GPU files match within the parity tolerance.
