@@ -1858,14 +1858,20 @@ export const FLOWS = [
       }
       await app.click("set-shortcuts");
       await app.click("bind-split");
-      await app.waitFor(async () => (await app.text("bind-split")) === "Press a key…", "key capture");
+      await app.waitFor(async () => (await app.text("bind-split")) === "Press a shortcut…", "key capture");
+      await app.keys("g");
+      await app.waitFor(async () => (await app.text("bind-split")).toLowerCase() === "g", "split bound to G");
+      // A chord another action uses asks first: X marks the clip.
+      await app.click("bind-split");
       await app.keys("x");
-      await app.waitFor(async () => (await app.text("bind-split")).toLowerCase() === "x", "split bound to X");
-      // Away and back: still X (stored with the app's web data; the restart flow checks it after a relaunch).
+      await app.find("keymap-conflict");
+      await app.click("keymap-cancel");
+      assert.equal((await app.text("bind-split")).toLowerCase(), "g", "Cancel changes nothing");
+      // Away and back: still G (kept in preferences.json; the restart flow checks it after a relaunch).
       await app.click("nav-home");
       await app.click("nav-settings");
       await app.click("set-shortcuts");
-      assert.equal((await app.text("bind-split")).toLowerCase(), "x");
+      assert.equal((await app.text("bind-split")).toLowerCase(), "g");
 
       // Every service's key is on the API keys page; the assistant's key test runs there.
       await app.click("set-keys");
@@ -1938,16 +1944,14 @@ export const FLOWS = [
       const after = shape(await openFromHome(app, "Reopen E2E"));
       assert.deepEqual(after.items, before.items, "items survive a restart");
       assert.equal((await detail(app, clip.id)).opacity, 0.25);
-      if (ctx.rebound && WINDOWS) {
-        // Shortcuts are kept in the web profile, and msedgedriver gives every launch a new, empty one.
-        ctx.log("    not checked on Windows: the rebound shortcut after a restart (the driver starts each launch with a new web profile)");
-      } else if (ctx.rebound) {
+      if (ctx.rebound) {
+        // Shortcuts are kept in preferences.json, not in the web profile (msedgedriver gives every launch a new one).
         await goHome(app);
         await app.click("nav-settings");
         await app.click("set-shortcuts");
-        assert.equal((await app.text("bind-split")).toLowerCase(), "x", "the rebound shortcut survives a restart");
+        assert.equal((await app.text("bind-split")).toLowerCase(), "g", "the rebound shortcut survives a restart");
         await app.click("bind-reset-all");
-        await app.waitFor(async () => (await app.text("bind-split")).toLowerCase() === "s", "defaults restored");
+        await app.waitFor(async () => (await app.text("bind-split")).toLowerCase() === "b", "defaults restored");
       }
     },
   },

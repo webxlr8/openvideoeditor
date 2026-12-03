@@ -216,6 +216,12 @@ pub fn migrate(prefs: &mut Preferences, web: &WebStorageValues, older_install: b
     true
 }
 
+/// The folder of `preferences.json`: `OVE_CONFIG_DIR` when set (the end-to-end suite keeps the person's profile out
+/// of a run, as for the settings the app and `ove` share), else the app configuration folder.
+pub fn config_dir(app_config_dir: Option<PathBuf>) -> Option<PathBuf> {
+    std::env::var_os("OVE_CONFIG_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).or(app_config_dir)
+}
+
 /// What reading the file found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Loaded {
@@ -394,6 +400,64 @@ pub async fn preferences_migrate_web(app: AppHandle, web: WebStorageValues) -> A
             on_changed(&app, &prefs);
         }
         Ok(prefs)
+    })
+    .await
+}
+
+/// Keymap files are small; anything larger is not one.
+const KEYMAP_FILE_MAX: u64 = 256 * 1024;
+
+/// Saves a keymap file the window wrote (Settings → Shortcuts → Export keymap). `None`: the person cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn keymap_file_save(app: AppHandle, text: String) -> AppResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    worker::blocking("keymap_file_save", move || {
+        let name = "keymap.ove-keymap.json";
+        let picked = match crate::scripted_dialogs::save(name) {
+            Some(scripted) => scripted,
+            None => app
+                .dialog()
+                .file()
+                .add_filter("Keymap", &["json"])
+                .set_file_name(name)
+                .blocking_save_file()
+                .and_then(|p| p.into_path().ok()),
+        };
+        let Some(path) = picked else { return Ok(None) };
+        std::fs::write(&path, text).map_err(|e| {
+            crate::error::AppError::new(crate::error::ErrorCode::Io, format!("Could not save the keymap: {e}"))
+        })?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+}
+
+/// Reads a keymap file the person picks (Settings → Shortcuts → Import keymap); the window checks its contents.
+/// `None`: the person cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn keymap_file_open(app: AppHandle) -> AppResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    worker::blocking("keymap_file_open", move || {
+        let picked = match crate::scripted_dialogs::open() {
+            Some(paths) => paths.into_iter().next(),
+            None => app
+                .dialog()
+                .file()
+                .add_filter("Keymap", &["json"])
+                .blocking_pick_file()
+                .and_then(|p| p.into_path().ok()),
+        };
+        let Some(path) = picked else { return Ok(None) };
+        let io = |e: std::io::Error| {
+            crate::error::AppError::new(crate::error::ErrorCode::Io, format!("Could not read the keymap: {e}"))
+        };
+        if std::fs::metadata(&path).map_err(io)?.len() > KEYMAP_FILE_MAX {
+            // Too large to be a keymap: the window reports "not a keymap".
+            return Ok(Some(String::new()));
+        }
+        Ok(Some(std::fs::read_to_string(&path).unwrap_or_default()))
     })
     .await
 }

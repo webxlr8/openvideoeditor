@@ -18,6 +18,7 @@ import { resetScrub, scrubAudio } from "./scrubAudio";
 import type { Tool } from "./keys";
 import { t as tr } from "./i18n";
 import { shortcutOf } from "./keymap/live";
+import { useActionRequest } from "./keymap/actions";
 
 export const HEADER_W = 188;
 const ROW_H = 41;
@@ -93,6 +94,10 @@ export function Timeline(props: TimelineProps) {
     for (const i of project?.items ?? []) if (i.keyframes?.length) byTrack.set(i.trackId, [...(byTrack.get(i.trackId) ?? []), i]);
     return new Map([...byTrack].map(([t, list]) => [t, laneProperties(list)]));
   }, [project?.items]);
+  // Toggle Keyframe Lanes (U by default): every track with keyframes opens, or all close.
+  useActionRequest("toggleKeyframeLanes", () =>
+    setExpanded((open) => (open.length ? [] : [...lanesByTrack.keys()])),
+  );
   const [syncNote, setSyncNote] = useState<string | null>(null);
   // Snap to beats: beat and downbeat times of the music items, fetched while the option is on.
   const [snapBeats, setSnapBeats] = useState(false);

@@ -125,8 +125,8 @@ rename them.
 
 ### Preferences store
 
-- File: `preferences.json` in the app configuration folder (`app_config_dir`), next to `onboarding.json`. Native owner:
-  `apps/desktop/src-tauri/src/preferences.rs`.
+- File: `preferences.json` in the app configuration folder (`app_config_dir`), next to `onboarding.json`, or in
+  `OVE_CONFIG_DIR` when that is set (the end-to-end suite). Native owner: `apps/desktop/src-tauri/src/preferences.rs`.
 - Shape (`Preferences`, camelCase JSON, every field optional on read): `version` (1), `language` (a tag or `"system"`),
   `notifications`, `crashReports`, `keymap` (`{ preset, overrides: { actionId: Chord | null } }`), `keymapNotice`
   (`notNeeded` / `pending` / `done`), `clipColors` (`{ kind: "#rrggbb" }`), `clipPalette` (`default` / `colorblind`),
@@ -145,6 +145,35 @@ rename them.
   replaces it), `takeRecoveredNotice()`.
 - Writes are atomic (a temporary file unique per process and write, then a rename) and serialised by one lock. A file
   that does not parse is renamed to `preferences.invalid-<seconds>.json`.
+
+### Keymap
+
+- Registry: `ui/src/keymap/registry.ts`, `ACTIONS: ActionDef[]` (`id`, `category`, `label` key, Default `chord`,
+  optional `aliases`, `reference` for the 27 spec actions). A chord is `{ key, code?, mod?, shift?, alt? }`; `mod` is
+  Command on macOS and Ctrl on Windows. Add an action here, give it a label in `locales/en.json`, map it in
+  `actionFromId` (`ui/src/keys.ts`), handle it, and add its row to `docs/keymaps.md` (a test compares the two).
+- Pure functions (`ui/src/keymap/keymap.ts`): `PRESETS`, `presetChords(preset, platform)`,
+  `effectiveChords(prefs, platform)`, `matches(event, chord)`, `actionFor(event, chords)`, `chordFromEvent(event)`,
+  `chordLabel(chord, platform)`, `accelerator(chord)` (native menu syntax, Command chords only),
+  `reservedReason(chord, platform)`, `rebind(prefs, id, chord, { swap })` (`ok`, `conflict` naming the other action,
+  or `reserved` with a reason key), `resetAction`, `choosePreset(prefs, preset, reset)`, `keepOldKeys`,
+  `exportKeymap(prefs)` and `importKeymap(text, platform)` (format `openvideoeditor-keymap`, version 1).
+- Live keymap (`ui/src/keymap/live.ts`): `currentChords()`, `chordOf(id)`, `shortcutOf(id)` (label for menus),
+  `useKeymap()` (hook), `menuAccelerators()`, `rebindAction(id, chord, { swap })`, `setKeymap(prefs)`,
+  `keymapPatch(prefs)`.
+- Running actions without a key press (`ui/src/keymap/actions.ts`): `runMenuAction(id)` and `onMenuAction(cb)` (the
+  app menu and in-window menus); `requestAction(id)` and the hook `useActionRequest(id, cb)` for actions one component
+  owns (full screen, focus chat, remove silences, keyframe lanes, search projects), which run now or when the owner
+  mounts. Workspace modes add their layout actions the same way: a registry entry, an `actionFromId` case and a
+  `useActionRequest` in the component that owns the state.
+- Key events: `keyToAction(event)` (`ui/src/keys.ts`) is the only entry; it returns a `KeyAction` for the keymap's
+  chord, then for the fixed keys.
+- Native app menu (`app_menu.rs`): `app_menu_sync(accelerators, systemLanguage)` from the window; `MenuAction { action }`
+  event to the window; `build_model(strings, accelerators, app_name)` for tests.
+
+### Theme tokens
+
+(Group 7.)
 
 ## Results
 
@@ -182,3 +211,34 @@ rename them.
   Code, Codex) get no hint yet.
 - Docs: `docs/i18n.md`. CI runs `pnpm run i18n:keys --check`, `pnpm run typecheck` and `pnpm run test` (UI step of
   `.github/workflows/ci.yml`) and the workspace Rust tests.
+
+### Group 6: keymaps (2026-12-03, Windows 11)
+
+- Decisions (CTO and CEO reviewers, through the coordinator): Default follows the reference chords exactly; the
+  editor's own actions keep their keys except Blade tool (B to C) and Add marker (M to Alt+M). An older install (old
+  web-storage shortcuts or an existing `onboarding.json`) sees a one-time notice with "Keep my old keys" (split S,
+  blade B, marker M, duplicate D, snapping N, mute Shift+M as the person's own rebinds); no sixth preset. Shift+S runs
+  Remove Silences only. Home and End are bindable (Premiere-style). Physical-key matching is for letters only, so ?
+  (help) and / (focus chat) stay apart. The four changed keys are in `docs/releases/next.md`.
+- `ui/src/keymap/keymap.test.ts`: 21 passed: the 27 actions and their chords against the table in
+  docs/spec/presets.md; unique defaults; every action (45) fires from its default chord with Ctrl and with Command;
+  Ctrl+Z undoes; Shift+S, S, B, C; ? and /; each preset's overrides and Default elsewhere; Resolve-style N and P;
+  reserved chords per OS and the app's own; Premiere-style keeps Export on ⌘E on macOS; own rebinds kept across
+  presets until Reset to preset; Keep my old keys; macOS-to-Windows keymap file round trip; invalid file and unknown
+  version refused; unknown ids and reserved chords reported, not applied; native accelerators follow a rebind;
+  Russian layout (S, B, Ctrl+Z, Shift+S by physical key); Option+M typing µ adds a marker; AZERTY follows the typed
+  letter; `docs/keymaps.md` actions and presets tables equal the registry.
+- `ui/src/keymap/ShortcutsSettings.test.tsx`: 10 passed: conflict names the other action, Cancel changes nothing,
+  Swap swaps; reserved chords refused with the reason; preset choice keeps own rebinds, Reset to preset clears them;
+  search by name and by chord; invalid file refused with the keymap unchanged; export then import of a file with an
+  unknown action; a rebind updates the overlay, the Help menu chord and the app menu accelerators at once; an app
+  menu click runs the action; the notice shows once to an older install, Keep my old keys restores S, B, M and D; no
+  notice on a new install.
+- Existing tests moved to the new keys (Editing, Fx, Markers, Tools, Controls, Generate, keys). UI suite: 58 files,
+  357 tests passed.
+- Export frame is in the registry and the menus, and its chord shows "Export frame: coming in a later version": the
+  still-frame export does not exist yet.
+- The macOS menu bar was not built or run here: 6.4b.
+- The app e2e flows "settings" and "resilience: close and reopen" now bind split to G, check the conflict prompt, and
+  check after a relaunch on Windows too (the keymap is in `preferences.json`, not in the web profile the driver
+  replaces). `preferences.json` follows `OVE_CONFIG_DIR`, so a run does not touch the person's profile.

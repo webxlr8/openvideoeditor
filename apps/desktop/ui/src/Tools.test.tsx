@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { App } from "./App";
 import { commands } from "./bridge";
-import { keyToAction, resetBindings, setBinding, type KeyLike } from "./keys";
+import { keyToAction, type KeyLike } from "./keys";
+import { rebindAction } from "./keymap/live";
 
 async function editor() {
   render(<App />);
@@ -33,12 +34,11 @@ const key = (k: string, extra: Partial<KeyLike> = {}): KeyLike => ({
   ...extra,
 });
 
-afterEach(() => resetBindings());
 
 describe("edit keys", () => {
   it("map the tools, marks, ripple trims, ripple delete, insert and overwrite", () => {
     expect(keyToAction(key("v"))).toEqual({ type: "tool", tool: "select" });
-    expect(keyToAction(key("B"))).toEqual({ type: "tool", tool: "blade" });
+    expect(keyToAction(key("C"))).toEqual({ type: "tool", tool: "blade" });
     expect(keyToAction(key("t"))).toEqual({ type: "tool", tool: "trim" });
     expect(keyToAction(key("i"))).toEqual({ type: "markIn" });
     expect(keyToAction(key("o"))).toEqual({ type: "markOut" });
@@ -52,19 +52,19 @@ describe("edit keys", () => {
   });
 
   it("are rebindable", () => {
-    setBinding("toolBlade", "n");
+    rebindAction("toolBlade", { key: "n" });
     expect(keyToAction(key("n"))).toEqual({ type: "tool", tool: "blade" });
-    expect(keyToAction(key("b"))).toBeNull();
-    setBinding("rippleTrimEnd", "e");
+    expect(keyToAction(key("c"))).toBeNull();
+    rebindAction("rippleTrimEnd", { key: "e" });
     expect(keyToAction(key("e"))).toEqual({ type: "rippleTrimEnd" });
   });
 });
 
 describe("tool modes", () => {
-  it("V, B and T switch the tool, and the toolbar shows it", async () => {
+  it("V, C and T switch the tool, and the toolbar shows it", async () => {
     await editor();
     expect(tool()).toBe("select");
-    press("b");
+    press("c");
     await waitFor(() => expect(tool()).toBe("blade"));
     expect(screen.getByTestId("tool-blade").getAttribute("aria-pressed")).toBe("true");
     press("t");
@@ -77,7 +77,7 @@ describe("tool modes", () => {
 
   it("the blade cuts a clip where it is clicked", async () => {
     await editor();
-    press("b");
+    press("c");
     await waitFor(() => expect(tool()).toBe("blade"));
     fireEvent.pointerDown(clips()[0], { button: 0, clientX: 400 });
     await waitFor(() => expect(clips().length).toBe(2));
@@ -100,7 +100,7 @@ describe("tool modes", () => {
     });
     await waitFor(() => expect(calls()).toContain("editPlan:slide"));
     // Two touching clips: cut one with the blade, then drag the edit point in the trim tool.
-    press("b");
+    press("c");
     fireEvent.pointerDown(clips()[0], { button: 0, clientX: 400 });
     await waitFor(() => expect(clips().length).toBe(2));
     press("t");

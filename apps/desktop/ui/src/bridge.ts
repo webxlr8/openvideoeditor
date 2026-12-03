@@ -199,6 +199,9 @@ export interface MockControl {
   olderInstall?: boolean;
   /** What the window last sent the native app menu (macOS menu bar): accelerators and the system language. */
   appMenu?: { accelerators: Record<string, string>; systemLanguage: string | null };
+  /** Keymap files: the text the save dialog wrote, what the open dialog answers (`null`: cancelled), and
+   * `saveAnswer: null` to cancel the save dialog. */
+  keymapFiles?: { saved?: string; open?: string | null; saveAnswer?: null };
   /** Simulates a click on a native app menu item (macOS). */
   menuClick(action: string): void;
   /** Simulates another window changing preferences: the file changes and `preferencesChanged` goes out. */
@@ -3818,6 +3821,15 @@ function createMock(): {
         emit("preferences-changed", structuredClone(next));
       }
       return ok(structuredClone(control.preferences));
+    },
+    keymapFileSave: (text: string) => {
+      track("keymapFileSave");
+      control.keymapFiles = { ...control.keymapFiles, saved: text };
+      return ok<string | null>(control.keymapFiles?.saveAnswer === null ? null : "/mock/keymap.ove-keymap.json");
+    },
+    keymapFileOpen: () => {
+      track("keymapFileOpen");
+      return ok<string | null>(control.keymapFiles?.open ?? null);
     },
     appMenuSync: (accelerators: Record<string, string>, systemLanguage: string | null) => {
       control.appMenu = { accelerators: { ...accelerators }, systemLanguage };

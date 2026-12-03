@@ -311,6 +311,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             preferences::preferences_get,
             preferences::preferences_update,
             preferences::preferences_migrate_web,
+            preferences::keymap_file_save,
+            preferences::keymap_file_open,
             // The app menu: native on macOS, built from the keymap and the native strings.
             app_menu::app_menu_sync,
             sample::create_sample_project,
@@ -738,7 +740,7 @@ pub fn run() -> ExitCode {
             compositing::init(&handle);
             app.manage(generation::Generation::default());
             app.manage(onboarding::Onboarding::new(app.path().app_config_dir().ok()));
-            let prefs = preferences::PreferencesStore::new(app.path().app_config_dir().ok());
+            let prefs = preferences::PreferencesStore::new(preferences::config_dir(app.path().app_config_dir().ok()));
             let language = i18n::NativeLanguage::default();
             language.set(Some(&prefs.get().language), None);
             app.manage(prefs);

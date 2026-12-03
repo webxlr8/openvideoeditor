@@ -79,6 +79,7 @@
   "keymap.notice.accept": "Use the new keys",
 
   "settings.general": "General",
+  "settings.shortcuts": "Shortcuts",
   "settings.appearance": "Appearance",
   "settings.language": "Language",
   "settings.language.system": "Same as system",

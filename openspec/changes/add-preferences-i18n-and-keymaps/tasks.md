@@ -47,18 +47,18 @@
 
 ## 6. Keymaps
 
-- [ ] 6.1 Build the action registry with the 27 reference actions and platform `mod` mapping; verify unit tests per
+- [x] 6.1 Build the action registry with the 27 reference actions and platform `mod` mapping; verify unit tests per
       action default and a test that each default chord triggers its action.
-- [ ] 6.2 Add the 5 presets, the reserved-chord table per OS and "Reset to preset"; verify unit tests for each preset's
+- [x] 6.2 Add the 5 presets, the reserved-chord table per OS and "Reset to preset"; verify unit tests for each preset's
       listed overrides and for refusal of reserved chords.
-- [ ] 6.3 Build Settings → Shortcuts (search, rebind, conflict swap or cancel, reset per action, import and export);
+- [x] 6.3 Build Settings → Shortcuts (search, rebind, conflict swap or cancel, reset per action, import and export);
       verify UI tests for conflict, reserved chord, invalid file and a macOS-to-Windows round trip.
-- [ ] 6.4a (Windows) Generate the app menu accelerators (native on macOS, in-window on Windows) and the overlay from
+- [x] 6.4a (Windows) Generate the app menu accelerators (native on macOS, in-window on Windows) and the overlay from
       the keymap; verify a test that a rebind updates both.
 - [ ] 6.4b (macOS) Generate the app menu accelerators (native on macOS, in-window on Windows) and the overlay from
       the keymap; verify a test that a rebind updates both.
-- [ ] 6.5 Match letter keys by physical position on non-Latin layouts; verify a unit test with Cyrillic key events.
-- [ ] 6.6 Document actions and presets in `docs/`; verify the doc list matches the registry in a CI check.
+- [x] 6.5 Match letter keys by physical position on non-Latin layouts; verify a unit test with Cyrillic key events.
+- [x] 6.6 Document actions and presets in `docs/`; verify the doc list matches the registry in a CI check.
 
 ## 7. Theme tokens and clip colours
 

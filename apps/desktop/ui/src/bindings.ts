@@ -423,6 +423,13 @@ export const commands = {
 	preferencesUpdate: (patch: PreferencesPatch_Deserialize) => typedError<Preferences_Serialize, AppError>(__TAURI_INVOKE("preferences_update", { patch })),
 	/**  Moves the old web-storage values in (once; later calls change nothing). The window deletes its keys after this. */
 	preferencesMigrateWeb: (web: WebStorageValues_Deserialize) => typedError<Preferences_Serialize, AppError>(__TAURI_INVOKE("preferences_migrate_web", { web })),
+	/**  Saves a keymap file the window wrote (Settings → Shortcuts → Export keymap). `None`: the person cancelled. */
+	keymapFileSave: (text: string) => typedError<string | null, AppError>(__TAURI_INVOKE("keymap_file_save", { text })),
+	/**
+	 *  Reads a keymap file the person picks (Settings → Shortcuts → Import keymap); the window checks its contents.
+	 *  `None`: the person cancelled.
+	 */
+	keymapFileOpen: () => typedError<string | null, AppError>(__TAURI_INVOKE("keymap_file_open")),
 	/**  The window reports the keymap's accelerators and the system language; the app menu follows them. */
 	appMenuSync: (accelerators: { [key in string]: string }, systemLanguage: string | null) => typedError<null, AppError>(__TAURI_INVOKE("app_menu_sync", { accelerators, systemLanguage })),
 	/**  "Try the sample": copies the sample project into the library and opens it in the editor. */

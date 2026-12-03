@@ -1,4 +1,6 @@
 import type { TransportCommand } from "./bindings";
+import { actionFor } from "./keymap/keymap";
+import { currentChords } from "./keymap/live";
 
 /** The modifier key's name on this computer (⌘ on a Mac, Ctrl elsewhere). */
 export const MOD =
@@ -15,6 +17,7 @@ export type KeyAction =
   | { type: "split" }
   | { type: "duplicate" }
   | { type: "copy" }
+  | { type: "cut" }
   | { type: "paste" }
   | { type: "selectAll" }
   | { type: "zoomIn" }
@@ -32,17 +35,32 @@ export type KeyAction =
   | { type: "insert" }
   | { type: "overwrite" }
   | { type: "addMarker" }
-  | { type: "angle"; n: number };
+  | { type: "angle"; n: number }
+  | { type: "muteSelected" }
+  | { type: "removeSilences" }
+  | { type: "toggleSnapping" }
+  | { type: "toggleKeyframeLanes" }
+  | { type: "export" }
+  | { type: "exportFrame" }
+  | { type: "importMedia" }
+  | { type: "toggleFullscreen" }
+  | { type: "toggleChat" }
+  | { type: "toggleLeftPanel" }
+  | { type: "toggleTimeline" }
+  | { type: "focusChat" }
+  | { type: "searchProjects" }
+  | { type: "openSettings" };
 
 /** Timeline tool modes: select (move and trim), blade (click to cut), trim (slip, slide and roll). */
 export type Tool = "select" | "blade" | "trim";
 
-/** Editing actions the editor handles itself (the app handles transport, undo/redo and diagnostics). */
+/** Editing actions the editor handles itself (the app handles transport, undo/redo, panels, export and import). */
 export const EDIT_ACTIONS = new Set([
   "delete",
   "split",
   "duplicate",
   "copy",
+  "cut",
   "paste",
   "selectAll",
   "zoomIn",
@@ -61,10 +79,16 @@ export const EDIT_ACTIONS = new Set([
   "overwrite",
   "addMarker",
   "angle",
+  "muteSelected",
+  "removeSilences",
+  "toggleSnapping",
+  "toggleKeyframeLanes",
+  "exportFrame",
 ]);
 
 export interface KeyLike {
   key: string;
+  code?: string;
   shiftKey: boolean;
   metaKey: boolean;
   ctrlKey: boolean;
@@ -84,116 +108,46 @@ function isTextEntry(target: EventTarget | null): boolean {
   );
 }
 
-/** Single-key actions people can rebind (Settings → Shortcuts), with their default keys. */
-export const REBINDABLE: { id: string; label: string; key: string }[] = [
-  { id: "togglePlay", label: "Play / pause", key: " " },
-  { id: "pause", label: "Pause", key: "k" },
-  { id: "shuttleReverse", label: "Play backwards (repeat for 2×)", key: "j" },
-  { id: "shuttleForward", label: "Play forwards (repeat for 2×)", key: "l" },
-  { id: "split", label: "Split at the playhead", key: "s" },
-  { id: "duplicate", label: "Duplicate selection", key: "d" },
-  { id: "zoomIn", label: "Zoom in", key: "=" },
-  { id: "zoomOut", label: "Zoom out", key: "-" },
-  { id: "help", label: "Show shortcuts", key: "?" },
-  { id: "toolSelect", label: "Select tool", key: "v" },
-  { id: "toolBlade", label: "Blade tool (click to cut)", key: "b" },
-  { id: "toolTrim", label: "Trim tool (slip, slide, roll)", key: "t" },
-  { id: "markIn", label: "Mark in", key: "i" },
-  { id: "markOut", label: "Mark out", key: "o" },
-  { id: "markClip", label: "Mark the selected clip", key: "x" },
-  { id: "rippleTrimStart", label: "Ripple trim start to the playhead", key: "q" },
-  { id: "rippleTrimEnd", label: "Ripple trim end to the playhead", key: "w" },
-  { id: "insert", label: "Insert the source clip at the playhead", key: "," },
-  { id: "overwrite", label: "Overwrite with the source clip at the playhead", key: "." },
-  { id: "addMarker", label: "Add a marker at the playhead", key: "m" },
-];
+const transport = (command: TransportCommand): KeyAction => ({ type: "transport", command });
 
-/** Keys that cannot be bound (they have fixed meanings). */
-export const RESERVED = new Set([
-  "Escape",
-  "Delete",
-  "Backspace",
-  "ArrowLeft",
-  "ArrowRight",
-  "Home",
-  "End",
-  "Tab",
-  "Enter",
-]);
-
-const STORE = "ove.shortcuts";
-let custom: Record<string, string> = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(STORE) ?? "{}") as Record<
-      string,
-      string
-    >;
-  } catch {
-    return {};
-  }
-})();
-
-/** The key bound to an action now (custom or default). */
-export function bindingOf(id: string): string {
-  return custom[id] ?? REBINDABLE.find((r) => r.id === id)?.key ?? "";
-}
-
-export function customBindings(): Record<string, string> {
-  return { ...custom };
-}
-
-/** Binds `key` to an action (null resets it). A key already used by another action moves to this one. */
-export function setBinding(id: string, key: string | null): void {
-  const next = { ...custom };
-  if (key === null) delete next[id];
-  else {
-    const k = key.length === 1 ? key.toLowerCase() : key;
-    for (const r of REBINDABLE)
-      if (r.id !== id && bindingOf(r.id) === k) next[r.id] = "";
-    next[id] = k;
-  }
-  custom = next;
-  try {
-    localStorage.setItem(STORE, JSON.stringify(custom));
-  } catch {
-    // Not persisted (private window); the binding still applies until reload.
-  }
-}
-
-export function resetBindings(): void {
-  custom = {};
-  try {
-    localStorage.removeItem(STORE);
-  } catch {
-    // ignore
-  }
-}
-
-/** Shown name of a key. */
-export function keyLabel(k: string): string {
-  if (k === " ") return "Space";
-  if (k === "") return "—";
-  return k.length === 1 ? k.toUpperCase() : k;
-}
-
-function rebindableAction(id: string): KeyAction | null {
-  const t = (command: TransportCommand): KeyAction => ({
-    type: "transport",
-    command,
-  });
+/** What a keymap action (`keymap/registry.ts`) does. */
+export function actionFromId(id: string): KeyAction | null {
   switch (id) {
     case "togglePlay":
-      return t({ kind: "togglePlay" });
+      return transport({ kind: "togglePlay" });
     case "pause":
-      return t({ kind: "pause" });
+      return transport({ kind: "pause" });
     case "shuttleReverse":
-      return t({ kind: "shuttleReverse" });
+      return transport({ kind: "shuttleReverse" });
     case "shuttleForward":
-      return t({ kind: "shuttleForward" });
+      return transport({ kind: "shuttleForward" });
+    case "prevFrame":
+      return transport({ kind: "step", frames: -1 });
+    case "nextFrame":
+      return transport({ kind: "step", frames: 1 });
+    case "jumpStart":
+      return transport({ kind: "goToStart" });
+    case "jumpEnd":
+      return transport({ kind: "goToEnd" });
+    case "deleteSelected":
+      return { type: "delete" };
+    case "toolSelect":
+      return { type: "tool", tool: "select" };
+    case "toolBlade":
+      return { type: "tool", tool: "blade" };
+    case "toolTrim":
+      return { type: "tool", tool: "trim" };
     case "split":
     case "duplicate":
+    case "copy":
+    case "cut":
+    case "paste":
+    case "selectAll":
+    case "undo":
+    case "redo":
     case "zoomIn":
     case "zoomOut":
+    case "zoomFit":
     case "help":
     case "markIn":
     case "markOut":
@@ -203,127 +157,57 @@ function rebindableAction(id: string): KeyAction | null {
     case "insert":
     case "overwrite":
     case "addMarker":
-      return { type: id };
-    case "toolSelect":
-      return { type: "tool", tool: "select" };
-    case "toolBlade":
-      return { type: "tool", tool: "blade" };
-    case "toolTrim":
-      return { type: "tool", tool: "trim" };
+    case "muteSelected":
+    case "removeSilences":
+    case "toggleSnapping":
+    case "toggleKeyframeLanes":
+    case "export":
+    case "exportFrame":
+    case "importMedia":
+    case "toggleFullscreen":
+    case "toggleChat":
+    case "toggleLeftPanel":
+    case "toggleTimeline":
+    case "focusChat":
+    case "searchProjects":
+    case "openSettings":
+      // One object per id: TypeScript does not spread a union this long over the discriminant itself.
+      return { type: id } as KeyAction;
     default:
       return null;
   }
 }
 
-/** Maps a key press to an editor action (J/K/L, space, arrows, Home/End, undo/redo, delete). */
+/** Maps a key press to an action: the keymap first (Settings → Shortcuts), then the fixed keys (Delete, Shift+arrows,
+ * Home/End, Esc, 1–9 angles, Ctrl+Y redo). */
 export function keyToAction(e: KeyLike): KeyAction | null {
-  const plain = !(e.metaKey || e.ctrlKey || e.altKey) && !isTextEntry(e.target);
-  if (plain && Object.keys(custom).length > 0) {
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    const bound = REBINDABLE.find(
-      (r) => custom[r.id] !== undefined && custom[r.id] === k,
-    );
-    if (bound) return rebindableAction(bound.id);
-    // A default key whose action was moved elsewhere does nothing now.
-    const moved = REBINDABLE.find(
-      (r) =>
-        custom[r.id] !== undefined &&
-        (r.key === k ||
-          (r.key === "=" && k === "+") ||
-          (r.key === "-" && k === "_")),
-    );
-    if (moved && !RESERVED.has(e.key)) return null;
-  }
-  return defaultKeyToAction(e);
-}
-
-function defaultKeyToAction(e: KeyLike): KeyAction | null {
   const mod = e.metaKey || e.ctrlKey;
-  if (mod && e.shiftKey && e.key.toLowerCase() === "d")
+  // Playback diagnostics, even while typing.
+  if (mod && e.shiftKey && !e.altKey && (e.key.toLowerCase() === "d" || e.code === "KeyD"))
     return { type: "toggleDiagnostics" };
   if (isTextEntry(e.target)) return null;
-  if (mod && !e.altKey && e.key.toLowerCase() === "z")
-    return { type: e.shiftKey ? "redo" : "undo" };
-  if (mod && !e.altKey && e.key.toLowerCase() === "y") return { type: "redo" };
-  if (mod && !e.altKey && e.key.toLowerCase() === "c") return { type: "copy" };
-  if (mod && !e.altKey && e.key.toLowerCase() === "v") return { type: "paste" };
-  if (mod && !e.altKey && e.key.toLowerCase() === "a")
-    return { type: "selectAll" };
-  if (mod && !e.altKey && e.key === "0") return { type: "zoomFit" };
+  const id = actionFor(e, currentChords());
+  if (id) return actionFromId(id);
+  return fixedKeyToAction(e);
+}
+
+function fixedKeyToAction(e: KeyLike): KeyAction | null {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "y") return { type: "redo" };
   if (mod || e.altKey) return null;
-  const t = (command: TransportCommand): KeyAction => ({
-    type: "transport",
-    command,
-  });
   switch (e.key) {
-    case " ":
-      return t({ kind: "togglePlay" });
-    case "k":
-    case "K":
-      return t({ kind: "pause" });
-    case "j":
-    case "J":
-      return t({ kind: "shuttleReverse" });
-    case "l":
-    case "L":
-      return t({ kind: "shuttleForward" });
     case "ArrowLeft":
-      return t({ kind: "step", frames: e.shiftKey ? -10 : -1 });
+      return e.shiftKey ? transport({ kind: "step", frames: -10 }) : null;
     case "ArrowRight":
-      return t({ kind: "step", frames: e.shiftKey ? 10 : 1 });
+      return e.shiftKey ? transport({ kind: "step", frames: 10 }) : null;
     case "Home":
-      return t({ kind: "goToStart" });
+      return transport({ kind: "goToStart" });
     case "End":
-      return t({ kind: "goToEnd" });
+      return transport({ kind: "goToEnd" });
     case "Delete":
     case "Backspace":
       // Shift+Delete closes the space too (ripple delete).
-      return { type: e.shiftKey ? "rippleDelete" : "delete" };
-    case "s":
-    case "S":
-      return { type: "split" };
-    case "d":
-    case "D":
-      return { type: "duplicate" };
-    case "=":
-    case "+":
-      return { type: "zoomIn" };
-    case "-":
-    case "_":
-      return { type: "zoomOut" };
-    case "?":
-      return { type: "help" };
-    case "v":
-    case "V":
-      return { type: "tool", tool: "select" };
-    case "b":
-    case "B":
-      return { type: "tool", tool: "blade" };
-    case "t":
-    case "T":
-      return { type: "tool", tool: "trim" };
-    case "i":
-    case "I":
-      return { type: "markIn" };
-    case "o":
-    case "O":
-      return { type: "markOut" };
-    case "x":
-    case "X":
-      return { type: "markClip" };
-    case "q":
-    case "Q":
-      return { type: "rippleTrimStart" };
-    case "w":
-    case "W":
-      return { type: "rippleTrimEnd" };
-    case ",":
-      return { type: "insert" };
-    case ".":
-      return { type: "overwrite" };
-    case "m":
-    case "M":
-      return { type: "addMarker" };
+      return e.shiftKey ? { type: "rippleDelete" } : e.key === "Delete" ? { type: "delete" } : null;
     case "Escape":
       return { type: "escape" };
     default:

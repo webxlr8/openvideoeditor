@@ -42,6 +42,8 @@ let current: Preferences = DEFAULT_PREFERENCES;
 let recovered: string | null = null;
 const listeners = new Set<() => void>();
 let started: Promise<void> | null = null;
+/** The native events are followed once per window (tests start the store again; the listeners stay). */
+let listening: Promise<void> | null = null;
 
 function set(next: Preferences) {
   current = next;
@@ -81,8 +83,12 @@ function readOld(key: string): string | null {
 /** Reads the preferences, moves the old web-storage keys in once, and follows changes from every window. */
 export function initPreferences(): Promise<void> {
   started ??= (async () => {
-    await events.preferencesChanged.listen((e) => set(e.payload));
-    await events.menuAction.listen((e) => runMenuAction(e.payload.action));
+    listening ??= (async () => {
+      await events.preferencesChanged.listen((e) => set(e.payload));
+      await events.menuAction.listen((e) => runMenuAction(e.payload.action));
+      subscribePreferences(syncAppMenu);
+    })();
+    await listening;
     const view = await commands.preferencesGet();
     if (view.status === "error") return;
     recovered = view.data.recoveredFrom ?? null;
@@ -104,7 +110,6 @@ export function initPreferences(): Promise<void> {
     }
     // The native app menu (macOS) follows the keymap and the language; the window knows the system language.
     syncAppMenu();
-    subscribePreferences(syncAppMenu);
   })();
   return started;
 }

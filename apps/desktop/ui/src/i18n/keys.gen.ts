@@ -143,4 +143,5 @@ export type MessageKey =
   | "settings.language.more"
   | "settings.language.system"
   | "settings.notifications"
+  | "settings.shortcuts"
   | "status.items";

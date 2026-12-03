@@ -34,7 +34,9 @@ import { Welcome } from "./onboarding/Welcome";
 import { SpendCards } from "./spend/SpendCard";
 import { FeedbackQueue } from "./feedback/FeedbackQueue";
 import { TasksButton } from "./tasks/TasksPopover";
-import { EDIT_ACTIONS, keyToAction } from "./keys";
+import { EDIT_ACTIONS, type KeyAction, actionFromId, keyToAction } from "./keys";
+import { onMenuAction, requestAction } from "./keymap/actions";
+import { KeymapNotice } from "./keymap/KeymapNotice";
 import {
   templateAspect,
   templateMessage,
@@ -539,6 +541,50 @@ export function App() {
   }, [refreshProjects, showError]);
 
   useEffect(() => {
+    /** Runs an app-level action (editing keys are the editor's); true when it was handled. `fromMenu`: the action
+     * came from the app menu, so components that own one (full screen, search) already heard it. */
+    const appAction = (action: KeyAction, fromMenu: boolean): boolean => {
+      // Actions one component owns: it runs them (now, or when it mounts).
+      const owned = (id: string) => {
+        if (!fromMenu) requestAction(id);
+        return true;
+      };
+      if (route !== "editor") return false;
+      switch (action.type) {
+        case "transport":
+          transport(action.command);
+          return true;
+        case "undo":
+          fire(run(commands.undo()));
+          return true;
+        case "redo":
+          fire(run(commands.redo()));
+          return true;
+        case "export":
+          setExportRange(null);
+          setExporting(true);
+          return true;
+        case "importMedia":
+          fire(importInto(null));
+          return true;
+        case "toggleChat":
+          changeLayout({ ...layout, chatOpen: !layout.chatOpen });
+          return true;
+        case "toggleLeftPanel":
+          changeLayout({ ...layout, panelOpen: !layout.panelOpen });
+          return true;
+        case "toggleTimeline":
+          changeLayout({ ...layout, timelineOpen: !layout.timelineOpen });
+          return true;
+        case "focusChat":
+          if (!layout.chatOpen) changeLayout({ ...layout, chatOpen: true });
+          return owned("focusChat");
+        case "toggleFullscreen":
+          return owned("toggleFullscreen");
+        default:
+          return false;
+      }
+    };
     const onKey = (e: KeyboardEvent) => {
       const action = keyToAction(e);
       if (!action) return;
@@ -548,15 +594,19 @@ export function App() {
         return;
       }
       // Editing keys (delete, split, copy/paste, zoom, …) are handled by the editor.
-      if (route !== "editor" || EDIT_ACTIONS.has(action.type)) return;
-      e.preventDefault();
-      if (action.type === "transport") transport(action.command);
-      else if (action.type === "undo") fire(run(commands.undo()));
-      else if (action.type === "redo") fire(run(commands.redo()));
+      if (EDIT_ACTIONS.has(action.type)) return;
+      if (appAction(action, false)) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [route, transport, run]);
+    const offMenu = onMenuAction((id) => {
+      const action = actionFromId(id);
+      if (action && !EDIT_ACTIONS.has(action.type)) appAction(action, true);
+    });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      offMenu();
+    };
+  }, [route, transport, run, layout, changeLayout, importInto]);
 
   return (
     <div className={`app${checklistOpen ? " has-checklist" : ""}`}>
@@ -694,6 +744,7 @@ export function App() {
         </ErrorBoundary>
       )}
       <div className="toasts" role="status" aria-live="polite">
+        <KeymapNotice />
         {toasts.map((t) => (
           <div
             key={t.id}

@@ -136,7 +136,7 @@ describe("effects, transitions, layouts and colour", () => {
 
   it("places selected clips into a layout's slots", async () => {
     await editorWithClip();
-    fireEvent.keyDown(window, { key: "d" });
+    fireEvent.keyDown(window, { key: "d", ctrlKey: true });
     await waitFor(() => expect(clips().length).toBe(2));
     const other = clips().find((c) => !c.classList.contains("selected"))!;
     fireEvent.pointerDown(other, { button: 0, shiftKey: true });

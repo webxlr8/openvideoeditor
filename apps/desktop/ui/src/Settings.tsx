@@ -27,15 +27,7 @@ import { type Catalog, KeyEntry, loadCatalog } from "./Generate";
 import { Icon } from "./icons";
 import { fire, logError, runCommand } from "./notify";
 import { updatePreferences, usePreferences } from "./prefs/store";
-import {
-  REBINDABLE,
-  RESERVED,
-  bindingOf,
-  customBindings,
-  keyLabel,
-  resetBindings,
-  setBinding,
-} from "./keys";
+import { ShortcutsSettings } from "./keymap/ShortcutsSettings";
 
 const SECTIONS = [
   { id: "library", label: "Library" },
@@ -199,90 +191,9 @@ function LimitsForm({
   );
 }
 
+/** Settings → Shortcuts: the keymap (presets, rebinding, keymap files). */
 function ShortcutsSection() {
-  const [, force] = useState(0);
-  const [capturing, setCapturing] = useState<string | null>(null);
-  useEffect(() => {
-    if (!capturing) return;
-    const on = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key === "Escape") return setCapturing(null);
-      if (
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        RESERVED.has(e.key) ||
-        e.key.length !== 1
-      )
-        return;
-      setBinding(capturing, e.key);
-      setCapturing(null);
-      force((n) => n + 1);
-    };
-    window.addEventListener("keydown", on, true);
-    return () => window.removeEventListener("keydown", on, true);
-  }, [capturing]);
-  return (
-    <section>
-      <h3>Shortcuts</h3>
-      <p className="muted">
-        Click a key, then press the new one (letters, digits and symbols; Esc
-        cancels). Arrow keys, Home/End, Delete and the ⌘/Ctrl shortcuts stay
-        fixed.
-      </p>
-      <table className="set-table" data-testid="shortcut-table">
-        <tbody>
-          {REBINDABLE.map((r) => {
-            const k = bindingOf(r.id);
-            return (
-              <tr key={r.id}>
-                <td>{r.label}</td>
-                <td>
-                  <button
-                    className={`btn kbd-btn${capturing === r.id ? " on" : ""}`}
-                    onClick={() => setCapturing(r.id)}
-                    data-testid={`bind-${r.id}`}
-                  >
-                    {capturing === r.id ? "Press a key…" : keyLabel(k)}
-                  </button>
-                </td>
-                <td>
-                  {k !== r.key && (
-                    <button
-                      className="btn"
-                      onClick={() => {
-                        setBinding(r.id, null);
-                        force((n) => n + 1);
-                      }}
-                    >
-                      Reset
-                    </button>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <button
-        className="btn"
-        disabled={Object.keys(customBindings()).length === 0}
-        title={
-          Object.keys(customBindings()).length === 0
-            ? "Every key is already the default"
-            : undefined
-        }
-        data-testid="bind-reset-all"
-        onClick={() => {
-          resetBindings();
-          force((n) => n + 1);
-        }}
-      >
-        Reset all to defaults
-      </button>
-    </section>
-  );
+  return <ShortcutsSettings />;
 }
 
 /** Settings → Rendering: whether the GPU composites preview, colour tools and export, and which backend is active. */
