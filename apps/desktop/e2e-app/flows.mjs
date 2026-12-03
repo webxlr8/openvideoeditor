@@ -2704,4 +2704,244 @@ export const FLOWS = [
     },
   },
 
+
+  {
+    // add-gpu-compositor-and-scopes 7.1a (Windows), with the 4.4 playback numbers and the 7.2 export timings of
+    // this machine (the reference machines are not here, so 4.4 and 7.2 stay open).
+    name: "gpu compositor: a 4-layer 1080p project plays on the GPU with grade and effects, a green screen keyed with the sampler, scopes read",
+    timeoutMs: 40 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const ffmpeg = process.env.OVE_FIXTURE_FFMPEG || which("ffmpeg");
+      assert.ok(ffmpeg, "a full ffmpeg is needed to make the 1080p clips: set OVE_FIXTURE_FFMPEG");
+      const dir = path.join(ctx.work, "gpu-compositor");
+      fs.mkdirSync(dir, { recursive: true });
+      const L = 64;
+      const clip = (name, graph) => {
+        const out = path.join(dir, name);
+        if (!fs.existsSync(out)) {
+          execFileSync(ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", graph, "-t", String(L), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", out]);
+        }
+        return out;
+      };
+      const base = clip("Base 1080p.mp4", "testsrc2=s=1920x1080:r=30");
+      const left = clip("Left 1080p.mp4", "mandelbrot=s=1920x1080:r=30");
+      const right = clip("Right 1080p.mp4", "smptehdbars=s=1920x1080:r=30,hue=H=2*PI*t/8");
+      // A green screen plate: the screen colour of the key's default, a moving subject in the middle.
+      const plate = clip("Green plate 1080p.mp4", "color=c=0x1fb838:s=1920x1080:r=30[bg];testsrc=s=640x480:r=30[fg];[bg][fg]overlay=x='640+200*sin(t)':y=300");
+
+      const project = "GPU compositor E2E";
+      await newProject(app, project);
+      // The app's own setting: GPU compositing on (restored at the end if a person had it off).
+      const was = await app.invoke("compositing_status");
+      await app.invoke("set_gpu_compositing", { enabled: true });
+      const status = await app.waitFor(async () => {
+        const s = await app.invoke("compositing_status");
+        return s.backend === "gpu" ? s : null;
+      }, "the GPU compositor to pass its self-test", 60000);
+      ctx.log(`    compositor: ${status.backend} (${status.adapter ?? "?"}): ${status.reason}`);
+      try {
+        let view = await importWithButton(ctx, [base, left, right, plate]);
+        const byName = (n) => view.items.find((i) => i.kind === "video" && i.name.startsWith(n));
+        const [b, l, r, k] = ["Base", "Left", "Right", "Green plate"].map(byName);
+        assert.ok(b && l && r && k, `four clips: ${JSON.stringify(view.items.map((i) => [i.kind, i.name]))}`);
+        // Four layers at 0 s: tracks added later are drawn on top (the plate last, on top of everything).
+        const edits = [];
+        for (const [item, track, fields] of [
+          [l, "Layer 2", { transform: { x: -480, y: -270, scale: 0.5, rotation: 0 }, effects: [{ id: "fx-tilt", type: "tilt-shift", intensity: 60 }] }],
+          [r, "Layer 3", { transform: { x: 480, y: 270, scale: 0.5, rotation: 3 }, effects: [{ id: "fx-vhs", type: "vhs" }], gaussianBlur: 4 }],
+          [k, "Key", {}],
+        ]) {
+          const v = await app.invoke("add_track", { kind: "video", name: track });
+          const t = v.tracks.find((x) => x.name === track);
+          edits.push({ id: item.id, set: { trackId: t.id, startTime: 0, endTime: L - 2, ...fields } });
+        }
+        edits.push({
+          id: b.id,
+          set: { startTime: 0, endTime: L - 2, colorGrading: { exposure: 0.2, contrast: 0.15, saturation: 0.3, temperature: -0.2 } },
+        });
+        await app.invoke("update_items", { editsJson: JSON.stringify(edits), summary: "four layers" });
+        view = await app.project();
+        assert.equal(view.items.filter((i) => i.kind === "video" && i.start === 0).length, 4, "four layers at 0 s");
+
+        // The key: the chroma key from the Effects panel on the plate, then its colour sampled in the viewer.
+        await clickClip(app, k.id, 0.1);
+        await app.click("rail-effects");
+        await app.click("effect-chroma-key-clip");
+        await app.waitFor(async () => ((await detail(app, k.id)).effects ?? []).some((e) => e.type === "chroma-key"), "the chroma key on the plate");
+        await clickClip(app, k.id, 0.1);
+        await app.click("insp-tab-effects");
+        const revBefore = (await app.project()).rev;
+        await app.click("fx-key-sample");
+        const sampler = await app.find("key-sampler");
+        const sr = await app.rect(sampler);
+        // A point near the top left of the frame: screen, not subject.
+        await app.clickAt(sampler, Math.round(-sr.width * 0.4), Math.round(-sr.height * 0.4));
+        const keyed = await app.waitFor(async () => {
+          const e = ((await detail(app, k.id)).effects ?? []).find((x) => x.type === "chroma-key");
+          const c = e?.keyColor ?? e?.params?.keyColor;
+          return Array.isArray(c) ? c : null;
+        }, "the sampled key colour", 30000);
+        const rev = (await app.project()).rev;
+        ctx.log(`    sampled key colour ${keyed.map((x) => x.toFixed(3)).join(", ")} (rev ${revBefore} -> ${rev})`);
+        assert.equal(rev, revBefore + 1, "one revision for the sample");
+        assert.ok(Math.abs(keyed[0] - 0x1f / 255) < 0.05 && Math.abs(keyed[1] - 0xb8 / 255) < 0.05 && Math.abs(keyed[2] - 0x38 / 255) < 0.05, `the screen's green: ${keyed}`);
+        if (await app.exists("key-sampler")) await app.click("key-sampler-cancel");
+
+        // Scopes from the colour tab, then 60 s of playback.
+        await clickClip(app, b.id, 0.05);
+        await app.click("insp-tab-color");
+        await app.find("scopes-live");
+        await app.invoke("transport", { command: { kind: "goToStart" } });
+        const before = await app.invoke("diagnostics");
+        const seq = async () => Number((await (await app.find("scope-canvas")).getAttribute("data-seq")) || -1);
+        const t0 = Date.now();
+        await app.click("play");
+        const s0 = await app.waitFor(async () => ((await seq()) >= 0 ? seq() : null), "a waveform from playback", 20000, 100);
+        await sleep(2000);
+        const s1 = await seq();
+        await app.click("scope-vectorscope");
+        await sleep(1000);
+        const s2 = await seq();
+        await sleep(57000);
+        await app.invoke("transport", { command: { kind: "pause" } });
+        const played = (Date.now() - t0) / 1000;
+        const after = await app.invoke("diagnostics");
+        const dropped = after.droppedFrames - before.droppedFrames;
+        const presented = after.viewer.presentedFrames - before.viewer.presentedFrames;
+        ctx.log(`    scopes: waveform frames ${s0} -> ${s1} in 2 s, vectorscope ${s2}`);
+        ctx.log(`    played ${played.toFixed(1)} s: ${presented} frames presented, ${dropped} dropped; ${after.decodePath}; viewer ${after.viewer.frameWidth}x${after.viewer.frameHeight}`);
+        assert.ok(s1 > s0 && s2 > s1, "the scopes follow playback");
+        assert.ok(/GPU/.test(after.decodePath), `the timeline compositor runs on the GPU: ${after.decodePath}`);
+        assert.equal(after.viewer.frameHeight, 1080, "the GPU preview composites 1080 lines");
+        assert.equal(dropped, 0, `no dropped frames (${dropped})`);
+        assert.equal(await app.count("region-error"), 0);
+
+        // 7.2 timings on this machine: a 10 s 4K export with each backend, and how alike the two files are.
+        const short = (await app.project()).items.filter((i) => i.start === 0 && i.kind === "video").map((i) => ({ id: i.id, set: { endTime: 10 } }));
+        await app.invoke("update_items", { editsJson: JSON.stringify(short), summary: "ten seconds" });
+        const gpu = await exportWithPreset(ctx, project, "youtube-4k", "mp4", "gpu-4k.mp4", 20 * 60 * 1000);
+        await app.invoke("set_gpu_compositing", { enabled: false });
+        await app.waitFor(async () => ((await app.invoke("compositing_status")).backend === "cpu" ? true : null), "the CPU compositor", 30000);
+        const cpu = await exportWithPreset(ctx, project, "youtube-4k", "mp4", "cpu-4k.mp4", 40 * 60 * 1000);
+        const [gs, cs] = [secondsIn(gpu.line), secondsIn(cpu.line)];
+        const same = ssim(gpu.file, cpu.file, 0, 10);
+        ctx.log(`    4K export of 10 s: GPU ${gs} s (${(10 / gs).toFixed(2)}x realtime), CPU ${cs} s (${(10 / cs).toFixed(2)}x); SSIM GPU vs CPU ${same.toFixed(5)}`);
+        assert.ok(same > 0.99, `the GPU and CPU files show the same picture (SSIM ${same})`);
+      } finally {
+        await app.invoke("set_gpu_compositing", { enabled: was.gpuEnabled !== false });
+      }
+    },
+  },
+
+  {
+    // add-markers-keyframe-lanes-and-versions 5.1a (Windows).
+    name: "markers, lanes, versions: an MCP agent's marker review round trip, keyframe lane edits, a version saved and restored, agent-only undo; one undo step each",
+    timeoutMs: 10 * 60 * 1000,
+    async run(ctx) {
+      const { app, media } = ctx;
+      const project = "Review E2E";
+      await newProject(app, project);
+      let view = await importWithButton(ctx, [media.video]);
+      const [clip0] = mainClips(view);
+      const rev = async () => (await app.project()).rev;
+      const markers = async () => app.all('[data-testid="marker"]');
+
+      // The person adds a marker with M; one undo removes it, one redo brings it back.
+      await clickClip(app, clip0.id, 0.3);
+      let r0 = await rev();
+      await app.keys("m");
+      await app.waitFor(async () => (await markers()).length === 1, "a marker from M");
+      assert.equal(await rev(), r0 + 1, "M is one revision");
+      await app.click("undo");
+      await app.waitFor(async () => (await markers()).length === 0, "one undo removes it");
+      await app.click("redo");
+      await app.waitFor(async () => (await markers()).length === 1, "redo restores it");
+
+      // An MCP agent reviews: it reads the marker, looks, marks it for review; resolving is the person's.
+      const mcp = startMcp(ctx, ["--project", project, "--turn", "e2e-review"]);
+      let markerId;
+      try {
+        await mcp.request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e-reviewer", version: "1.0" } });
+        const list = (await mcp.call("list_markers", {})).structuredContent;
+        const all = list.markers ?? list;
+        assert.equal(all.length, 1, JSON.stringify(list));
+        markerId = all[0].id;
+        await mcp.call("add_marker", { at: 1.0, name: "Agent: check the colour", status: "open" });
+        const up = await mcp.call("update_marker", { id: markerId, status: "review", note: "looked at it; ready for review" });
+        assert.equal(up.isError, false, JSON.stringify(up));
+        const refused = await mcp.call("update_marker", { id: markerId, status: "resolved" });
+        assert.equal(refused.isError, true, "an agent may not resolve");
+        ctx.log(`    agent resolve refused: ${JSON.stringify(refused.structuredContent ?? refused.content).slice(0, 160)}`);
+        // A keyframe edit by the agent, then its agent-only undo; the person's marker edits stay.
+        await mcp.call("edit_keyframes", { item: clip0.id, property: "opacity", set: [{ time: 0, value: 1 }, { time: 1, value: 0.5 }] });
+        await app.waitFor(async () => (await markers()).length === 2, "the agent's marker in the app");
+        const undo = await mcp.call("undo_my_changes", {});
+        assert.equal(undo.isError, false, JSON.stringify(undo));
+        ctx.log(`    agent-only undo: ${JSON.stringify(undo.structuredContent).slice(0, 200)}`);
+      } finally {
+        mcp.close();
+      }
+      // The agent's own changes are gone (its marker, status change and keyframes); the person's marker remains.
+      await app.waitFor(async () => (await markers()).length === 1, "the agent's marker undone");
+      const tracks = (await detail(app, clip0.id)).keyframeTracks ?? [];
+      assert.ok(!tracks.some((t) => t.property === "opacity" && (t.keyframes ?? []).length), "the agent's keyframes undone");
+
+      // The person resolves the marker in the popover: one revision.
+      const m = (await markers())[0];
+      await app.clickAt(m, 0, 0);
+      await app.find("marker-popover");
+      r0 = await rev();
+      await app.select("marker-status", "resolved");
+      await app.click("marker-save");
+      await app.waitGone("marker-popover");
+      assert.equal(await rev(), r0 + 1, "resolving is one revision");
+
+      // Keyframe lanes: Alt-click adds an opacity keyframe, Delete removes it; one revision each.
+      {
+        await app.invoke("update_item", {
+          id: clip0.id,
+          setJson: JSON.stringify({ keyframeTracks: [{ property: "opacity", keyframes: [{ time: 0, value: 1 }, { time: 2, value: 0.4 }] }] }),
+          unset: [],
+          summary: "opacity keyframes",
+        });
+      }
+      const trackName = (await app.project()).tracks.find((t) => t.id === clip0.trackId).name;
+      await app.click(`kf-toggle-${trackName}`);
+      await app.find("kf-lanes");
+      const diamonds = async () => app.all('[data-testid="kf-diamond"]');
+      const n0 = (await diamonds()).length;
+      r0 = await rev();
+      const lane = await app.find("kf-body-opacity");
+      await app.driver.executeScript(
+        `const el = arguments[0]; const r = el.getBoundingClientRect();
+         const o = { bubbles: true, cancelable: true, button: 0, altKey: true, clientX: r.left + r.width * 0.6, clientY: r.top + r.height / 2, pointerId: 1 };
+         el.dispatchEvent(new PointerEvent("pointerdown", o)); window.dispatchEvent(new PointerEvent("pointerup", o));`,
+        lane,
+      );
+      await app.waitFor(async () => (await diamonds()).length === n0 + 1, "Alt-click adds a keyframe");
+      assert.equal(await rev(), r0 + 1, "the lane add is one revision");
+      const d = (await diamonds())[n0];
+      await d.click();
+      await d.sendKeys(Key.DELETE);
+      await app.waitFor(async () => (await diamonds()).length === n0, "Delete removes it");
+      assert.equal(await rev(), r0 + 2, "the delete is one revision");
+
+      // Versions: save one, change the timeline, restore it from History; one revision.
+      await app.click("history");
+      await app.find("versions");
+      await app.replaceText(await app.find("version-name"), "before trim");
+      await app.click("version-save");
+      await app.waitFor(async () => (await app.textOf(await app.find("version-row"))).includes("before trim"), "the version listed");
+      const kept = shape(await app.project());
+      await app.invoke("update_item", { id: clip0.id, setJson: JSON.stringify({ endTime: clip0.end - 1 }), unset: [], summary: "trim" });
+      r0 = await rev();
+      await app.click("version-restore");
+      if (await app.exists("confirm-ok")) await app.click("confirm-ok");
+      await app.waitFor(async () => JSON.stringify(shape(await app.project())) === JSON.stringify(kept), "the version restored");
+      assert.equal(await rev(), r0 + 1, "a restore is one revision");
+      await app.click("undo");
+      await app.waitFor(async () => JSON.stringify(shape(await app.project())) !== JSON.stringify(kept), "one undo takes the restore back");
+    },
+  },
 ];
