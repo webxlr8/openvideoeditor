@@ -42,8 +42,16 @@
 
 ## 5. Integration checks
 
-- [ ] 5.1 In the built app on macOS and Windows: create a second timeline, nest and flatten, a three-camera multicam
+- [x] 5.1a (Windows) In the built app on macOS and Windows: create a second timeline, nest and flatten, a three-camera multicam
       edit with angle switches, fork and port, save range as media; verify each behaves as specified and each action
       is one undo step.
-- [ ] 5.2 Agent round trip: an MCP agent edits `timelines/<id>.tsx` while the user edits the main timeline for 10
+      Done (2026-12-03, debug build): app e2e flow "timelines: a second timeline, ..."; every step one revision, undone
+      and redone; multicam creation, fork and port through MCP tools (no GUI command exists); finding: no "+" for a new
+      timeline in a one-timeline project; design.md Results.
+- [ ] 5.1b (macOS) In the built app on macOS and Windows: create a second timeline, nest and flatten, a three-camera multicam
+      edit with angle switches, fork and port, save range as media; verify each behaves as specified and each action
+      is one undo step.
+- [x] 5.2 Agent round trip: an MCP agent edits `timelines/<id>.tsx` while the user edits the main timeline for 10
       minutes; verify zero lost edits and no cross-timeline changes.
+      Done (2026-12-03, Windows, release build): app e2e flow "timelines round trip", 10 minutes: 814 agent edits on the
+      second timeline, 1,014 person edits on Main, 0 lost, 0 cross-timeline changes; design.md Results.

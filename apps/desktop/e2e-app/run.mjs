@@ -137,6 +137,12 @@ const env = {
   OVE_LOG: process.env.OVE_LOG ?? "info",
   RUST_BACKTRACE: "1",
 };
+// OVE_E2E_REAL_AGENTS=1: the installed agents answer in the chat (the flows that check a real agent); the
+// person's own sign-in is used, so the test key is left out too.
+if (process.env.OVE_E2E_REAL_AGENTS === "1") {
+  delete env.OVE_AGENT_OVERRIDE;
+  delete env.ANTHROPIC_API_KEY;
+}
 if (!WINDOWS) {
   Object.assign(env, {
     HOME: home,

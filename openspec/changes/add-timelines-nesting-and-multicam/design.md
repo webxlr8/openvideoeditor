@@ -141,3 +141,37 @@ Measured on the Windows 11 x64 development machine (debug build unless noted), 2
 
 Not measured here: the integration checks of group 5 need the built app on macOS and Windows (5.1) and a 10-minute
 live agent session against the running app (5.2).
+
+### Integration check in the app (task 5.1a), Windows 11 x64, 2026-12-03 (batch B8c)
+
+App e2e flow "timelines: a second timeline, nest and flatten, …" (`apps/desktop/e2e-app/flows-verify.mjs`, debug
+build). Each step is checked to add exactly one entry to History, then undone and redone with the app's buttons:
+
+- Nest two Main clips from the clip menu (Nest 2 items): one revision; this makes the second timeline.
+- A third timeline from the tab bar's "+": one revision. Finding: the tab bar, and with it "+", shows only once a
+  project has two timelines, so a person cannot start a second empty timeline from the GUI of a one-timeline project
+  (only by nesting, or through `new_timeline` / `ove timeline new`).
+- Flatten the nest from the clip menu: one revision.
+- Multicam from three 20 s camera files whose sound starts 0, 0.8 and 1.6 s apart: `create_multicam` (an MCP tool;
+  the GUI has no create command) is one revision; the angle grid shows three angles while the playhead is on the
+  program item; clicking angles 2 and 3 at two playhead positions is one revision each, and `show_multicam` then
+  lists the program cut split at the switch points with angles cam-0, cam-1, cam-2.
+- Fork a saved version ("cut one") with `fork_version`: one revision, a timeline "Alt cut" (6 tracks, 11 items); an
+  item moved 0.5 s in the fork with `apply_timeline --timeline`; `port_version` brings it back: one revision.
+- Save range as media (X marks the first clip, then the range menu): one revision, one new media entry; Undo removes
+  it.
+
+### Agent round trip (task 5.2), Windows 11 x64, release build, 2026-12-03 (batch B8c)
+
+App e2e flow "timelines round trip: …" (10 minutes). A second timeline "Agent timeline"; an `ove mcp --project`
+session prints it (`print_timeline --timeline`, the `timelines/<id>.tsx` file), adds a track with ten titles, then
+keeps changing one title's `textContent` every 0.4–1 s with `apply_timeline` against the rev it printed. At the
+same time the person changes ten titles on Main through the app every 0.3–0.8 s.
+
+| Measure | Result |
+| --- | --- |
+| Agent edits applied | 814 (0 refused) |
+| Person edits | 1,014 |
+| Revisions in History at the end | 500 (the list shows the last 500) |
+| Lost edits (final text of every title equals the last value written for it) | 0 |
+| Items on the other timeline's tracks (cross-timeline changes) | 0 |

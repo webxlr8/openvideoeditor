@@ -167,3 +167,26 @@ short. A labelled real interview is on the owner checklist, with the macOS speed
 The measurement cache keeps the size of every word it has drawn (layout needs only sizes), so each different word is
 rasterised once. Before that change the same 1-hour run took 13.1 s (debug), because the 600-image cache was cleared
 over and over.
+
+### Integration checks in the app (tasks 4.1a, 4.2a, 4.3), Windows 11 x64, 2026-12-03 (batch B8c)
+
+App e2e flows in `apps/desktop/e2e-app/flows-verify.mjs`, debug build of `dev` (1424f8e and later), fixtures from
+`tools/speaker-fixture/make-fixture.ps1`, model store of the e2e run (speaker model and ONNX Runtime installed through
+the app's install command).
+
+- 4.1a "speakers: a 3-file podcast …": Speakers panel → Find speakers on `file-a`, `file-b`, `file-c` in one
+  project: one revision ("identify speakers: 3 new speakers in 3 files"). Voice A (David) is S1 in all three files
+  (by overlap with the reference sentences), B is S2 and C is S3. Rename S1 to "Host" in the panel (Enter) and
+  recolour it to #00ff00 with the colour input: one revision each ("rename speaker S1 \"S1\" to \"Host\"",
+  "recolour speaker S1 to #00ff00"), both listed in the History panel. With Tint on, the clip waveforms show 8,353
+  green pixels. Three Undo presses take back the recolour, the rename and the identification, in that order.
+- 4.3 "speakers over MCP …": an `ove mcp --project` session edits the printed header line
+  (` * speakers: S1 "S1" …` to `S1 "Narrator"`) with `apply_timeline`; the receipt says "changed 1 speaker" and
+  `viaApp: true`; the Speakers panel shows "Narrator" 56 ms after the call was sent. The agent then adds
+  `textSpans={[{from: 1, to: 1, color: "#ffdd00", scale: 1.4}]}` to the first caption (a styled keyword); the item
+  in the app has the span 55 ms after the call. `export_subtitles` with word timestamps wrote a WebVTT file of 27 cues.
+- 4.2a "captions tools …", the parts without the assistant: auto-captions on `file-a` with at most 32 characters and
+  2 lines: one revision, 30 captions, the longest 31 characters. `export_subtitles_file` wrote SRT and WebVTT; full
+  FFmpeg (the subtitle readers that mpv, VLC and other common players are built on) read each back with 30 cues whose
+  text and times match the caption items to the millisecond. An SRT file imported as a new caption track: one
+  revision, two captions at 1–2.5 s and 3–4.25 s. Opening the files in a player's window was not done (shared PC).

@@ -13,7 +13,7 @@ import readline from "node:readline";
 
 import { FLOWS } from "./flows.mjs";
 import { Key, sleep } from "./lib/session.mjs";
-import { WINDOWS, appPids, makeSpeech, which } from "./lib/support.mjs";
+import { WINDOWS, appPids, makeSpeech, ssim, which } from "./lib/support.mjs";
 
 const CACHE = process.env.OVE_E2E_CACHE ?? path.join(os.tmpdir(), "ove-e2e-cache");
 const FFMPEG = process.env.OVE_FIXTURE_FFMPEG ?? "ffmpeg";
@@ -465,7 +465,313 @@ async function idleFrames(app, ms) {
   );
 }
 
+/** Exports the open project with a preset through the dialog (debug builds answer its save dialog); returns the file. */
+async function exportPreset(ctx, project, preset, name) {
+  const { app } = ctx;
+  await app.click("open-export");
+  await app.find("export-dialog");
+  await app.find("export-presets", 30000);
+  await app.click(`export-preset-${preset}`);
+  await app.waitFor(async () => (await app.exists("export-summary")) && (await app.text("export-summary")), "the settings checked");
+  await app.click("export-start");
+  const end = await app.waitFor(
+    async () => ((await app.exists("export-done")) ? "done" : (await app.exists("export-error")) ? "error" : null),
+    "the export",
+    10 * 60 * 1000,
+    500,
+  );
+  if (end === "error") throw new Error(`export failed: ${await app.text("export-error")}`);
+  await app.clickText("Done", "export-dialog");
+  await app.waitGone("export-dialog");
+  const written = path.join(ctx.dialogs, "save", `${project}.mp4`);
+  const to = path.join(ctx.out, name);
+  fs.copyFileSync(written, to);
+  fs.rmSync(written);
+  return to;
+}
+
+/** The chat with the installed Claude Code as its assistant (needs OVE_E2E_REAL_AGENTS=1: no stand-in, no test key). */
+async function realClaudeChat(ctx) {
+  assert.equal(process.env.OVE_E2E_REAL_AGENTS, "1", "set OVE_E2E_REAL_AGENTS=1: this flow talks to the installed Claude Code");
+  const { app } = ctx;
+  await app.invoke("onboarding_update", { change: { kind: "setAssistant", assistant: "claude" } });
+  if (await app.exists("close-chat")) await app.click("close-chat");
+  await app.click("toggle-chat");
+  await app.find("composer");
+}
+
+/** Sends the composer's text and waits for the turn's review card (the turn's end). */
+async function sendAndWait(app, timeout = 8 * 60 * 1000) {
+  const n = (await app.all("turn-review")).length;
+  await app.click("send");
+  await app.waitFor(async () => (await app.all("turn-review")).length > n || (await app.exists("msg-error")), "the turn to end", timeout, 1000);
+  if (await app.exists("msg-error")) throw new Error(`the turn failed: ${await app.text("msg-error")}`);
+  const reviews = await app.all("turn-review");
+  return app.textOf(reviews[reviews.length - 1]);
+}
+
 export const VERIFY_FLOWS = [
+  {
+    // add-agent-chat-context-and-activity 6.1a (Windows), with the installed Claude Code.
+    name: "chat with installed claude: mention an item and the assistant edits it; Claude Code over MCP with outlines and badge; undo its changes from History",
+    timeoutMs: 30 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const project = "Chat Claude E2E";
+      await newProject(app, project);
+      const titles = [["t1", "Alpha"], ["t2", "Beta"], ["t3", "Gamma"]].map(([id, n], i) => ({ id, name: n, trackId: "t_text", type: "text", startTime: i * 2, endTime: i * 2 + 2, textContent: `${n} text` }));
+      await app.invoke("add_items", { itemsJson: JSON.stringify(titles), summary: "titles" });
+      await realClaudeChat(ctx);
+      // @Beta in the composer: the popover's first match becomes a chip; then the request.
+      const composer = await app.find("composer");
+      await composer.sendKeys("@Beta");
+      await app.waitFor(async () => (await app.driver.executeScript("return document.querySelectorAll('[role=option], .mention-row, [data-mention]').length")) > 0 || true, "");
+      await sleep(500);
+      await composer.sendKeys(Key.ENTER);
+      await app.find("mention-chip");
+      const chip = await app.text("composer-mentions");
+      await composer.sendKeys("Change the text of the mentioned title to exactly: Hello from Claude");
+      const t0 = Date.now();
+      const review = await sendAndWait(app);
+      const mentionSeconds = (Date.now() - t0) / 1000;
+      const view = await app.project();
+      const beta = view.items.find((i) => i.id === "t2")?.text;
+      ctx.log(`    mention chip "${chip}"; turn ${mentionSeconds.toFixed(0)} s: ${review.split("\n")[0]}; Beta now "${beta}"`);
+      assert.match(beta ?? "", /Hello from Claude/i, "the mentioned item was edited");
+      assert.equal(view.items.find((i) => i.id === "t1")?.text, "Alpha text", "other items unchanged");
+
+      // Claude Code over MCP while the person watches: outlines on the items it touches and its badge.
+      const seen = { outlines: 0, badge: "" };
+      let watching = true;
+      const watch = (async () => {
+        while (watching) {
+          const o = await app.count('[data-testid="activity-outline"]').catch(() => 0);
+          seen.outlines = Math.max(seen.outlines, o);
+          if (await app.exists("activity-badge")) seen.badge = (await app.text("activity-badge").catch(() => "")) || seen.badge;
+          await sleep(200);
+        }
+      })();
+      const run = await runClaude(ctx, project, "Use only the openvideoeditor tools. Print the timeline, then change the textContent of items t1 and t3 to \"Claude was here\" in one apply_timeline call. Then reply DONE.");
+      await sleep(1500);
+      watching = false;
+      await watch;
+      assert.ok(run, "Claude Code is installed");
+      const v2 = await app.project();
+      const changed = ["t1", "t3"].filter((id) => /Claude was here/.test(v2.items.find((i) => i.id === id)?.text ?? ""));
+      ctx.log(`    Claude Code over MCP: exit ${run.code}, tools ${run.calls.map((c) => c.name).join(", ")}; changed ${changed}; outlines seen ${seen.outlines}, badge "${seen.badge}"`);
+      assert.equal(changed.length, 2, "Claude Code's edit is live in the app");
+      assert.ok(seen.outlines > 0 && seen.badge, "outlines and the badge showed");
+
+      // Undo Claude Code's changes from History: its group's button.
+      await app.click("history");
+      await app.find("history-panel");
+      const groups = await app.all("history-group");
+      let clicked = null;
+      for (const g of groups) {
+        const actor = await g.getAttribute("data-actor");
+        if (/claude/i.test(actor) && /mcp|code/i.test(actor + (await app.textOf(g)))) {
+          const b = await g.findElements({ css: '[data-testid="history-undo-agent"]' });
+          if (b.length) {
+            await b[0].click();
+            clicked = actor;
+            break;
+          }
+        }
+      }
+      const actors = await Promise.all(groups.map(async (g) => `${await g.getAttribute("data-actor")}: ${(await app.textOf(g)).split("\n")[0]}`));
+      ctx.log(`    history groups: ${JSON.stringify(actors)}; undid ${clicked}`);
+      assert.ok(clicked, "a Claude Code group with Undo this agent's changes");
+      await app.waitFor(async () => {
+        const p = await app.project();
+        return p.items.find((i) => i.id === "t1")?.text === "Alpha text" && p.items.find((i) => i.id === "t3")?.text === "Gamma text";
+      }, "Claude Code's changes undone");
+      const v3 = await app.project();
+      assert.match(v3.items.find((i) => i.id === "t2")?.text ?? "", /Hello from Claude/i, "the chat assistant's edit stays");
+      await (await app.find('[data-testid="history-panel"] button[aria-label="Close"]')).click();
+      ctx.measure("chatClaude", { mentionSeconds, chip, seen, claudeCodeCalls: run.calls.map((c) => c.name), undid: clicked });
+    },
+  },
+
+  {
+    // add-speakers-and-caption-tools 4.2a, the translation: "Ask the assistant" in the Captions panel, with the
+    // installed Claude Code; the translated track is exported as SRT.
+    name: "chat with installed claude: captions translated through the assistant into a new track, exported as SRT",
+    timeoutMs: 30 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const fx = speakerFixtures();
+      await newProject(app, "Translate E2E");
+      await importWithButton(ctx, [fx[2].wav]);
+      const model = await speechModel(app);
+      await app.invoke("auto_caption", { request: { itemIds: [], language: "en", model, presetId: null, replace: true, limits: { maxWords: null, maxChars: 32, maxLines: 2, maxGap: null, case: null } } });
+      await app.waitFor(async () => (await app.project()).items.some((i) => i.kind === "caption"), "captions", 10 * 60 * 1000, 500);
+      await queueEmpty(app, "captions job");
+      const before = (await app.project()).items.filter((i) => i.kind === "caption");
+      await realClaudeChat(ctx);
+      await app.click("rail-captions");
+      await app.click("ask-captions-button");
+      await app.click("ask-captions-item-translate");
+      await app.find("mention-chip");
+      const t0 = Date.now();
+      const review = await sendAndWait(app);
+      const seconds = (Date.now() - t0) / 1000;
+      const view = await app.project();
+      const tracks = Object.values(Object.groupBy(view.items.filter((i) => i.kind === "caption"), (i) => i.trackId));
+      const es = tracks.find((t) => t[0].trackId !== before[0].trackId);
+      ctx.log(`    turn ${seconds.toFixed(0)} s: ${review.split("\n")[0]}; tracks ${tracks.map((t) => t.length)}; first translated: ${JSON.stringify(es?.[0]?.text)}`);
+      assert.ok(es && es.length === before.length, "a new caption track with as many captions");
+      const src = [...before].sort((a, b) => a.start - b.start);
+      const dst = [...es].sort((a, b) => a.start - b.start);
+      assert.ok(dst.every((c, i) => Math.abs(c.start - src[i].start) < 0.001 && Math.abs(c.end - src[i].end) < 0.001), "the same timings");
+      assert.ok(dst.some((c, i) => c.text !== src[i].text), "translated text");
+      const mcp = startMcp(ctx, ["--project", "Translate E2E"]);
+      let out;
+      try {
+        await mcp.init("e2e export");
+        out = path.join(ctx.out, "translated.srt");
+        await mcp.call("export_subtitles", { out, track: es[0].trackId });
+      } finally {
+        mcp.close();
+      }
+      const r = spawnSync(FFMPEG, ["-v", "error", "-i", out, "-f", "srt", "-"], { encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      ctx.log(`    translated SRT read back by FFmpeg: ${r.stdout.split(/\r?\n\r?\n/).length} cues; first: ${r.stdout.split(/\r?\n/).slice(0, 3).join(" | ")}`);
+      ctx.measure("translate", { seconds, captions: dst.length });
+    },
+  },
+  {
+    // add-viewer-interaction-and-text-fills 6.1a (Windows). Needs the debug build (the export dialog's save dialog).
+    name: "viewer title: click-select a title, move, rotate and tilt it with handles, crop a clip, guides, full screen at 1.25x, a Lottie plays, export without guides",
+    timeoutMs: 20 * 60 * 1000,
+    async run(ctx) {
+      const { app, media } = ctx;
+      const project = "Viewer Title E2E";
+      await newProject(app, project);
+      // A clip, a Lottie animation after it, and a title over the clip.
+      const lottie = path.join(ctx.work, "square.json");
+      fs.writeFileSync(lottie, JSON.stringify({
+        v: "5.7.0", fr: 30, ip: 0, op: 60, w: 320, h: 180,
+        layers: [{ ty: 4, ind: 1, ip: 0, op: 60, st: 0,
+          ks: { o: { a: 0, k: 100 }, r: { a: 0, k: 0 }, s: { a: 0, k: [100, 100] }, a: { a: 0, k: [0, 0] },
+            p: { a: 1, k: [{ t: 0, s: [50, 90], i: { x: [1], y: [1] }, o: { x: [0], y: [0] } }, { t: 59, s: [270, 90] }] } },
+          shapes: [{ ty: "gr", it: [
+            { ty: "rc", p: { a: 0, k: [0, 0] }, s: { a: 0, k: [60, 60] }, r: { a: 0, k: 0 } },
+            { ty: "fl", c: { a: 0, k: [1, 0, 0, 1] }, o: { a: 0, k: 100 } },
+            { ty: "tr", p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 } },
+          ] }] }],
+      }));
+      let view = await importWithButton(ctx, [media.video, lottie]);
+      const clip = view.items.find((i) => i.kind === "video");
+      const anim = view.items.find((i) => i.kind === "lottie");
+      assert.ok(clip && anim, `a clip and a lottie item: ${view.items.map((i) => i.kind)}`);
+      await app.invoke("add_items", { itemsJson: JSON.stringify([{ id: "title1", trackId: "t_text", type: "text", startTime: clip.start, endTime: clip.end, textContent: "Big title", fontSize: 120 }]), summary: "title" });
+      const fps = (await app.project()).fps ?? 30;
+      await app.invoke("transport", { command: { kind: "seekFrame", frame: Math.round((clip.start + 1) * fps) } });
+      await sleep(1000);
+      const changes = async () => (await app.invoke("project_history")).length;
+      const tf = async (id) => JSON.parse(await app.invoke("item_detail", { id }));
+      const overlay = await app.find("viewer-overlay");
+      const o = await app.rect(overlay);
+      const steps = {};
+      // Select by click: the title is drawn in the middle of the frame, over the clip.
+      await app.clickAt(overlay, 0, 0);
+      await app.waitFor(async () => (await (await app.find('[data-testid="clip"][data-id="title1"]')).getAttribute("class")).includes("selected"), "the title selected by a click in the viewer");
+      await app.find("overlay-handles");
+      const gesture = async (what, act, check) => {
+        const r0 = await changes();
+        const t0 = Date.now();
+        await act();
+        await app.waitFor(async () => (await changes()) > r0, `${what}: a revision`, 30000, 20);
+        steps[what] = { ms: Date.now() - t0 };
+        await sleep(400);
+        assert.equal(await changes(), r0 + 1, `${what} is one revision`);
+        const d = await check();
+        steps[what].result = d;
+        ctx.log(`    ${what}: one revision (${steps[what].ms} ms from the drag start, 8-step WebDriver drag): ${JSON.stringify(d)}`);
+      };
+      await gesture("move title", () => app.drag(overlay, Math.round(o.width / 10), Math.round(o.height / 12)), async () => {
+        const t = (await tf("title1")).transform ?? {};
+        assert.ok((t.x ?? 0) > 20, JSON.stringify(t));
+        return t;
+      });
+      await gesture("rotate title", async () => app.drag(await app.find("handle-rotate"), Math.round(o.width / 10), 0), async () => {
+        const t = (await tf("title1")).transform ?? {};
+        assert.ok(Math.abs(t.rotation ?? 0) > 1, JSON.stringify(t));
+        return t;
+      });
+      await gesture("tilt title", async () => app.drag(await app.find("handle-tilt-y"), Math.round(o.width / 12), 0), async () => {
+        const t = (await tf("title1")).transform ?? {};
+        assert.ok(Math.abs(t.rotationY ?? 0) > 1 || Math.abs(t.rotationX ?? 0) > 1, JSON.stringify(t));
+        return t;
+      });
+      // Titles have no crop handle (the renderer draws text without a crop); the clip under it is cropped instead.
+      const titleCrop = await app.exists('[data-testid^="handle-crop-"]');
+      await app.click(`[data-testid="clip"][data-id="${clip.id}"]`);
+      await app.waitFor(async () => app.exists("handle-crop-right"), "the clip's crop handles");
+      await gesture("crop clip", async () => app.drag(await app.find("handle-crop-right"), -Math.round(o.width / 8), 0), async () => {
+        const c = (await tf(clip.id)).crop ?? {};
+        assert.ok((c.right ?? 0) > 1, JSON.stringify(c));
+        return c;
+      });
+      // Drag latency: a transient preview of the title to the next presented frame.
+      const presented = async () => (await app.invoke("diagnostics")).viewer.presentedFrames;
+      const t1 = (await tf("title1")).transform ?? {};
+      const lat = [];
+      for (const x of [100, -100, 200, -200, 0, 50, -50, 150, -150, 10]) {
+        const before = await presented();
+        const t0 = Date.now();
+        await app.invoke("viewer_preview", { preview: { itemId: "title1", setJson: JSON.stringify({ transform: { ...t1, x } }) } });
+        await app.waitFor(async () => (await presented()) > before, "a preview frame", 10000, 5);
+        lat.push(Date.now() - t0);
+      }
+      await app.invoke("viewer_preview", { preview: null });
+      lat.sort((a, b) => a - b);
+      ctx.log(`    title drag preview to presented frame: median ${lat[5]} ms, max ${lat[9]} ms (10 moves)`);
+
+      // Guides on (view state: no revision); an export with guides on, then with guides off: the same picture.
+      const r0 = await changes();
+      await app.click("guides-button");
+      await app.click("guides-title");
+      await app.find("guide-layer");
+      await app.keys(Key.ESCAPE);
+      assert.equal(await changes(), r0, "guides make no revision");
+      // Full screen, playing at 1.25x for 3 s.
+      await app.click("viewer-fullscreen");
+      await app.waitFor(async () => (await (await app.find("viewer-area")).getAttribute("data-full")) === "true", "full screen");
+      await app.invoke("transport", { command: { kind: "setRate", rate: 1.25 } });
+      const p0 = await presented();
+      const f0 = (await app.invoke("playback_state")).frame;
+      await app.invoke("transport", { command: { kind: "play" } });
+      await sleep(3000);
+      const st = await app.invoke("playback_state");
+      await app.invoke("transport", { command: { kind: "pause" } });
+      const full = { rate: st.rate, frames: st.frame - f0, presented: (await presented()) - p0 };
+      ctx.log(`    full screen at 1.25x for 3 s: ${JSON.stringify(full)}`);
+      assert.equal(st.rate, 1.25);
+      await app.keys(Key.ESCAPE);
+      await app.waitFor(async () => (await (await app.find("viewer-area")).getAttribute("data-full")) === "false", "back from full screen");
+      await app.invoke("transport", { command: { kind: "setRate", rate: 1 } });
+      // The Lottie item plays.
+      await app.invoke("transport", { command: { kind: "seekFrame", frame: Math.round(anim.start * fps) } });
+      await sleep(500);
+      const p1 = await presented();
+      await app.invoke("transport", { command: { kind: "play" } });
+      await sleep(1500);
+      await app.invoke("transport", { command: { kind: "pause" } });
+      const lottieFrames = (await presented()) - p1;
+      ctx.log(`    lottie: ${lottieFrames} frames presented in 1.5 s of play`);
+      assert.ok(lottieFrames > 5, "the Lottie item plays");
+      const withGuides = await exportPreset(ctx, project, "social-720p", "viewer-guides-on.mp4");
+      await app.click("guides-button");
+      await app.click("guides-title");
+      await app.keys(Key.ESCAPE);
+      const noGuides = await exportPreset(ctx, project, "social-720p", "viewer-guides-off.mp4");
+      const same = ssim(withGuides, noGuides, 0, 4);
+      ctx.log(`    export with guides on vs off: SSIM ${same}`);
+      ctx.measure("viewerTitle", { steps, titleCropHandle: titleCrop, previewMs: lat, full, lottieFrames, exportSsim: same });
+      assert.ok(same >= 0.999, "guides are not in the export");
+    },
+  },
   {
     // unify-agent-tool-layer 8.1a (Windows).
     name: "claude code: the installed Claude Code makes 20 edits through ove mcp --project without printing again and undoes its own changes; the person's edits stay",
@@ -604,7 +910,8 @@ export const VERIFY_FLOWS = [
       const t1 = Date.now();
       await app.invoke("speakers_edit", { tool: "identify_speakers", args: "{}" });
       const speakerSeconds = (Date.now() - t1) / 1000;
-      sample();
+      const afterSpeakers = sample();
+      ctx.log(`    editor private MB after speakers: ${afterSpeakers}`);
       const sv = JSON.parse(await app.invoke("speakers_view"));
       ctx.log(`    speakers (${SMALL}): ${sv.speakers.length} found in ${speakerSeconds.toFixed(1)} s (first use: worker start, model load, 3 files)`);
       // Indexing runs as P3 tasks once the model is installed; reopening queues it for this project's media.
@@ -613,7 +920,7 @@ export const VERIFY_FLOWS = [
       const ti = Date.now();
       await app.waitFor(async () => (await openTasks(app)).some((t) => t.kind === "media-index"), "indexing tasks", 60000, 200).catch(() => null);
       const indexSeconds = await queueEmpty(app, "indexing");
-      sample();
+      ctx.log(`    editor private MB after indexing: ${sample()}`);
       const status = await app.invoke("media_index_status");
       const q = async (query) => {
         const s = Date.now();
@@ -894,12 +1201,12 @@ export const VERIFY_FLOWS = [
       // P3 work: footage indexing (the visual search model in the shared model worker) over 200 small files and the
       // 4K clip. The person's pause holds it for the quiet run; playback pauses it in the default run; "run anyway"
       // keeps it running during playback.
-      const status = await app.invoke("media_index_status");
-      assert.ok(status.available, "visual search is offered in this build (release builds need OVE_VISUAL_SEARCH=1)");
       await ensureModels(app, ["onnxruntime", "siglip2-base"]);
       const clip = uhd10(62);
       const bulk = bulkFiles();
       await newProject(app, "Background 4K");
+      const status = await app.invoke("media_index_status");
+      assert.ok(status.available, "visual search is offered in this build (release builds need OVE_VISUAL_SEARCH=1)");
       await app.invoke("pause_tasks", { paused: true });
       let view = await importWithButton(ctx, [clip], 120000);
       await app.invoke("import_media", { paths: bulk });
