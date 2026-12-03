@@ -280,7 +280,9 @@ pub fn debug_state(app: &AppHandle) -> serde_json::Value {
         .iter()
         .filter_map(|i| match i {
             tauri::menu::MenuItemKind::MenuItem(m) => m.text().ok(),
-            tauri::menu::MenuItemKind::Check(c) => c.text().ok().map(|t| format!("{t}{}", if access.paused { " [x]" } else { "" })),
+            tauri::menu::MenuItemKind::Check(c) => {
+                c.text().ok().map(|t| format!("{t}{}", if access.paused { " [x]" } else { "" }))
+            }
             tauri::menu::MenuItemKind::Submenu(s) => s.text().ok(),
             _ => None,
         })
