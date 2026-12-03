@@ -7,6 +7,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import readline from "node:readline";
+import { fileURLToPath } from "node:url";
 
 import { By, Key, sleep } from "./lib/session.mjs";
 import { WINDOWS, bundleItems, captureScreen, ffprobe, logRecords, makeSpeech, revisionFiles, ssim, which } from "./lib/support.mjs";
@@ -228,6 +229,20 @@ function decodeErrors(file) {
   if (!bin) return null;
   const r = spawnSync(bin, ["-v", "error", "-i", file, "-f", "null", "-"], { encoding: "utf8" });
   return r.status === 0 ? (r.stderr ?? "").trim() : `exit ${r.status}: ${(r.stderr ?? "").slice(-400)}`;
+}
+
+/**
+ * Windows only: plays `file` muted for about a second through Windows' own media pipeline (the engine of the Media
+ * Player app; `os-play.ps1`) and returns its one-line verdict ("…: PLAYS (…)"), or null on other systems.
+ */
+function osPlay(file) {
+  if (!WINDOWS) return null;
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "os-play.ps1");
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, file], {
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  return `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").pop() ?? "";
 }
 
 /** Moves a file, also across drives (the runner's temp folder and the workspace can be on different drives). */
@@ -985,7 +1000,7 @@ export const FLOWS = [
       await app.find("timeline-report");
       const report = await app.text("timeline-report");
       ctx.log(`    ${report.split("\n").slice(1, -1).join("; ")}`);
-      assert.match(report, /title styling/, "the title's styling is listed");
+      assert.match(report, /title styling/i, "the title's styling is listed");
       await app.saveArtefacts(ctx.out, "export-timeline-report");
       await app.click("timeline-export-continue");
       await app.find("timeline-export-done");
@@ -1127,9 +1142,44 @@ export const FLOWS = [
           ext: "wav",
           ok: (p) => !p.video && p.audio?.codec_name === "pcm_s24le" && Number(p.audio.sample_rate) === 48000,
         },
+        // Encoders that a build or computer may lack: exported where the preset can be chosen, logged otherwise.
+        {
+          preset: "dnxhr-hq-master",
+          ext: "mov",
+          optional: true,
+          ok: (p) => p.video?.codec_name === "dnxhd" && /DNXHR HQ$/i.test(p.video.profile) && p.video.pix_fmt === "yuv422p",
+        },
+        {
+          preset: "hevc-10-bit",
+          ext: "mp4",
+          optional: true,
+          ok: (p) => p.video?.codec_name === "hevc" && /Main 10/i.test(p.video.profile) && /10le$/.test(p.video.pix_fmt),
+        },
+        {
+          preset: "web-vp9",
+          ext: "webm",
+          optional: true,
+          ok: (p) => p.video?.codec_name === "vp9" && p.audio?.codec_name === "opus",
+        },
+        {
+          preset: "av1-hardware",
+          ext: "mp4",
+          optional: true,
+          ok: (p) => p.video?.codec_name === "av1",
+        },
       ];
       const speeds = [];
       for (const c of cases) {
+        if (c.optional) {
+          await openExportDialog(app);
+          const enabled = await (await app.find(`export-preset-${c.preset}`)).isEnabled();
+          await app.clickText("Close", "export-dialog");
+          await app.waitGone("export-dialog");
+          if (!enabled) {
+            ctx.log(`    ${c.preset}: skipped (no encoder for it in this build or on this computer)`);
+            continue;
+          }
+        }
         const r = await exportWithPreset(ctx, project, c.preset, c.ext, `formats-${c.preset}.${c.ext}`);
         const p = probeFile(r.file);
         assert.ok(p, "ffprobe is needed for this flow");
@@ -1143,6 +1193,13 @@ export const FLOWS = [
         assert.ok(Math.abs(p.duration - 4) < 0.5, `${c.preset} duration ${p.duration}`);
         const errors = decodeErrors(r.file);
         assert.equal(errors, "", `${c.preset} decodes without errors`);
+        // The OS player: Windows has no ProRes or DNxHR decoder (those play without a picture), and HEVC, VP9 and AV1
+        // need Microsoft's codec extensions, so only H.264 and WAV must play everywhere.
+        const os = osPlay(r.file);
+        if (os !== null) {
+          ctx.log(`    OS player: ${os}`);
+          if (c.ext === "wav" || p.video?.codec_name === "h264") assert.match(os, /: PLAYS/, `${c.preset} plays in Windows`);
+        }
       }
       fs.writeFileSync(path.join(ctx.out, "export-speeds.json"), JSON.stringify(speeds, null, 2));
     },

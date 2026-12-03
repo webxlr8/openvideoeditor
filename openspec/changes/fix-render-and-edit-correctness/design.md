@@ -143,3 +143,29 @@ to stored addresses as to fresh ones. Alternatives: fail as today (loses paid re
 - App e2e whole-run log check: it fails on this machine because the shared Windows profile holds log records and
   crash reports from 2026-11-26 (forced panics from the diagnostics page, written before these runs). The log records
   of the runs on 2026-11-27 have no ERROR or panic lines.
+- FFmpeg rebuild on Windows (tasks 3.1a, 3.2a, 3.3a; 2026-12-03, Windows 11, Ryzen 9 5950X, RTX 4070, NVIDIA
+  driver with NVENC API 12.1 or later). OpenH264 is left out (`OVE_FFMPEG_OPENH264=0`, owner decision). Toolchain:
+  Git Bash with `tools/ffmpeg/msvc-env.sh` (MSVC 14.44.35207 Build Tools, GNU make 4.4.1 from the MSYS2 package,
+  nasm 3.01, ninja, cmake and meson from vcpkg's tool downloads); vcpkg dav1d 1.5.5, libvpx 1.16.0 (static), opus
+  1.6.1. This PC has no full MSYS2 install; Git for Windows lacked only make. `build.sh --jobs 16` took 4 min 33 s.
+  - Licence: `check-license.sh` passes on `config.h`, on `buildconf.txt` and on `ffmpeg -hide_banner -buildconf`
+    ("FFmpeg licence check passed (LGPL 2.1+, no GPL/version3/nonfree components)").
+  - `ffmpeg -encoders` lists `h264_nvenc`, `hevc_nvenc`, `av1_nvenc`, `h264_amf`, `hevc_amf`, `av1_amf`, `h264_qsv`,
+    `hevc_qsv`, `av1_qsv`, `h264_mf`, `hevc_mf`, plus `prores_ks`, `dnxhd`, `libvpx-vp9`, `mpeg4`, `aac`, `flac`,
+    `libopus`, `pcm_s24le`; `build.sh` checks each of them and the export muxers.
+  - Sizes (3.2a): shipped libraries 12.6 MB (`sizes.txt`: avcodec 7,587,840 B, dav1d 1,853,952, avutil 1,184,256,
+    swscale 1,114,624, avformat 919,552, opus 460,800, swresample 124,928), up from 11.0 MB. Installers from
+    `tools/package.sh` (release): NSIS **34.7 MB** (36,408,898 B), MSI **48.6 MB** (50,921,472 B); budget 60 MB.
+    For comparison, dev on 2026-11-28 with the old FFmpeg gave NSIS 32.0 MB and MSI 44.9 MB; the difference also holds
+    the code merged since then.
+  - Forced encoders (3.3a, `crates/ove-render/tests/forced_encoders.rs` with
+    `OVE_EXPECT_ENCODERS=h264_nvenc,hevc_nvenc,av1_nvenc,h264_mf`): `h264_nvenc`, `hevc_nvenc` and `av1_nvenc` write
+    h264, hevc and av1 at 640x360 with no fallback warning and no fallbacks; `h264_mf` (Microsoft's software H.264
+    encoder, the encoder export uses when the GPU vendor encoders are left out) writes h264 with no warning. AMF and
+    QSV are refused by name with no file left ("h264_amf: could not be opened (Unknown error occurred)",
+    "h264_qsv: could not be opened (Unknown error occurred)"): no AMD or Intel GPU here, 3.3b stays open. `hevc_mf`
+    opens but refuses the test picture, and export moves on to the next HEVC encoder.
+  - `ove doctor` (release build): H.264 `h264_nvenc`, `h264_mf`, `mpeg4`; HEVC `hevc_nvenc`; ProRes `prores_ks`;
+    DNxHR `dnxhd`; VP9 `libvpx-vp9`; AV1 `av1_nvenc`.
+  - Where it is: `tools/ffmpeg/out/windows-x64` in the w5-encoders worktree. The shared build that the other
+    worktrees use (`H:/Development/OpenvideoEditor/tools/ffmpeg/out/windows-x64`) is still the old one.

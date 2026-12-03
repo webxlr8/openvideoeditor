@@ -293,3 +293,59 @@ ERROR line.
   so the app's background "media identities" revision landed on top of the render and Undo undid that instead. The
   `save_range_as_media` tool now stores the file's identity (content id, size, time) with the media, as an import
   does (`crates/ove-cli/tests/export_range.rs` checks it).
+
+### Windows rebuild with the export encoders (2026-12-03)
+
+FFmpeg 9.0.2 rebuilt on the Windows reference PC (Ryzen 9 5950X, RTX 4070) with `tools/ffmpeg/build.sh`,
+`OVE_FFMPEG_OPENH264=0` (owner decision), MSVC 14.44 in Git Bash through `tools/ffmpeg/msvc-env.sh`; vcpkg dav1d
+1.5.5, libvpx 1.16.0 (static) and opus 1.6.1. Output: `tools/ffmpeg/out/windows-x64` in the w5-encoders worktree.
+Details of the toolchain and the forced-encoder runs: fix-render-and-edit-correctness design.md Results.
+
+- 1.1a: `check-license.sh` passes on `config.h`, `buildconf.txt` and `ffmpeg -buildconf`. `ffmpeg -encoders` lists
+  `prores_ks`, `dnxhd`, `libvpx-vp9`, `libopus`, `flac`, `pcm_s24le`, `aac`, `mpeg4`, `h264/hevc/av1_nvenc`,
+  `h264/hevc/av1_amf`, `h264/hevc/av1_qsv`, `h264_mf`, `hevc_mf`; `ffmpeg -muxers` has `mp4`, `mov`, `ipod`,
+  `matroska`, `webm`, `wav`, `flac` (`build.sh` now checks both lists). `sizes.txt`: shipped libraries 12.6 MB
+  (11.0 MB before). Installers from `tools/package.sh`: NSIS 34.7 MB, MSI 48.6 MB (budget 60 MB). The libvpx and opus
+  licence texts ship in `licenses/`, and `opus.dll` ships next to FFmpeg's DLLs.
+- 2.3a: codec matrix (`cargo test -p ove-render --test export_formats`), every case run, none skipped; luma SSIM
+  against the H.264 golden (`h264_nvenc`, very high quality), 640×360, 10 s:
+
+  | Export | Encoder | SSIM luma (all) |
+  |---|---|---|
+  | HEVC 8-bit (Main, yuv420p) | hevc_nvenc | 0.9991 (0.9991) |
+  | HEVC 10-bit (Main 10) | hevc_nvenc | 0.9974 (0.9974) |
+  | ProRes 422 Proxy / LT / 422 / HQ / 4444 | prores_ks | 0.9848 / 0.9964 / 0.9973 / 0.9976 / 0.9976 |
+  | DNxHR LB / SQ / HQ / HQX / 444 | dnxhd | 0.9876 / 0.9990 / 0.9991 / 0.9962 / 0.9976 |
+  | VP9 (medium quality, Opus) | libvpx-vp9 | 0.9954 (0.9954) |
+  | AV1 (hardware) | av1_nvenc | 0.9991 (0.9990) |
+
+  DNxHR LB (0.9876) is DNxHR's offline profile like ProRes Proxy and is held to the same 0.98 floor; the acceptance
+  text names only ProRes Proxy. VP9 first measured 0.969 at every quality: the WebM muxer stores milliseconds, so
+  frame 2 (83 ms) was paired with the reference's frame 1 (83.3 ms) by the `ssim` filter. The test now pairs frames
+  by number, and VP9 is back under the 0.99 floor (it had been lowered to 0.96 on 2026-11-30 for this reason).
+- 2.4: ProRes 4444 alpha exact; VP9 alpha (`Web VP9 with alpha`) within 4 of 0 and 255: 225,469 transparent and
+  2,939 opaque pixels for both.
+- 2.5 and 2.6 notes: HEVC 10-bit PQ through `hevc_nvenc` carries the mastering-display and content-light side
+  data; FLAC export probes as `flac`.
+- 6.1a (built debug app, e2e flow "export formats", rebuilt FFmpeg): the dialog listed no preset as unavailable.
+  From the sample project's 4 s 1080p clip:
+
+  | Preset | Probe | Time (debug worker) | Windows player (`os-play.ps1`) |
+  |---|---|---|---|
+  | ProRes 422 HQ master | prores HQ yuv422p10le 1920×1080, pcm_s24le | 25.8 s | sound only (no ProRes decoder) |
+  | ProRes 4444 with alpha | prores 4444 yuva444p12le, pcm_s24le | 22.1 s | sound only (no ProRes decoder) |
+  | YouTube 1080p | h264 High yuv420p (h264_nvenc), aac | 12.6 s | plays, 1920×1080 |
+  | Audio WAV 24-bit | pcm_s24le 48 kHz | 0.8 s | plays |
+  | DNxHR HQ master | dnxhd DNXHR HQ yuv422p, pcm_s24le | 15.5 s | sound only (no DNxHR decoder) |
+  | HEVC 10-bit | hevc Main 10 yuv420p10le (hevc_nvenc), aac | 12.7 s | plays, 1920×1080 |
+  | Web VP9 | vp9 Profile 0 yuv420p, opus | 21.2 s | plays, 1920×1080 |
+  | AV1 (hardware) | av1 Main yuv420p (av1_nvenc), aac | 12.4 s | plays, 1920×1080 |
+
+  Every file decodes end to end with a full FFmpeg without errors. `os-play.ps1` opens the file with
+  `Windows.Media.Playback.MediaPlayer` (the Media Player app's engine), plays it muted and checks that playback
+  passes 1 s and that a picture size is reported; the flow requires it for H.264 and WAV (HEVC, VP9 and AV1 need
+  Microsoft's codec extensions, installed on this PC). The export queue, range, agent export, split export and MP4
+  flows also pass with the new build; the MP4/FCPXML flow needed its report check made case-insensitive (the
+  dialog writes "Title styling"). One run of the flow lost its WebView2 session right after the first export was
+  queued ("session deleted as the browser has closed the connection", nothing in the app log); the two runs
+  after it passed.

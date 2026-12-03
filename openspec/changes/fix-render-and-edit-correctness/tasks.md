@@ -25,15 +25,24 @@
 
 ## 3. Export encoders
 
-- [ ] 3.1 Enable NVENC, AMF and QSV encoders (with their MIT headers / dispatcher) on Windows and OpenH264 on both
-      systems in `tools/ffmpeg/build.sh`; extend `check-license.sh`; verify the licence check passes and `ffmpeg
-      -encoders` lists them on each build machine. (build.sh, check-license.sh and the README are written; build.sh
-      now fails when an encoder is missing from `ffmpeg -encoders`. Open until the rebuild runs on the macOS and
-      Windows build machines: this machine has no MSYS2.)
-- [ ] 3.2 Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB. (Needs the
-      rebuild from 3.1.)
-- [ ] 3.3 Export with each encoder forced on the Windows test machine and with all hardware encoders disabled; verify
-      H.264 output and no fallback warning while OpenH264 is present. (Needs the rebuild from 3.1.)
+Note: OpenH264 is left out of the build by owner decision (`OVE_FFMPEG_OPENH264=0`, see docs/owner-checklist.md).
+H.264 export uses the operating system's encoder (Media Foundation, VideoToolbox) or a GPU vendor's; `build.sh` still
+builds OpenH264 when the variable is unset. Tasks 3.1 and 3.3 were reworded so they no longer require it.
+
+- [x] 3.1a (Windows) Enable NVENC, AMF and QSV encoders (with their MIT headers / dispatcher) in
+      `tools/ffmpeg/build.sh`; extend `check-license.sh`; verify the licence check passes and `ffmpeg -encoders` lists
+      them on the Windows build machine.
+- [ ] 3.1b (macOS) Enable the VideoToolbox encoders in `tools/ffmpeg/build.sh`; verify the licence check passes and
+      `ffmpeg -encoders` lists them on the macOS build machine. Open: needs the macOS build machine.
+- [x] 3.2a (Windows) Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB.
+- [ ] 3.2b (macOS) Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB.
+      Open: needs the macOS build machine.
+- [x] 3.3a (Windows, NVENC) Export with each encoder forced on the Windows test machine and with all GPU vendor
+      encoders disabled; verify H.264 output, and no fallback warning from the operating system's H.264 encoder (Media
+      Foundation) that export then uses.
+- [ ] 3.3b (Windows, AMF and QSV) Export with `h264/hevc/av1_amf` and `h264/hevc/av1_qsv` forced; verify their codec's
+      output and no fallback warning. Open: the test PC has an NVIDIA RTX 4070 only; needs a PC with an AMD and one with
+      an Intel GPU (`OVE_EXPECT_ENCODERS=h264_amf,hevc_amf cargo test -p ove-render --test forced_encoders`).
 
 ## 4. Generation resume
 

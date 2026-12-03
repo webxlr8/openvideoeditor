@@ -14,12 +14,14 @@ source tools/ffmpeg/env.sh          # FFMPEG_DIR, PKG_CONFIG_PATH, library path,
 cargo test -p ove-media
 ```
 
-- Shipped: `libavcodec`, `libavformat`, `libavutil`, `libswscale`, `libswresample` (+ `libdav1d`). `sizes.txt` lists
-  their sizes for the installer budget.
-- Export encoders: `aac`, `prores_ks`, `mpeg4` and `libopenh264` everywhere; `h264/hevc/prores_videotoolbox` on
-  macOS; on Windows `h264_nvenc`/`hevc_nvenc` (NVIDIA), `h264_amf`/`hevc_amf` (AMD), `h264_qsv`/`hevc_qsv` (Intel)
-  and `h264_mf`/`hevc_mf` (Media Foundation, hardware MFT when present); MP4/MOV muxers. No x264/x265. The build
-  checks that the CLI lists every one of them (`encoders.txt`).
+- Shipped: `libavcodec`, `libavformat`, `libavutil`, `libswscale`, `libswresample` (+ `libdav1d`, and on native
+  Windows vcpkg's `opus.dll`). `sizes.txt` lists their sizes for the installer budget.
+- Export encoders: `aac`, `prores_ks`, `dnxhd`, `flac`, `pcm_s24le`, `mpeg4`, `libvpx-vp9` and `libopus`
+  everywhere, `libopenh264` unless `OVE_FFMPEG_OPENH264=0` (releases leave it out by owner decision);
+  `h264/hevc/prores_videotoolbox` on macOS; on Windows `h264/hevc/av1_nvenc` (NVIDIA), `h264/hevc/av1_amf` (AMD),
+  `h264/hevc/av1_qsv` (Intel) and `h264_mf`/`hevc_mf` (Media Foundation, hardware MFT when present). Muxers MP4,
+  MOV, M4A (`ipod`), Matroska, WebM, WAV and FLAC. No x264/x265. The build checks that the CLI lists every one of
+  them (`encoders.txt`, `muxers.txt`).
 - Encoder sources, pinned by version and SHA-256 in `build.sh`:
   - OpenH264 2.7.0 (BSD-2-Clause), a shared library next to FFmpeg's, packaged with them. It is
     built from source. Cisco's patent licence for H.264 covers only the binaries Cisco itself distributes; whether to
@@ -37,7 +39,13 @@ cargo test -p ove-media
   against reference output (`framemd5`, PCM) from the very same libraries. They are never packaged.
 - Without a build, `env.sh` falls back to the system FFmpeg for development; distribution builds are usually GPL and
   must never be shipped.
-- Windows: run from an MSYS2 shell with the MSVC environment loaded (`--toolchain=msvc`).
+- Windows: run from an MSYS2 shell or Git Bash with the MSVC environment loaded (`--toolchain=msvc`).
+  `source tools/ffmpeg/msvc-env.sh` loads it (vcvars64 of the newest Visual Studio or Build Tools) and puts the
+  tools on PATH: nasm, pkg-config, ninja, cmake and meson from vcpkg's tool downloads, and GNU make. Git for Windows
+  has no make: unpack MSYS2's `make` package (`repo.msys2.org/msys/x86_64/make-4.4.1-3-x86_64.pkg.tar.zst`) into
+  `%LOCALAPPDATA%/OpenVideoEditor-dev/buildtools/msys-make/root` (or `$OVE_BUILD_TOOLS_DIR/msys-make/root`); it
+  runs on Git's own MSYS runtime. Libraries: `vcpkg install dav1d libvpx opus --triplet x64-windows` (libvpx is
+  static, dav1d and opus are DLLs copied next to FFmpeg's).
 - Windows from Linux (`--target windows-x64-gnu`, output `out/windows-x64-gnu/`): MinGW-w64 GCC cross build with
   the same components as the native Windows build (D3D11VA, Media Foundation `h264_mf`/`hevc_mf`). dav1d 1.5.4
   (shared, `bin/libdav1d.dll`) and zlib 1.3.1 (static, inside avcodec) are built from pinned, checksummed sources;
@@ -47,9 +55,11 @@ cargo test -p ove-media
   x86_64-pc-windows-gnu` (linker, C/C++ compilers, bindgen, whisper.cpp's CMake flags, Wine as the runner) and
   `tools/package.sh --target windows-x64-gnu` builds the NSIS installer.
 
-Not yet measured with the encoders: the rebuild needs MSYS2 with the MSVC environment on Windows and the macOS build
-machine (task 3.2 records the new `sizes.txt` totals here and checks the 60 MB installer budget). Expected additions:
-one OpenH264 library per platform; the vendor encoders add code to `avcodec` only (the drivers are not shipped).
+Measured with the export encoders on Windows x64 (2026-12-03, MSVC 14.44, `OVE_FFMPEG_OPENH264=0`, Git Bash with
+`msvc-env.sh`): shipped libraries total **12.6 MB** (avcodec 7.2 MB, dav1d 1.8 MB, avutil 1.1 MB, swscale 1.1 MB,
+avformat 0.9 MB, opus 0.4 MB, swresample 0.1 MB; libvpx is static inside avcodec), up from 11.0 MB without them.
+Installers from `tools/package.sh`: NSIS 34.7 MB, MSI 48.6 MB (budget 60 MB). Build time 4 min 33 s with 16 jobs.
+The vendor encoders add code to `avcodec` only (the drivers are not shipped). macOS is not measured yet.
 
 Measured on the Linux dev container (x86-64, FFmpeg 9.0.2): shipped libraries total 10.3 MB (avcodec 6.8 MB, swscale
 2.1 MB, avutil 1.0 MB, avformat 0.7 MB, swresample 0.1 MB), build time 1 min 47 s on 4 vCPUs.
