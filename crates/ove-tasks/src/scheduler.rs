@@ -440,6 +440,27 @@ impl Scheduler {
         }
     }
 
+    /// Polls `active` every `interval` and holds `reason` while it returns true: for a condition this process does
+    /// not see happen, such as an export run by the separate `ove export --worker` process. The thread ends with the
+    /// scheduler.
+    pub fn watch_pause(&self, reason: PauseReason, interval: Duration, active: impl Fn() -> bool + Send + 'static) {
+        let weak = Arc::downgrade(&self.inner);
+        let spawned = std::thread::Builder::new().name("tasks-watch".into()).spawn(move || {
+            loop {
+                let on = active();
+                let Some(inner) = weak.upgrade() else { return };
+                if inner.lock().shutdown {
+                    return;
+                }
+                Scheduler::from_inner(inner).set_pause(reason, on);
+                std::thread::sleep(interval);
+            }
+        });
+        if let Err(e) = spawned {
+            tracing::error!("could not start the {reason:?} pause watcher: {e}");
+        }
+    }
+
     /// A handle that does not own the queue's lifetime.
     fn from_inner(inner: Arc<Inner>) -> WeakHandle {
         WeakHandle(inner)

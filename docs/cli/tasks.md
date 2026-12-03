@@ -41,6 +41,10 @@ mode and under thermal pressure. The person can pause all background work (P1 to
 one reason. A task pauses at its next checkpoint. While paused, it gives its class slot and memory back, so an export
 never waits behind paused work.
 
+Exports from the export queue (the Exports panel, presets, `ove export`, MCP `export_video`) run in the separate
+`ove export --worker` process. The app checks the shared queue every 500 ms and pauses P2 and P3 work while a worker
+runs a job, with the reason "export running". A condition in another process uses `Scheduler::watch_pause`.
+
 ## Cancelling and partial output
 
 Every task gets a cancel token. A task calls `ctx.checkpoint()?` once per frame or chunk: the call returns an error

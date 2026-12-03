@@ -768,6 +768,7 @@ pub fn run() -> ExitCode {
             app.manage(stream);
             let background = tasks::new_scheduler();
             tasks::follow_playback(&handle, &background);
+            tasks::follow_export_queue(&background);
             background::follow(&handle, &background);
             app.manage(AppState {
                 engine,

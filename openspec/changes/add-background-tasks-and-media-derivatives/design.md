@@ -221,6 +221,18 @@ Surfaces as built (group 6):
 | `ove tasks wait --timeout 0.5` with a task still running | returns `timedOut: true, remaining: 1` after the time-out |
 | Popover updates while a task reports progress every 5 ms | at most 4 per second (250 ms coalescing) |
 
+### Queued exports pause background work (fix to task 1.4), 2026-12-04 (batch B9b)
+
+Task 1.4 passed with an injected export task, but the app runs queued exports (Exports panel, presets, `ove export`,
+MCP `export_video`) in the separate `ove export --worker` process, which the scheduler never saw. So background work
+did not pause during those exports. Now the app polls the shared export queue every 500 ms
+(`Scheduler::watch_pause` with `tasks::export_running`: a live `worker.lock` and a running job of that worker) and
+holds the `Export` pause reason while one runs. Exports started in the app's own scheduler keep their P0 task.
+Tests: `ove-tasks` `a_watched_condition_outside_the_scheduler_pauses_and_resumes_work`, and `ove-desktop`
+`tasks::tests::a_queued_export_pauses_background_work_until_it_ends`, which queues a real job in a stored project
+and runs it with the worker function behind `ove export --worker`. An analysis task shows "export running" while the
+job runs, then resumes and finishes; the job is done and its file is written.
+
 ### Built app on Windows (tasks 7.1a–7.3a), 2026-12-03 (batch B8c)
 
 App e2e flows in `apps/desktop/e2e-app/flows-verify.mjs`, release build of `dev` (b108e9f + B8c test changes),

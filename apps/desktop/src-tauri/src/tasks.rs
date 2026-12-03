@@ -37,6 +37,30 @@ pub fn follow_playback(app: &AppHandle, scheduler: &Scheduler) {
     PlaybackChanged::listen(app, move |e| s.set_pause(PauseReason::Playback, e.payload.0.playing));
 }
 
+/// How often the shared export queue is checked for a running job.
+const EXPORT_QUEUE_POLL: Duration = Duration::from_millis(500);
+
+/// Pauses derivative and analysis work while a queued export runs. Queued exports (the Exports panel, presets,
+/// `ove export`, MCP `export_video`) run in the separate `ove export --worker` process, so the scheduler does not see
+/// them as export tasks of its own.
+pub fn follow_export_queue(scheduler: &Scheduler) {
+    match ove_tools::tools::export_queue::queue() {
+        Ok(q) => watch_export_queue(scheduler, q, EXPORT_QUEUE_POLL),
+        Err(e) => tracing::warn!(error = %e.message, "background work will not pause for queued exports"),
+    }
+}
+
+pub fn watch_export_queue(scheduler: &Scheduler, q: ove_render::queue::Queue, interval: Duration) {
+    scheduler.watch_pause(PauseReason::Export, interval, move || export_running(&q));
+}
+
+/// A worker is alive and runs a job. The lock file is read first, so an idle queue costs one small read.
+pub fn export_running(q: &ove_render::queue::Queue) -> bool {
+    q.live_worker().is_some_and(|pid| {
+        q.list().iter().any(|j| j.status == ove_render::queue::JobStatus::Running && j.worker_pid == Some(pid))
+    })
+}
+
 /// The project a task belongs to, as surfaces show it: the bundle path.
 pub fn project_key(bundle: &Path) -> String {
     bundle.display().to_string()
@@ -287,6 +311,63 @@ mod tests {
     use ove_media::VideoDecoder;
 
     use super::*;
+
+    /// A queued export run by the real worker (`ove export --worker` runs this same function) pauses analysis work in
+    /// the app's scheduler while its job runs, and the work resumes and finishes after the export.
+    #[test]
+    fn a_queued_export_pauses_background_work_until_it_ends() {
+        let dir = tempfile::tempdir().unwrap();
+        let clock: std::sync::Arc<dyn ove_core::Clock> = std::sync::Arc::new(ove_core::SystemClock);
+        let library = ove_store::Library::open(&dir.path().join("lib"), clock).unwrap();
+        let mut p = library.create("Title").unwrap();
+        let ops: Vec<ove_core::Op> = serde_json::from_value(serde_json::json!([
+            {"op": "addTrack", "track": {"id": "text", "name": "Text", "order": 0, "type": "video"}},
+            {"op": "addItem", "item": {"id": "t", "trackId": "text", "type": "text", "startTime": 0, "endTime": 4, "textContent": "Export", "fontSize": 120}}
+        ]))
+        .unwrap();
+        p.apply(ops, ove_core::Source::Gui, None).unwrap();
+        let (bundle, rev) = (p.bundle().to_path_buf(), p.rev());
+        p.close().unwrap();
+        let q = ove_render::queue::Queue::new(dir.path().join("queue"));
+        let out = dir.path().join("out.mp4");
+        let job = q.enqueue(&bundle, "Title", rev, ove_render::ExportSettings::h264(360, 30), &out, "person").unwrap();
+
+        let s = testing::scheduler();
+        watch_export_queue(&s, q.clone(), Duration::from_millis(10));
+        let id =
+            s.submit(TaskSpec::new("index", "Indexing", Priority::Analysis, Class::Cpu), |ctx: &ove_tasks::TaskCtx| {
+                for _ in 0..100 {
+                    ctx.checkpoint()?;
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Ok(())
+            });
+        let paused = std::sync::Arc::new(std::sync::Mutex::new(false));
+        let seen = paused.clone();
+        let (s2, id2) = (s.clone(), id);
+        let watcher = std::thread::spawn(move || {
+            let start = std::time::Instant::now();
+            while start.elapsed() < Duration::from_secs(60) {
+                if s2.get(id2).is_some_and(|t| t.pause_reason == Some(PauseReason::Export)) {
+                    *seen.lock().unwrap() = true;
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        });
+        let worker_q = q.clone();
+        let ran = std::thread::spawn(move || ove_tools::tools::export_queue::run_worker(&worker_q).unwrap());
+        assert_eq!(ran.join().unwrap(), 1);
+        watcher.join().unwrap();
+        let done = q.load(&job.id).unwrap();
+        assert_eq!(done.status, ove_render::queue::JobStatus::Done, "{:?}", done.error);
+        assert!(out.is_file());
+        assert!(*paused.lock().unwrap(), "the analysis task paused for the running export");
+        assert!(!export_running(&q));
+        let info = s.wait_task(id, Duration::from_secs(10)).unwrap();
+        assert_eq!(info.state, ove_tasks::TaskState::Done, "the task resumed and finished after the export");
+        assert!(s.pause_reasons().is_empty());
+    }
 
     /// Golden tile times: a 60 s clip at 10 fps gets 60 tiles, tile i at exactly i seconds (the first frame at or
     /// after the start of its part). Decode work drops below a full decode when the clip has more than one keyframe.
