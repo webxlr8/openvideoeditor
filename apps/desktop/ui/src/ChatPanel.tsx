@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useActionRequest } from "./keymap/actions";
 import type {
   AgentStatus_Serialize,
   AppError,
@@ -214,6 +215,8 @@ export function ChatPanel({
   const chatRef = useRef<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  // Focus Chat (/ by default): the composer takes the keyboard.
+  useActionRequest("focusChat", () => input.current?.focus());
   const [mentions, setMentions] = useState<MentionDraft[]>([]);
   // What the app said about the last message sent (images left out, mentions that no longer exist).
   const [notices, setNotices] = useState<string[]>([]);

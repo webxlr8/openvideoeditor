@@ -1,6 +1,6 @@
 /* Keyframe lanes under an expanded track. */
 .kf-lanes {
-  border-bottom: 1px solid #1c1c20;
+  border-bottom: 1px solid var(--line-1);
   background: var(--bg-1);
 }
 .kf-lane {
@@ -18,7 +18,7 @@
 .kf-lane-body {
   position: relative;
   flex: 1;
-  border-top: 1px dashed #222227;
+  border-top: 1px dashed var(--line-2);
 }
 .kf-diamond {
   position: absolute;
@@ -26,13 +26,13 @@
   height: 9px;
   margin: -4.5px 0 0 -4.5px;
   padding: 0;
-  border: 1px solid #0b0b0c;
-  background: #f2c94c;
+  border: 1px solid var(--bg-0);
+  background: var(--state-warn-6);
   transform: rotate(45deg);
   cursor: grab;
 }
 .kf-diamond.kf-hold {
-  background: #8d8d96;
+  background: var(--muted);
   transform: none;
 }
 .kf-diamond:focus-visible,

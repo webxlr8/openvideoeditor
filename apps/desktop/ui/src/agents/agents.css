@@ -5,7 +5,7 @@
   justify-content: center;
   border: 1px solid transparent;
   border-radius: 7px;
-  color: #fff;
+  color: var(--text-13);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1;
@@ -59,7 +59,7 @@
 }
 .assistant-row .state.ready,
 .agent-line .state.ready {
-  color: #7ad69b;
+  color: var(--state-ok-6);
 }
 .agent-lines {
   display: flex;
@@ -96,7 +96,7 @@
   overflow-wrap: anywhere;
 }
 .agent-line .note.bad {
-  color: #f08a8a;
+  color: var(--state-danger-10);
 }
 /* "Chat here with …": one button per installed assistant, above the Connect list. */
 .chat-here {

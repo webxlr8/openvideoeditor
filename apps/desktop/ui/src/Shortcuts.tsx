@@ -1,29 +1,36 @@
-// Keyboard shortcuts overlay (press ? in the editor). Keys rebound in Settings → Shortcuts show as bound.
+// Keyboard shortcuts overlay (press ? in the editor). Every chord comes from the keymap in use (Settings →
+// Shortcuts), so a rebind shows here at once (add-preferences-i18n-and-keymaps 6.4).
 
-import { MOD, REBINDABLE, bindingOf, keyLabel } from "./keys";
+import { type MessageKey, t } from "./i18n";
+import { chordLabel, sameChord } from "./keymap/keymap";
+import { currentChords, useKeymap } from "./keymap/live";
+import { actionDef } from "./keymap/registry";
 
-/** How default keys read best ("=" also answers to "+"). */
-const DEFAULT_LABEL: Record<string, string> = { zoomIn: "+", zoomOut: "−" };
-
-/** A rebindable action's key as it is bound now. */
+/** A bound action's chord as it reads now (zoom keys read best as + and − while they keep their defaults). */
 const k = (id: string) => {
-  const key = bindingOf(id);
-  const isDefault = REBINDABLE.find((r) => r.id === id)?.key === key;
-  return (isDefault && DEFAULT_LABEL[id]) || keyLabel(key);
+  const chord = currentChords().get(id) ?? null;
+  const def = actionDef(id)?.chord;
+  if (chord && def && sameChord(chord, def)) {
+    if (id === "zoomIn") return "+";
+    if (id === "zoomOut") return "−";
+  }
+  return chordLabel(chord);
 };
+
+/** One row per action: its chord now and its label. */
+const row = (id: string): [string, string] => [k(id), t((actionDef(id)?.label ?? "action.help") as MessageKey)];
+const pair = (ids: string[], what: string): [string, string] => [ids.map(k).join(" / "), what];
 
 export function shortcutGroups(): { group: string; keys: [string, string][] }[] {
   return [
     {
-      group: "Playback",
+      group: t("keymap.category.playback"),
       keys: [
-        [k("togglePlay"), "Play / pause"],
-        [
-          `${k("shuttleReverse")} / ${k("pause")} / ${k("shuttleForward")}`,
-          "Reverse, pause, forward (repeat for 2×)",
-        ],
-        ["← / →", "Previous / next frame (Shift: 10 frames)"],
-        ["Home / End", "Go to start / end"],
+        row("togglePlay"),
+        pair(["shuttleReverse", "pause", "shuttleForward"], "Reverse, pause, forward (repeat for 2×)"),
+        pair(["prevFrame", "nextFrame"], "Previous / next frame (Shift: 10 frames)"),
+        pair(["jumpStart", "jumpEnd"], "Go to start / end (also Home / End)"),
+        row("toggleFullscreen"),
       ],
     },
     {
@@ -31,26 +38,30 @@ export function shortcutGroups(): { group: string; keys: [string, string][] }[] 
       keys: [
         [k("split"), "Split the selected clip at the playhead"],
         [k("duplicate"), "Duplicate selection"],
-        ["Delete", "Delete selection (linked items too)"],
+        [k("deleteSelected"), "Delete selection (linked items too)"],
         ["⇧ Delete", "Ripple delete: the selection, or the marked range"],
-        [`${k("rippleTrimStart")} / ${k("rippleTrimEnd")}`, "Ripple trim the start / end to the playhead"],
-        [`${k("insert")} / ${k("overwrite")}`, "Insert / overwrite with the source clip at the playhead"],
-        [`${k("markIn")} / ${k("markOut")} / ${k("markClip")}`, "Mark in / out / the selected clip"],
-        [k("addMarker"), "Add a marker at the playhead"],
+        pair(["rippleTrimStart", "rippleTrimEnd"], "Ripple trim the start / end to the playhead"),
+        pair(["insert", "overwrite"], "Insert / overwrite with the source clip at the playhead"),
+        pair(["markIn", "markOut", "markClip"], "Mark in / out / the selected clip"),
+        row("addMarker"),
+        row("muteSelected"),
+        row("removeSilences"),
         ["1 – 9", "Multicam: switch the program to that angle at the playhead"],
-        [`${MOD} C / ${MOD} V`, "Copy / paste at the playhead"],
-        [`${MOD} A`, "Select all on the track"],
-        [`${MOD} Z / ⇧${MOD} Z`, "Undo / redo"],
+        pair(["copy", "cut", "paste"], "Copy / cut / paste at the playhead"),
+        [k("selectAll"), "Select all on the track"],
+        pair(["undo", "redo"], "Undo / redo"),
         ["Shift-click", "Add to selection"],
         ["Esc", "Clear selection"],
       ],
     },
     {
-      group: "Timeline",
+      group: t("keymap.category.timeline"),
       keys: [
-        [`${k("zoomIn")} / ${k("zoomOut")}`, "Zoom in / out"],
-        [`${MOD} 0`, "Fit the timeline"],
-        [`${k("toolSelect")} / ${k("toolBlade")} / ${k("toolTrim")}`, "Select, blade and trim tools"],
+        pair(["zoomIn", "zoomOut"], "Zoom in / out"),
+        row("zoomFit"),
+        row("toggleSnapping"),
+        row("toggleKeyframeLanes"),
+        pair(["toolSelect", "toolBlade", "toolTrim"], "Select, blade and trim tools"),
         ["Drag an edge", "Trim (the start edge moves the in-point; Alt: this side only)"],
         ["Trim tool", "Drag a clip to slip, Alt-drag to slide, drag an edit point to roll"],
         ["Right-click", "Clip and lane actions"],
@@ -60,7 +71,11 @@ export function shortcutGroups(): { group: string; keys: [string, string][] }[] 
       group: "App",
       keys: [
         [k("help"), "Show this list"],
-        [`${MOD} ⇧ D`, "Playback diagnostics"],
+        row("export"),
+        row("importMedia"),
+        pair(["toggleLeftPanel", "toggleTimeline", "toggleChat"], "Show / hide the left panel, timeline, chat"),
+        row("focusChat"),
+        [chordLabel({ key: "d", mod: true, shift: true }), "Playback diagnostics"],
       ],
     },
     {
@@ -75,11 +90,13 @@ export function shortcutGroups(): { group: string; keys: [string, string][] }[] 
 }
 
 export function Shortcuts({ onClose }: { onClose: () => void }) {
+  // Re-render when the keymap changes while the list is open.
+  useKeymap();
   return (
     <div className="modal-backdrop" onMouseDown={onClose} data-testid="shortcuts-overlay">
       <div className="modal shortcuts" role="dialog" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()}>
         <header>
-          <h3>Keyboard shortcuts</h3>
+          <h3>{t("menu.help.shortcuts")}</h3>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             ×
           </button>

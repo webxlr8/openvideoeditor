@@ -135,6 +135,7 @@ jobs:
         working-directory: apps/desktop
         run: |
           pnpm install --frozen-lockfile
+          pnpm run i18n:keys --check
           pnpm run typecheck
           pnpm run lint
           pnpm run test

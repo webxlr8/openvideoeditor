@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { keyToAction, type KeyLike } from "./keys";
+import { rebindAction, setKeymap } from "./keymap/live";
 
 const key = (k: string, extra: Partial<KeyLike> = {}): KeyLike => ({
   key: k,
@@ -65,19 +66,21 @@ describe("keyboard map", () => {
 });
 
 describe("rebinding", () => {
-  it("moves an action to another key and frees the old one", async () => {
-    const { setBinding, resetBindings, bindingOf } = await import("./keys");
-    setBinding("split", "g");
+  it("moves an action to another key; a taken key is a conflict until swapped", () => {
+    expect(rebindAction("split", { key: "g" }).kind).toBe("ok");
     expect(keyToAction(key("g"))).toEqual({ type: "split" });
-    expect(keyToAction(key("s"))).toBeNull();
-    // Taking a key used by another action unbinds that action.
-    setBinding("duplicate", "g");
+    expect(keyToAction(key("b"))).toBeNull();
+    // Taking the key of another action asks first; nothing changes.
+    expect(rebindAction("duplicate", { key: "g" })).toEqual({ kind: "conflict", other: "split" });
+    expect(keyToAction(key("g"))).toEqual({ type: "split" });
+    // Swap: split takes duplicate's chord.
+    rebindAction("duplicate", { key: "g" }, { swap: true });
     expect(keyToAction(key("g"))).toEqual({ type: "duplicate" });
-    expect(bindingOf("split")).toBe("");
+    expect(keyToAction(key("d", { ctrlKey: true }))).toEqual({ type: "split" });
     // Modified keys and text fields are untouched.
     expect(keyToAction(key("z", { metaKey: true }))).toEqual({ type: "undo" });
-    resetBindings();
-    expect(keyToAction(key("s"))).toEqual({ type: "split" });
+    setKeymap({ preset: "default", overrides: {} });
+    expect(keyToAction(key("b"))).toEqual({ type: "split" });
     expect(keyToAction(key("g"))).toBeNull();
   });
 });

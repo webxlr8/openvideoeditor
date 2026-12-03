@@ -16,7 +16,7 @@
   padding: 6px;
   border-radius: 10px;
   background: var(--bg-2);
-  border: 1px solid #34343b;
+  border: 1px solid var(--line-4);
   box-shadow: 0 10px 30px rgb(0 0 0 / 40%);
 }
 .composer-menu ul {
@@ -88,7 +88,7 @@
   text-overflow: ellipsis;
 }
 .mention-chip.kind-skill {
-  outline: 1px solid color-mix(in srgb, var(--accent, #7c6cff) 60%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--accent, var(--accent-7)) 60%, transparent);
 }
 .mention-remove {
   display: inline-grid;

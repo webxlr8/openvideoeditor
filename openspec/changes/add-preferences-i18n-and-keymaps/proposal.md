@@ -23,7 +23,7 @@ The theme uses about 160 hard-coded colours, so clip colours and a later light t
   Final Cut-style, CapCut-style). Each preset map is our own design. It keeps only the overrides the reference spec
   lists.
 - Shortcuts settings: search, conflict warnings, reset per action, and import and export of a keymap file. The shortcut
-  overlay and the native menu accelerators come from the same keymap.
+  overlay and the app menu accelerators (native on macOS, in-window on Windows) come from the same keymap.
 - Letter shortcuts work on non-Latin keyboard layouts.
 - Theme colours become tokens. Clips get one colour per kind (video, audio, image, text, caption, motion, generated),
   with a colour-blind-safe preset and readable label contrast.

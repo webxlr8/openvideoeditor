@@ -1,0 +1,159 @@
+/* Colour tokens (add-preferences-i18n-and-keymaps D10). Every colour of the interface is here; the other style
+   sheets use var(--…) only, and ui/src/theme/tokens.test.ts fails on a hex colour anywhere else. A theme
+   redefines these on :root. Groups: surface, line, text, accent, state, clip (timeline), decor (gradients and
+   illustrations). */
+:root {
+  /* Named surfaces, lines and text */
+  --bg-0: #0b0b0c;
+  --bg-1: #111113;
+  --bg-2: #17171a;
+  --bg-3: #1f1f23;
+  --bg-4: #2a2a2f;
+  --viewer-bg: #1d1d20;
+  --line: #26262b;
+  --text: #ececef;
+  --muted: #8d8d96;
+  --accent: #6b6bf0;
+  --clip: #4a3fa8;
+  --danger: #f07070;
+  /* surface */
+  --surface-1: #000000;
+  --surface-2: #0d0d10;
+  --surface-3: #0f0f12;
+  --surface-4: #111111;
+  --surface-5: #18181c;
+  --surface-6: #1a1a1a;
+  --surface-7: #1a1a1e;
+  --surface-8: #222222;
+  --surface-9: #222226;
+  --surface-10: #23232a;
+  --surface-11: #2a2a2e;
+  --surface-12: #303036;
+  --surface-13: #333333;
+  --surface-14: #3a3a40;
+  /* line */
+  --line-1: #1c1c20;
+  --line-2: #222227;
+  --line-3: #34343a;
+  --line-4: #34343b;
+  --line-5: #3a3a42;
+  --line-6: #4a4a52;
+  /* text */
+  --text-1: #a0a0a8;
+  --text-2: #a5a5ae;
+  --text-3: #aaaaaa;
+  --text-4: #c8c8cf;
+  --text-5: #c9c9d0;
+  --text-6: #cfcfd5;
+  --text-7: #d8d8de;
+  --text-8: #dddddd;
+  --text-9: #dcdce4;
+  --text-10: #ededf0;
+  --text-11: #f0f0f3;
+  --text-12: #f2f2f5;
+  --text-13: #ffffff;
+  /* accent */
+  --accent-1: #1c1f29;
+  --accent-2: #1d2430;
+  --accent-3: #33445e;
+  --accent-4: #4c8bf5;
+  --accent-5: #5a8cff;
+  --accent-6: #5aaaff;
+  --accent-7: #7c6cff;
+  --accent-8: #7ad1ff;
+  --accent-9: #e8e8ee;
+  /* ok */
+  --state-ok-1: #30a46c;
+  --state-ok-2: #4fc28a;
+  --state-ok-3: #3ddc97;
+  --state-ok-4: #6cc17a;
+  --state-ok-5: #6fd29a;
+  --state-ok-6: #7ad69b;
+  --state-ok-7: #8fd19e;
+  /* warn */
+  --state-warn-1: #c98a2b;
+  --state-warn-2: #ffb020;
+  --state-warn-3: #e0a040;
+  --state-warn-4: #e0a64a;
+  --state-warn-5: #f5c542;
+  --state-warn-6: #f2c94c;
+  --state-warn-7: #d9b26a;
+  --state-warn-8: #ffd84a;
+  --state-warn-9: #ffd84d;
+  /* danger */
+  --state-danger-1: #2b1d1f;
+  --state-danger-2: #3a2626;
+  --state-danger-3: #5a2e33;
+  --state-danger-4: #d9534f;
+  --state-danger-5: #e5484d;
+  --state-danger-6: #ff3b3b;
+  --state-danger-7: #ff4fa3;
+  --state-danger-8: #e07070;
+  --state-danger-9: #ff6b5a;
+  --state-danger-10: #f08a8a;
+  --state-danger-11: #f08c8c;
+  --state-danger-12: #ff8a80;
+  /* clip */
+  --clip-1: #163a2f;
+  --clip-2: #2e2e36;
+  --clip-3: #3a3a44;
+  --clip-4: #2c2361;
+  --clip-5: #2f6e5a;
+  --clip-6: #c7772b;
+  --clip-7: #5b4bb8;
+  --clip-8: #6fc7a8;
+  --clip-9: #8f84f0;
+  /* decor */
+  --decor-1: #141418;
+  --decor-2: #1d1b14;
+  --decor-3: #141c1f;
+  --decor-4: #15181f;
+  --decor-5: #17181f;
+  --decor-6: #171f1b;
+  --decor-7: #1f171d;
+  --decor-8: #1b1b20;
+  --decor-9: #1a1c24;
+  --decor-10: #25343a;
+  --decor-11: #3b3524;
+  --decor-12: #2b2d3a;
+  --decor-13: #2b3a33;
+  --decor-14: #3a2b36;
+  --decor-15: #2b3340;
+  --decor-16: #2c3040;
+  --decor-17: #6b1d10;
+  --decor-18: #3fbf6a;
+  --decor-19: #2ad4ff;
+  --decor-20: #ff2a55;
+  --decor-21: #ff7a2f;
+  --decor-22: #e8c547;
+  --decor-23: #4040ff;
+  --decor-24: #40ff40;
+  --decor-25: #40ffff;
+  --decor-26: #ff4040;
+  --decor-27: #ff40ff;
+  --decor-28: #ffff40;
+  --decor-29: #ff4d4d;
+  --decor-30: #fff3c4;
+  /* Clip kinds (Settings → Appearance sets them from preferences; these are the default palette) */
+  --clip-video: #4a3fa8;
+  --clip-video-label: #ececef;
+  --clip-video-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  --clip-audio: #2f6e5a;
+  --clip-audio-label: #ececef;
+  --clip-audio-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  --clip-image: #2f5f8a;
+  --clip-image-label: #ececef;
+  --clip-image-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  --clip-text: #5b4bb8;
+  --clip-text-label: #ececef;
+  --clip-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  --clip-caption: #7d4a8c;
+  --clip-caption-label: #ececef;
+  --clip-caption-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  --clip-motion: #8a5a24;
+  --clip-motion-label: #ececef;
+  --clip-motion-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  --clip-generated: #9c3f62;
+  --clip-generated-label: #ececef;
+  --clip-generated-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}

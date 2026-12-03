@@ -5,9 +5,9 @@
   top: 0;
   z-index: 5;
   pointer-events: none;
-  background: color-mix(in srgb, var(--accent, #7c6cff) 28%, transparent);
-  border-left: 1px solid var(--accent, #7c6cff);
-  border-right: 1px solid var(--accent, #7c6cff);
+  background: color-mix(in srgb, var(--accent, var(--accent-7)) 28%, transparent);
+  border-left: 1px solid var(--accent, var(--accent-7));
+  border-right: 1px solid var(--accent, var(--accent-7));
   animation: activity-in 120ms ease-out;
 }
 
@@ -20,11 +20,11 @@
   animation: activity-in 120ms ease-out;
 }
 .activity-outline.change {
-  border: 2px solid var(--accent, #7c6cff);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #7c6cff) 25%, transparent);
+  border: 2px solid var(--accent, var(--accent-7));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, var(--accent-7)) 25%, transparent);
 }
 .activity-outline.read {
-  border: 1px dashed color-mix(in srgb, var(--accent, #7c6cff) 70%, white);
+  border: 1px dashed color-mix(in srgb, var(--accent, var(--accent-7)) 70%, white);
 }
 
 .activity-badges {
@@ -52,13 +52,13 @@
   font-size: 11px;
   white-space: nowrap;
   background: var(--bg-2);
-  border: 1px solid color-mix(in srgb, var(--accent, #7c6cff) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent, var(--accent-7)) 60%, transparent);
 }
 .activity-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent, #7c6cff);
+  background: var(--accent, var(--accent-7));
   animation: activity-pulse 1s ease-in-out infinite alternate;
 }
 

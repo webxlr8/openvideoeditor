@@ -44,7 +44,7 @@
 .welcome-card p {
   margin: 0;
   line-height: 1.5;
-  color: #c9c9d0;
+  color: var(--text-5);
 }
 .welcome-progress {
   display: flex;
@@ -71,7 +71,7 @@
   padding: 0;
   list-style: none;
   line-height: 1.5;
-  color: #c9c9d0;
+  color: var(--text-5);
 }
 .welcome-points li {
   padding-left: 14px;
@@ -150,7 +150,7 @@
   padding: 0 10px 0 4px;
   border-radius: 12px;
   background: var(--bg-3);
-  color: #c9c9d0;
+  color: var(--text-5);
   font-size: 12px;
 }
 .checklist li.next {
@@ -171,7 +171,7 @@
 }
 .checklist li.done .checklist-mark {
   background: var(--accent);
-  color: #fff;
+  color: var(--text-13);
 }
 .checklist-next {
   flex: 1;
@@ -204,7 +204,7 @@
   margin: 0;
   font-size: 12px;
   line-height: 1.45;
-  color: #c9c9d0;
+  color: var(--text-5);
 }
 .media-grid > .panel-hint {
   grid-column: 1 / -1;
@@ -223,7 +223,7 @@
   height: auto;
   min-height: 32px;
   padding: 6px 12px;
-  color: #c9c9d0;
+  color: var(--text-5);
   text-align: center;
 }
 .starters .starter:hover {

@@ -129,6 +129,45 @@ fn streams_text_and_logs_the_turn() {
     assert!(req.get("temperature").is_none());
 }
 
+/// add-preferences-i18n-and-keymaps 2.4: with the interface in French, the request asks for French replies in a
+/// last system block; the fixed prompt and the tools are the same bytes as with the interface in English.
+#[test]
+fn the_request_asks_for_the_interface_language() {
+    let server = MockServer::start(|_, _| Reply::Stream { chunks: sse_reply("Bonjour.", &[]), delay: Duration::ZERO });
+    let d = tempfile::tempdir().unwrap();
+    let mut host = TestHost::new(project(d.path()), vec![]);
+    let store = ChatStore::for_bundle(host.project.bundle());
+    let mut turn = |cfg: &TurnConfig| {
+        let chat = store.create("hi", "claude-sonnet-5-5").unwrap();
+        run_turn(
+            &fast_client(&server.url),
+            &store,
+            &chat.id,
+            "Make the title bigger",
+            &mut host,
+            cfg,
+            &AtomicBool::new(false),
+            &mut |_| {},
+        )
+        .unwrap();
+    };
+    turn(&TurnConfig::default());
+    turn(&TurnConfig { reply_language: Some("French".into()), ..TurnConfig::default() });
+    let reqs = server.requests.lock().unwrap();
+    let (english, french) = (&reqs[0], &reqs[1]);
+    assert_eq!(english["system"].as_array().unwrap().len(), 1, "English: no hint");
+    let system = french["system"].as_array().unwrap();
+    assert_eq!(system.len(), 2);
+    assert_eq!(
+        system[1]["text"],
+        "The person's interface language is French. Reply in French unless the person asks for another language."
+    );
+    assert_eq!(system[0].to_string(), english["system"][0].to_string(), "the fixed prompt is byte-identical");
+    assert_eq!(french["tools"].to_string(), english["tools"].to_string());
+    // The person's own words are sent as written.
+    assert!(french["messages"].to_string().contains("Make the title bigger"));
+}
+
 #[test]
 fn tool_loop_edits_the_project_as_one_agent_revision() {
     let server = MockServer::start(demo_brain);

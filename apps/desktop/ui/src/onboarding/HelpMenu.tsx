@@ -3,6 +3,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
+import { useT } from "../i18n";
+import { chordLabel } from "../keymap/keymap";
+import { useKeymap } from "../keymap/live";
 import "./onboarding.css";
 
 /** What Help can reopen. The app provides these; without one, its entry shows disabled. */
@@ -28,6 +31,8 @@ export function HelpMenu({
   /** A labelled sidebar row, or an icon button. */
   variant: "nav" | "icon";
 }) {
+  const t = useT();
+  const chords = useKeymap();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -43,12 +48,17 @@ export function HelpMenu({
       document.removeEventListener("keydown", esc);
     };
   }, [open]);
-  const items: { id: string; label: string; run?: () => void }[] = [
-    { id: "getting-started", label: "Getting started", run: actions?.gettingStarted },
-    { id: "welcome", label: "Show the welcome again", run: actions?.welcome },
-    { id: "sample", label: "Try the sample project", run: actions?.sample },
-    { id: "shortcuts", label: "Keyboard shortcuts", run: onShortcuts },
-    { id: "feedback", label: "Feedback", run: actions?.feedback },
+  const items: { id: string; label: string; hint?: string; run?: () => void }[] = [
+    { id: "getting-started", label: t("help.gettingStarted"), run: actions?.gettingStarted },
+    { id: "welcome", label: t("help.welcome"), run: actions?.welcome },
+    { id: "sample", label: t("help.sample"), run: actions?.sample },
+    {
+      id: "shortcuts",
+      label: t("menu.help.shortcuts"),
+      hint: chordLabel(chords.get("help")),
+      run: onShortcuts,
+    },
+    { id: "feedback", label: t("help.feedback"), run: actions?.feedback },
   ];
   return (
     <div className={`dropdown help-menu help-${variant}`} ref={root}>
@@ -83,6 +93,9 @@ export function HelpMenu({
               }}
             >
               <span>{item.label}</span>
+              {item.hint && item.hint !== "—" && (
+                <kbd data-testid={`help-${item.id}-hint`}>{item.hint}</kbd>
+              )}
             </button>
           ))}
         </div>

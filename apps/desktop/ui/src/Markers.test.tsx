@@ -21,11 +21,11 @@ const lane = () => screen.getByTestId("marker-lane");
 const shown = () => within(lane()).queryAllByTestId("marker");
 
 describe("markers", () => {
-  it("M adds a point marker at the playhead in one revision, and undo removes it", async () => {
+  it("Alt+M adds a point marker at the playhead in one revision, and undo removes it", async () => {
     await editor();
     expect(shown()).toHaveLength(0);
     const before = await rev();
-    fireEvent.keyDown(window, { key: "m" });
+    fireEvent.keyDown(window, { key: "m", code: "KeyM", altKey: true });
     await waitFor(() => expect(shown()).toHaveLength(1));
     expect(shown()[0].dataset.status).toBe("open");
     expect(await rev()).toBe(before + 1);

@@ -49,7 +49,7 @@
 }
 
 .transcript-word.hit {
-  outline: 1px solid var(--accent, #5a8cff);
+  outline: 1px solid var(--accent, var(--accent-5));
 }
 
 .transcript-word.filler {

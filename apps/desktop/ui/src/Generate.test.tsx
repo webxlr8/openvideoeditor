@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
 import { commands } from "./bridge";
-import { keyToAction, resetBindings } from "./keys";
+import { keyToAction } from "./keys";
 
 async function openGenerate() {
   render(<App />);
@@ -84,7 +84,6 @@ describe("generate panel", () => {
 
 describe("settings", () => {
   it("opens from home, stores provider keys and rebinds shortcuts", async () => {
-    resetBindings();
     render(<App />);
     fireEvent.click(screen.getByTestId("nav-settings"));
     await screen.findByTestId("settings");
@@ -102,10 +101,10 @@ describe("settings", () => {
 
     fireEvent.click(screen.getByTestId("set-shortcuts"));
     fireEvent.click(await screen.findByTestId("bind-split"));
-    expect(screen.getByTestId("bind-split").textContent).toBe("Press a key…");
-    fireEvent.keyDown(window, { key: "x" });
+    expect(screen.getByTestId("bind-split").textContent).toBe("Press a shortcut…");
+    fireEvent.keyDown(window, { key: "g", code: "KeyG" });
     await waitFor(() =>
-      expect(screen.getByTestId("bind-split").textContent).toBe("X"),
+      expect(screen.getByTestId("bind-split").textContent).toBe("G"),
     );
     const k = {
       shiftKey: false,
@@ -114,8 +113,7 @@ describe("settings", () => {
       altKey: false,
       target: document.body,
     };
-    expect(keyToAction({ ...k, key: "x" })).toEqual({ type: "split" });
-    resetBindings();
+    expect(keyToAction({ ...k, key: "g" })).toEqual({ type: "split" });
   });
 });
 

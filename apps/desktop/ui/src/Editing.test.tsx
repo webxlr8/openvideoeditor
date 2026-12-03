@@ -57,14 +57,14 @@ describe("editing", () => {
     expect(clips()[0].getAttribute("title")).not.toContain("00:00.00–");
   });
 
-  it("clicking inside a clip puts the playhead there, so S splits at the clicked point", async () => {
+  it("clicking inside a clip puts the playhead there, so B splits at the clicked point", async () => {
     await editorWithClip();
     expect(screen.getByTestId("timecode").textContent).toBe("00:00:00:00");
     fireEvent.pointerDown(clips()[0], { button: 0, clientX: 400 });
     fireEvent.pointerUp(window);
     await waitFor(() => expect(screen.getByTestId("timecode").textContent).not.toBe("00:00:00:00"));
     await waitFor(() => expect(screen.getByTestId("split").hasAttribute("disabled")).toBe(false));
-    fireEvent.keyDown(window, { key: "s" });
+    fireEvent.keyDown(window, { key: "b" });
     await waitFor(() => expect(clips().length).toBe(2));
   });
 
@@ -78,9 +78,9 @@ describe("editing", () => {
     await waitFor(() => expect(clips().length).toBe(1));
   });
 
-  it("keyboard: D duplicates, ⌘C/⌘V pastes, S splits, ? shows shortcuts", async () => {
+  it("keyboard: Ctrl+D duplicates, Ctrl+C/Ctrl+V pastes, B splits, ? shows shortcuts", async () => {
     await editorWithClip();
-    fireEvent.keyDown(window, { key: "d" });
+    fireEvent.keyDown(window, { key: "d", ctrlKey: true });
     await waitFor(() => expect(clips().length).toBe(2));
     fireEvent.keyDown(window, { key: "c", ctrlKey: true });
     await act(async () => new Promise((r) => setTimeout(r, 20)));
@@ -89,7 +89,7 @@ describe("editing", () => {
     // Move the playhead into the selected clip, then split.
     for (let i = 0; i < 30; i++) fireEvent.keyDown(window, { key: "ArrowRight" });
     await waitFor(() => expect(screen.getByTestId("timecode").textContent).toBe("00:00:01:00"));
-    fireEvent.keyDown(window, { key: "s" });
+    fireEvent.keyDown(window, { key: "b" });
     await waitFor(() => expect(clips().length).toBe(4));
     fireEvent.keyDown(window, { key: "?" });
     expect(await screen.findByTestId("shortcuts-overlay")).toBeTruthy();
@@ -117,7 +117,7 @@ describe("editing", () => {
 
   it("shift-click adds to the selection and Delete removes all selected", async () => {
     await editorWithClip();
-    fireEvent.keyDown(window, { key: "d" });
+    fireEvent.keyDown(window, { key: "d", ctrlKey: true });
     await waitFor(() => expect(clips().length).toBe(2));
     const other = clips().find((c) => !c.classList.contains("selected"))!;
     fireEvent.pointerDown(other, { button: 0, shiftKey: true });

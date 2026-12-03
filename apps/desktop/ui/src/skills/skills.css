@@ -17,12 +17,12 @@
   border: 1px solid var(--bg-4);
   border-radius: 6px;
   font-size: 11px;
-  color: var(--text-2, inherit);
+  color: inherit;
 }
 .skill-badge.warn,
 .small.warn {
-  border-color: #c98a2b;
-  color: #e0a64a;
+  border-color: var(--state-warn-1);
+  color: var(--state-warn-4);
 }
 .skill-badge.accent {
   border-color: var(--accent);
@@ -69,8 +69,8 @@
   font-size: 12px;
 }
 .skill-diff .add {
-  color: #6cc17a;
+  color: var(--state-ok-4);
 }
 .skill-diff .del {
-  color: #e07070;
+  color: var(--state-danger-8);
 }

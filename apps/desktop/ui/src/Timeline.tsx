@@ -15,7 +15,11 @@ import { ActivityLayer } from "./activity/ActivityLayer";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { useCutPreview } from "./cutPreview";
 import { resetScrub, scrubAudio } from "./scrubAudio";
-import { MOD, type Tool } from "./keys";
+import type { Tool } from "./keys";
+import { t as tr } from "./i18n";
+import { shortcutOf } from "./keymap/live";
+import { useActionRequest } from "./keymap/actions";
+import { clipKindOf } from "./theme/clipColors";
 
 export const HEADER_W = 188;
 const ROW_H = 41;
@@ -91,6 +95,10 @@ export function Timeline(props: TimelineProps) {
     for (const i of project?.items ?? []) if (i.keyframes?.length) byTrack.set(i.trackId, [...(byTrack.get(i.trackId) ?? []), i]);
     return new Map([...byTrack].map(([t, list]) => [t, laneProperties(list)]));
   }, [project?.items]);
+  // Toggle Keyframe Lanes (U by default): every track with keyframes opens, or all close.
+  useActionRequest("toggleKeyframeLanes", () =>
+    setExpanded((open) => (open.length ? [] : [...lanesByTrack.keys()])),
+  );
   const [syncNote, setSyncNote] = useState<string | null>(null);
   // Snap to beats: beat and downbeat times of the music items, fetched while the option is on.
   const [snapBeats, setSnapBeats] = useState(false);
@@ -366,13 +374,13 @@ export function Timeline(props: TimelineProps) {
     const inside = playhead > (item.start ?? 0) && playhead < (item.end ?? 0);
     const sound = item.kind === "video" || item.kind === "audio";
     const list: MenuItem[] = [
-      ...(inside ? [{ id: "split", label: "Split at playhead", hint: "S", onSelect: () => onEdit(commands.splitItem(item.id, playhead)) }] : []),
-      { id: "duplicate", label: "Duplicate", hint: "D", onSelect: () => onEdit(commands.duplicateItems(ids)) },
-      { id: "copy", label: "Copy", hint: `${MOD} C`, onSelect: () => onCopy(ids) },
-      ...(canPaste ? [{ id: "paste", label: "Paste at playhead", hint: `${MOD} V`, onSelect: () => onPaste(playhead) }] : []),
-      ...(sound ? [{ id: "mute", label: item.muted ? "Unmute" : "Mute", onSelect: () => onEdit(updateItem(item.id, { muted: !item.muted }, [], item.muted ? "unmute" : "mute")) }] : []),
+      ...(inside ? [{ id: "split", label: tr("clipMenu.split"), hint: shortcutOf("split"), onSelect: () => onEdit(commands.splitItem(item.id, playhead)) }] : []),
+      { id: "duplicate", label: tr("clipMenu.duplicate"), hint: shortcutOf("duplicate"), onSelect: () => onEdit(commands.duplicateItems(ids)) },
+      { id: "copy", label: tr("clipMenu.copy"), hint: shortcutOf("copy"), onSelect: () => onCopy(ids) },
+      ...(canPaste ? [{ id: "paste", label: tr("clipMenu.paste"), hint: shortcutOf("paste"), onSelect: () => onPaste(playhead) }] : []),
+      ...(sound ? [{ id: "mute", label: tr(item.muted ? "clipMenu.unmute" : "clipMenu.mute"), hint: shortcutOf("muteSelected"), onSelect: () => onEdit(updateItem(item.id, { muted: !item.muted }, [], item.muted ? "unmute" : "mute")) }] : []),
       { id: "hide", label: item.hidden ? "Show" : "Hide", onSelect: () => onEdit(updateItem(item.id, { hidden: !item.hidden }, [], item.hidden ? "show" : "hide")) },
-      { id: "delete", label: ids.length > 1 ? `Delete ${ids.length} items` : "Delete", hint: "⌫", danger: true, onSelect: () => onEdit(commands.removeItems(ids)) },
+      { id: "delete", label: tr("clipMenu.delete", { count: ids.length }), hint: shortcutOf("deleteSelected"), danger: true, onSelect: () => onEdit(commands.removeItems(ids)) },
       { id: "nest", label: ids.length > 1 ? `Nest ${ids.length} items` : "Nest", onSelect: () => onEdit(commands.timelineNest(ids, null)) },
       ...(item.nested && props.onOpenTimeline ? [{ id: "open-nested", label: "Open timeline", onSelect: () => props.onOpenTimeline?.(item.nested!) }] : []),
       ...(item.kind === "nest" ? [{ id: "flatten", label: "Flatten", onSelect: () => onEdit(commands.timelineFlatten(item.id)) }] : []),
@@ -555,6 +563,7 @@ export function Timeline(props: TimelineProps) {
                           className={`clip kind-${i.kind}${sel ? " selected" : ""}${highlight?.includes(i.id) ? " reviewed" : ""}${i.pending ? " pending" : ""}${i.hidden ? " is-hidden" : ""}${
                             drag && "id" in drag && drag.id === i.id ? " dragging" : ""
                           }`}
+                          data-clip-kind={clipKindOf(i, project?.media) ?? undefined}
                           style={{ left: g.left, width: g.width, transform: g.top ? `translateY(${g.top}px)` : undefined, backgroundImage: thumb ? `url(${thumb})` : undefined }}
                           title={`${i.name} · ${fmtTime(i.start ?? 0)}–${fmtTime(i.end ?? 0)}`}
                           data-testid="clip"
