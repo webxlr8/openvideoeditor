@@ -160,8 +160,8 @@
 }
 
 /* The light theme (add-workspace-modes-and-background-access D11): the same tokens, light surfaces and dark text.
-   Clip kinds keep their colours in both themes (their labels follow from the clip colour, not the theme); the viewer
-   keeps a dark surround so pictures are judged the same way. Settings → Appearance sets data-theme ("light", or the
+   Clip kinds keep their colours in both themes (their labels follow from the clip colour, not the theme). The viewer's
+   surround is a mid grey: the project bar's text sits on it. Settings → Appearance sets data-theme ("light", or the
    system's choice for "Same as system"). */
 :root[data-theme="light"] {
   color-scheme: light;
@@ -170,7 +170,7 @@
   --bg-2: #f1f1f4;
   --bg-3: #e2e2e8;
   --bg-4: #d5d5dd;
-  --viewer-bg: #2a2a2f;
+  --viewer-bg: #cfcfd6;
   --line: #d3d3da;
   --text: #17171b;
   --muted: #55555f;
