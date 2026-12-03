@@ -1,0 +1,1302 @@
+// Integration checks run in the built app on Windows (batch B8c): background tasks 7.1a-7.3a, model runtime 5.1a/5.2a,
+// speakers and caption tools 4.1a-4.3, timelines 5.1a/5.2, packaging 5.2a, and the agent checks that need a real
+// agent. They run like the other flows (run.mjs; `--only <part of a name>`); numbers are logged and kept in
+// summary.json. Test media is made with the fixture FFmpeg (OVE_FIXTURE_FFMPEG) and kept in OVE_E2E_CACHE
+// (default <tmp>/ove-e2e-cache) between runs.
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import readline from "node:readline";
+
+import { Key, sleep } from "./lib/session.mjs";
+import { WINDOWS, appPids, makeSpeech } from "./lib/support.mjs";
+
+const CACHE = process.env.OVE_E2E_CACHE ?? path.join(os.tmpdir(), "ove-e2e-cache");
+const FFMPEG = process.env.OVE_FIXTURE_FFMPEG ?? "ffmpeg";
+
+// ---------------------------------------------------------------------------------------------------------------
+// Shared steps
+
+/** Runs the fixture FFmpeg once for `out` (kept in the cache between runs). */
+function made(name, args, timeout = 15 * 60 * 1000) {
+  fs.mkdirSync(CACHE, { recursive: true });
+  const out = path.join(CACHE, name);
+  if (fs.existsSync(out)) return out;
+  const tmp = `${out}.part${path.extname(out)}`;
+  const r = spawnSync(FFMPEG, ["-loglevel", "error", "-y", ...args, tmp], { encoding: "utf8", timeout });
+  assert.equal(r.status, 0, `${name} could not be made: ${r.stderr}`);
+  fs.renameSync(tmp, out);
+  return out;
+}
+
+/** A 3840x2160 30 fps HEVC Main 10 clip (10-bit 4:2:0, keyframe every 2 s) with a tone, `seconds` long. */
+function uhd10(seconds, variant = 0) {
+  return made(`uhd10-${seconds}s-${variant}.mp4`, [
+    "-f", "lavfi", "-i", `testsrc2=s=3840x2160:r=30:d=${seconds},hue=h=${variant * 37}`,
+    "-f", "lavfi", "-i", `sine=frequency=${440 + variant * 20}:sample_rate=48000:duration=${seconds}`,
+    "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error:keyint=60",
+    "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1", "-c:a", "aac", "-shortest",
+  ]);
+}
+
+/** One request over the app's control link, as `ove` sends it. */
+function control(ctx, method, params = {}) {
+  const ep = JSON.parse(fs.readFileSync(path.join(ctx.library, ".ove-control.json"), "utf8"));
+  return new Promise((resolve, reject) => {
+    const s = net.connect(ep.port, "127.0.0.1");
+    let buf = "";
+    s.setTimeout(30000, () => {
+      s.destroy();
+      reject(new Error(`${method}: no answer`));
+    });
+    s.on("data", (d) => {
+      buf += d;
+      const nl = buf.indexOf("\n");
+      if (nl < 0) return;
+      s.end();
+      const m = JSON.parse(buf.slice(0, nl));
+      if (m.ok) resolve(m.result);
+      else reject(Object.assign(new Error(`${m.error.code}: ${m.error.message}`), { code: m.error.code }));
+    });
+    s.on("error", reject);
+    s.write(`${JSON.stringify({ token: ep.token, method, params })}\n`);
+  });
+}
+
+/** An `ove mcp` session over stdio (JSON-RPC, one message per line), as an external agent runs it. */
+function startMcp(ctx, args = []) {
+  const child = spawn(ctx.ove, ["--library", ctx.library, "mcp", ...args], { env: ctx.env, stdio: ["pipe", "pipe", "ignore"] });
+  const lines = readline.createInterface({ input: child.stdout });
+  const waiting = new Map();
+  lines.on("line", (l) => {
+    const m = JSON.parse(l);
+    const w = waiting.get(m.id);
+    if (!w) return;
+    waiting.delete(m.id);
+    if (m.error) w.reject(new Error(JSON.stringify(m.error)));
+    else w.resolve(m.result);
+  });
+  let id = 0;
+  const request = (method, params) =>
+    new Promise((resolve, reject) => {
+      id += 1;
+      waiting.set(id, { resolve, reject });
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    });
+  return {
+    async init(name = "e2e agent") {
+      await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name, version: "1" } });
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+    },
+    request,
+    /** Runs a tool; a tool error throws with its text. */
+    async call(name, a = {}) {
+      const r = await request("tools/call", { name, arguments: a });
+      if (r.isError) throw new Error(`${name}: ${JSON.stringify(r.structuredContent ?? r.content).slice(0, 400)}`);
+      return r.structuredContent ?? r.content;
+    },
+    /** Runs a tool and returns its whole result, errors included. */
+    raw: (name, a = {}) => request("tools/call", { name, arguments: a }),
+    close: () => {
+      child.stdin.end();
+      child.kill();
+    },
+  };
+}
+
+async function goHome(app) {
+  if (await app.exists("go-home")) await app.click("go-home");
+  await app.find("home");
+}
+
+async function newProject(app, name) {
+  await goHome(app);
+  await app.click("nav-home");
+  await app.click("home-blank");
+  await app.find("editor");
+  await app.click("project-name");
+  const input = await app.find("input.project-name-input");
+  await app.replaceText(input, name);
+  await input.sendKeys(Key.ENTER);
+  await app.waitFor(async () => (await app.text("project-name")) === name, `project renamed to ${name}`, 30000);
+  return app.waitFor(async () => {
+    const p = await app.project();
+    return p && p.name === name ? p : null;
+  }, "the native project to have the new name");
+}
+
+async function openFromHome(app, name) {
+  await goHome(app);
+  await app.click("nav-projects");
+  await app.waitFor(async () => {
+    for (const card of await app.all("project-card")) {
+      if ((await app.textOf(card)).includes(name)) {
+        await card.click();
+        return true;
+      }
+    }
+    return false;
+  }, `a project card named ${name}`);
+  await app.find("editor");
+  return app.waitFor(async () => {
+    const p = await app.project();
+    return p && p.name === name ? p : null;
+  }, `${name} to open`, 60000);
+}
+
+/** Imports files with the Media panel's Import button (the open dialog is answered by OVE_E2E_DIALOGS). */
+async function importWithButton(ctx, files, timeout = 120000) {
+  const { app } = ctx;
+  fs.writeFileSync(path.join(ctx.dialogs, "open.txt"), files.join("\n"));
+  const before = (await app.project()).media.length;
+  if (!(await app.exists("import"))) await app.click("rail-media");
+  await app.click("import");
+  const view = await app.waitFor(
+    async () => {
+      const p = await app.project();
+      return p.media.length >= before + files.length ? p : null;
+    },
+    `${files.length} file(s) to be imported`,
+    timeout,
+    250,
+  );
+  fs.rmSync(path.join(ctx.dialogs, "open.txt"), { force: true });
+  return view;
+}
+
+/** Background tasks that are not finished. */
+async function openTasks(app) {
+  const v = await app.invoke("list_tasks");
+  return v.tasks.filter((t) => ["queued", "running", "paused"].includes(t.state));
+}
+
+/** Waits until the background queue is empty; returns the seconds it took. */
+async function queueEmpty(app, what, timeout = 20 * 60 * 1000) {
+  const t0 = Date.now();
+  await app.waitFor(async () => (await openTasks(app)).length === 0, what, timeout, 500);
+  return (Date.now() - t0) / 1000;
+}
+
+const diag = async (app) => {
+  const d = await app.invoke("diagnostics");
+  return { dropped: d.droppedFrames ?? 0, presented: d.viewer?.presentedFrames ?? 0 };
+};
+
+/** Plays the timeline from the start for `ms`; `during` runs every 500 ms meanwhile. Returns presented and dropped. */
+async function playFor(app, ms, during = null) {
+  await app.invoke("transport", { command: { kind: "goToStart" } });
+  await sleep(1500);
+  const a = await diag(app);
+  await app.invoke("transport", { command: { kind: "play" } });
+  const t0 = Date.now();
+  // The player's dropped-frame count starts again when a new player is made (a new source); add up what each counted.
+  let last = (await diag(app)).dropped;
+  let dropped = last >= a.dropped ? last - a.dropped : last;
+  const count = (d) => {
+    dropped += d >= last ? d - last : d;
+    last = d;
+  };
+  while (Date.now() - t0 < ms) {
+    await sleep(500);
+    count((await diag(app)).dropped);
+    if (during) await during();
+  }
+  const s = await app.invoke("playback_state");
+  await app.invoke("transport", { command: { kind: "pause" } });
+  const b = await diag(app);
+  count(b.dropped);
+  return { seconds: (Date.now() - t0) / 1000, frame: s.frame, presented: b.presented - a.presented, dropped };
+}
+
+/** Private working set (Task Manager's "Memory") of a process, in MB. Windows only. */
+function privateMb(pid) {
+  const ps = `(Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=${pid}").WorkingSetPrivate`;
+  const r = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { encoding: "utf8" });
+  const n = Number((r.stdout ?? "").trim());
+  return Number.isFinite(n) && n > 0 ? Math.round((n / 1048576) * 10) / 10 : null;
+}
+
+/** Processes started by `parent` (direct children) as [{pid, name}]. Windows only. */
+function children(parent) {
+  const ps = `Get-CimInstance Win32_Process -Filter "ParentProcessId=${parent}" | ForEach-Object { "$($_.ProcessId)|$($_.Name)" }`;
+  const r = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { encoding: "utf8" });
+  return (r.stdout ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.trim().split("|"))
+    .filter(([pid]) => pid)
+    .map(([pid, name]) => ({ pid: Number(pid), name }));
+}
+
+/** Files under `dir` with their modification times. */
+function filesIn(dir) {
+  if (!fs.existsSync(dir)) return {};
+  const out = {};
+  for (const f of fs.readdirSync(dir, { recursive: true }).map(String)) {
+    const p = path.join(dir, f);
+    const st = fs.statSync(p);
+    if (st.isFile()) out[f] = st.mtimeMs;
+  }
+  return out;
+}
+
+/** The derived data of a project bundle: thumbnails, skim sheets and proxies with their times. */
+function derived(bundle) {
+  return {
+    thumbs: filesIn(path.join(bundle, "cache", "thumbs")),
+    skim: filesIn(path.join(bundle, "cache", "skim")),
+    proxies: filesIn(path.join(bundle, "proxies")),
+  };
+}
+
+const sameFiles = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Keeps a P3 captions job on `items` going: starts one whenever none is queued, running or paused. */
+function captionsLoop(app, items, model) {
+  let started = 0;
+  const states = { running: 0, paused: 0, queued: 0, none: 0 };
+  return {
+    states,
+    get started() {
+      return started;
+    },
+    async tick() {
+      const caps = (await openTasks(app)).filter((t) => t.kind === "captions");
+      if (caps.length) {
+        for (const t of caps) states[t.state] = (states[t.state] ?? 0) + 1;
+        return;
+      }
+      states.none += 1;
+      await app.invoke("auto_caption", { request: { itemIds: items, language: "en", model, presetId: null, replace: true, limits: null } });
+      started += 1;
+    },
+  };
+}
+
+/** A speech model on disk for the captions job (the e2e model cache); tiny downloads (77 MB) when none is. */
+async function speechModel(app) {
+  const models = await app.invoke("caption_models");
+  return models.find((m) => m.installed && m.id === "base")?.id ?? models.find((m) => m.installed)?.id ?? "tiny";
+}
+
+/** 200 test files in the cache: 190 small H.264 files with sound and 10 4K 10-bit HEVC files (these need proxies),
+  each with its own picture (its own content id). Returns their paths, sorted. */
+function bulkFiles() {
+  const src = path.join(CACHE, "bulk200");
+  fs.mkdirSync(src, { recursive: true });
+  for (let i = 0; i < 200; i++) {
+    const big = i % 20 === 7;
+    const out = path.join(src, big ? `uhd10-${String(i).padStart(3, "0")}.mp4` : `clip-${String(i).padStart(3, "0")}.mp4`);
+    if (fs.existsSync(out)) continue;
+    const args = big
+      ? ["-f", "lavfi", "-i", `testsrc2=s=3840x2160:r=30:d=3,hue=h=${i * 1.7}`, "-c:v", "libx265", "-preset", "ultrafast",
+        "-x265-params", "log-level=error:keyint=30", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1"]
+      : ["-f", "lavfi", "-i", `testsrc2=s=640x360:r=30:d=4,hue=h=${i * 1.7}`, "-f", "lavfi", "-i",
+        `sine=frequency=${300 + i * 3}:sample_rate=48000:duration=4`, "-c:v", "libx264", "-preset", "veryfast",
+        "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"];
+    const r = spawnSync(FFMPEG, ["-loglevel", "error", "-y", ...args, out], { encoding: "utf8", timeout: 300000 });
+    assert.equal(r.status, 0, `${out}: ${r.stderr}`);
+  }
+  return fs.readdirSync(src).filter((n) => n.endsWith(".mp4")).sort().map((n) => path.join(src, n));
+}
+
+/** The speaker fixtures (tools/speaker-fixture/make-fixture.ps1): file-a (voices A, B), file-b (A, C), file-c (A). */
+function speakerFixtures() {
+  const dir = path.join(CACHE, "speakers");
+  if (!fs.existsSync(path.join(dir, "file-c.json"))) {
+    const script = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../../../tools/speaker-fixture/make-fixture.ps1");
+    const r = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Out", dir], { encoding: "utf8", timeout: 30 * 60 * 1000 });
+    assert.equal(r.status, 0, `speaker fixtures: ${r.stderr}`);
+  }
+  return ["file-a", "file-b", "file-c"].map((n) => ({
+    wav: path.join(dir, `${n}.wav`),
+    ref: JSON.parse(fs.readFileSync(path.join(dir, `${n}.json`), "utf8").replace(/^﻿/, "")),
+  }));
+}
+
+/** Installs local models through the app (the person's consent is the Install press this stands for). */
+async function ensureModels(app, ids, timeout = 30 * 60 * 1000) {
+  for (const id of ids) {
+    const m = (await app.invoke("local_models")).models.find((x) => x.id === id);
+    if (m?.installed) continue;
+    await app.invoke("install_local_model", { id });
+    await app.waitFor(async () => (await app.invoke("local_models")).models.find((x) => x.id === id)?.installed, `${id} installed`, timeout, 1000);
+  }
+}
+
+/** Opens Settings > Storage on Home. */
+async function storageSettings(app) {
+  await goHome(app);
+  await app.click("nav-settings");
+  await app.find("settings");
+  await app.click("set-storage");
+  await app.find("models-section", 30000);
+}
+
+/** The model worker processes (`ove model-worker`) the app started. */
+function workers(appPid) {
+  return children(appPid).filter((c) => /^ove(\.exe)?$/i.test(c.name));
+}
+
+/** Revisions so far (the History list): `rev` itself is a time stamp, not a count. */
+const revOf = async (app) => (await app.invoke("project_history")).length;
+
+/** Ctrl-click on an element (adds a clip to the selection); dispatched in the page like flows.mjs does. */
+async function ctrlClickEl(app, el) {
+  await app.scrollIntoView(el);
+  await app.driver.executeScript(
+    `const el = arguments[0];
+     const r = el.getBoundingClientRect();
+     const o = { bubbles: true, cancelable: true, button: 0, ctrlKey: true, pointerId: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+     el.dispatchEvent(new PointerEvent("pointerdown", o));
+     window.dispatchEvent(new PointerEvent("pointerup", o));`,
+    el,
+  );
+}
+
+/** Right-clicks a timeline clip and picks a menu entry. */
+async function clipMenuAt(app, id, entry) {
+  const el = await app.find(`[data-testid="clip"][data-id="${id}"]`);
+  await app.scrollIntoView(el);
+  const r = await app.rect(el);
+  await app.driver
+    .actions({ async: true })
+    .move({ origin: "viewport", x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) })
+    .contextClick()
+    .perform();
+  await app.click(`menu-${entry}`);
+}
+
+/** Right-clicks the marked range in the ruler and picks a menu entry. */
+async function rangeMenuAt(app, entry) {
+  const range = await app.find("range");
+  await app.scrollIntoView(range);
+  const r = await app.rect(range);
+  await app.driver
+    .actions({ async: true })
+    .move({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) })
+    .contextClick()
+    .perform();
+  await app.click(`menu-${entry}`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+
+export const VERIFY_FLOWS = [
+  {
+    // add-model-runtime 5.1a and 5.2a (Windows).
+    name: "models: from a clean store, a small and a large model installed with consent, run, worker memory and idle exit, removed",
+    timeoutMs: 90 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const SMALL = "campplus-voxceleb";
+      const LARGE = "siglip2-base";
+      const RUNTIME = "onnxruntime";
+      const ids = [RUNTIME, SMALL, LARGE];
+      await storageSettings(app);
+      // Clean: none of the three on disk.
+      for (const id of ids) {
+        if ((await app.invoke("local_models")).models.find((m) => m.id === id)?.installed) await app.invoke("remove_local_model", { id });
+      }
+      await app.click("set-library").catch(() => {});
+      await app.click("set-storage");
+      const installs = {};
+      for (const id of ids) {
+        await app.waitFor(async () => (await app.text(`model-state-${id}`)) === "not installed", `${id} not installed`, 30000);
+        const offer = await app.text(`model-source-${id}`);
+        const t0 = Date.now();
+        await app.click(`model-install-${id}`);
+        await app.find(`model-progress-${id}`, 30000).catch(() => null);
+        await app.waitFor(async () => (await app.text(`model-state-${id}`)) === "installed", `${id} installed`, 40 * 60 * 1000, 500);
+        const m = (await app.invoke("local_models")).models.find((x) => x.id === id);
+        const seconds = (Date.now() - t0) / 1000;
+        installs[id] = { offer, seconds, bytes: m.bytes, mbPerSecond: Math.round((m.bytes / 1048576 / seconds) * 10) / 10 };
+        ctx.log(`    ${id}: "${offer}" -> installed in ${seconds.toFixed(1)} s (${installs[id].mbPerSecond} MB/s)`);
+      }
+
+      // Use: speakers (the small model) on three files, visual search (the large model) over a 4K clip.
+      const fx = speakerFixtures();
+      await newProject(app, "Models E2E");
+      await importWithButton(ctx, [...fx.map((f) => f.wav), uhd10(62)]);
+      await queueEmpty(app, "import work");
+      const appPid = appPids(ctx.appPath)[0];
+      await sleep(12000);
+      const before = privateMb(appPid);
+      let peak = before;
+      const sample = () => {
+        const v = privateMb(appPid);
+        if (v !== null && v > peak) peak = v;
+        return v;
+      };
+      const t1 = Date.now();
+      await app.invoke("speakers_edit", { tool: "identify_speakers", args: "{}" });
+      const speakerSeconds = (Date.now() - t1) / 1000;
+      sample();
+      const sv = JSON.parse(await app.invoke("speakers_view"));
+      ctx.log(`    speakers (${SMALL}): ${sv.speakers.length} found in ${speakerSeconds.toFixed(1)} s (first use: worker start, model load, 3 files)`);
+      // Indexing runs as P3 tasks once the model is installed; reopening queues it for this project's media.
+      await goHome(app);
+      await openFromHome(app, "Models E2E");
+      const ti = Date.now();
+      await app.waitFor(async () => (await openTasks(app)).some((t) => t.kind === "media-index"), "indexing tasks", 60000, 200).catch(() => null);
+      const indexSeconds = await queueEmpty(app, "indexing");
+      sample();
+      const status = await app.invoke("media_index_status");
+      const q = async (query) => {
+        const s = Date.now();
+        const out = await app.invoke("media_search", { args: JSON.stringify({ query }) });
+        return { ms: Date.now() - s, out: String(out).slice(0, 160) };
+      };
+      const first = await q("colour bars test pattern");
+      const second = await q("a person talking");
+      sample();
+      const ws = workers(appPid).map((w) => ({ ...w, mb: privateMb(w.pid) }));
+      const after = sample();
+      ctx.log(`    search (${LARGE}): index ${((Date.now() - ti) / 1000).toFixed(1)} s (queue ${indexSeconds.toFixed(1)} s), ${JSON.stringify(status).slice(0, 160)}; first query ${first.ms} ms, second ${second.ms} ms: ${first.out}`);
+      ctx.log(`    editor private MB: before ${before}, peak ${peak}, after ${after}; workers ${JSON.stringify(ws)}`);
+      // Idle for two minutes: the worker exits after 120 s without work.
+      const tIdle = Date.now();
+      let gone = null;
+      while (Date.now() - tIdle < 150000) {
+        await sleep(5000);
+        if (!workers(appPid).length && gone === null) gone = (Date.now() - tIdle) / 1000;
+      }
+      const idle = privateMb(appPid);
+      ctx.log(`    after 150 s idle: workers ${workers(appPid).length} (gone after ${gone} s), editor ${idle} MB`);
+
+      // Remove both models in Settings > Storage; the features then report them missing.
+      await storageSettings(app);
+      for (const id of [SMALL, LARGE]) {
+        await app.click(`model-remove-${id}`);
+        await app.waitFor(async () => (await app.text(`model-state-${id}`)) === "not installed", `${id} removed`, 60000);
+      }
+      await openFromHome(app, "Models E2E");
+      const sv2 = JSON.parse(await app.invoke("speakers_view"));
+      const st2 = await app.invoke("media_index_status");
+      ctx.log(`    after removal: speaker model installed ${sv2.model.installed}, search model installed ${st2.modelInstalled}`);
+      ctx.measure("models", { installs, speakerSeconds, indexSeconds, firstQueryMs: first.ms, secondQueryMs: second.ms, editorMb: { before, peak, after, idle }, workers: ws, workerGoneAfter: gone });
+      assert.ok(sv.speakers.length >= 2, "speakers found");
+      assert.equal(sv2.model.installed, false);
+      assert.equal(st2.modelInstalled, false);
+      assert.ok(peak - before <= 50, `editor grew ${peak - before} MB`);
+      assert.ok(gone !== null, "the worker exited after idle");
+    },
+  },
+
+  {
+    // add-speakers-and-caption-tools 4.1a (Windows).
+    name: "speakers: a 3-file podcast analysed, one voice matched across files, rename and recolour, waveform tint, History and undo",
+    timeoutMs: 40 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const fx = speakerFixtures();
+      await ensureModels(app, ["onnxruntime", "campplus-voxceleb"]);
+      await newProject(app, "Podcast E2E");
+      let view = await importWithButton(ctx, fx.map((f) => f.wav));
+      await queueEmpty(app, "import work");
+      await app.click("rail-audio");
+      await app.find("speakers");
+      let r0 = await revOf(app);
+      await app.click("speakers-identify");
+      await app.find("speaker-S1", 10 * 60 * 1000);
+      assert.equal(await revOf(app), r0 + 1, "identify is one revision");
+      const sv = JSON.parse(await app.invoke("speakers_view"));
+      // Voice A (David) in each file: the detected speaker covering most of A's sentences.
+      const byFile = fx.map((f) => {
+        const m = view.media.find((x) => x.path.toLowerCase().endsWith(path.basename(f.wav).toLowerCase()));
+        const ranges = sv.media[m.id]?.ranges ?? [];
+        const votes = {};
+        for (const t of f.ref.turns) {
+          for (const [a, b, s] of ranges) {
+            const o = Math.min(b, t.end) - Math.max(a, t.start);
+            if (o > 0) votes[`${t.speaker}:${s}`] = (votes[`${t.speaker}:${s}`] ?? 0) + o;
+          }
+        }
+        const best = (v) =>
+          Object.entries(votes)
+            .filter(([k]) => k.startsWith(`${v}:`))
+            .sort((x, y) => y[1] - x[1])[0]?.[0]
+            .split(":")[1];
+        return { file: path.basename(f.wav), A: best("A"), B: best("B"), C: best("C"), speakers: [...new Set(ranges.map((r) => r[2]))] };
+      });
+      ctx.log(`    speakers ${sv.speakers.map((s) => s.id).join(", ")}; per file: ${JSON.stringify(byFile)}`);
+      const aIds = new Set(byFile.map((b) => b.A));
+      assert.equal(aIds.size, 1, `voice A is one speaker in all three files: ${JSON.stringify(byFile)}`);
+      const host = [...aIds][0];
+      assert.ok(byFile[0].B && byFile[0].B !== host && byFile[1].C && byFile[1].C !== host && byFile[0].B !== byFile[1].C, "B and C are other speakers");
+
+      // Rename in the panel (Enter commits), recolour with the colour input.
+      r0 = await revOf(app);
+      const name = await app.find(`speaker-name-${host}`);
+      await app.replaceText(name, "Host");
+      await name.sendKeys(Key.ENTER);
+      await app.waitFor(async () => JSON.parse(await app.invoke("speakers_view")).speakers.find((s) => s.id === host)?.name === "Host", "renamed");
+      assert.equal(await revOf(app), r0 + 1, "rename is one revision");
+      const color = await app.find(`speaker-color-${host}`);
+      await app.driver.executeScript(
+        `const el = arguments[0]; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+         set.call(el, "#00ff00"); el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));`,
+        color,
+      );
+      await app.waitFor(async () => JSON.parse(await app.invoke("speakers_view")).speakers.find((s) => s.id === host)?.color === "#00ff00", "recoloured");
+      assert.equal(await revOf(app), r0 + 2, "recolour is one revision");
+
+      // Tint: the first clip's waveform shows the new colour where Host talks.
+      const tint = await app.find("speakers-tint");
+      if (!(await tint.isSelected())) await tint.click();
+      const green = await app.waitFor(
+        async () =>
+          app.driver.executeScript(`
+            let n = 0;
+            for (const c of document.querySelectorAll('[data-testid="waveform"]')) {
+              const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+              for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 180 && d[i] < 90 && d[i + 2] < 90 && d[i + 3] > 0) n++;
+            }
+            return n > 50 ? n : 0;`),
+        "green (Host) pixels in the waveforms",
+        30000,
+      );
+      ctx.log(`    tint: ${green} green pixels in the waveforms`);
+
+      // History shows both actions; each undoes on its own.
+      const hist = (await app.invoke("project_history")).slice(-3).map((h) => h.summary);
+      ctx.log(`    history: ${JSON.stringify(hist)}`);
+      await app.click("history");
+      await app.find("history-panel");
+      const panel = await app.text("history-panel");
+      await (await app.find('[data-testid="history-panel"] button[aria-label="Close"]')).click();
+      await app.click("undo");
+      await app.waitFor(async () => JSON.parse(await app.invoke("speakers_view")).speakers.find((s) => s.id === host)?.color !== "#00ff00", "undo recolour");
+      await app.click("undo");
+      await app.waitFor(async () => JSON.parse(await app.invoke("speakers_view")).speakers.find((s) => s.id === host)?.name !== "Host", "undo rename");
+      await app.click("undo");
+      await app.waitFor(async () => JSON.parse(await app.invoke("speakers_view")).speakers.length === 0, "undo identify");
+      ctx.measure("speakers", { byFile, history: hist, tintPixels: green });
+      assert.ok(hist.length === 3 && panel.length > 0);
+    },
+  },
+
+  {
+    // add-speakers-and-caption-tools 4.2a (Windows), without the translation (see the agent flow).
+    name: "captions tools: captions with a 2-line limit, an SRT imported, SRT and WebVTT exported and read back by FFmpeg with their text and times",
+    timeoutMs: 20 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const fx = speakerFixtures();
+      await newProject(app, "Caption Tools E2E");
+      let view = await importWithButton(ctx, [fx[0].wav]);
+      const model = await speechModel(app);
+      {
+        const r0 = await revOf(app);
+        await app.invoke("auto_caption", { request: { itemIds: [], language: "en", model, presetId: null, replace: true, limits: { maxWords: null, maxChars: 32, maxLines: 2, maxGap: null, case: null } } });
+        await app.waitFor(async () => (await app.project()).items.some((i) => i.kind === "caption"), "captions", 10 * 60 * 1000, 500);
+        await queueEmpty(app, "captions job");
+        assert.equal(await revOf(app), r0 + 1, "captions are one revision");
+      }
+      view = await app.project();
+      const caps = view.items.filter((i) => i.kind === "caption").sort((a, b) => a.start - b.start);
+      // Two lines at most: the caption renderer's line count is in item_detail when it is known; else 2 x 32 chars.
+      const long = caps.filter((c) => (c.text ?? "").length > 64);
+      ctx.log(`    ${caps.length} captions, longest ${Math.max(...caps.map((c) => (c.text ?? "").length))} chars; first: ${JSON.stringify(caps[0]?.text)}`);
+      assert.equal(long.length, 0, "no caption longer than two 32-character lines");
+
+      // Export the first caption track as SRT and WebVTT; FFmpeg's subtitle readers (used by common players) read them.
+      const out = {};
+      for (const fmt of ["srt", "vtt"]) {
+        const file = path.join(ctx.out, `captions.${fmt}`);
+        const written = await app.invoke("export_subtitles_file", { format: fmt, path: file, wordTimestamps: false });
+        const r = spawnSync(FFMPEG, ["-v", "error", "-i", written, "-f", "srt", "-"], { encoding: "utf8" });
+        assert.equal(r.status, 0, `${fmt}: ${r.stderr}`);
+        const cues = r.stdout.trim().split(/\r?\n\r?\n/).map((b) => {
+          const l = b.split(/\r?\n/);
+          const [a, z] = l[1].split(" --> ").map((t) => {
+            const [h, m, s] = t.replace(",", ".").split(":").map(Number);
+            return h * 3600 + m * 60 + s;
+          });
+          return { start: a, end: z, text: l.slice(2).join(" ") };
+        });
+        out[fmt] = cues.length;
+        // The exported track: the caption track with one caption per cue.
+        const all = (await app.project()).items.filter((i) => i.kind === "caption");
+        const byTrack = Object.values(Object.groupBy(all, (i) => i.trackId)).map((l) => l.sort((a, b) => a.start - b.start));
+        const firstTrack = byTrack.find((l) => l.length === cues.length);
+        assert.ok(firstTrack, `${fmt}: a caption track with ${cues.length} captions (tracks: ${byTrack.map((l) => l.length)})`);
+        for (let i = 0; i < cues.length; i++) {
+          assert.ok(Math.abs(cues[i].start - firstTrack[i].start) < 0.002 && Math.abs(cues[i].end - firstTrack[i].end) < 0.002, `${fmt} cue ${i} times`);
+          assert.equal(cues[i].text.replace(/\s+/g, " ").trim(), (firstTrack[i].text ?? "").replace(/\s+/g, " ").trim(), `${fmt} cue ${i} text`);
+        }
+        ctx.log(`    ${fmt}: ${cues.length} cues read back by FFmpeg with matching text and times (${written})`);
+      }
+      // An SRT file imported as its own caption track.
+      const srt = path.join(ctx.work, "imported.srt");
+      fs.writeFileSync(srt, "1\r\n00:00:01,000 --> 00:00:02,500\r\nImported line one\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,250\r\nImported line two\r\n\r\n");
+      const r1 = await revOf(app);
+      view = await app.invoke("import_subtitles_file", { path: srt });
+      assert.equal(await revOf(app), r1 + 1, "import is one revision");
+      const imported = view.items.filter((i) => i.kind === "caption" && /^Imported line/.test(i.text ?? ""));
+      assert.equal(imported.length, 2);
+      assert.deepEqual(imported.map((i) => [i.start, i.end]), [[1, 2.5], [3, 4.25]]);
+
+      ctx.measure("captionTools", { captions: caps.length, exported: out });
+    },
+  },
+
+  {
+    // add-speakers-and-caption-tools 4.3.
+    name: "speakers over MCP: an agent renames a speaker through timeline.tsx, styles a keyword and exports subtitles; the app shows it live",
+    timeoutMs: 30 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const fx = speakerFixtures();
+      await ensureModels(app, ["onnxruntime", "campplus-voxceleb"]);
+      const project = "Speakers MCP E2E";
+      await newProject(app, project);
+      await importWithButton(ctx, [fx[0].wav]);
+      const model = await speechModel(app);
+      await app.invoke("auto_caption", { request: { itemIds: [], language: "en", model, presetId: null, replace: true, limits: null } });
+      await app.waitFor(async () => (await app.project()).items.some((i) => i.kind === "caption"), "captions", 10 * 60 * 1000, 500);
+      await queueEmpty(app, "captions job");
+      await app.invoke("speakers_edit", { tool: "identify_speakers", args: "{}" });
+      await app.click("rail-audio");
+      await app.find("speaker-S1", 60000);
+      const mcp = startMcp(ctx, ["--project", project]);
+      const log = {};
+      try {
+        await mcp.init("e2e speakers agent");
+        const print = async () => (await mcp.request("tools/call", { name: "print_timeline", arguments: {} })).content.map((c) => c.text).join("\n");
+        const tsx = await print();
+        log.speakerLine = tsx.split("\n").find((l) => l.includes("speakers:"));
+        ctx.log(`    printed speaker line: ${log.speakerLine}`);
+        assert.ok(log.speakerLine, "timeline.tsx prints the speakers");
+        const rev = Number(/rev[=: "]+(\d+)/.exec(tsx)?.[1]);
+        const renamed = log.speakerLine.replace(/S1 "[^"]*"/, 'S1 "Narrator"');
+        const t0 = Date.now();
+        let res = await mcp.raw("apply_timeline", { edits: [{ oldText: log.speakerLine, newText: renamed }], rev });
+        log.renameApply = JSON.stringify(res.structuredContent ?? res.content).slice(0, 300);
+        assert.ok(!res.isError, log.renameApply);
+        await app.waitFor(async () => {
+          for (const el of await app.all('input[data-testid^="speaker-name-"]')) if ((await el.getAttribute("value")) === "Narrator") return true;
+          return false;
+        }, "the Speakers panel shows Narrator", 30000, 50);
+        log.renameLiveMs = Date.now() - t0;
+        // Style a keyword: the agent colours and scales the first word of the first caption (textSpans).
+        const tsx2 = await print();
+        const capLine = tsx2.split("\n").find((l) => /type="caption"|<Caption/.test(l) && l.trim().endsWith("/>"));
+        assert.ok(capLine, `a caption line in:\n${tsx2.slice(0, 1500)}`);
+        const id = /id="([^"]+)"/.exec(capLine)[1];
+        const styled = capLine.replace(/\s*\/>\s*$/, ` textSpans={[{from: 0, to: 0, color: "#ffdd00", scale: 1.4}]} />`);
+        const t1 = Date.now();
+        res = await mcp.raw("apply_timeline", { edits: [{ oldText: capLine, newText: styled }], rev: Number(/rev[=: "]+(\d+)/.exec(tsx2)?.[1]) });
+        log.styleApply = JSON.stringify(res.structuredContent ?? res.content).slice(0, 300);
+        assert.ok(!res.isError, log.styleApply);
+        const spans = await app.waitFor(async () => {
+          const d = JSON.parse(await app.invoke("item_detail", { id }));
+          return d.textSpans?.length ? d.textSpans : null;
+        }, "the keyword style in the app", 30000, 50);
+        log.styleLiveMs = Date.now() - t1;
+        log.spans = spans;
+        ctx.log(`    keyword styled on ${id}: ${JSON.stringify(spans)} (${log.styleLiveMs} ms to the app)`);
+        const out = path.join(ctx.out, "agent-subtitles.vtt");
+        log.export = JSON.stringify(await mcp.call("export_subtitles", { out, wordTimestamps: true })).slice(0, 200);
+        assert.ok(fs.existsSync(out), "the agent wrote the subtitles");
+      } finally {
+        mcp.close();
+      }
+      ctx.measure("speakersMcp", log);
+    },
+  },
+
+  {
+    // add-background-tasks-and-media-derivatives 7.1a (Windows).
+    name: "background 4K: a 60 s 4K 10-bit clip plays while P3 footage indexing runs; dropped frames against a quiet run",
+    timeoutMs: 30 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      // P3 work: footage indexing (the visual search model in the shared model worker) over 200 small files and the
+      // 4K clip. The person's pause holds it for the quiet run; playback pauses it in the default run; "run anyway"
+      // keeps it running during playback.
+      const status = await app.invoke("media_index_status");
+      assert.ok(status.available, "visual search is offered in this build (release builds need OVE_VISUAL_SEARCH=1)");
+      await ensureModels(app, ["onnxruntime", "siglip2-base"]);
+      const clip = uhd10(62);
+      const bulk = bulkFiles();
+      await newProject(app, "Background 4K");
+      await app.invoke("pause_tasks", { paused: true });
+      let view = await importWithButton(ctx, [clip], 120000);
+      await app.invoke("import_media", { paths: bulk });
+      view = await app.project();
+      ctx.log(`    import: ${view.media.length} media; 4K clip ${view.media.find((m) => m.path === clip)?.width}x${view.media.find((m) => m.path === clip)?.height}`);
+      // Thumbnails and skim sheets first; indexing is what stays.
+      await app.invoke("pause_tasks", { paused: false });
+      await app.waitFor(async () => (await openTasks(app)).every((t) => t.kind === "media-index"), "derivative work to finish", 20 * 60 * 1000, 500);
+      const pending = async () => (await openTasks(app)).filter((t) => t.kind === "media-index").length;
+      const runs = {};
+      const sampler = () => {
+        const states = {};
+        return {
+          states,
+          async tick() {
+            for (const t of await openTasks(app)) if (t.kind === "media-index") states[t.state] = (states[t.state] ?? 0) + 1;
+          },
+        };
+      };
+
+      // Quiet: indexing held by the person's pause.
+      await app.invoke("pause_tasks", { paused: true });
+      await sleep(2000);
+      runs.quiet = { ...(await playFor(app, 60000)), indexTasksLeft: await pending() };
+      ctx.log(`    quiet (indexing held), 60 s: ${JSON.stringify(runs.quiet)}`);
+      await app.invoke("pause_tasks", { paused: false });
+
+      // Default: indexing runs until playback starts, then pauses for it.
+      await app.waitFor(async () => (await openTasks(app)).some((t) => t.kind === "media-index" && t.state === "running"), "indexing running", 60000, 200);
+      let s = sampler();
+      runs.paused = { ...(await playFor(app, 60000, () => s.tick())), taskSamples: s.states, indexTasksLeft: await pending() };
+      ctx.log(`    indexing queued, paused for playback, 60 s: ${JSON.stringify(runs.paused)}`);
+
+      // Run anyway: indexing keeps running during playback (the strongest case).
+      await app.invoke("run_anyway", { reason: "playback", on: true });
+      try {
+        s = sampler();
+        const left = await pending();
+        runs.running = { ...(await playFor(app, 60000, () => s.tick())), taskSamples: s.states, indexTasksBefore: left, indexTasksLeft: await pending() };
+        ctx.log(`    indexing running during playback (run anyway), 60 s: ${JSON.stringify(runs.running)}`);
+      } finally {
+        await app.invoke("run_anyway", { reason: "playback", on: false });
+      }
+      for (const t of await openTasks(app)) await app.invoke("cancel_task", { id: t.id }).catch(() => {});
+      ctx.measure("background4k", runs);
+      assert.ok(runs.quiet.presented > 0, "frames were presented");
+      assert.ok((runs.running.taskSamples.running ?? 0) > 0, "indexing ran during playback");
+    },
+  },
+
+  {
+    // add-background-tasks-and-media-derivatives 7.2a (Windows).
+    name: "background export: an export started under heavy background load (proxies, skim sheets, captions) starts within 1 s",
+    timeoutMs: 40 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const clips = [0, 1, 2, 3, 4, 5].map((v) => uhd10(8, v + 10));
+      const speech = makeSpeech(
+        path.join(ctx.work, "speech-load.wav"),
+        Array.from({ length: 6 }, (_, i) => `Section ${i + 1}. The export must start at once even while this speech is being transcribed in the background.`).join(" "),
+      );
+      const project = "Export Under Load";
+      await newProject(app, project);
+      let view = await importWithButton(ctx, [...clips, speech]);
+      const speechItem = view.items.find((i) => i.trackId !== "t_main");
+      await queueEmpty(app, "import work to finish");
+      const model = await speechModel(app);
+      const rows = [];
+      for (let round = 0; round < 3; round++) {
+        // Heavy load: proxies for six 4K 10-bit files (decode + encode), skim sheets rebuilt, and a captions job.
+        await app.invoke("clear_cache", { kind: "proxies" }).catch(() => {});
+        await app.invoke("clear_cache", { kind: "skim" }).catch(() => {});
+        await app.invoke("set_use_proxies", { on: false });
+        await app.invoke("set_use_proxies", { on: true });
+        const loop = captionsLoop(app, [speechItem.id], model);
+        await loop.tick();
+        const busy = await app.waitFor(
+          async () => {
+            const t = await openTasks(app);
+            return t.filter((x) => x.state === "running").length >= 2 ? t : null;
+          },
+          "two or more background tasks running",
+          120000,
+          100,
+        );
+        await sleep(2000);
+        const load = (await openTasks(app)).map((t) => `${t.kind}:${t.state}`);
+        // The export dialog's Start, then the job's first states.
+        await app.click("open-export");
+        await app.find("export-dialog");
+        await app.find("export-presets", 30000);
+        await app.click("export-preset-youtube-1080p");
+        await app.waitFor(async () => (await app.exists("export-summary")) && (await app.text("export-summary")), "the settings checked");
+        const t0 = Date.now();
+        await app.click("export-start");
+        let running = null;
+        let firstFrame = null;
+        let job = null;
+        while (Date.now() - t0 < 60000 && firstFrame === null) {
+          const jobs = await app.invoke("export_jobs");
+          job = jobs.filter((j) => j.projectName === project).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0];
+          if (job?.status === "running" && running === null) running = Date.now() - t0;
+          if (job && (job.frame > 0 || job.status === "done") && firstFrame === null) firstFrame = Date.now() - t0;
+          if (job?.status === "failed") throw new Error(`export failed: ${job.error}`);
+          await sleep(10);
+        }
+        const during = await app.invoke("list_tasks");
+        const row = {
+          round,
+          busyBefore: busy.length,
+          load,
+          runningMs: running,
+          firstFrameMs: firstFrame,
+          backgroundPaused: during.paused.map((p) => p.reason),
+          backgroundStates: during.tasks.filter((t) => t.kind !== "export").map((t) => t.state),
+        };
+        rows.push(row);
+        ctx.log(`    round ${round + 1}: ${JSON.stringify(row)}`);
+        if (job && ["queued", "running"].includes(job.status)) await app.invoke("cancel_export_job", { id: job.id }).catch(() => {});
+        await app.waitFor(async () => !(await app.exists("export-start")) || true, "");
+        if (await app.exists("export-dialog")) {
+          await (await app.find('[data-testid="export-dialog"] button[aria-label="Close"]').catch(() => null))?.click();
+          if (await app.exists("export-dialog")) await app.keys(Key.ESCAPE);
+        }
+        for (const t of await openTasks(app)) await app.invoke("cancel_task", { id: t.id }).catch(() => {});
+        await app.invoke("set_use_proxies", { on: false });
+        await sleep(1000);
+      }
+      ctx.measure("exportUnderLoad", rows);
+      for (const r of rows) assert.ok(r.runningMs !== null && r.runningMs <= 1000, `export running within 1 s (${r.runningMs} ms)`);
+    },
+  },
+
+  {
+    // add-background-tasks-and-media-derivatives 7.3a (Windows).
+    name: "background 200 files: import, skim, proxies, relink the moved folder, reopen; derived data reused, first tile, idle RAM",
+    timeoutMs: 60 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const t0 = Date.now();
+      const src = path.dirname(bulkFiles()[0]);
+      ctx.log(`    200 files ready (${((Date.now() - t0) / 1000).toFixed(0)} s to make or find)`);
+      // The project imports a copy in a folder of its own, which is moved later.
+      const folderA = path.join(ctx.work, "footage-a");
+      const folderB = path.join(ctx.work, "footage-b");
+      fs.rmSync(folderA, { recursive: true, force: true });
+      fs.rmSync(folderB, { recursive: true, force: true });
+      fs.cpSync(src, folderA, { recursive: true });
+      const files = fs.readdirSync(folderA).sort().map((n) => path.join(folderA, n));
+      assert.equal(files.length, 200);
+
+      const project = "Bulk 200";
+      await newProject(app, project);
+      const ti = Date.now();
+      let view = await importWithButton(ctx, files, 10 * 60 * 1000);
+      const importSeconds = (Date.now() - ti) / 1000;
+      ctx.log(`    import of 200 files: ${importSeconds.toFixed(1)} s to the media list`);
+      const bundle = view.bundle;
+      await app.invoke("set_use_proxies", { on: true });
+      const derivedSeconds = await queueEmpty(app, "thumbnails, skim sheets and proxies for 200 files");
+      view = await app.project();
+      const withSkim = view.media.filter((m) => m.skim).length;
+      const d1 = derived(bundle);
+      const counts = (d) => ({ thumbs: Object.keys(d.thumbs).length, skim: Object.keys(d.skim).length, proxies: Object.keys(d.proxies).length });
+      ctx.log(`    derived data after ${derivedSeconds.toFixed(0)} s: ${JSON.stringify(counts(d1))}; media with a skim sheet: ${withSkim}`);
+
+      // Skim: a pointer move over each of 40 thumbnails; time from the move to the next frame with the tile set.
+      if (!(await app.exists("import"))) await app.click("rail-media");
+      const skim = await app.driver.executeAsyncScript(`
+        const cb = arguments[arguments.length - 1];
+        (async () => {
+          const thumbs = [...document.querySelectorAll('[data-testid="skim-thumb"]')].filter((t) => t.querySelector('[data-testid="skim-layer"]')).slice(0, 40);
+          const times = [];
+          let decoded = 0;
+          for (const t of thumbs) {
+            t.scrollIntoView({ block: "center" });
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const layer = t.querySelector('[data-testid="skim-layer"]');
+            const url = /url\\("?([^")]+)"?\\)/.exec(layer.style.backgroundImage)?.[1];
+            if (url && performance.getEntriesByName(url).length) decoded++;
+            const r = t.getBoundingClientRect();
+            const at = { bubbles: true, clientX: r.left + r.width * 0.6, clientY: r.top + r.height / 2 };
+            t.dispatchEvent(new MouseEvent("mouseover", at));
+            t.dispatchEvent(new MouseEvent("mouseenter", { ...at, bubbles: false }));
+            const s = performance.now();
+            t.dispatchEvent(new MouseEvent("mousemove", at));
+            await new Promise((r) => requestAnimationFrame(r));
+            const visible = layer.style.visibility === "visible" && layer.dataset.tile !== undefined;
+            times.push({ ms: performance.now() - s, visible });
+            t.dispatchEvent(new MouseEvent("mouseleave", { ...at, bubbles: false }));
+          }
+          cb({ times, decoded, thumbs: thumbs.length });
+        })().catch((e) => cb({ error: String(e) }));`);
+      assert.ok(!skim.error, skim.error);
+      const ms = skim.times.map((t) => t.ms).sort((a, b) => a - b);
+      const q = (p) => ms[Math.min(ms.length - 1, Math.floor(p * ms.length))];
+      const skimRow = {
+        thumbs: skim.thumbs,
+        tileShown: skim.times.filter((t) => t.visible).length,
+        sheetAlreadyLoaded: skim.decoded,
+        p50: Math.round(q(0.5) * 10) / 10,
+        p95: Math.round(q(0.95) * 10) / 10,
+        max: Math.round(ms[ms.length - 1] * 10) / 10,
+      };
+      ctx.log(`    skim, pointer move to the frame with the tile: ${JSON.stringify(skimRow)}`);
+
+      // Move the folder while the project is closed (open files cannot be moved on Windows), reopen, relink by folder.
+      await goHome(app);
+      await sleep(2000);
+      let moved = false;
+      for (let i = 0; i < 30 && !moved; i++) {
+        try {
+          fs.renameSync(folderA, folderB);
+          moved = true;
+        } catch {
+          await sleep(1000);
+        }
+      }
+      assert.ok(moved, "the footage folder moved");
+      view = await openFromHome(app, project);
+      const offline = view.media.filter((m) => m.status !== "online").length;
+      ctx.log(`    after the move: ${offline} of ${view.media.length} media offline`);
+      const mcp = startMcp(ctx, ["--project", project]);
+      let relink;
+      const tr = Date.now();
+      try {
+        await mcp.init("e2e relink");
+        relink = await mcp.call("relink_media", { folder: folderB });
+      } finally {
+        mcp.close();
+      }
+      view = await app.waitFor(
+        async () => {
+          const p = await app.project();
+          return p.media.every((m) => m.status === "online" && m.path.startsWith(folderB)) ? p : null;
+        },
+        "every file online at its new place in the app",
+        120000,
+        250,
+      );
+      const relinkSeconds = (Date.now() - tr) / 1000;
+      await sleep(3000);
+      const afterRelinkTasks = (await app.invoke("list_tasks")).tasks.filter((t) => t.state !== "done");
+      await queueEmpty(app, "work after the relink");
+      const d2 = derived(bundle);
+      ctx.log(`    relink: ${JSON.stringify(relink).slice(0, 200)}; ${relinkSeconds.toFixed(1)} s to online in the app; tasks after it: ${afterRelinkTasks.map((t) => `${t.kind}:${t.state}`).join(", ") || "none"}`);
+      const reusedAfterRelink = sameFiles(d1, d2);
+
+      // Reopen: the app is closed and started again, the project opened from Home.
+      await ctx.restart();
+      const tReopen = Date.now();
+      view = await openFromHome(ctx.app, project);
+      await sleep(5000);
+      const reopenTasks = (await ctx.app.invoke("list_tasks")).tasks.map((t) => `${t.kind}:${t.state}`);
+      await queueEmpty(ctx.app, "work after the reopen");
+      const d3 = derived(bundle);
+      const reusedAfterReopen = sameFiles(d1, d3);
+      ctx.log(`    reopen: ${((Date.now() - tReopen) / 1000).toFixed(1)} s; tasks: ${reopenTasks.join(", ") || "none"}; skim sheets ${view.media.filter((m) => m.skim).length}`);
+
+      // Idle RAM with an empty queue, after the preview's 10 s park timeout.
+      await sleep(20000);
+      const pids = appPids(ctx.appPath);
+      const app0 = pids.length ? privateMb(pids[0]) : null;
+      const kids = pids.length ? children(pids[0]) : [];
+      const webview = kids.filter((k) => /msedgewebview2/i.test(k.name));
+      const wvMb = webview.map((k) => privateMb(k.pid) ?? 0).reduce((a, b) => a + b, 0);
+      const ram = { appPrivateMb: app0, webviewPrivateMb: Math.round(wvMb), webviewProcesses: webview.length, queue: (await openTasks(ctx.app)).length };
+      ctx.log(`    idle RAM, empty queue: ${JSON.stringify(ram)}`);
+      ctx.measure("bulk200", { importSeconds, derivedSeconds, counts: counts(d1), withSkim, skim: skimRow, offline, relinkSeconds, reusedAfterRelink, reusedAfterReopen, ram });
+      assert.equal(withSkim, 200, "every file has a skim sheet");
+      assert.ok(reusedAfterRelink, "relinking rebuilt nothing");
+      assert.ok(reusedAfterReopen, "reopening rebuilt nothing");
+      assert.ok(skimRow.p95 <= 16.7, `first tile within 16 ms (p95 ${skimRow.p95} ms)`);
+      assert.ok(app0 !== null && app0 <= 250, `idle RAM ${app0} MB`);
+    },
+  },
+  {
+    // add-timelines-nesting-and-multicam 5.1a (Windows).
+    name: "timelines: a second timeline, nest and flatten, a 3-camera multicam with angle switches, fork and port, save range as media; one undo step each",
+    timeoutMs: 30 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const project = "Timelines E2E";
+      // Three cameras of one scene: each its own picture, the same sound started 0, 0.8 and 1.6 s later.
+      const master = speakerFixtures()[0].wav;
+      const cams = [0, 1, 2].map((k) =>
+        made(`cam-${k}.mp4`, [
+          "-f", "lavfi", "-i", `testsrc2=s=1280x720:r=30:d=20,hue=h=${k * 120}`, "-ss", String(k * 0.8), "-t", "20", "-i", master,
+          "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000", "-shortest",
+        ]),
+      );
+      let view = await newProject(app, project);
+      view = await importWithButton(ctx, [cams[0], ctx.media.video]);
+      const rev = () => revOf(app);
+      const steps = [];
+      /** Runs `act`, checks it made exactly one revision, undoes and redoes it with the app's buttons. */
+      const oneStep = async (what, act, check) => {
+        const r0 = await rev();
+        const before = JSON.stringify((await app.project()).items.map((i) => [i.id, i.start, i.end, i.trackId]).sort());
+        await act();
+        await app.waitFor(async () => (await rev()) > r0, `${what}: a revision`, 120000);
+        await sleep(500);
+        const r1 = await rev();
+        assert.equal(r1, r0 + 1, `${what} is one revision`);
+        if (check) await check();
+        await app.click("undo");
+        await app.waitFor(async () => JSON.stringify((await app.project()).items.map((i) => [i.id, i.start, i.end, i.trackId]).sort()) === before || (await rev()) !== r1, `${what}: undone`);
+        await app.click("redo");
+        await app.waitFor(async () => (await app.project()).canUndo && (await app.project()).undoSummary !== null, `${what}: redone`);
+        if (check) await check();
+        steps.push(what);
+        ctx.log(`    ${what}: one revision; undo and redo`);
+      };
+
+      // Nest two clips and flatten the nest, from the clip menu.
+      view = await app.project();
+      const mains = view.items.filter((i) => i.trackId === "t_main").sort((a, b) => a.start - b.start);
+      assert.ok(mains.length >= 2, "two clips on Main");
+      await app.click(`[data-testid="clip"][data-id="${mains[0].id}"]`);
+      await ctrlClickEl(app, await app.find(`[data-testid="clip"][data-id="${mains[1].id}"]`));
+      let nest;
+      await oneStep("nest", () => clipMenuAt(app, mains[0].id, "nest"), async () => {
+        nest = (await app.project()).items.find((i) => i.kind === "nest");
+        assert.ok(nest, "a nest item");
+      });
+      // Another timeline from the tab bar's "+" (the bar shows once the project has two timelines: the nest made one).
+      await oneStep("new timeline", () => app.click('[aria-label="New timeline"]'), async () => {
+        assert.equal((await app.project()).timelines.length, 3);
+      });
+      await app.click('[data-testid="timeline-tab"][data-id="tl_main"]').catch(() => {});
+
+      await oneStep("flatten", () => clipMenuAt(app, nest.id, "flatten"), async () => {
+        assert.ok(!(await app.project()).items.some((i) => i.kind === "nest"), "no nest after flatten");
+      });
+
+      // Multicam: the agent makes the group (create_multicam is a tool); the person switches angles in the app.
+      const camView = await importWithButton(ctx, cams.slice(1));
+      const camMedia = cams.map((c) => camView.media.find((m) => m.path === c).id);
+      const mcp = startMcp(ctx, ["--project", project]);
+      try {
+        await mcp.init("e2e timelines agent");
+        await oneStep("create multicam (agent)", () => mcp.call("create_multicam", { media: camMedia, name: "Three cameras" }));
+        const show = await mcp.call("show_multicam", {});
+        ctx.log(`    multicam: ${JSON.stringify(show).slice(0, 300)}`);
+        view = await app.project();
+        const program = view.items.find((i) => i.kind === "multicam");
+        assert.ok(program, "a program item");
+        // The angle grid shows while the playhead is on a program item.
+        const at = program.start + 2;
+        await app.invoke("transport", { command: { kind: "seekFrame", frame: Math.round(at * (view.fps ?? 30)) } });
+        await app.find("angle-grid", 30000);
+        const angles = await app.all("angle");
+        assert.equal(angles.length, 3, "three angles");
+        for (const n of [2, 3]) {
+          await oneStep(`angle switch to ${n}`, () => app.click(`[data-testid="angle"]:nth-child(${n})`), async () => {
+            const live = await app.find('[data-testid="angle"].live');
+            assert.ok(live, "a live angle");
+          });
+          await app.invoke("transport", { command: { kind: "seekFrame", frame: Math.round((at + 3 * (n - 1)) * (view.fps ?? 30)) } });
+          await sleep(300);
+        }
+        const cut = await mcp.call("show_multicam", {});
+        ctx.log(`    program cut after the switches: ${JSON.stringify(cut).slice(0, 400)}`);
+
+        // Fork a saved version, change the fork, port the change back.
+        await app.invoke("version_save", { name: "cut one", note: null });
+        let fork;
+        await oneStep("fork (agent)", async () => {
+          fork = await mcp.call("fork_version", { name: "cut one", title: "Alt cut" });
+        });
+        const forkId = fork.timeline?.id ?? fork.id ?? (await app.project()).timelines.find((t) => t.name === "Alt cut")?.id;
+        ctx.log(`    fork: ${JSON.stringify(fork).slice(0, 200)}`);
+        const printed = (await mcp.request("tools/call", { name: "print_timeline", arguments: { timeline: forkId } })).content.map((c) => c.text).join("\n");
+        const r = Number(/rev[=: "]+(\d+)/.exec(printed)?.[1]);
+        const line = printed.split("\n").find((l) => /start=\{?[\d.]+/.test(l) && /id="/.test(l));
+        const moved = line.replace(/start=\{([\d.]+)\}/, (_, v) => `start={${(Number(v) + 0.5).toFixed(3)}}`);
+        assert.notEqual(moved, line, `a start to move in: ${line}`);
+        const ap = await mcp.raw("apply_timeline", { timeline: forkId, rev: r, edits: [{ oldText: line, newText: moved }] });
+        assert.ok(!ap.isError, JSON.stringify(ap.structuredContent ?? ap.content).slice(0, 300));
+        await oneStep("port (agent)", () => mcp.call("port_version", { timeline: forkId }));
+      } finally {
+        mcp.close();
+      }
+
+      // Save range as media: X marks the first clip, then the range menu.
+      await app.click('[data-testid="timeline-tab"][data-id="tl_main"]').catch(() => {});
+      view = await app.project();
+      const first = view.items.filter((i) => i.trackId === "t_main").sort((a, b) => a.start - b.start)[0];
+      await app.click(`[data-testid="clip"][data-id="${first.id}"]`);
+      await app.keys("x");
+      await app.find("range");
+      const media0 = view.media.length;
+      const r0 = await rev();
+      await rangeMenuAt(app, "save-range");
+      await app.find("range-done", 5 * 60 * 1000);
+      await app.clickText("Done", "range-media-dialog");
+      await app.waitFor(async () => (await app.project()).media.length === media0 + 1, "the saved range in the media list");
+      assert.equal(await rev(), r0 + 1, "save range is one revision");
+      steps.push("save range as media");
+      await app.click("undo");
+      await app.waitFor(async () => (await app.project()).media.length === media0, "undo removes the saved media");
+      ctx.log("    save range as media: one revision; undo removes it");
+      ctx.measure("timelines", { steps });
+    },
+  },
+
+  {
+    // add-timelines-nesting-and-multicam 5.2.
+    name: "timelines round trip: an MCP agent edits a second timeline while the person edits Main for 10 minutes; nothing lost, nothing crosses",
+    timeoutMs: 20 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const project = "Round Trip E2E";
+      const minutes = Number(process.env.OVE_E2E_ROUNDTRIP_MINUTES ?? 10);
+      await newProject(app, project);
+      await app.invoke("timeline_new", { name: "Agent timeline", aspect: null });
+      let view = await app.project();
+      const t2 = view.timelines.find((t) => t.name === "Agent timeline").id;
+      // Ten titles on Main for the person.
+      const mainItems = Array.from({ length: 10 }, (_, i) => ({ id: `m${i}`, trackId: "t_text", type: "text", startTime: i, endTime: i + 1, textContent: `M${i}-0` }));
+      await app.invoke("add_items", { itemsJson: JSON.stringify(mainItems), summary: "main titles" });
+      const mcp = startMcp(ctx, ["--project", project]);
+      const stats = { agent: 0, agentRebased: 0, agentRefused: 0, person: 0 };
+      const want = { main: {}, t2: {} };
+      for (const it of mainItems) want.main[it.id] = it.textContent;
+      try {
+        await mcp.init("e2e round trip");
+        // Ten titles on the agent's timeline, added through its text.
+        const print = async () => (await mcp.request("tools/call", { name: "print_timeline", arguments: { timeline: t2 } })).content.map((c) => c.text).join("\n");
+        let src = await print();
+        ctx.log(`    agent timeline as printed:\n${src.split("\n").slice(0, 12).join("\n")}`);
+        const tracks = await mcp.call("edit_timeline", { timeline: t2, ops: [{ op: "addTrack", track: { id: "t2_text", kind: "text", name: "Agent titles" } }] }).catch((e) => ({ error: String(e) }));
+        ctx.log(`    agent track: ${JSON.stringify(tracks).slice(0, 200)}`);
+        src = await print();
+        const textTrack = /<Track[^>]*id="([^"]+)"[^>]*kind="text"/.exec(src)?.[1] ?? /<Track[^>]*id="([^"]+)"/.exec(src)?.[1];
+        assert.ok(textTrack, `a track on the agent's timeline:\n${src}`);
+        const closing = src.split("\n").find((l) => l.includes(`id="${textTrack}"`));
+        const adds = Array.from({ length: 10 }, (_, i) => `  <Text id="a${i}" start={${i}} end={${i + 1}} text="A${i}-0" />`).join("\n");
+        let res = await mcp.raw("apply_timeline", { timeline: t2, rev: Number(/rev[=: "]+(\d+)/.exec(src)?.[1]), edits: [{ oldText: closing, newText: `${closing}\n${adds}` }] });
+        assert.ok(!res.isError, `agent add: ${JSON.stringify(res.structuredContent ?? res.content).slice(0, 400)}`);
+        for (let i = 0; i < 10; i++) want.t2[`a${i}`] = `A${i}-0`;
+
+        const end = Date.now() + minutes * 60 * 1000;
+        let n = 0;
+        const agentLoop = (async () => {
+          while (Date.now() < end) {
+            n += 1;
+            const id = `a${n % 10}`;
+            const text = `A${n % 10}-${n}`;
+            const p = await print();
+            const line = p.split("\n").find((l) => l.includes(`id="${id}"`));
+            const r = await mcp.raw("apply_timeline", { timeline: t2, rev: Number(/rev[=: "]+(\d+)/.exec(p)?.[1]), edits: [{ oldText: line, newText: line.replace(/text="[^"]*"/, `text="${text}"`) }] });
+            if (r.isError) {
+              stats.agentRefused += 1;
+              continue;
+            }
+            const rec = JSON.stringify(r.structuredContent ?? {});
+            if (/rebased|merged/i.test(rec)) stats.agentRebased += 1;
+            want.t2[id] = text;
+            stats.agent += 1;
+            await sleep(400 + Math.random() * 600);
+          }
+        })();
+        let k = 0;
+        const personLoop = (async () => {
+          while (Date.now() < end) {
+            k += 1;
+            const id = `m${k % 10}`;
+            const text = `M${k % 10}-${k}`;
+            await app.invoke("update_item", { id, setJson: JSON.stringify({ textContent: text }), unset: [], summary: "person edit" });
+            want.main[id] = text;
+            stats.person += 1;
+            await sleep(300 + Math.random() * 500);
+          }
+        })();
+        await Promise.all([agentLoop, personLoop]);
+        // Final state from the app (Main) and from the agent's printed timeline (its timeline).
+        const lost = [];
+        for (const [id, text] of Object.entries(want.main)) {
+          const d = JSON.parse(await app.invoke("item_detail", { id }));
+          if ((d.textContent ?? d.text) !== text) lost.push({ id, want: text, got: d.textContent ?? d.text });
+        }
+        const p = await print();
+        for (const [id, text] of Object.entries(want.t2)) {
+          const line = p.split("\n").find((l) => l.includes(`id="${id}"`)) ?? "";
+          if (!line.includes(`text="${text}"`)) lost.push({ id, want: text, got: line.trim() });
+        }
+        // No cross-timeline change: Main holds only m*, the agent's timeline only a*.
+        view = await app.project();
+        const tracksOf = (tl) => new Set(view.tracks.filter((t) => (t.timelineId ?? "main") === tl).map((t) => t.id));
+        const mainTracks = tracksOf("main");
+        const crossed = view.items.filter((i) => (mainTracks.has(i.trackId) && i.id.startsWith("a")) || (!mainTracks.has(i.trackId) && i.id.startsWith("m")));
+        const hist = await app.invoke("project_history");
+        ctx.log(`    ${minutes} min: ${JSON.stringify(stats)}; revisions ${hist.length}; lost ${lost.length}; crossed ${crossed.length}`);
+        ctx.measure("roundTrip", { minutes, ...stats, revisions: hist.length, lost, crossed: crossed.map((c) => c.id) });
+        assert.equal(lost.length, 0, `lost edits: ${JSON.stringify(lost)}`);
+        assert.equal(crossed.length, 0, "no cross-timeline changes");
+      } finally {
+        mcp.close();
+      }
+    },
+  },
+
+  {
+    // improve-interchange-and-packaging 5.2a (Windows half: package here, open the copy on this OS).
+    name: "package: a project with external media packaged as a folder and as a zip, the copy opened elsewhere with no offline media; MB/s",
+    timeoutMs: 30 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const project = "Package E2E";
+      const ext = path.join(ctx.work, "external-media");
+      fs.mkdirSync(ext, { recursive: true });
+      const files = [uhd10(62), ...bulkFiles().slice(0, 30), speakerFixtures()[0].wav].map((f) => {
+        const to = path.join(ext, path.basename(f));
+        fs.copyFileSync(f, to);
+        return to;
+      });
+      const bytes = files.reduce((s, f) => s + fs.statSync(f).size, 0);
+      await newProject(app, project);
+      await importWithButton(ctx, files, 5 * 60 * 1000);
+      await queueEmpty(app, "import work");
+      const rows = [];
+      for (const zip of [false, true]) {
+        const dest = path.join(ctx.work, `packaged-${zip ? "zip" : "folder"}`);
+        fs.rmSync(dest, { recursive: true, force: true });
+        const t0 = Date.now();
+        const job = await app.invoke("queue_package", { form: { trimToUsed: false, handles: 1, includeProxies: false, zip, strict: true }, dest });
+        const done = await app.waitFor(
+          async () => {
+            const j = (await app.invoke("export_jobs")).find((x) => x.id === job.id);
+            if (j?.status === "failed") throw new Error(`package failed: ${j.error}`);
+            return j?.status === "done" ? j : null;
+          },
+          "the package job",
+          20 * 60 * 1000,
+          200,
+        );
+        const seconds = (Date.now() - t0) / 1000;
+        const copied = done.package?.bytesCopied ?? bytes;
+        rows.push({ zip, seconds, mb: Math.round(copied / 1048576), mbPerSecond: Math.round((copied / 1048576 / seconds) * 10) / 10, report: done.package });
+        ctx.log(`    ${zip ? "zip" : "folder"}: ${(copied / 1048576).toFixed(0)} MB in ${seconds.toFixed(1)} s (${rows.at(-1).mbPerSecond} MB/s); missing ${done.package?.missing?.length ?? "?"}`);
+      }
+      // The copy, in another library, opened with the originals gone: every file is found inside the package.
+      const folder = rows[0].report.dest;
+      // Close the project so the app lets go of the files, then take the originals away.
+      await goHome(app);
+      let gone = false;
+      for (let i = 0; i < 30 && !gone; i++) {
+        try {
+          fs.renameSync(ext, `${ext}-gone`);
+          gone = true;
+        } catch {
+          await sleep(1000);
+        }
+      }
+      assert.ok(gone, "the original media moved away");
+      const lib2 = path.join(ctx.work, "other-library");
+      fs.mkdirSync(lib2, { recursive: true });
+      const copy = path.join(lib2, path.basename(folder));
+      fs.cpSync(folder, copy, { recursive: true });
+      // Opened in the app from its new place (as Open with does), with the original files gone.
+      const opened = await app.invoke("open_project", { bundle: copy });
+      await app.find("editor");
+      await sleep(3000);
+      const arr = (await app.project()).media;
+      const offline = arr.filter((m) => m.status !== "online" || !m.path.startsWith(copy));
+      ctx.log(`    copy opened in the app from ${copy}: ${opened.media.length} media, ${offline.length} offline or outside the copy`);
+      await goHome(app);
+      fs.renameSync(`${ext}-gone`, ext);
+      ctx.measure("package", { inputMb: Math.round(bytes / 1048576), rows: rows.map(({ report, ...r }) => r), copyMedia: arr.length, offline: offline.length });
+      assert.equal(offline.length, 0, "no offline media in the copy");
+    },
+  },
+];
+
+/** The test media makers, for preparing the cache ahead of a run. */
+export const VERIFY_MEDIA = { bulkFiles, uhd10, speakerFixtures };

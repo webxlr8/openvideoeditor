@@ -37,6 +37,7 @@ import { fileURLToPath } from "node:url";
 
 import { FLOWS } from "./flows.mjs";
 import { WORKSPACE_FLOWS } from "./flows-workspace.mjs";
+import { VERIFY_FLOWS } from "./flows-verify.mjs";
 import { AppSession } from "./lib/session.mjs";
 import {
   ALLOWED_ERRORS,
@@ -242,7 +243,7 @@ const results = [];
 // Launches in a row that the driver could not turn into a session. After two, the rest would fail the same way
 // (a minute each), so they are reported as not run.
 let launchFailures = 0;
-const selected = [...FLOWS, ...WORKSPACE_FLOWS].filter((f) => !only || only.some((o) => f.name.toLowerCase().includes(o)));
+const selected = [...FLOWS, ...WORKSPACE_FLOWS, ...VERIFY_FLOWS].filter((f) => !only || only.some((o) => f.name.toLowerCase().includes(o)));
 log(`app: ${APP}\nwork: ${work}\nartefacts: ${OUT}\n`);
 try {
   for (const [i, flow] of selected.entries()) {
