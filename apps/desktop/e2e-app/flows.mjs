@@ -1969,7 +1969,7 @@ export const FLOWS = [
           return q.structuredContent.quoteId;
         };
         const postsBefore = fal.posts();
-        const revBefore = (await app.invoke("project_history")).length;
+        const revBefore = (await app.project()).rev;
 
         // The agent confirms its quote; the person sees the card and declines.
         const declined = mcp.call("generate_image", { ...args, confirm: await quote() });
