@@ -238,6 +238,98 @@ mod tests {
         assert_eq!(out.px(32, 18)[0], 255, "foreground is white");
     }
 
+    /// A harder synthetic plate with a known matte (no CC0 plate with a ground-truth matte was found): a head of
+    /// dark hair with strands thinner than a pixel, a shoulder whose edge is motion-blurred over 12 pixels, screen
+    /// spill on every edge, uneven lighting and sensor noise of ±3 code values.
+    pub fn plate_hard(w: u32, h: u32, screen: [f32; 3]) -> (Rgba, Vec<f32>, Vec<[f32; 3]>) {
+        let mut img = Rgba::new(w, h);
+        let (mut alpha, mut fg) = (Vec::new(), Vec::new());
+        let hair = [0.24, 0.16, 0.1];
+        let shirt = [0.78, 0.76, 0.7];
+        for y in 0..h {
+            for x in 0..w {
+                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                let (cx, cy, r) = (w as f32 * 0.5, h as f32 * 0.42, h as f32 * 0.22);
+                let d = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
+                // Head: a one-pixel soft edge.
+                let mut a = (r - d + 0.5).clamp(0.0, 1.0);
+                let mut f = hair;
+                // Strands: 24 rays out of the head, 0.6 px wide, fading along their length.
+                let ang = (py - cy).atan2(px - cx);
+                for s in 0..24 {
+                    let t = s as f32 / 24.0 * std::f32::consts::TAU + 0.07 * s as f32;
+                    let along = d - r;
+                    let len = r * (0.25 + 0.2 * ((s * 7) % 5) as f32 / 4.0);
+                    if along > 0.0 && along < len {
+                        let off =
+                            (ang - t + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+                        let across = (off * d).abs();
+                        let cover = (0.6 - across).clamp(0.0, 0.6) * (1.0 - along / len);
+                        a = a.max(cover);
+                    }
+                }
+                // Shoulders: the bottom band, its top edge motion-blurred over 12 px.
+                let top = h as f32 * 0.78;
+                let sa = ((py - top) / 12.0 + 0.5).clamp(0.0, 1.0);
+                if sa > a {
+                    a = sa;
+                    f = shirt;
+                }
+                let shade = 1.0 - 0.3 * (px / w as f32 * 0.5 + py / h as f32 * 0.5);
+                let spill = 0.15 * (1.0 - a) * a * 4.0;
+                let noise = (super::super::util::hash21(x as i32, y as i32, 99) - 0.5) * 6.0 / 255.0;
+                let i = ((y * w + x) * 4) as usize;
+                for k in 0..3 {
+                    let c = f[k] * a + screen[k] * shade * (1.0 - a) + spill * screen[k] + noise;
+                    img.data[i + k] = (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+                }
+                img.data[i + 3] = 255;
+                alpha.push(a);
+                fg.push(f);
+            }
+        }
+        (img, alpha, fg)
+    }
+
+    /// Mean CIEDE2000 between `out` and `plate` over the fully opaque pixels of each foreground region: [hair, shirt].
+    /// The plate carries sensor noise, so it is compared with its own pixels, not with the noise-free truth.
+    fn interior_shift(out: &Rgba, plate: &Rgba, alpha: &[f32], fg: &[[f32; 3]]) -> [f64; 2] {
+        let (mut de, mut n) = ([0.0; 2], [0; 2]);
+        for (((p, q), a), f) in out.data.chunks_exact(4).zip(plate.data.chunks_exact(4)).zip(alpha).zip(fg) {
+            if *a >= 1.0 {
+                let r = usize::from(f[0] > 0.5);
+                de[r] += crate::color::delta_e00(
+                    crate::color::lab_u8([p[0], p[1], p[2]]),
+                    crate::color::lab_u8([q[0], q[1], q[2]]),
+                );
+                n[r] += 1;
+            }
+        }
+        [de[0] / n[0].max(1) as f64, de[1] / n[1].max(1) as f64]
+    }
+
+    #[test]
+    fn hair_strands_and_motion_blur_key_close_to_the_true_matte() {
+        let screen = [0.12, 0.72, 0.22];
+        let (plate, alpha, fg) = plate_hard(384, 216, screen);
+        let out = key(&plate, json!({"keyColor": screen, "edgeBlur": 1}));
+        let (sad, spill, _) = score(&out, &alpha, &fg, 1);
+        let [hair, shirt] = interior_shift(&out, &plate, &alpha, &fg);
+        // Spill suppression treats green above the mean of red and blue as spill over a wide band of key distance,
+        // so the off-white shirt (green 0.02 above that mean) loses a little green even where it is opaque. Half
+        // strength halves it. Recorded in design.md Results (task 5.1); the bound keeps it from growing.
+        let half = key(&plate, json!({"keyColor": screen, "edgeBlur": 1, "spill": 0.5}));
+        let [_, shirt_half] = interior_shift(&half, &plate, &alpha, &fg);
+        eprintln!(
+            "hair plate: mean matte error {sad:.4}, edge spill {spill:.4}, interior dE00 hair {hair:.3}, shirt \
+             {shirt:.3} (spill 0.5: {shirt_half:.3})"
+        );
+        assert!(sad < 0.02, "matte error {sad}");
+        assert!(spill < 0.02, "edge spill {spill}");
+        assert!(hair < 1.0, "hair colour {hair}");
+        assert!(shirt < 2.5 && shirt_half < shirt, "shirt colour {shirt}, at half spill {shirt_half}");
+    }
+
     #[test]
     fn a_dark_screen_still_keys() {
         let (plate, alpha, fg) = plate(96, 54, [0.04, 0.24, 0.07]);

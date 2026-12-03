@@ -285,6 +285,20 @@ ones change appearance once, which is the bug fix in fix-render-and-edit-correct
     max 1/255 on the RTX 4070 and on WARP. FXC rejected a dynamic vector write in the first shader; pipelines of
     ported effects and masks are now built inside a validation error scope, and a shader the driver rejects falls
     back to the CPU instead of producing empty frames.
+- 5.1 closed (2026-12-03, batch B3) on synthetic plates. A search for CC0 or public-domain green-screen plates with
+  ground-truth mattes found none with a confirmed licence (the matting datasets found state no licence or a
+  research-only one), so no third-party media is in the repository. A second, harder synthetic plate
+  (`plate_hard`, 384×216, green): dark hair with 24 strands thinner than a pixel, a shoulder edge motion-blurred over
+  12 pixels, spill on every edge, uneven lighting and ±3 code values of sensor noise:
+  - mean matte error 0.0126, edge spill 0.0066, interior CIEDE2000 of the hair 0.000 (against the plate's own pixels,
+    because of the noise);
+  - finding: the off-white shirt (green 0.02 above the mean of red and blue) shifts by mean CIEDE2000 2.351 at the
+    default `spill` 1 and 0.766 at `spill` 0.5. Spill suppression works over a wide band of key distance, so an opaque
+    colour with a slight green cast loses it. Narrower bands were tried (falloff width 0.25, 0.6, 0.8 instead of 1,
+    alone and with the matte as a second weight): none kept the blue plate's edge spill under 0.02 and the shirt
+    under 1 at once, so the algorithm is unchanged. A spill range control is a candidate for a later change; the test
+    bounds the shift (< 2.5) so it cannot grow.
+- With every effect native (4.3), the chroma key's parity also covers moved parameters (an orange key): max 2/255.
 - 5.2: `Renderer::sample_source` averages the source (before grade and effects) under a viewer point (3×3 source
   pixels) or rectangle (up to 64×64 samples), with the layer's own placement (shared `media_placement`); a point
   outside the layer gives nothing. The app's `sample_key_color` sets the key colour as one revision ("sample key
