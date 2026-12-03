@@ -385,7 +385,9 @@ fn simulated_drops_follow_the_player() {
 #[test]
 fn the_stage_names_cover_both_pipelines() {
     let names: Vec<&str> = Stage::ALL.iter().map(|s| s.name()).collect();
-    for want in ["decode", "scale", "upload", "composite", "readback", "present", "colour conversion", "encode"] {
+    for want in
+        ["decode", "scale", "upload", "composite", "readback", "present", "colour conversion", "encode", "whole frame"]
+    {
         assert!(names.contains(&want), "{want}");
     }
 }

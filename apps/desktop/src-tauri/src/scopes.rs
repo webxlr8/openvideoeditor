@@ -39,11 +39,13 @@ struct State {
     last: Option<Instant>,
     latest: Option<ScopeFrame>,
     worker: Option<SyncSender<(Arc<Rgba>, i64, Scope)>>,
+    /// The timeline frame the viewer presented last: (image, pts, duration) in microseconds.
+    presented: Option<(Arc<Rgba>, i64, i64)>,
 }
 
 fn state() -> &'static Mutex<State> {
     static S: OnceLock<Mutex<State>> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(State { wanted: None, last: None, latest: None, worker: None }))
+    S.get_or_init(|| Mutex::new(State { wanted: None, last: None, latest: None, worker: None, presented: None }))
 }
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -85,6 +87,30 @@ pub fn offer(image: &Arc<Rgba>, pts_us: i64) {
     if let Some(tx) = &s.worker {
         let _ = tx.try_send((image.clone(), pts_us, scope));
     }
+}
+
+/// Remembers the timeline frame the viewer presents (`duration_us` long), so the colour panel's histogram reads it
+/// instead of rendering the timeline again: building a renderer per playhead change during playback opened and sought
+/// every layer's decoder each time, and the preview fell behind (1,595 of 1,816 frames dropped in the built app).
+pub fn remember(image: &Arc<Rgba>, pts_us: i64, duration_us: i64) {
+    relock(state()).presented = Some((image.clone(), pts_us, duration_us.max(1)));
+}
+
+/// Forgets the presented frame (another project, or none, is open).
+pub fn forget() {
+    relock(state()).presented = None;
+}
+
+/// The presented timeline frame showing at `t_us`, if the viewer shows that time.
+pub fn presented_at(t_us: i64) -> Option<Arc<Rgba>> {
+    let s = relock(state());
+    let (img, pts, dur) = s.presented.as_ref()?;
+    (*pts <= t_us && t_us < pts + dur).then(|| img.clone())
+}
+
+/// The presented timeline frame, whatever its time.
+pub fn presented() -> Option<Arc<Rgba>> {
+    relock(state()).presented.as_ref().map(|p| p.0.clone())
 }
 
 /// Which scope the colour panel shows (`waveform`, `parade`, `vectorscope`), or none to stop binning.
@@ -134,5 +160,17 @@ mod tests {
         std::thread::sleep(Duration::from_millis(30));
         assert_eq!(scope_frame(Some(first.seq)).unwrap(), None);
         set_scope(None).unwrap();
+    }
+
+    #[test]
+    fn the_presented_frame_is_found_by_its_time_and_forgotten() {
+        let img = Arc::new(ove_render::parity::mosaic(16, 9));
+        remember(&img, 1_000_000, 33_333);
+        assert!(presented_at(1_000_000).is_some_and(|f| Arc::ptr_eq(&f, &img)));
+        assert!(presented_at(1_033_000).is_some());
+        assert!(presented_at(1_033_333).is_none(), "the next frame's time");
+        assert!(presented_at(999_999).is_none());
+        forget();
+        assert!(presented_at(1_000_000).is_none());
     }
 }

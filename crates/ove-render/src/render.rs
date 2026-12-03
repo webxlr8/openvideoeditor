@@ -906,15 +906,25 @@ impl Renderer {
 
     /// Renders the frame at timeline time `t_us`.
     pub fn render(&mut self, doc: &Document, t_us: Micros) -> Rgba {
+        let started = std::time::Instant::now();
         self.recover();
         let out = self.render_once(doc, t_us);
         // A frame made while the device was lost is not trusted: render it again on the CPU.
-        if self.recover() { self.render_once(doc, t_us) } else { out }
+        let out = if self.recover() { self.render_once(doc, t_us) } else { out };
+        stage_ms(Stage::Frame, started);
+        out
     }
 
     /// Renders the frame at `t_us` and starts reading it back without waiting for it ([`Backend::read_later`]): a
     /// caller that reads frames in order (export) handles one frame while the backend works on the next.
     pub fn render_later(&mut self, doc: &Document, t_us: Micros) -> Box<dyn crate::backend::PendingRead> {
+        let started = std::time::Instant::now();
+        let pending = self.render_later_once(doc, t_us);
+        stage_ms(Stage::Frame, started);
+        pending
+    }
+
+    fn render_later_once(&mut self, doc: &Document, t_us: Micros) -> Box<dyn crate::backend::PendingRead> {
         self.recover();
         let canvas = self.compose(doc, t_us, false);
         let pending = self.backend.read_later(canvas);

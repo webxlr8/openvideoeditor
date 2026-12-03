@@ -34,10 +34,13 @@ pub enum Stage {
     DecodeWait,
     /// The part of compositing spent waiting for the GPU to finish (counted in `Composite` too).
     GpuWait,
+    /// A whole frame of the renderer (the overlay's "ms/frame"): waiting for decoded frames, uploads, compositing and
+    /// the readback (for a frame read back later, up to handing it over).
+    Frame,
 }
 
 impl Stage {
-    pub const ALL: [Stage; 10] = [
+    pub const ALL: [Stage; 11] = [
         Stage::Decode,
         Stage::Scale,
         Stage::Upload,
@@ -48,6 +51,7 @@ impl Stage {
         Stage::Encode,
         Stage::DecodeWait,
         Stage::GpuWait,
+        Stage::Frame,
     ];
 
     pub fn name(self) -> &'static str {
@@ -62,6 +66,7 @@ impl Stage {
             Stage::Encode => "encode",
             Stage::DecodeWait => "decode wait",
             Stage::GpuWait => "gpu wait",
+            Stage::Frame => "whole frame",
         }
     }
 

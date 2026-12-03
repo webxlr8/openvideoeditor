@@ -270,6 +270,7 @@ impl FrameSource for TimelineSource {
 pub fn to_viewer(f: &TimelineFrame) -> ove_gpu::VideoFrame {
     // The colour panel's scopes show the frame the viewer shows.
     crate::scopes::offer(&f.image, f.pts_us);
+    crate::scopes::remember(&f.image, f.pts_us, f.duration_us);
     // One copy into the viewer's shared buffer (cloning the image first made two).
     let mut frame = ove_gpu::VideoFrame::rgba(f.image.w, f.image.h, Vec::new(), f.pts_us);
     frame.planes = vec![std::sync::Arc::from(&f.image.data[..])];

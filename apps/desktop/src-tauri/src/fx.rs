@@ -285,7 +285,16 @@ pub async fn color_scopes(app: AppHandle, time: f64) -> AppResult<Vec<Vec<f32>>>
             let p = g.as_ref().ok_or_else(|| bad("No project is open."))?;
             (p.doc().clone(), p.bundle().to_path_buf())
         };
-        let frame = Renderer::new(Some(&bundle), 180).render(&doc, secs_to_micros(time.max(0.0)).unwrap_or(0));
+        let t_us = secs_to_micros(time.max(0.0)).unwrap_or(0);
+        // The frame the viewer shows: at that time, or any while the timeline plays (the playhead runs ahead of the
+        // last presented frame). Otherwise the timeline rendered small for this call.
+        let playing = crate::worker::relock(&state.engine.shared.state).playing;
+        if let Some(frame) =
+            crate::scopes::presented_at(t_us).or_else(|| playing.then(crate::scopes::presented).flatten())
+        {
+            return Ok(color::histogram(&frame).into_iter().collect());
+        }
+        let frame = Renderer::new(Some(&bundle), 180).render(&doc, t_us);
         Ok(color::histogram(&frame).into_iter().collect())
     })
     .await

@@ -660,6 +660,7 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
             }
             Ok(EngineMsg::OpenTimeline(doc, bundle, reply)) => {
                 pending_steps = 0;
+                crate::scopes::forget();
                 let reuse = session.take().and_then(|s| s.audio.map(|a| a.out));
                 let s = Session::open_timeline(doc, bundle, 0, &time, reuse, &mut audio_available);
                 if let Some(a) = &s.audio {
@@ -702,6 +703,7 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
             }
             Ok(EngineMsg::Close) => {
                 session = None;
+                crate::scopes::forget();
                 pending_steps = 0;
                 *relock(&shared.media) = None;
             }
@@ -827,6 +829,7 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
             tracing::info!(
                 presented = d.presented_frames,
                 dropped = d.dropped_frames,
+                av_offset_ms = d.av_offset_ms.map(|v| format!("{v:.1}")).unwrap_or_default(),
                 path = %d.decode_path,
                 "playback stopped"
             );
