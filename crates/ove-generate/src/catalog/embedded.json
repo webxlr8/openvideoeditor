@@ -212,6 +212,27 @@
       ]
     },
     {
+      "id": "fal:vidu-q1-references",
+      "provider": "fal",
+      "kind": "video",
+      "label": "Vidu Q1 (reference images)",
+      "remote": "fal-ai/vidu/q1/reference-to-video",
+      "durations": [5],
+      "maxSeconds": 5,
+      "aspects": ["16:9", "9:16", "1:1"],
+      "price": {"per": "second", "usd": 0.08},
+      "priceAsOf": "2026-12-03",
+      "caps": {"maxImages": 7},
+      "modes": [
+        {
+          "mode": "references",
+          "endpoint": "fal-ai/vidu/q1/reference-to-video",
+          "output": "/video/url",
+          "body": {"prompt": "{prompt}", "reference_image_urls": "{images}", "seed": "{seed}", "aspect_ratio": "{aspect}"}
+        }
+      ]
+    },
+    {
       "id": "fal:topaz-upscale",
       "provider": "fal",
       "kind": "video",

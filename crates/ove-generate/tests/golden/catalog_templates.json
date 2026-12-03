@@ -103,6 +103,17 @@
       "duration": "5"
     }
   },
+  "fal:vidu-q1-references references": {
+    "target": "/fal-ai/vidu/q1/reference-to-video",
+    "body": {
+      "prompt": "a test prompt",
+      "reference_image_urls": [
+        "https://v3.fal.media/files/test/ref1.png"
+      ],
+      "seed": 1,
+      "aspect_ratio": "16:9"
+    }
+  },
   "fal:topaz-upscale sourceVideo": {
     "target": "/fal-ai/topaz/upscale/video",
     "body": {

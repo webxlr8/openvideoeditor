@@ -16,9 +16,9 @@
 
 ## 2. References, preprocessing and spend
 
-- [ ] 2.1 Verify every (inferred) provider endpoint and upload flow against current provider documentation and record
+- [x] 2.1 Verify every (inferred) provider endpoint and upload flow against current provider documentation and record
       the result in design.md; verify by a stand-in contract test per endpoint built from those docs.
-- [ ] 2.2 Implement `refs`, tag validation, uploads with the content-hash cache and lineage in `data.generated`; verify
+- [x] 2.2 Implement `refs`, tag validation, uploads with the content-hash cache and lineage in `data.generated`; verify
       the two-references, missing-reference and upload-reused scenarios against a stand-in server.
 - [ ] 2.3 Implement preprocessing through range export (trimmed range, timeline span, downscale, transcode, cleanup);
       verify the trimmed-range and timeline-span scenarios by probing the uploaded files.

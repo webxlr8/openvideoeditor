@@ -9,6 +9,7 @@ pub mod catalog;
 pub mod job;
 pub mod keys;
 pub mod place;
+pub mod prep;
 pub mod providers;
 pub mod refs;
 pub mod spend;
@@ -26,7 +27,11 @@ pub fn new_job(plan: &Plan, req: &Request, id: &str, now_ms: i64) -> Job {
         id: id.into(),
         kind: plan.kind,
         model: plan.model.id.clone(),
-        request: Request { aspect: Some(plan.aspect.clone()), ..req.clone() },
+        request: Request {
+            aspect: Some(plan.aspect.clone()),
+            refs: if plan.request.refs.is_empty() { req.refs.clone() } else { plan.request.refs.clone() },
+            ..req.clone()
+        },
         status: Status::Queued,
         progress: None,
         item_id: Some(plan.item_id.clone()),
@@ -59,6 +64,19 @@ pub fn execute(
     store: &dyn keys::KeyStore,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(), GenError> {
+    execute_with(bundle, job, store, cancelled, &prep::NoPrep)
+}
+
+/// [`execute`] with a preparer for references that need preprocessing (trimmed ranges, timeline spans, frames).
+/// References are prepared and uploaded before the request is sent; the job's temporary files are deleted when it
+/// ends.
+pub fn execute_with(
+    bundle: &Path,
+    job: &mut Job,
+    store: &dyn keys::KeyStore,
+    cancelled: &dyn Fn() -> bool,
+    preparer: &dyn prep::Preparer,
+) -> Result<(), GenError> {
     // The id names the output file.
     job::check_id(&job.id).map_err(|e| GenError::new("job.invalid", e.to_string()))?;
     let model = catalog::find(Some(&job.model), job.kind).map_err(|e| GenError::new("model.unknown", e))?;
@@ -88,7 +106,11 @@ pub fn execute(
             if is_cancelled() {
                 return Err(GenError::new("cancelled", "cancelled"));
             }
-            let remote = providers::fal::submit(&model, &job.request, &aspect, &key, now())?;
+            let inputs = refs::resolve(bundle, &job.id, &model, &job.request, &key, preparer, now())?;
+            if is_cancelled() {
+                return Err(GenError::new("cancelled", "cancelled"));
+            }
+            let remote = providers::fal::submit_with(&model, &job.request, &aspect, &inputs, &key, now())?;
             job.remote_id = remote.request_id.clone();
             job.remote = Some(remote);
             job.updated_at = now();
@@ -112,7 +134,13 @@ pub fn execute(
                 ove_guard::register_secret(&key);
                 providers::fal::wait(&model, remote, &mut run)?
             }
-            None => providers::run(&model, &job.request, &aspect, &mut run)?,
+            None if job.request.refs.is_empty() => providers::run(&model, &job.request, &aspect, &mut run)?,
+            None => {
+                return Err(GenError::new(
+                    "refs.unsupported",
+                    format!("{} takes no uploaded references", model.provider.label()),
+                ));
+            }
         };
         job.remote_id = snapshot.remote_id.clone();
         let file = format!("{}.{}", job.id, out.ext);
@@ -138,5 +166,6 @@ pub fn execute(
     }
     let _ = job::save(bundle, job);
     job::clear_resume_claims(bundle, &job.id);
+    prep::cleanup(bundle, &job.id);
     res
 }
