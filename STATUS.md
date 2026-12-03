@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **463 done**, **183 open**.
+Tasks across all changes: **468 done**, **178 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -94,7 +94,7 @@ Tasks across all changes: **463 done**, **183 open**.
 | 🟡 | Transcript editing | `add-transcript-editing` | 16 | 8 |
 | 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 14 | 6 |
 | 🟡 | Workspace modes and background access | `add-workspace-modes-and-background-access` | 22 | 10 |
-| ⬜ | Extend AI generation actions | `extend-ai-generation-actions` | 0 | 20 |
+| 🟡 | Extend AI generation actions | `extend-ai-generation-actions` | 5 | 15 |
 | 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 18 | 6 |
 | 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 14 | 5 |
 | 🟡 | Harden for alpha | `harden-for-alpha` | 30 | 2 |
@@ -327,11 +327,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Extend AI generation actions (`extend-ai-generation-actions`)
 
-- [ ] 1.1 Define the catalog schema and migrate today's 10 models into the embedded catalog; verify a test that every current CLI and MCP generation call produces the same request body as before.
-- [ ] 1.2 Implement signature verification, schema-version gating, domain allow-list checks and the load order (embedded, cached, remote, once a day); verify unit tests for good, tampered, wrong-key, …
-- [ ] 1.3 Implement request templates and output pointers; verify golden tests that turn each catalog entry into its request body against a stand-in server.
-- [ ] 1.4 Add the catalog signing step to release CI and the Settings controls (refresh off, local file, extra trusted key); verify a CI dry run signs and the app accepts the signed file.
-- [ ] 1.5 Document the catalog format in `docs/spec/generation-catalog.md`; verify the schema in the doc is generated from the code with a drift check.
 - [ ] 2.1 Verify every (inferred) provider endpoint and upload flow against current provider documentation and record the result in design.md; verify by a stand-in contract test per endpoint built from …
 - [ ] 2.2 Implement `refs`, tag validation, uploads with the content-hash cache and lineage in `data.generated`; verify the two-references, missing-reference and upload-reused scenarios against a stand-in …
 - [ ] 2.3 Implement preprocessing through range export (trimmed range, timeline span, downscale, transcode, cleanup); verify the trimmed-range and timeline-span scenarios by probing the uploaded files.

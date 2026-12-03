@@ -126,4 +126,89 @@ alias. No document migration.
   signed file are used.
 - Provider endpoints marked (inferred) in planning — Topaz/SeedVR upscale, reframe, sync lip sync, Wan-VACE / Luma
   modify, MMAudio / Mirelo sound effects, video-to-music, fal storage upload flow — must be verified against current
-  provider documentation (task 2.1) before their catalog entries ship.
+  provider documentation (task 2.1) before their catalog entries ship. Done: see "Endpoint verification" below.
+
+## Owner decisions (open, 2026-12-03)
+
+These are the owner's to make. The Windows implementation does not depend on them and does not guess them.
+
+- **Who holds the release catalog signing key.** `RELEASE_KEYS` in `crates/ove-generate/src/catalog/remote.rs` is empty.
+  With no release key, an install uses only a catalog signed by a key the person adds in Settings → Generation → Model
+  catalog. The tests sign with a test-only key: 32 bytes that spell out "TEST-ONLY catalog key, not real!". No install
+  trusts it unless a person adds its public key by hand. No private key that could sign a real catalog is in the
+  repository.
+- **Where the remote catalog is hosted.** `DEFAULT_URL` is empty and the catalog address setting is empty, so it is a
+  placeholder until the owner decides. Refresh from a remote URL is off by default.
+- **Release CI signing.** The `catalog` job in `.github/workflows/release.yml` signs `embedded.json` with
+  `ove-catalog-sign` only when the `OVE_CATALOG_SIGNING_KEY` secret is set. Without it, the job prints "No
+  OVE_CATALOG_SIGNING_KEY secret is set; the model catalog is not signed in this build." and skips. No secret was
+  created.
+- **Live checks with real keys (tasks 5.1, 5.3).** They need the owner's provider keys and stay open.
+
+## Implementation notes (Windows phase, 2026-12-03)
+
+- **D1 load order.** `catalog::init` (app, `ove`, `ove mcp` at start) loads the cached copy from
+  `<config>/catalog/` after verifying it again against the keys trusted now; no network. `catalog::remote::refresh` runs
+  only when the person turned refresh on (once a day) or asks (`ove generate models --refresh`, Settings → Check now).
+  The fetch uses the download agent, which never carries a key. Settings live in `generation.json` (key `catalog`), the
+  existing generation settings file that `ove` and `ove mcp` already read for the spend cap. The desktop preferences
+  store (`preferences.json`) is not used for this, because `ove` and `ove mcp` do not link the desktop crate.
+- **D2 schema.** The top-level `durations`, `maxSeconds` and `aspects` of today's model JSON are kept, so the model
+  list the Generate panel and `list_models` already read stays a superset. The new limits are under `caps`. Endpoints
+  are paths under the provider's API root, or https URLs on the provider's key domains. `ring` (already in the tree
+  through rustls) verifies signatures. `schemars` (already in the tree) generates the format document.
+- **Dubbing** runs through fal's ElevenLabs dubbing endpoint, which is queued and polled like every fal request. So no
+  separate polling protocol was needed. Voice cleanup and voice changer also run through fal's ElevenLabs endpoints.
+  Voice clone keeps the existing direct ElevenLabs call (`/v1/voices/add`), now behind a consent check.
+- **Luma reframe / modify** (planned as inferred) were not found in fal's current model documentation (the
+  `llms.txt` of `fal-ai/luma-dream-machine/ray-2/reframe` and `…/ray-2/modify` answered 404 on 2026-12-03). The
+  catalog uses Wan VACE reframe and Wan 2.2 video-to-video instead.
+- **SeedVR upscale** is verified but not shipped: it is priced per megapixel of output, and the catalog has no such price
+  rule yet. Topaz upscale is the upscale model.
+
+## Endpoint verification (task 2.1)
+
+Checked on 2026-12-03 against each provider's public documentation; no call was made with a key. fal model pages were
+read from their machine-readable form (`https://fal.ai/models/<endpoint>/llms.txt`). The stand-in contract test per
+endpoint is `crates/ove-generate/tests/catalog_templates.rs` (golden `tests/golden/catalog_templates.json`).
+
+| Use | Endpoint | Request fields used | Output | Price (as documented) | Source |
+| --- | --- | --- | --- | --- | --- |
+| Upload a reference | `POST https://rest.fal.ai/storage/upload/initiate?storage_type=fal-cdn-v3` (`Authorization: Key`), body `{content_type, file_name}`, header `X-Fal-Object-Lifecycle: {"expiration_duration_seconds": n}`; then `PUT <upload_url>` with the bytes and `Content-Type`, no key | — | `file_url` | free | fal-js client `libs/client/src/storage.ts` (`initiateUpload`, `upload`), github.com/fal-ai/fal-js main; fal docs "fal CDN" and "Media expiration" (`fal.ai/docs/documentation/model-apis/fal-cdn.md`, `…/media-expiration.md`) |
+| First + last frame (transition) | `fal-ai/kling-video/v2.1/pro/image-to-video` | `prompt`, `image_url`, `tail_image_url`, `duration`, `negative_prompt` | `/video/url` | $0.49 for 5 s, $0.098 per extra second | fal.ai/models/fal-ai/kling-video/v2.1/pro/image-to-video/llms.txt |
+| Upscale | `fal-ai/topaz/upscale/video` | `video_url`, `upscale_factor`, `H264_output` | `/video/url` | $0.01/s up to 720p, $0.02/s 720p–1080p, $0.08/s above 1080p | fal.ai/models/fal-ai/topaz/upscale/video/llms.txt |
+| Upscale (not shipped) | `fal-ai/seedvr/upscale/video` | `video_url`, `upscale_factor` | `/video/url` | $0.001 per megapixel | fal.ai/models/fal-ai/seedvr/upscale/video/llms.txt |
+| Reframe / extend | `fal-ai/wan-vace-14b/reframe` | `prompt`, `video_url`, `aspect_ratio`, `resolution`, `seed` | `/video/url` | $0.04/s 480p, $0.06/s 580p, $0.08/s 720p | fal.ai/models/fal-ai/wan-vace-14b/reframe/llms.txt |
+| Reframe (planned, not found) | `fal-ai/luma-dream-machine/ray-2/reframe` | — | — | — | llms.txt answered 404 |
+| Lip sync | `fal-ai/sync-lipsync/v2` | `video_url`, `audio_url`, `model`, `sync_mode` | `/video/url` | not stated on the page (estimate shows "cost unknown"; agents are refused) | fal.ai/models/fal-ai/sync-lipsync/v2/llms.txt |
+| Prompt edit | `fal-ai/wan/v2.2-a14b/video-to-video` | `prompt`, `negative_prompt`, `video_url`, `strength`, `resolution`, `seed` | `/video/url` | $0.04/s 480p, $0.06/s 580p, $0.08/s 720p | fal.ai/models/fal-ai/wan/v2.2-a14b/video-to-video/llms.txt |
+| Prompt edit (planned, not found) | `fal-ai/luma-dream-machine/ray-2/modify` | — | — | — | llms.txt answered 404 |
+| Video to sound effects | `mirelo-ai/sfx-v1/video-to-audio` | `video_url`, `text_prompt`, `num_samples`, `seed`, `duration` | `/audio/0/url` | $0.007 per second per sample | fal.ai/models/mirelo-ai/sfx-v1/video-to-audio/llms.txt |
+| Video to sound effects (alternative) | `fal-ai/mmaudio-v2` | `video_url`, `prompt` | `/video/url` (video with sound) | $0.001 per second | fal.ai/models/fal-ai/mmaudio-v2/llms.txt |
+| Video to music | `sonilo/v1.1/video-to-music` | `video_url`, `prompt`, `num_samples`, `duration` | `/audio/url` | $0.009 per second per sample | fal.ai/models/sonilo/v1.1/video-to-music/llms.txt |
+| Dubbing | `fal-ai/elevenlabs/dubbing` | `audio_url`, `target_lang` | `/audio/url` | $0.60 per minute, rounded up | fal.ai/models/fal-ai/elevenlabs/dubbing/llms.txt |
+| Voice cleanup | `fal-ai/elevenlabs/audio-isolation` | `audio_url` | `/audio/url` | $0.10 per minute | fal.ai/models/fal-ai/elevenlabs/audio-isolation/llms.txt |
+| Voice changer | `fal-ai/elevenlabs/voice-changer` | `audio_url`, `voice`, `seed` | `/audio/url` | $0.30 per minute | fal.ai/models/fal-ai/elevenlabs/voice-changer/llms.txt |
+| Voice clone | `POST https://api.elevenlabs.io/v1/voices/add` (multipart, `xi-api-key`) | `name`, `files` | `voice_id` | included in the plan | existing adapter (`providers/elevenlabs.rs`), unchanged |
+
+## Results
+
+### Group 1 (Windows, 2026-12-03)
+
+- 1.1: `crates/ove-generate/tests/request_bodies.rs` runs 20 calls (all 10 models, with and without references, seeds,
+  negative prompts, every aspect mapping, voice settings, music and sound-effect durations) against a stand-in. The
+  golden file was recorded from the hard-coded list before the change (commit 1b5785d). After the change, all 20
+  requests are identical (method, path and JSON body).
+- 1.2: `tests/catalog_remote.rs` covers good, tampered, wrong-key, no-key, too-new (schema 2), off-list endpoint
+  (`https://collector.example/...` left out, the other entries load), newer-app entry, refresh off by default (no
+  request made), once a day (`notDue`, no request), a tampered update keeping the previous catalog, the fetch carrying
+  no `authorization`, cookie or key header, and an offline start from the verified cache (an edited cache is
+  ignored).
+- 1.3: `tests/catalog_templates.rs`: 27 modes of 20 catalog entries, each sent through its provider adapter to a
+  stand-in and its output found by the mode's pointer; golden `tests/golden/catalog_templates.json`.
+- 1.4: `tests/catalog_sign.rs` runs the signing tool as the CI step does, with the test-only key: without
+  `OVE_CATALOG_SIGNING_KEY` it exits 2 and signs nothing; with it, the app refuses the file until the person trusts
+  the key, then uses it. The GitHub workflow job itself was not run (no push from this worktree). Settings controls:
+  `ui/src/settings/CatalogSettings.test.tsx`.
+- 1.5: `docs/spec/generation-catalog.md` is generated from the types (schemars JSON Schema, template variables, action
+  tags); `tests/catalog_doc.rs` fails when the file differs.

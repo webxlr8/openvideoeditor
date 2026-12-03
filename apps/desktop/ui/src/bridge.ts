@@ -821,6 +821,17 @@ function createMock(): {
       source: genKeys.has(provider) ? "keychain" : null,
     })),
   });
+  let catalogSettingsState: generated.ModelCatalogSettings = { refresh: false, url: "", file: "", trustedKeys: [] };
+  const catalogView = (): generated.ModelCatalogView => ({
+    settings: catalogSettingsState,
+    defaultUrl: "",
+    releaseKeys: 0,
+    models: genCatalog().models.length,
+    priceAsOf: "2026-11-11",
+    lastCheckMs: 0,
+    lastResult: "",
+    source: "",
+  });
   const control: MockControl = {
     rects: [],
     feedbackDrafts: [],
@@ -2867,6 +2878,23 @@ function createMock(): {
         return fail("invalid_argument", "the spend cap is an amount from $0 to $10,000");
       control.spendCap = Math.round(usd * 100) / 100;
       return ok(control.spendCap);
+    },
+    // Model catalog settings (extend-ai-generation-actions 1.4): refresh off, no address, no release key.
+    catalogSettings: () => ok(catalogView()),
+    setCatalogSettings: (settings: generated.ModelCatalogSettings) => {
+      track(`setCatalogSettings:${settings.refresh}`);
+      if (settings.url && !/^https:\/\//.test(settings.url))
+        return fail("invalid_argument", "The catalog address must start with https://");
+      catalogSettingsState = { ...settings };
+      return ok(catalogView());
+    },
+    refreshCatalog: () => {
+      track("refreshCatalog");
+      return ok(
+        catalogSettingsState.url || catalogSettingsState.file
+          ? "the catalog was not used: the signature does not match a trusted key"
+          : "no catalog address or file is set; the embedded catalog is in use",
+      );
     },
     // Generation (change 14): a catalog, keys in memory, jobs that finish after a moment.
     generationCatalog: () => Promise.resolve(JSON.stringify(genCatalog())),

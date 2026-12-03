@@ -193,8 +193,8 @@ fn every_current_call_sends_the_same_request_as_before() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, serde_json::to_string_pretty(&got).unwrap() + "\n").unwrap();
     }
-    let want: Value = serde_json::from_slice(&std::fs::read(&path).expect("golden file; run with UPDATE_GOLDEN=1"))
-        .unwrap();
+    let want: Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("golden file; run with UPDATE_GOLDEN=1")).unwrap();
     for (name, w) in want.as_object().unwrap() {
         assert_eq!(&got[name], w, "{name}: the request differs from the recorded one");
     }

@@ -126,6 +126,10 @@ export const commands = {
 	cancelGeneration: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("cancel_generation", { id })),
 	/**  Voices in the ElevenLabs account (JSON array). */
 	listVoices: () => typedError<string, AppError>(__TAURI_INVOKE("list_voices")),
+	catalogSettings: () => typedError<ModelCatalogView, AppError>(__TAURI_INVOKE("catalog_settings")),
+	setCatalogSettings: (settings: ModelCatalogSettings) => typedError<ModelCatalogView, AppError>(__TAURI_INVOKE("set_catalog_settings", { settings })),
+	/**  Checks for a newer catalog now (the person asked). Answers the result message. */
+	refreshCatalog: () => typedError<string, AppError>(__TAURI_INVOKE("refresh_catalog")),
 	/**
 	 *  Searches Pexels: `kind` is `photo` or `video`; `orientation` is `landscape`, `portrait` or `square`. JSON
 	 *  `{items, total, page, more}`.
@@ -2345,6 +2349,32 @@ export type MeterReadingView_Serialize = {
 	truePeak: (number | null)[],
 	momentary: number | null,
 	shortTerm: number | null,
+};
+
+/**  Settings → Generation → Model catalog. */
+export type ModelCatalogSettings = {
+	/**  Check for a newer signed catalog at most once a day (off by default). */
+	refresh: boolean,
+	/**  The catalog address; empty: the built-in one (none yet). */
+	url: string,
+	/**  A local signed catalog file instead. */
+	file: string,
+	/**  Extra trusted public keys (base64). */
+	trustedKeys: string[],
+};
+
+export type ModelCatalogView = {
+	settings: ModelCatalogSettings,
+	/**  The built-in address (empty until the owner decides where the catalog is hosted). */
+	defaultUrl: string,
+	/**  How many release keys are compiled in (zero until the owner names the key holder). */
+	releaseKeys: number,
+	models: number,
+	priceAsOf: string,
+	/**  ms since the epoch; 0: never. */
+	lastCheckMs: number | null,
+	lastResult: string,
+	source: string,
 };
 
 export type ModelOption = {

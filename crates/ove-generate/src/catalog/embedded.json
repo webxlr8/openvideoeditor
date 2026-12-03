@@ -170,6 +170,32 @@
             "duration": {"$var": "duration", "default": 5, "round": true, "format": "{}"},
             "aspect_ratio": "{aspect}"
           }
+        }
+      ]
+    },
+    {
+      "id": "fal:kling-2.1-pro",
+      "provider": "fal",
+      "kind": "video",
+      "label": "Kling 2.1 Pro (first and last frame)",
+      "remote": "fal-ai/kling-video/v2.1/pro/image-to-video",
+      "durations": [5, 10],
+      "maxSeconds": 10,
+      "aspects": ["16:9", "9:16", "1:1"],
+      "price": {"per": "second", "usd": 0.098},
+      "priceAsOf": "2026-12-03",
+      "actions": ["transition"],
+      "modes": [
+        {
+          "mode": "firstFrame",
+          "endpoint": "fal-ai/kling-video/v2.1/pro/image-to-video",
+          "output": "/video/url",
+          "body": {
+            "prompt": "{prompt}",
+            "negative_prompt": "{negative}",
+            "image_url": "{firstFrame}",
+            "duration": {"$var": "duration", "default": 5, "round": true, "format": "{}"}
+          }
         },
         {
           "mode": "firstLast",
@@ -177,14 +203,221 @@
           "output": "/video/url",
           "body": {
             "prompt": "{prompt}",
-            "seed": "{seed}",
             "negative_prompt": "{negative}",
             "image_url": "{firstFrame}",
             "tail_image_url": "{lastFrame}",
-            "duration": {"$var": "duration", "default": 5, "round": true, "format": "{}"},
-            "aspect_ratio": "{aspect}"
+            "duration": {"$var": "duration", "default": 5, "round": true, "format": "{}"}
           }
         }
+      ]
+    },
+    {
+      "id": "fal:topaz-upscale",
+      "provider": "fal",
+      "kind": "video",
+      "label": "Topaz video upscale",
+      "remote": "fal-ai/topaz/upscale/video",
+      "price": {"per": "second", "usd": 0.08, "byResolution": {"720p": 0.01, "1080p": 0.02}},
+      "priceAsOf": "2026-12-03",
+      "actions": ["upscale"],
+      "caps": {"sourceVideo": {"encoding": "h264", "maxShortSide": 1080}},
+      "settings": [
+        {"key": "factor", "label": "Upscale factor", "type": "number", "default": 2, "min": 1, "max": 4}
+      ],
+      "modes": [
+        {
+          "mode": "sourceVideo",
+          "endpoint": "fal-ai/topaz/upscale/video",
+          "output": "/video/url",
+          "body": {"video_url": "{sourceVideo}", "upscale_factor": "{setting.factor}", "H264_output": true}
+        }
+      ]
+    },
+    {
+      "id": "fal:wan-vace-reframe",
+      "provider": "fal",
+      "kind": "video",
+      "label": "Wan VACE reframe",
+      "remote": "fal-ai/wan-vace-14b/reframe",
+      "aspects": ["16:9", "9:16", "1:1"],
+      "price": {"per": "second", "usd": 0.08, "byResolution": {"480p": 0.04, "580p": 0.06, "720p": 0.08}},
+      "priceAsOf": "2026-12-03",
+      "actions": ["reframe"],
+      "caps": {"resolutions": ["480p", "580p", "720p"], "sourceVideo": {"encoding": "h264", "maxShortSide": 720}},
+      "modes": [
+        {
+          "mode": "sourceVideo",
+          "endpoint": "fal-ai/wan-vace-14b/reframe",
+          "output": "/video/url",
+          "body": {
+            "prompt": "{prompt}",
+            "video_url": "{sourceVideo}",
+            "aspect_ratio": "{aspect}",
+            "resolution": "{resolution}",
+            "seed": "{seed}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fal:sync-lipsync-2",
+      "provider": "fal",
+      "kind": "video",
+      "label": "Sync lip sync 2.0",
+      "remote": "fal-ai/sync-lipsync/v2",
+      "price": {"per": "unknown"},
+      "actions": ["lipsync"],
+      "caps": {"maxAudios": 1, "sourceVideo": {"encoding": "h264", "maxShortSide": 1080}},
+      "modes": [
+        {
+          "mode": "sourceVideo",
+          "endpoint": "fal-ai/sync-lipsync/v2",
+          "output": "/video/url",
+          "body": {"video_url": "{sourceVideo}", "audio_url": "{audio1}", "model": "lipsync-2", "sync_mode": "cut_off"}
+        }
+      ]
+    },
+    {
+      "id": "fal:wan-2.2-edit",
+      "provider": "fal",
+      "kind": "video",
+      "label": "Wan 2.2 video edit",
+      "remote": "fal-ai/wan/v2.2-a14b/video-to-video",
+      "price": {"per": "second", "usd": 0.08, "byResolution": {"480p": 0.04, "580p": 0.06, "720p": 0.08}, "draftUsd": 0.04},
+      "priceAsOf": "2026-12-03",
+      "actions": ["edit"],
+      "caps": {
+        "resolutions": ["480p", "580p", "720p"],
+        "sourceVideo": {"encoding": "h264", "maxShortSide": 720},
+        "draft": {"resolution": "480p", "enhance": "rerun"}
+      },
+      "settings": [
+        {"key": "strength", "label": "How much to change", "type": "number", "default": 0.7, "min": 0.1, "max": 1}
+      ],
+      "modes": [
+        {
+          "mode": "sourceVideo",
+          "endpoint": "fal-ai/wan/v2.2-a14b/video-to-video",
+          "output": "/video/url",
+          "body": {
+            "prompt": "{prompt}",
+            "negative_prompt": "{negative}",
+            "video_url": "{sourceVideo}",
+            "strength": "{setting.strength}",
+            "resolution": "{resolution}",
+            "seed": "{seed}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fal:mirelo-sfx",
+      "provider": "fal",
+      "kind": "sfx",
+      "label": "Mirelo sound effects for video",
+      "remote": "mirelo-ai/sfx-v1/video-to-audio",
+      "maxSeconds": 10,
+      "price": {"per": "second", "usd": 0.007},
+      "priceAsOf": "2026-12-03",
+      "actions": ["v2sfx"],
+      "caps": {"sourceVideo": {"encoding": "h264", "maxShortSide": 720, "maxSeconds": 10}},
+      "modes": [
+        {
+          "mode": "sourceVideo",
+          "endpoint": "mirelo-ai/sfx-v1/video-to-audio",
+          "output": "/audio/0/url",
+          "body": {"video_url": "{sourceVideo}", "text_prompt": "{prompt}", "num_samples": 1, "seed": "{seed}", "duration": "{duration}"}
+        }
+      ]
+    },
+    {
+      "id": "fal:sonilo-music",
+      "provider": "fal",
+      "kind": "music",
+      "label": "Sonilo music for video",
+      "remote": "sonilo/v1.1/video-to-music",
+      "price": {"per": "second", "usd": 0.009},
+      "priceAsOf": "2026-12-03",
+      "actions": ["v2music"],
+      "caps": {"sourceVideo": {"encoding": "h264", "maxShortSide": 720}},
+      "modes": [
+        {
+          "mode": "sourceVideo",
+          "endpoint": "sonilo/v1.1/video-to-music",
+          "output": "/audio/url",
+          "body": {"video_url": "{sourceVideo}", "prompt": "{prompt}", "num_samples": 1, "duration": "{duration}"}
+        }
+      ]
+    },
+    {
+      "id": "fal:elevenlabs-dubbing",
+      "provider": "fal",
+      "kind": "voice",
+      "label": "ElevenLabs dubbing",
+      "remote": "fal-ai/elevenlabs/dubbing",
+      "price": {"per": "second", "usd": 0.01},
+      "priceAsOf": "2026-12-03",
+      "actions": ["dub"],
+      "caps": {"sourceAudio": {"encoding": "aac"}},
+      "modes": [
+        {
+          "mode": "sourceAudio",
+          "endpoint": "fal-ai/elevenlabs/dubbing",
+          "output": "/audio/url",
+          "body": {"audio_url": "{sourceAudio}", "target_lang": "{language}"}
+        }
+      ]
+    },
+    {
+      "id": "fal:elevenlabs-isolation",
+      "provider": "fal",
+      "kind": "voice",
+      "label": "ElevenLabs voice cleanup",
+      "remote": "fal-ai/elevenlabs/audio-isolation",
+      "price": {"per": "second", "usd": 0.00167},
+      "priceAsOf": "2026-12-03",
+      "actions": ["cleanup"],
+      "caps": {"sourceAudio": {"encoding": "aac"}},
+      "modes": [
+        {
+          "mode": "sourceAudio",
+          "endpoint": "fal-ai/elevenlabs/audio-isolation",
+          "output": "/audio/url",
+          "body": {"audio_url": "{sourceAudio}"}
+        }
+      ]
+    },
+    {
+      "id": "fal:elevenlabs-voice-changer",
+      "provider": "fal",
+      "kind": "voice",
+      "label": "ElevenLabs voice changer",
+      "remote": "fal-ai/elevenlabs/voice-changer",
+      "price": {"per": "second", "usd": 0.005},
+      "priceAsOf": "2026-12-03",
+      "actions": ["voicechange"],
+      "caps": {"sourceAudio": {"encoding": "aac"}},
+      "modes": [
+        {
+          "mode": "sourceAudio",
+          "endpoint": "fal-ai/elevenlabs/voice-changer",
+          "output": "/audio/url",
+          "body": {"audio_url": "{sourceAudio}", "voice": "{voice}", "seed": "{seed}"}
+        }
+      ]
+    },
+    {
+      "id": "elevenlabs:voice-clone",
+      "provider": "elevenlabs",
+      "kind": "voice",
+      "label": "ElevenLabs instant voice clone",
+      "remote": "voices/add",
+      "price": {"per": "flat", "usd": 0},
+      "priceAsOf": "2026-12-03",
+      "actions": ["voiceclone"],
+      "caps": {"sourceAudio": {"encoding": "wav", "maxSeconds": 300}},
+      "modes": [
+        {"mode": "sourceAudio", "endpoint": "v1/voices/add", "output": "/voice_id", "body": {}}
       ]
     },
     {

@@ -123,6 +123,7 @@ pub fn vars(model: &Model, req: &Request, aspect: &str, i: &Inputs) -> Vars {
     put("style", req.style.map(Value::from).unwrap_or(Value::Null));
     put("instrumental", req.instrumental.into());
     put("language", req.language.clone().map(Value::from).unwrap_or(Value::Null));
+    put("voice", req.voice.clone().map(Value::from).unwrap_or(Value::Null));
     for (word, list) in [("image", &i.images), ("video", &i.videos), ("audio", &i.audios)] {
         for (n, url) in list.iter().enumerate() {
             put(&format!("{word}{}", n + 1), url.clone().into());
@@ -163,7 +164,10 @@ pub fn call(model: &Model, req: &Request, aspect: &str, i: &Inputs, extra: &Vars
     let mut v = vars(model, req, aspect, i);
     v.extend(extra.clone());
     let endpoint = template::render_path(&mode.endpoint, &v).ok_or_else(|| {
-        GenError::new("model.invalid", format!("{}: the endpoint {} has an unset placeholder", model.label, mode.endpoint))
+        GenError::new(
+            "model.invalid",
+            format!("{}: the endpoint {} has an unset placeholder", model.label, mode.endpoint),
+        )
     })?;
     let body = template::render(&mode.body, &v).unwrap_or(Value::Object(Map::new()));
     Ok(Call { mode: mode.mode, endpoint, body, output: mode.output.clone() })

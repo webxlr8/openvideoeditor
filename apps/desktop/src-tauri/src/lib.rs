@@ -2,8 +2,8 @@
 //! containment, the native viewer, and playback through ove-media / ove-playback (change 1).
 
 pub mod activity;
-pub mod ai_actions;
 pub mod agents;
+pub mod ai_actions;
 pub mod app_menu;
 pub mod assistant;
 pub mod audio_intel;

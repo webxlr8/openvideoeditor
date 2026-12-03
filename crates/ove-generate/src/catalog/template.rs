@@ -151,7 +151,13 @@ mod tests {
             "speed": {"$var": "speed", "clamp": [0.7, 1.2]},
             "list": ["{image1}", "{image2}"], "n": 1, "nested": {"x": "{style}"}
         });
-        let out = render(&t, &vars(json!({"prompt": "a fox", "seed": 7, "aspect": "1:1", "duration": 4.0, "speed": 2.0, "image1": "u1"}))).unwrap();
+        let out = render(
+            &t,
+            &vars(
+                json!({"prompt": "a fox", "seed": 7, "aspect": "1:1", "duration": 4.0, "speed": 2.0, "image1": "u1"}),
+            ),
+        )
+        .unwrap();
         assert_eq!(
             out,
             json!({"prompt": "a fox", "seed": 7, "d": "4.0s", "size": "square", "ms": 4000, "speed": 1.2, "list": ["u1"], "n": 1, "nested": {}})

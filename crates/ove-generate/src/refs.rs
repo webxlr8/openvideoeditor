@@ -85,16 +85,16 @@ pub fn validate(model: &Model, prompt: &str, refs: &[Ref]) -> Result<()> {
             let word = TAG_KINDS.iter().find(|(_, k)| *k == kind).map_or("Image", |(w, _)| w);
             return Err(GenError::new(
                 "refs.missing",
-                format!("the prompt mentions @{word}{n} but {have} {kind} reference(s) are attached; nothing was spent"),
+                format!(
+                    "the prompt mentions @{word}{n} but {have} {kind} reference(s) are attached; nothing was spent"
+                ),
             ));
         }
     }
     let caps = &model.caps;
-    for (kind, have, max) in [
-        ("image", images, caps.max_images),
-        ("video", videos, caps.max_videos),
-        ("audio", audios, caps.max_audios),
-    ] {
+    for (kind, have, max) in
+        [("image", images, caps.max_images), ("video", videos, caps.max_videos), ("audio", audios, caps.max_audios)]
+    {
         if have > max as usize {
             return Err(GenError::new(
                 "refs.tooMany",
@@ -118,7 +118,10 @@ mod tests {
 
     #[test]
     fn tags_are_found_in_order() {
-        assert_eq!(tags("@Image1 walks into @Image2 with @Audio1, mail a@b"), [("image", 1), ("image", 2), ("audio", 1)]);
+        assert_eq!(
+            tags("@Image1 walks into @Image2 with @Audio1, mail a@b"),
+            [("image", 1), ("image", 2), ("audio", 1)]
+        );
         assert!(tags("@image1 lower case is not a tag").is_empty());
     }
 }

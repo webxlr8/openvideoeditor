@@ -43,7 +43,7 @@ pub fn new_job(plan: &Plan, req: &Request, id: &str, now_ms: i64) -> Job {
     }
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     ove_core::Clock::now_ms(&ove_core::SystemClock)
 }
 

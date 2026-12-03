@@ -2,16 +2,16 @@
 
 ## 1. Catalog
 
-- [ ] 1.1 Define the catalog schema and migrate today's 10 models into the embedded catalog; verify a test that every
+- [x] 1.1 Define the catalog schema and migrate today's 10 models into the embedded catalog; verify a test that every
       current CLI and MCP generation call produces the same request body as before.
-- [ ] 1.2 Implement signature verification, schema-version gating, domain allow-list checks and the load order
+- [x] 1.2 Implement signature verification, schema-version gating, domain allow-list checks and the load order
       (embedded, cached, remote, once a day); verify unit tests for good, tampered, wrong-key, too-new and off-list
       catalogs, and an offline-start test.
-- [ ] 1.3 Implement request templates and output pointers; verify golden tests that turn each catalog entry into its
+- [x] 1.3 Implement request templates and output pointers; verify golden tests that turn each catalog entry into its
       request body against a stand-in server.
-- [ ] 1.4 Add the catalog signing step to release CI and the Settings controls (refresh off, local file, extra trusted
+- [x] 1.4 Add the catalog signing step to release CI and the Settings controls (refresh off, local file, extra trusted
       key); verify a CI dry run signs and the app accepts the signed file.
-- [ ] 1.5 Document the catalog format in `docs/spec/generation-catalog.md`; verify the schema in the doc is generated
+- [x] 1.5 Document the catalog format in `docs/spec/generation-catalog.md`; verify the schema in the doc is generated
       from the code with a drift check.
 
 ## 2. References, preprocessing and spend

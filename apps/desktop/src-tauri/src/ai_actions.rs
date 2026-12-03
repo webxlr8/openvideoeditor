@@ -34,7 +34,7 @@ pub fn init_catalog() {
 /// Settings → Generation → Model catalog.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct CatalogSettings {
+pub struct ModelCatalogSettings {
     /// Check for a newer signed catalog at most once a day (off by default).
     pub refresh: bool,
     /// The catalog address; empty: the built-in one (none yet).
@@ -47,8 +47,8 @@ pub struct CatalogSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct CatalogView {
-    pub settings: CatalogSettings,
+pub struct ModelCatalogView {
+    pub settings: ModelCatalogSettings,
     /// The built-in address (empty until the owner decides where the catalog is hosted).
     pub default_url: String,
     /// How many release keys are compiled in (zero until the owner names the key holder).
@@ -61,12 +61,12 @@ pub struct CatalogView {
     pub source: String,
 }
 
-fn view(dir: &std::path::Path) -> CatalogView {
+fn view(dir: &std::path::Path) -> ModelCatalogView {
     let s = ove_generate::catalog::remote::settings(dir);
     let st = ove_generate::catalog::remote::state(dir);
     let c = ove_generate::catalog::current();
-    CatalogView {
-        settings: CatalogSettings { refresh: s.refresh, url: s.url, file: s.file, trusted_keys: s.trusted_keys },
+    ModelCatalogView {
+        settings: ModelCatalogSettings { refresh: s.refresh, url: s.url, file: s.file, trusted_keys: s.trusted_keys },
         default_url: ove_generate::catalog::remote::DEFAULT_URL.into(),
         release_keys: ove_generate::catalog::remote::RELEASE_KEYS.len() as u32,
         models: c.models.len() as u32,
@@ -79,13 +79,13 @@ fn view(dir: &std::path::Path) -> CatalogView {
 
 #[tauri::command]
 #[specta::specta]
-pub fn catalog_settings() -> AppResult<CatalogView> {
+pub fn catalog_settings() -> AppResult<ModelCatalogView> {
     Ok(view(&config()?))
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn set_catalog_settings(settings: CatalogSettings) -> AppResult<CatalogView> {
+pub fn set_catalog_settings(settings: ModelCatalogSettings) -> AppResult<ModelCatalogView> {
     let dir = config()?;
     let s = ove_generate::catalog::remote::Settings {
         refresh: settings.refresh,

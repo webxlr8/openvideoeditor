@@ -269,7 +269,12 @@ pub fn refresh(config: &Path, now_ms: i64, force: bool) -> Refreshed {
             st.last_result = "updated".into();
             st.source = source.clone();
             save_state(config, &st);
-            Refreshed { status: "updated".into(), message: format!("catalog from {source}: {n} models"), warnings, models: n }
+            Refreshed {
+                status: "updated".into(),
+                message: format!("catalog from {source}: {n} models"),
+                warnings,
+                models: n,
+            }
         }
         Err(e) => {
             tracing::warn!("generation catalog not updated, the previous one stays in use: {e}");

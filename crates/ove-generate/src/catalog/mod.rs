@@ -6,6 +6,7 @@
 //! so the app works offline with the embedded or cached catalog. A `fal:<endpoint>` id that is not listed is passed
 //! through, so new fal models work without an update.
 
+pub mod doc;
 pub mod remote;
 pub mod template;
 
@@ -15,7 +16,7 @@ use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Image,
@@ -57,7 +58,7 @@ impl Kind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
     Fal,
@@ -134,7 +135,7 @@ impl Provider {
 }
 
 /// What a price rule counts.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum Per {
     /// Per generated image.
@@ -152,7 +153,7 @@ pub enum Per {
 
 /// How a model is priced, for the estimate shown before spending (list prices; the provider's bill is what counts).
 /// See [`crate::spend::estimate`].
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Price {
     pub per: Per,
@@ -189,7 +190,7 @@ impl Price {
 }
 
 /// How a request uses its inputs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum ModeKind {
     /// Prompt only.
@@ -220,7 +221,7 @@ impl ModeKind {
 }
 
 /// One way to call a model: the provider endpoint, the request template and where the result is.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Mode {
     pub mode: ModeKind,
@@ -233,30 +234,10 @@ pub struct Mode {
     /// data, or `body` when the reply is the file itself. Absent: the provider's usual places.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<String>,
-    /// Asynchronous jobs that are polled by id (dubbing): the status path, with `{id}`, and the download path.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub poll: Option<Poll>,
-}
-
-/// A provider job polled by its id (not fal's queue, which hands out its own URLs).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Poll {
-    /// JSON pointer to the job id in the submit reply.
-    pub id: String,
-    /// Status path with `{id}`.
-    pub status: String,
-    /// JSON pointer to the status word in the status reply.
-    pub state: String,
-    /// Status words that mean done and failed.
-    pub done: Vec<String>,
-    pub failed: Vec<String>,
-    /// Download path with `{id}` (and `{language}`).
-    pub download: String,
 }
 
 /// Limits of a source input.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SourceLimits {
     /// Longest source in seconds (0: no limit).
@@ -268,7 +249,7 @@ pub struct SourceLimits {
 }
 
 /// A cheaper draft and how to finish it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Draft {
     pub resolution: String,
@@ -277,7 +258,7 @@ pub struct Draft {
 }
 
 /// What a model accepts beyond the prompt.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Caps {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -302,7 +283,7 @@ pub struct Caps {
 }
 
 /// A typed setting the Generate panel shows as a form field; its value is the template variable `setting.<key>`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Setting {
     pub key: String,
@@ -335,7 +316,7 @@ pub const ACTION_TAGS: &[&str] = &[
     "transition",
 ];
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Model {
     /// Our id: `<provider>:<name>`.
@@ -413,7 +394,7 @@ fn m(id: &str, provider: Provider, kind: Kind, label: &str, remote: &str) -> Mod
 }
 
 /// A whole catalog document.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Catalog {
     pub schema_version: u32,
@@ -485,12 +466,6 @@ fn entry_refusal(m: &Model) -> Option<String> {
         if let Some(why) = endpoint_refusal(m.provider, &mode.endpoint) {
             return Some(why);
         }
-        if let Some(p) = &mode.poll
-            && let Some(why) =
-                endpoint_refusal(m.provider, &p.status).or_else(|| endpoint_refusal(m.provider, &p.download))
-        {
-            return Some(why);
-        }
     }
     None
 }
@@ -503,11 +478,14 @@ impl Catalog {
         let raw: Value = serde_json::from_slice(bytes).map_err(|e| format!("the catalog does not parse: {e}"))?;
         let schema = raw.get("schemaVersion").and_then(Value::as_u64).ok_or("the catalog has no schemaVersion")?;
         if schema > u64::from(SCHEMA_VERSION) {
-            return Err(format!("the catalog's schema version {schema} is newer than this app reads ({SCHEMA_VERSION})"));
+            return Err(format!(
+                "the catalog's schema version {schema} is newer than this app reads ({SCHEMA_VERSION})"
+            ));
         }
         let mut warnings = Vec::new();
         let mut models: Vec<Model> = Vec::new();
-        for (n, entry) in raw.get("models").and_then(Value::as_array).ok_or("the catalog has no models")?.iter().enumerate()
+        for (n, entry) in
+            raw.get("models").and_then(Value::as_array).ok_or("the catalog has no models")?.iter().enumerate()
         {
             let id = entry.get("id").and_then(Value::as_str).unwrap_or("?").to_string();
             match serde_json::from_value::<Model>(entry.clone()) {
@@ -642,8 +620,8 @@ fn passthrough(id: &str, kind: Kind, endpoint: &str) -> Model {
     let second = if kind == Kind::Video { ModeKind::FirstFrame } else { ModeKind::References };
     Model {
         modes: vec![
-            Mode { mode: ModeKind::Text, endpoint: endpoint.into(), body, output: None, poll: None },
-            Mode { mode: second, endpoint: endpoint.into(), body: with_image, output: None, poll: None },
+            Mode { mode: ModeKind::Text, endpoint: endpoint.into(), body, output: None },
+            Mode { mode: second, endpoint: endpoint.into(), body: with_image, output: None },
         ],
         caps: Caps { max_images: 1, ..Default::default() },
         ..m(id, Provider::Fal, kind, endpoint, endpoint)
@@ -652,10 +630,7 @@ fn passthrough(id: &str, kind: Kind, endpoint: &str) -> Model {
 
 /// Estimated cost in USD for a request, when the model's price is known.
 pub fn estimate(model: &Model, seconds: f64, chars: usize, count: u32) -> Option<f64> {
-    crate::spend::estimate(
-        &model.price,
-        &crate::spend::Units { seconds, chars, count, ..Default::default() },
-    )
+    crate::spend::estimate(&model.price, &crate::spend::Units { seconds, chars, count, ..Default::default() })
 }
 
 #[cfg(test)]
