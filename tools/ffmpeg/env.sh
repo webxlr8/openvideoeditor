@@ -23,8 +23,10 @@ _ove_ff_out="$_ove_ff_here/out/$_ove_ff_target"
 if [ "$_ove_ff_target" = windows-x64-gnu ]; then
   if [ -f "$_ove_ff_out/buildconf.txt" ]; then
     export FFMPEG_DIR="$_ove_ff_out"
-    # pkg-config must never hand the host's libraries to a Windows build.
-    export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR="$_ove_ff_out/lib/pkgconfig"
+    # pkg-config must never hand the host's libraries to a Windows build. The search directory is set for the
+    # Windows target only: build scripts and their dependencies run on the host and still find the host's
+    # libraries (dotlottie-rs's build script links the host's OpenSSL through minreq).
+    export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR_x86_64_pc_windows_gnu="$_ove_ff_out/lib/pkgconfig"
     unset PKG_CONFIG_PATH
     export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
     # whisper-rs-sys links the C++ runtime as `-lstdc++`; a search directory holding only libstdc++.a makes that the

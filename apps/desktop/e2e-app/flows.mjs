@@ -1084,7 +1084,8 @@ export const FLOWS = [
       await app.find("timeline-report");
       const report = await app.text("timeline-report");
       ctx.log(`    ${report.split("\n").slice(1, -1).join("; ")}`);
-      assert.match(report, /title styling/, "the title's styling is listed");
+      // The dialog starts each property with a capital letter ("Title styling ...").
+      assert.match(report, /title styling/i, "the title's styling is listed");
       await app.saveArtefacts(ctx.out, "export-timeline-report");
       await app.click("timeline-export-continue");
       await app.find("timeline-export-done");

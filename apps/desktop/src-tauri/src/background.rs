@@ -188,7 +188,11 @@ mod tests {
 
     #[test]
     fn the_popover_view_shows_states_progress_and_pause_reasons() {
-        let s = crate::tasks::testing::scheduler();
+        // Two CPU tasks must run at once. The detected limit is cores − 2, which is 1 on a 3-core CI runner.
+        let mut limits = ove_tasks::Limits::detect();
+        limits.cpu = limits.cpu.max(2);
+        limits.tick = Duration::from_millis(20);
+        let s = ove_tasks::Scheduler::new(ove_tasks::Options { limits, background_threads: true });
         let dir = tempfile::tempdir().unwrap();
         let project = dir.path().display().to_string();
         let spec = |k: &str, p| TaskSpec::new(k, format!("{k} task"), p, Class::Cpu).project(project.clone());

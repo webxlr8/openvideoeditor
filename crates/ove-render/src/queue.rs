@@ -131,7 +131,7 @@ fn new_job(
     out: &Path,
     requested_by: &str,
 ) -> ExportJob {
-    let now = now_ms();
+    let now = queue_time();
     ExportJob {
         id: new_id(now),
         project: project.to_path_buf(),
@@ -172,6 +172,15 @@ pub type PackageOutcome = Result<Value, (String, String)>;
 
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+/// The creation time of a new job. It is always later than the previous job's in this process, so two jobs queued
+/// in the same millisecond keep their queue order (the list sorts by this time; the id's random part has no order).
+fn queue_time() -> i64 {
+    static LAST: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+    let now = now_ms();
+    let prev = LAST.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |last| Some(now.max(last + 1))).unwrap_or(0);
+    now.max(prev + 1)
 }
 
 /// A new job id: `x_<ms hex>_<random hex>` (`x` for export).
