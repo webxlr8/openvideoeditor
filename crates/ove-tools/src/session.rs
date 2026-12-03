@@ -94,6 +94,9 @@ struct State {
     /// Fingerprints of the feedback reports filed, in order.
     feedback: Vec<String>,
     counter: u64,
+    /// Requests of this session that went over a budget and wait for the person: (bundle, job id, estimate). Once the
+    /// person confirms one in the app, its estimate counts toward this session's spend.
+    waiting: Vec<(PathBuf, String, f64)>,
 }
 
 /// One agent session's state (see the module documentation).
@@ -149,9 +152,30 @@ impl Session {
         spend_cap_usd(self.config.as_deref())
     }
 
-    /// What the person confirmed so far in this session (USD).
+    /// What the person confirmed so far in this session (USD): the quotes approved here, and the over-budget requests
+    /// of this session that the person confirmed in the app.
     pub fn spent_usd(&self) -> f64 {
-        self.lock().spent_usd
+        let (spent, waiting) = {
+            let s = self.lock();
+            (s.spent_usd, s.waiting.clone())
+        };
+        spent + Self::confirmed_waiting_usd(&waiting)
+    }
+
+    /// The estimates of the waiting requests the person has confirmed (their jobs now count in the ledger).
+    fn confirmed_waiting_usd(waiting: &[(PathBuf, String, f64)]) -> f64 {
+        waiting
+            .iter()
+            .filter(|(bundle, job, _)| {
+                ove_generate::job::load(bundle, job).is_some_and(|j| ove_generate::spend::ledger::counts(&j))
+            })
+            .map(|(_, _, usd)| usd)
+            .sum()
+    }
+
+    /// Remembers a request of this session that waits for the person (see [`Session::spent_usd`]).
+    pub fn track_waiting(&self, bundle: &Path, job_id: &str, estimate_usd: f64) {
+        self.lock().waiting.push((bundle.to_path_buf(), job_id.to_string(), estimate_usd));
     }
 
     fn cap_check(spent: f64, estimate: f64, cap: f64) -> Result<(), Fail> {
@@ -222,8 +246,10 @@ impl Session {
     pub fn commit(&self, id: &str) -> Result<f64, Fail> {
         let now = self.now();
         let cap = self.cap_usd();
+        let waiting = self.lock().waiting.clone();
+        let confirmed = Self::confirmed_waiting_usd(&waiting);
         let mut s = self.lock();
-        let spent = s.spent_usd;
+        let spent = s.spent_usd + confirmed;
         let q = s.quotes.get_mut(id).ok_or_else(|| Fail::new("quote.unknown", format!("there is no quote {id}")))?;
         if q.used {
             return Err(Fail::new("quote.used", format!("quote {id} was already spent")));
@@ -238,7 +264,7 @@ impl Session {
         q.used = true;
         let estimate = q.estimate_usd;
         s.spent_usd += estimate;
-        Ok(s.spent_usd)
+        Ok(s.spent_usd + confirmed)
     }
 
     /// Uses up a quote without spending: its request went over a budget and now waits for the person in the app.

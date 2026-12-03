@@ -539,3 +539,45 @@ fn generation_is_unavailable_without_a_session() {
     let e = call(&mut ctx, "generate_image", json!({"prompt": "x"})).unwrap_err();
     assert_eq!(e.code, "tool.unavailable");
 }
+
+/// A request that waited over budget and was confirmed by the person in the app counts toward the session's cap
+/// (security review, extend-ai-generation-actions): cap $5, spent $4, a $3 request confirmed, then $1 more hits the cap.
+#[test]
+fn a_confirmed_waiting_request_counts_toward_the_session_cap() {
+    let d = tempfile::tempdir().unwrap();
+    let config = d.path().join("config");
+    set_spend_cap_usd(&config, 5.0).unwrap();
+    let s = ove_tools::session::Session::with(Some(config), clock(), Arc::new(MemoryKeyStore::default()));
+    let q = s.quote("h1".into(), 4.0, json!({}));
+    s.commit(&q.id).unwrap();
+    assert_eq!(s.spent_usd(), 4.0);
+    // $4 + $3 is over the cap: the request waits for the person.
+    let w = s.quote("h2".into(), 3.0, json!({}));
+    assert_eq!(s.check_cap(3.0).unwrap_err().code, "spend.cap");
+    s.hold(&w.id).unwrap();
+    let bundle = d.path().join("p.ove");
+    let job: ove_generate::Job = serde_json::from_value(json!({
+        "id": "g_wait", "kind": "video", "model": "fal:topaz-upscale", "request": {"prompt": ""},
+        "status": "queued", "progress": null, "itemId": "i_take", "estimateUsd": 3.0, "remoteId": null,
+        "output": null, "error": null, "createdAt": 1, "updatedAt": 1, "workerPid": null,
+        "awaiting": {"reasons": ["over the cap"], "quoteId": w.id}
+    }))
+    .unwrap();
+    ove_generate::job::save(&bundle, &job).unwrap();
+    s.track_waiting(&bundle, "g_wait", 3.0);
+    assert_eq!(s.spent_usd(), 4.0, "not counted while it waits");
+    s.check_cap(1.0).unwrap();
+    // The person confirms it in the app (another process): it now counts.
+    ove_generate::job::confirm(&bundle, "g_wait", 2).unwrap();
+    assert_eq!(s.spent_usd(), 7.0);
+    assert_eq!(s.check_cap(1.0).unwrap_err().code, "spend.cap");
+    let next = s.quote("h3".into(), 1.0, json!({}));
+    assert_eq!(s.commit(&next.id).unwrap_err().code, "spend.cap");
+    // Declined instead, it would not have counted.
+    let mut other = job.clone();
+    other.id = "g_declined".into();
+    ove_generate::job::save(&bundle, &other).unwrap();
+    s.track_waiting(&bundle, "g_declined", 3.0);
+    ove_generate::job::decline(&bundle, "g_declined", 3).unwrap();
+    assert_eq!(s.spent_usd(), 7.0);
+}

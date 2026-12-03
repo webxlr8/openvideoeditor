@@ -305,6 +305,8 @@ pub(crate) fn paid(ctx: &mut dyn ToolCtx, a: &Args, kind: Kind, req: Request, to
         session.hold(&q.id)?;
         let awaiting = ove_generate::job::Awaiting { reasons: check.over.clone(), quote_id: Some(q.id.clone()) };
         let job = save_waiting(ctx, &bundle, kind, &req, &session, awaiting)?;
+        // Confirmed later in the app, it counts toward this session's cap.
+        session.track_waiting(&bundle, &job.id, q.estimate_usd);
         let _ = ctx.app("generation_waiting", json!({"bundle": bundle, "jobId": job.id}));
         return Ok(Receipt::new(
             json!({
