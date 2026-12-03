@@ -116,3 +116,11 @@
   background: var(--bg-3);
   gap: 6px;
 }
+
+/* A narrow editor (the chat open on a laptop): the layout menu shows its icon only, so the transport groups never
+   overlap (the 1280x800 layout check). */
+@container editor-main (max-width: 1150px) {
+  .layout-menu-label {
+    display: none;
+  }
+}

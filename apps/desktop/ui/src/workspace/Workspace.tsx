@@ -7,6 +7,7 @@ import type { PanelSizes_Serialize as PanelSizes } from "../bindings";
 import { useT } from "../i18n";
 import { useActionRequest } from "../keymap/actions";
 import { shortcutOf } from "../keymap/live";
+import { Icon } from "../icons";
 import { Dropdown } from "../Menu";
 import { getPreferences, updatePreferences, usePreferences } from "../prefs/store";
 import {
@@ -113,7 +114,8 @@ export function LayoutMenu<L extends PanelsOpen>({
   return (
     <Dropdown
       testId="layout-menu"
-      label={t(presetOf(preset).label)}
+      icon={<Icon name="layout" size={14} />}
+      label={<span className="layout-menu-label">{t(presetOf(preset).label)}</span>}
       direction="up"
       align="right"
       items={[
