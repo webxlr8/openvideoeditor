@@ -142,7 +142,11 @@ These are the owner's to make. The Windows implementation does not depend on the
 - **Release CI signing.** The `catalog` job in `.github/workflows/release.yml` signs `embedded.json` with
   `ove-catalog-sign` only when the `OVE_CATALOG_SIGNING_KEY` secret is set. Without it, the job prints "No
   OVE_CATALOG_SIGNING_KEY secret is set; the model catalog is not signed in this build." and skips. No secret was
-  created.
+  created. The job runs only for release tags (`v*`), never for work branches or a manual run from a branch. It uses
+  the GitHub Environment `catalog-signing`: **the owner must create that environment, with a required reviewer, and
+  put the `OVE_CATALOG_SIGNING_KEY` secret in it** (not created by this change). The signing tool is built in a step
+  without the secret; the secret is passed only to the one step that runs the built binary, so no action, build
+  script or crate code can read it (checked by `tests/catalog_sign.rs`).
 - **Live checks with real keys (tasks 5.1, 5.3).** They need the owner's provider keys and stay open.
 
 ## Implementation notes (Windows phase, 2026-12-03)

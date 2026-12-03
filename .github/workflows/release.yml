@@ -325,26 +325,37 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   catalog:
-    # Signs the generation model catalog (extend-ai-generation-actions task 1.4) when the signing-key secret is set,
-    # and keeps the signed catalog as a build artifact. Without the secret it skips with a message: who holds the
-    # release key and where the catalog is hosted are the owner's decisions, and the app ignores unsigned catalogs.
+    # Signs the generation model catalog (extend-ai-generation-actions task 1.4) and keeps it as a build artifact.
+    # Only for release tags, and only in the `catalog-signing` environment, which the owner creates with a required
+    # reviewer (design.md, Owner decisions). The signing key reaches one step only: the one that runs the signing tool
+    # already built without it, so no action, build script or crate code ever sees it. Without the secret it skips with
+    # a message: the app ignores unsigned catalogs.
+    if: startsWith(github.ref, 'refs/tags/v')
+    environment: catalog-signing
     runs-on: ${{ fromJSON(vars.OVE_RUNNER_LINUX || '"ubuntu-24.04"') }}
-    env:
-      OVE_CATALOG_SIGNING_KEY: ${{ secrets.OVE_CATALOG_SIGNING_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - name: skip without a signing key
-        if: env.OVE_CATALOG_SIGNING_KEY == ''
-        run: echo "No OVE_CATALOG_SIGNING_KEY secret is set; the model catalog is not signed in this build."
-      - uses: dtolnay/rust-toolchain@1.97.0
-        if: env.OVE_CATALOG_SIGNING_KEY != ''
-      - name: sign the model catalog
-        if: env.OVE_CATALOG_SIGNING_KEY != ''
+      - name: is there a signing key
+        id: key
+        env:
+          HAS_KEY: ${{ secrets.OVE_CATALOG_SIGNING_KEY != '' }}
         run: |
-          cargo run --locked -p ove-generate --bin ove-catalog-sign -- \
-            crates/ove-generate/src/catalog/embedded.json dist/catalog
+          echo "present=$HAS_KEY" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "No OVE_CATALOG_SIGNING_KEY secret is set; the model catalog is not signed in this build."
+          fi
+      - uses: dtolnay/rust-toolchain@1.97.0
+        if: steps.key.outputs.present == 'true'
+      - name: build the signing tool (no secret)
+        if: steps.key.outputs.present == 'true'
+        run: cargo build --locked --release -p ove-generate --bin ove-catalog-sign
+      - name: sign the model catalog
+        if: steps.key.outputs.present == 'true'
+        env:
+          OVE_CATALOG_SIGNING_KEY: ${{ secrets.OVE_CATALOG_SIGNING_KEY }}
+        run: target/release/ove-catalog-sign crates/ove-generate/src/catalog/embedded.json dist/catalog
       - uses: actions/upload-artifact@v4
-        if: env.OVE_CATALOG_SIGNING_KEY != ''
+        if: steps.key.outputs.present == 'true'
         with:
           name: model-catalog
           path: dist/catalog
