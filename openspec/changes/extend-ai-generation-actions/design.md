@@ -205,11 +205,61 @@ endpoint is `crates/ove-generate/tests/catalog_templates.rs` (golden `tests/gold
   request made), once a day (`notDue`, no request), a tampered update keeping the previous catalog, the fetch carrying
   no `authorization`, cookie or key header, and an offline start from the verified cache (an edited cache is
   ignored).
-- 1.3: `tests/catalog_templates.rs`: 27 modes of 20 catalog entries, each sent through its provider adapter to a
-  stand-in and its output found by the mode's pointer; golden `tests/golden/catalog_templates.json`.
+- 1.3: `tests/catalog_templates.rs`: 27 modes of 21 catalog entries (every entry but the voice clone, which is a
+  multipart call), each sent through its provider adapter to a stand-in and its output found by the mode's pointer;
+  golden `tests/golden/catalog_templates.json`.
 - 1.4: `tests/catalog_sign.rs` runs the signing tool as the CI step does, with the test-only key: without
   `OVE_CATALOG_SIGNING_KEY` it exits 2 and signs nothing; with it, the app refuses the file until the person trusts
   the key, then uses it. The GitHub workflow job itself was not run (no push from this worktree). Settings controls:
   `ui/src/settings/CatalogSettings.test.tsx`.
 - 1.5: `docs/spec/generation-catalog.md` is generated from the types (schemars JSON Schema, template variables, action
   tags); `tests/catalog_doc.rs` fails when the file differs.
+
+### Groups 2–4 and 5.2a (Windows, 2026-12-03)
+
+- 2.1: the endpoint table above; the stand-in contract tests are `tests/catalog_templates.rs` (every model endpoint)
+  and `tests/refs.rs` (the upload flow: initiate with `Authorization: Key` and the lifecycle header
+  `{"expiration_duration_seconds": 604800}`, then a `PUT` of the bytes with no key).
+- 2.2: `tests/refs.rs`: "@Image1 walks into @Image2" with two image references sends both uploaded URLs in order;
+  "@Image1 meets @Video1" with one image is refused at the plan ("nothing was spent") before any request; eight
+  references to a model that takes seven are refused; the same files again send no upload; after the upload's expiry
+  (7 days) the file is uploaded again; the media records model, prompt, seed and both reference media ids.
+- 2.3: `crates/ove-tools/tests/ai_prep.rs` (media build), measured: a clip showing 4 s of a 60 s source uploads a
+  4.000 s file, downscaled to 160×120 for a short-side limit of 120; a 2 s timeline span with a white title over grey
+  footage uploads a 2 s file whose frame at 1 s has 1121 white pixels (the title) over the grey; the clip alone has 0;
+  a transition frame is a PNG; temporary files are removed with the job's folder.
+- 2.4: `src/spend.rs` has one unit test per price rule (per image, per second, per second by resolution, per 1000
+  characters, flat, audio off, draft, unknown). `tests/ledger.rs`: a job that fails at the provider shows as failed with
+  its estimate ($0.28) and does not count; a project budget of $0.50 makes a further $0.28 over budget; a waiting job
+  sends nothing (`spend.needsConfirmation`), is declined or confirmed, and expires as cancelled after a day.
+  `crates/ove-tools/tests/generate.rs` (`over_budget_requests_wait_for_the_person_in_the_app`): over the session's cap
+  or the project's budget, the confirmed call returns `needsConfirmation`, no price card is asked, nothing is placed or
+  sent, and the quote is used up.
+- 3.1–3.4: `tests/actions.rs` (7 tests): an upscale lands as a take on the lane directly above over the same span
+  (the trimmed range 10–16 s of the media at speed 1.5 was sent), the original clip is unchanged and one undo removes
+  the placement; a reframe with replace keeps start, end, speed 1.5, transform, volume and track, in one revision; a
+  lip sync that fails at the provider removes the placeholder and leaves the clip; prompt edit as a 480p draft
+  ($0.16), rerun (same model, prompt and seed) and draft to enhance (same seed at 720p); video to sound effects, video to
+  music, dubbing (fal's queue, polled), voice cleanup and voice changer land on an audio lane at the clip's span; a voice
+  clone without consent is refused with nothing prepared or uploaded, and with consent records the consent in the
+  ledger; a 3.2 s gap filled by trim asks for 5 s and places exactly 3 200 000 µs at speed 1; by speed, a 5 s result
+  plays at 1.5625; a 20 s gap is refused with the 15 s limit; a clip dragged into the gap meanwhile sends the result to
+  the lane above and the clip is unchanged; at a cut, 0.5 s is taken from each side.
+- 4.1: `crates/ove-cli/tests/generate_actions.rs`: dry run (0.32 USD for 4 s), refusal without `--yes` (exit 1),
+  the unknown item named in the error, the 15 s limit, an over-budget action that exits 0 with `needsConfirmation` and
+  nothing sent or placed, `models --refresh` with no source, and (media build) an upscale that uploads, submits and
+  fills a take.
+- 4.2: `crates/ove-cli/tests/mcp_actions.rs` (media build, a real `ove mcp` over stdio): `list_models` by action shows
+  modes; an unknown item gives `item.notFound` with its id; a confirm from a client without confirmation prompts is
+  refused (`confirm.required`); voice clones are refused for agents (`action.personOnly`).
+- 4.3: `ui/src/ai/Ai.test.tsx` (4 tests): the Generate panel hides the last-frame input for a model without first +
+  last frame mode and offers it for one with it; lip sync on an image is disabled with "needs a video clip"; the action
+  card shows $0.32 and the price date and starts only on the second click; over the project budget it says so and
+  asks to spend anyway.
+- 4.4: `docs/cli/generate.md`: its 9 examples run with their exit codes against stand-ins
+  (`the_generate_page_examples_run_with_their_exit_codes`).
+- 5.2a: `mcp_actions.rs` `within_budget_it_runs_and_over_budget_it_waits_for_the_person`: with a session budget of
+  $0.40, the first upscale ($0.32) is approved in the client and fills a take on the lane above; the second ($0.16
+  more) returns `needsConfirmation` without asking the client, sends nothing and places nothing; declined, the agent
+  sees `declined` and the ledger lists both with the agent's name. The app end-to-end flow "ai actions: …" adds the
+  person's confirmation in the Generate panel (see the report for its run).
