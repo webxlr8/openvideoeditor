@@ -29,7 +29,7 @@
 - [x] 3.3 Keyframe lanes UI with add, drag, delete and a volume line on audio items; verify UI tests that each gesture
       is one revision and expansion creates none.
 - [x] 3.4 `ove edit keyframes` and the MCP tool with range refusal; verify CLI integration tests and docs examples.
-- [ ] 3.5 Render `gaussianBlur` (the item's blur radius and its keyframes) in the CPU and GPU compositors, then remove
+- [x] 3.5 Render `gaussianBlur` (the item's blur radius and its keyframes) in the CPU and GPU compositors, then remove
       the `keyframe.notRendered` warning that `edit_keyframes`, `apply_timeline` and verify give for blur keyframes
       until then; verify golden frames for a static and a keyframed blur in preview and export, and a CPU/GPU parity
       case.

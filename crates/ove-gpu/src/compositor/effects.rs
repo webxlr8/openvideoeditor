@@ -58,39 +58,8 @@ pub const PORTED: &[&str] = &[
     "glass-tiles",
 ];
 
-/// Shared by every effect shader: the frame header, parameters (in contract order, packed by
-/// `Params::packed`), sampling, the integer hash and the mixing loop.
-const PRELUDE: &str = r#"
-struct Info {
-    w: f32,
-    h: f32,
-    aspect: f32,
-    t: f32,
-    amount: f32,
-    generator: f32, // 1 for a background generator (fills alpha), else 0
-    zero: f32,      // always 0: see `rd`
-    pad1: f32,
-}
-@group(0) @binding(0) var<uniform> info: Info;
-@group(0) @binding(1) var src: texture_2d<f32>;
-@group(0) @binding(2) var out_tex: texture_storage_2d<rgba8unorm, write>;
-@group(0) @binding(3) var<storage, read> prm: array<f32>;
-
-const PI: f32 = 3.1415927;
-const TAU: f32 = 6.2831855;
-
-// Rust rounds every product; GPU compilers fuse `a * b + c` into one multiply-add with a single rounding. Where a
-// pixel sits on a tie (a cell or stripe edge, a rounding step, a near-cancelling rotation) that one-ulp difference
-// flips the result. `rd(a * b) + c` rounds the product first: adding a uniform zero cannot be folded away, and a
-// fused `a * b + 0` is the rounded product.
-fn rd(x: f32) -> f32 {
-    return x + info.zero;
-}
-
-fn rd3(x: vec3<f32>) -> vec3<f32> {
-    return x + vec3<f32>(info.zero);
-}
-
+/// Correctly rounded f32 division, shared by the effect prelude and the blur.
+pub const CDIV: &str = r#"
 // Correctly rounded division. Rust's `/` is exact to half an ulp; a GPU's is not (D3D allows 2.5 ulp), and a
 // pixel centre that lies exactly on a cell, stripe or step edge (`u = (x + 0.5) / w`, then `u * w / cell`) lands on
 // the other side. Long division of the 24-bit significands in integers, rounded to nearest even. Zeros,
@@ -133,6 +102,41 @@ fn cdiv(a: f32, b: f32) -> f32 {
     }
     return bitcast<f32>(((ba ^ bb) & 0x80000000u) | (u32(e) << 23u) | (m & 0x7fffffu));
 }
+"#;
+
+/// Shared by every effect shader: the frame header, parameters (in contract order, packed by
+/// `Params::packed`), sampling, the integer hash and the mixing loop.
+const PRELUDE: &str = r#"
+struct Info {
+    w: f32,
+    h: f32,
+    aspect: f32,
+    t: f32,
+    amount: f32,
+    generator: f32, // 1 for a background generator (fills alpha), else 0
+    zero: f32,      // always 0: see `rd`
+    pad1: f32,
+}
+@group(0) @binding(0) var<uniform> info: Info;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var out_tex: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(3) var<storage, read> prm: array<f32>;
+
+const PI: f32 = 3.1415927;
+const TAU: f32 = 6.2831855;
+
+// Rust rounds every product; GPU compilers fuse `a * b + c` into one multiply-add with a single rounding. Where a
+// pixel sits on a tie (a cell or stripe edge, a rounding step, a near-cancelling rotation) that one-ulp difference
+// flips the result. `rd(a * b) + c` rounds the product first: adding a uniform zero cannot be folded away, and a
+// fused `a * b + 0` is the rounded product.
+fn rd(x: f32) -> f32 {
+    return x + info.zero;
+}
+
+fn rd3(x: vec3<f32>) -> vec3<f32> {
+    return x + vec3<f32>(info.zero);
+}
+
 
 /// `as i32` of a float in Rust truncates towards zero and saturates; WGSL's i32() matches inside this range.
 fn ti(x: f32) -> i32 {
@@ -576,7 +580,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 pub fn source(id: &str) -> Option<String> {
     let spec = ove_render::effects::find(id)?;
     // WGSL has no forward declarations: drop the prelude's placeholder line.
-    let prelude = PRELUDE.replace("fn effect(u: f32, v: f32) -> vec3<f32>;\n", "");
+    let prelude = PRELUDE.replace("fn effect(u: f32, v: f32) -> vec3<f32>;\n", "") + CDIV;
     let access = accessors(spec);
     if id == "chroma-key" {
         return Some(format!("{prelude}{access}{CHROMA_KEY}"));
@@ -674,6 +678,83 @@ fn file(id: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+
+/// Gaussian blur (`ove_render::blur::gaussian`), horizontal pass: premultiplied code values summed with the host's
+/// weights, tap by tap in the CPU's order, into a float buffer. Taps outside the image are transparent (skipped).
+pub const BLUR_H: &str = r#"
+struct Head {
+    w: u32,
+    h: u32,
+    n: u32,    // taps each side
+    zero: u32, // 0, read as a float: rounds products before sums (see the effect prelude's `rd`)
+}
+@group(0) @binding(0) var<uniform> head: Head;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> mid: array<vec4<f32>>;
+@group(0) @binding(3) var<storage, read> k: array<f32>;
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= head.w || gid.y >= head.h) {
+        return;
+    }
+    let z = vec4<f32>(bitcast<f32>(head.zero));
+    let n = i32(head.n);
+    var acc = vec4<f32>(0.0);
+    for (var i = 0; i <= 2 * n; i = i + 1) {
+        let sx = i32(gid.x) + i - n;
+        if (sx < 0 || sx >= i32(head.w)) {
+            continue;
+        }
+        let c = round(textureLoad(src, vec2<i32>(sx, i32(gid.y)), 0) * 255.0);
+        let p = vec4<f32>(c.r * c.a, c.g * c.a, c.b * c.a, c.a);
+        acc = acc + (k[i] * p + z);
+    }
+    mid[gid.y * head.w + gid.x] = acc;
+}
+"#;
+
+/// Gaussian blur, vertical pass: sums the float buffer, then back to straight RGBA8 (division correctly rounded).
+pub const BLUR_V: &str = r#"
+struct Head {
+    w: u32,
+    h: u32,
+    n: u32,
+    zero: u32,
+}
+@group(0) @binding(0) var<uniform> head: Head;
+@group(0) @binding(1) var<storage, read> mid: array<vec4<f32>>;
+@group(0) @binding(2) var out_tex: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(3) var<storage, read> k: array<f32>;
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= head.w || gid.y >= head.h) {
+        return;
+    }
+    let z = vec4<f32>(bitcast<f32>(head.zero));
+    let n = i32(head.n);
+    var acc = vec4<f32>(0.0);
+    for (var i = 0; i <= 2 * n; i = i + 1) {
+        let sy = i32(gid.y) + i - n;
+        if (sy < 0 || sy >= i32(head.h)) {
+            continue;
+        }
+        acc = acc + (k[i] * mid[u32(sy) * head.w + gid.x] + z);
+    }
+    let at = vec2<i32>(i32(gid.x), i32(gid.y));
+    let a = acc.w;
+    if (a <= 0.0) {
+        textureStore(out_tex, at, vec4<f32>(0.0));
+        return;
+    }
+    let r = floor(clamp(cdiv(acc.x, a), 0.0, 255.0) + 0.5);
+    let g = floor(clamp(cdiv(acc.y, a), 0.0, 255.0) + 0.5);
+    let b = floor(clamp(cdiv(acc.z, a), 0.0, 255.0) + 0.5);
+    let al = floor(clamp(a, 0.0, 255.0) + 0.5);
+    textureStore(out_tex, at, vec4<f32>(r, g, b, al) / 255.0);
+}
+"#;
 
 /// Scope binning (`ove_render::scopes::bin`): integer arithmetic on code values, atomic counters per bin.
 pub const SCOPE: &str = r#"
@@ -843,9 +924,16 @@ mod tests {
                 Err(e) => bad.push(format!("{id}: {}", e.emit_to_string(&src))),
             }
         }
-        for (label, src) in [("scope", SCOPE), ("mask", MASK)] {
-            if let Err(e) = wgpu::naga::front::wgsl::parse_str(src) {
-                bad.push(format!("{label}: {}", e.emit_to_string(src)));
+        let blur_v = format!("{BLUR_V}{CDIV}");
+        for (label, src) in [("scope", SCOPE), ("mask", MASK), ("blur horizontal", BLUR_H), ("blur vertical", &blur_v)]
+        {
+            match wgpu::naga::front::wgsl::parse_str(src) {
+                Ok(m) => {
+                    if let Err(e) = Validator::new(ValidationFlags::all(), Capabilities::empty()).validate(&m) {
+                        bad.push(format!("{label}: {}", e.emit_to_string(src)));
+                    }
+                }
+                Err(e) => bad.push(format!("{label}: {}", e.emit_to_string(src))),
             }
         }
         assert!(bad.is_empty(), "{}", bad.join("\n"));

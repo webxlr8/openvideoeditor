@@ -91,6 +91,13 @@ pub trait Backend: Send {
         }
     }
 
+    /// Gaussian blur with standard deviation `sigma` canvas pixels (`crate::blur::gaussian`).
+    fn blur(&mut self, t: Tex, sigma: f32) {
+        if crate::blur::kernel(sigma).is_some() {
+            self.cpu(t, &mut |img| crate::blur::gaussian(img, sigma));
+        }
+    }
+
     /// `dst = before + (dst − before)·k` (partial-strength adjustment layers).
     fn mix(&mut self, dst: Tex, before: Tex, k: f32) {
         let b = self.read(before);

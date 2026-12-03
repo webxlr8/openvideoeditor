@@ -247,6 +247,8 @@ pub enum Op {
     EffectWith(&'static str, Value),
     /// A transition of the top layer over the mosaic at progress `q`.
     Transition(&'static str, Role, f32),
+    /// Gaussian blur with this standard deviation in pixels at 1080 lines (scaled to the frame height).
+    Blur(f32),
     /// An effect mixed back at half strength (partial adjustment layer).
     Mix(&'static str),
 }
@@ -354,6 +356,9 @@ pub fn cases(w: u32, h: u32) -> Vec<Case> {
     ] {
         out.push(case(format!("effect chroma-key ({name})"), Op::EffectWith("chroma-key", v)));
     }
+    for s in [1.5f32, 6.0, 24.0] {
+        out.push(case(format!("blur sigma {s}"), Op::Blur(s * k as f32)));
+    }
     out.push(case("adjustment at half strength", Op::Mix("duotone")));
     out
 }
@@ -436,6 +441,7 @@ pub fn run(backend: &mut dyn Backend, case: &Case, inputs: &Inputs) -> Rgba {
             }
             extra.extend([off, top]);
         }
+        Op::Blur(s) => backend.blur(canvas, *s),
         Op::Mix(id) => {
             let before = backend.copy(canvas);
             backend.effect(canvas, id, &Map::new(), 1.0, 1.0);
@@ -527,6 +533,7 @@ mod tests {
             "every effect at its defaults and with moved parameters, and two more chroma keys"
         );
         assert_eq!(count("lut "), 9);
+        assert_eq!(count("blur "), 3);
         assert_eq!(count("transition "), TRANSITIONS.len() - 1 + 2);
     }
 

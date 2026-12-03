@@ -61,7 +61,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **391 done**, **218 open**.
+Tasks across all changes: **392 done**, **217 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -80,7 +80,7 @@ Tasks across all changes: **391 done**, **218 open**.
 | 🟡 | Effects and color | `add-effects-and-color` | 2 | 3 |
 | 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 19 | 3 |
 | 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 20 | 3 |
-| 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 18 | 2 |
+| 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 19 | 1 |
 | 🟡 | Model runtime | `add-model-runtime` | 14 | 5 |
 | ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
 | ⬜ | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 0 | 27 |
@@ -227,7 +227,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Markers keyframe lanes and versions (`add-markers-keyframe-lanes-and-versions`)
 
-- [ ] 3.5 Render `gaussianBlur` (the item's blur radius and its keyframes) in the CPU and GPU compositors, then remove the `keyframe.notRendered` warning that `edit_keyframes`, `apply_timeline` and verify …
 - [ ] 5.1 In the built app on macOS and Windows: marker review round trip with an MCP agent, keyframe lane edits, save and restore a version, agent-only undo; verify each behaves as specified and each …
 
 #### Model runtime (`add-model-runtime`)

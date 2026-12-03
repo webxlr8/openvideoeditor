@@ -3,6 +3,7 @@
 
 pub mod audio;
 pub mod backend;
+pub mod blur;
 pub mod canvas;
 pub mod caption_preview;
 pub mod captions;

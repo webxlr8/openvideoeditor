@@ -208,62 +208,6 @@ impl Lint for OffFrame {
     }
 }
 
-/// Keyframe properties the document accepts but preview and export do not draw yet (nothing renders an item's
-/// blur radius, keyframed or not).
-pub const UNRENDERED_KEYFRAME_PROPERTIES: &[&str] = &["gaussianBlur"];
-
-/// The `keyframe.notRendered` findings for `item`: one per unrendered property it has keyframes for.
-pub fn unrendered_keyframes(item: &Item) -> Vec<Finding> {
-    let tracks = item.fields.get("keyframeTracks");
-    UNRENDERED_KEYFRAME_PROPERTIES
-        .iter()
-        .filter(|p| {
-            ove_core::retime::find_track(tracks, p)
-                .and_then(|t| t.get("keyframes"))
-                .and_then(Value::as_array)
-                .is_some_and(|k| !k.is_empty())
-        })
-        .map(|p| Finding {
-            lint: "keyframe.notRendered",
-            severity: Level::Warning,
-            item_ids: vec![item.id.clone()],
-            message: format!(
-                "{}: {p} keyframes are saved but not rendered yet; preview and export draw no blur",
-                item.id
-            ),
-        })
-        .collect()
-}
-
-/// `keyframe.notRendered` findings for the items whose unrendered keyframe tracks `after` adds or changes from
-/// `before` (the warning an edit that writes them returns).
-pub fn unrendered_keyframes_changed(before: &Document, after: &Document) -> Vec<Finding> {
-    after
-        .items_in_canonical_order()
-        .filter(|it| {
-            let old = before.item(&it.id).and_then(|b| b.fields.get("keyframeTracks"));
-            let new = it.fields.get("keyframeTracks");
-            UNRENDERED_KEYFRAME_PROPERTIES
-                .iter()
-                .any(|p| ove_core::retime::find_track(old, p) != ove_core::retime::find_track(new, p))
-        })
-        .flat_map(unrendered_keyframes)
-        .collect()
-}
-
-/// Keyframes on properties the renderer ignores (add-markers-keyframe-lanes-and-versions task 3.5).
-struct KeyframeNotRendered;
-impl Lint for KeyframeNotRendered {
-    fn code(&self) -> &'static str {
-        "keyframe.notRendered"
-    }
-    fn run(&self, ctx: &Context, out: &mut Vec<Finding>) {
-        for it in ctx.doc.items_in_canonical_order() {
-            out.extend(unrendered_keyframes(it));
-        }
-    }
-}
-
 /// Link groups by value, members sorted by id.
 pub fn link_groups(doc: &Document) -> BTreeMap<String, Vec<&Item>> {
     let mut groups: BTreeMap<String, Vec<&Item>> = BTreeMap::new();
@@ -372,7 +316,6 @@ impl Default for Registry {
                 Box::new(LinkSingle),
                 Box::new(LinkOffset),
                 Box::new(LottieUnsupported),
-                Box::new(KeyframeNotRendered),
             ],
         }
     }
@@ -422,24 +365,10 @@ mod tests {
     }
 
     #[test]
-    fn blur_keyframes_are_flagged_as_not_rendered_and_rendered_properties_are_not() {
+    fn blur_keyframes_give_no_finding_now_that_they_render() {
         let blur =
             json!([{"property": "gaussianBlur", "keyframes": [{"time": 0, "value": 0}, {"time": 2, "value": 8}]}]);
-        let opacity = json!([{"property": "opacity", "keyframes": [{"time": 0, "value": 1}, {"time": 2, "value": 0}]}]);
-        let lint = |d: &Document| {
-            Registry::default()
-                .run(&Context { doc: d, offline: &BTreeSet::new() })
-                .into_iter()
-                .filter(|f| f.lint == "keyframe.notRendered")
-                .collect::<Vec<_>>()
-        };
-        let found = lint(&doc(blur.clone()));
-        assert_eq!(found.len(), 1);
-        assert_eq!((found[0].severity, found[0].item_ids.clone()), (Level::Warning, vec!["a".to_string()]));
-        assert!(lint(&doc(opacity.clone())).is_empty());
-        assert!(lint(&doc(json!([{"property": "gaussianBlur", "keyframes": []}]))).is_empty());
-        // An edit warns only when it writes the blur track, not on every later edit of an item that has one.
-        assert_eq!(unrendered_keyframes_changed(&doc(opacity), &doc(blur.clone())).len(), 1);
-        assert!(unrendered_keyframes_changed(&doc(blur.clone()), &doc(blur)).is_empty());
+        let found = Registry::default().run(&Context { doc: &doc(blur), offline: &BTreeSet::new() });
+        assert!(found.iter().all(|f| !f.lint.starts_with("keyframe")), "{found:?}");
     }
 }

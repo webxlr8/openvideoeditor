@@ -197,6 +197,8 @@ pub struct Layer {
     pub blend: Blend,
     /// Corner radius in reference pixels.
     pub border_radius: f32,
+    /// Gaussian blur, standard deviation in reference pixels (`gaussianBlur`, keyframable); 0 for none.
+    pub blur: f32,
     pub grade: Option<Grade>,
     /// The item's fields (text style, caption style, …).
     pub fields: Map<String, Value>,
@@ -418,6 +420,8 @@ fn layer_for(doc: &Document, item: &Item, t_us: Micros, opacity_mul: f32) -> Opt
         border_radius: keyframe_value(item, "borderRadius", rel)
             .unwrap_or_else(|| num(f.get("borderRadius"), 0.0))
             .max(0.0) as f32,
+        blur: keyframe_value(item, "gaussianBlur", rel).unwrap_or_else(|| num(f.get("gaussianBlur"), 0.0)).max(0.0)
+            as f32,
         grade: Grade::from_fields(f),
         fields: f.clone(),
         rel_us: rel,

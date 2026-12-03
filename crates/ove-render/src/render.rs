@@ -704,10 +704,16 @@ impl Renderer {
             LayerKind::Adjustment => {
                 let cg = self.color_grade(&layer.item_id, &layer.fields);
                 let fx = layer.fields.get("effects").filter(|e| e.as_array().is_some_and(|a| !a.is_empty()));
-                if layer.grade.is_none() && cg.is_none() && fx.is_none() {
+                let sigma = layer.blur * k as f32;
+                let blur = crate::blur::kernel(sigma).is_some();
+                if layer.grade.is_none() && cg.is_none() && fx.is_none() && !blur {
                     return;
                 }
                 let before = (opacity < 1.0).then(|| self.backend.copy(target));
+                if blur {
+                    // An adjustment layer's blur softens everything under it, before its grade and effects.
+                    self.backend.blur(target, sigma);
+                }
                 if let Some(g) = &layer.grade {
                     self.backend.grade(target, g);
                 }
@@ -904,8 +910,23 @@ impl Renderer {
     fn draw_layers(&mut self, doc: &Document, canvas: Tex, layers: Vec<Layer>, k: f64) {
         let (w, h) = self.backend.size(canvas);
         for layer in layers {
+            // An item's blur, in canvas pixels. A visual layer is drawn on its own, blurred, then composited; an
+            // adjustment layer blurs what is under it (in `draw_layer`). Shader items are not blurred.
+            let sigma = layer.blur * k as f32;
+            let blurred = crate::blur::kernel(sigma).is_some()
+                && !matches!(layer.kind, LayerKind::Adjustment | LayerKind::Shader);
             let Some(st) = layer.trans.clone() else {
-                self.draw_layer(doc, canvas, &layer, k, layer.opacity, layer.blend);
+                if blurred {
+                    let off = self.backend.create(w, h, [0, 0, 0, 0]);
+                    self.draw_layer(doc, off, &layer, k, 1.0, Blend::Normal);
+                    self.backend.blur(off, sigma);
+                    let aligned = Place { cx: w as f64 / 2.0, cy: h as f64 / 2.0, sx: 1.0, sy: 1.0, rotation: 0.0 };
+                    let params = DrawParams { opacity: layer.opacity, blend: layer.blend, ..Default::default() };
+                    self.backend.draw(canvas, off, aligned, &params);
+                    self.backend.release(off);
+                } else {
+                    self.draw_layer(doc, canvas, &layer, k, layer.opacity, layer.blend);
+                }
                 continue;
             };
             let m = st.motion();
@@ -915,6 +936,9 @@ impl Renderer {
                 // Draw the layer on its own, then mask, move and blur it as the transition says.
                 let off = self.backend.create(w, h, [0, 0, 0, 0]);
                 self.draw_layer(doc, off, &layer, k, 1.0, Blend::Normal);
+                if blurred {
+                    self.backend.blur(off, sigma);
+                }
                 transition_layer(&mut *self.backend, canvas, off, &st, layer.opacity, layer.blend);
                 self.backend.release(off);
             }
