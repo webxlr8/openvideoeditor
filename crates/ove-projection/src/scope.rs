@@ -69,7 +69,20 @@ pub fn splice(
 ) -> Document {
     let id = v.timeline.as_str();
     let mut seed = (now_ms as u64) ^ 0x5bd1_e995_7f4a_7c15 ^ (current.project.rev as u64);
-    let (items, tracks) = current.foreign_ids(id, &merged.target);
+    let (items, mut tracks) = current.foreign_ids(id, &merged.target);
+    // A file's item can sit on a track the merge dropped (the editor removed it). When `current` holds a track of
+    // that id in another timeline, the item would land there: resolve that track like a foreign one.
+    let target = &merged.target;
+    let orphan_hosts: BTreeSet<String> = target
+        .project
+        .items
+        .values()
+        .filter(|i| target.track(&i.track_id).is_none())
+        .filter(|i| current.track_timeline(&i.track_id).is_some_and(|tl| tl != id))
+        .map(|i| i.track_id.clone())
+        .collect();
+    // Disjoint from `tracks`, which lists tracks the merged view holds.
+    tracks.extend(orphan_hosts);
     let base_view = &v.base;
     for t in tracks {
         let elsewhere = current.track_timeline(&t).unwrap_or_default().to_string();
