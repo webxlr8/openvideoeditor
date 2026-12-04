@@ -18,4 +18,5 @@ jobs:
         run: |
           rustc -O --edition 2024 tools/diag/sleep_timing.rs -o sleep_timing
           ./sleep_timing
-          ./sleep_timing
+          rustc -O --edition 2024 --test crates/ove-media/src/precise.rs -o precise_test
+          ./precise_test --nocapture

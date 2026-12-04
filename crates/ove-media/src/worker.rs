@@ -133,8 +133,8 @@ fn panic_message(p: Box<dyn std::any::Any + Send>) -> String {
 }
 
 /// The next command, waiting at most `wait`. A channel wait with a timeout sleeps in steps of the system timer (15.6 ms
-/// on Windows for a 2 ms wait), which held a full queue that long after the reader took a frame; `thread::sleep` uses
-/// a high-resolution timer.
+/// on Windows for a 2 ms wait), which held a full queue that long after the reader took a frame; [`crate::precise::sleep`]
+/// ends on time (on macOS, where timers are coalesced, too).
 fn wait_cmd(cmd: &Receiver<Cmd>, wait: Duration) -> Result<Cmd, RecvTimeoutError> {
     let map = |e: TryRecvError| match e {
         TryRecvError::Empty => RecvTimeoutError::Timeout,
@@ -142,7 +142,7 @@ fn wait_cmd(cmd: &Receiver<Cmd>, wait: Duration) -> Result<Cmd, RecvTimeoutError
     };
     match cmd.try_recv() {
         Err(TryRecvError::Empty) => {
-            std::thread::sleep(wait);
+            crate::precise::sleep(wait);
             cmd.try_recv().map_err(map)
         }
         r => r.map_err(map),
