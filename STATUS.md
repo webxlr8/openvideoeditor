@@ -63,7 +63,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **524 done**, **159 open**.
+Tasks across all changes: **525 done**, **158 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -83,7 +83,7 @@ Tasks across all changes: **524 done**, **159 open**.
 | 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 20 | 5 |
 | 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 21 | 2 |
 | 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 20 | 1 |
-| 🟡 | Model runtime | `add-model-runtime` | 17 | 6 |
+| 🟡 | Model runtime | `add-model-runtime` | 18 | 5 |
 | ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
 | 🟡 | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 19 | 12 |
 | 🟡 | Project document | `add-project-document` | 18 | 8 |
@@ -224,7 +224,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 1.2b (macOS) Run both models under the dynamically loaded ONNX runtime and the pure-Rust runtime on macOS and Windows; verify and record in design.md Results: loads yes/no, parity, real-time factor, …
 - [ ] 1.3 Record the decision (D4) with the numbers; verify the owner signs off in the change notes. Recommendation recorded in design.md R4 (dynamically loaded runtime); waiting for the owner's sign-off.
 - [ ] 5.1b (macOS) Clean-profile run in the built app on macOS and Windows: install a small and a large model with consent, run inference, remove both; verify the flows work and record download and load …
-- [ ] 5.2a (Windows) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both machines; verify the editor grows ≤ 50 MB during use and the worker has exited …
 - [ ] 5.2b (macOS) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both machines; verify the editor grows ≤ 50 MB during use and the worker has exited after …
 - [ ] 5.3b (macOS) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
 

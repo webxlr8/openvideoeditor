@@ -387,6 +387,35 @@ Follow-up (2026-12-04, batch B9a part 2):
   a test process, loading it adds 22.6 MB resident (freed when dropped; the parse peak and the allocator's retained
   pages come on top). Tokenizing in the model worker (an add-semantic-media-search change) is the next step for
   5.2a.
+- Visual search text is tokenized in the model worker. Each text query and each indexing task built a
+  `SiglipEncoder` in the editor, which loaded the SigLIP 2 tokenizer (+22.6 MB resident). The worker now serves
+  `siglip-tokenizer:<path>` as a model (`ove_models::worker::serve_with` takes models known by name), and the app
+  and the tools use `SiglipEncoder::in_worker`. Test `the_worker_tokenizes_like_this_process` (`ove-cli/tests/
+  media_search_model.rs`, ignored, needs the tokenizer file): identical ids for five texts (ASCII, accents, CJK, an
+  emoji, empty, over-long), and a missing tokenizer file fails the job with its path. The worker holds 35 MB more
+  with SigLIP loaded (1,493.9 against 1,458.7 MB) and still exits after 120 s.
+- CI evidence (the coordinator's report): the app e2e "models" flow on GitHub's windows-2025 runner (debug build, no
+  hardware GPU) failed with the editor at 192.9 MB before and 675.2 MB right after Find speakers (+482.3 MB), 353.9
+  after indexing and 132.9 after idle, on `dev` b5767bc. Reproduced here with `OVE_GPU_SOFTWARE=1` (new: only the
+  software adapter, WARP, so the viewer runs on WARP and the compositor on the CPU, as on the runner) and a debug
+  build: before 135.2, after Find speakers 401.8 (+266.6), after indexing 94.9, after idle 103.7. The app log shows
+  the cause: the preview had parked after the import and woke for the Find speakers revision (parked again 36 s
+  later); a woken preview of the 4K clip on the CPU compositor in a debug build holds the extra memory. Release
+  builds with `OVE_BACKEND=cpu`, with `OVE_HWACCEL=off` as well, or on WARP did not reproduce it (+38 to +46 MB).
+
+  | Run (models flow) | Before | Peak | After idle | Result |
+  | --- | --- | --- | --- | --- |
+  | CI runner, debug, no GPU, `dev` b5767bc | 192.9 | 675.2 (+482.3) | 132.9 | failed |
+  | This PC, debug, WARP, `dev` b5767bc | 135.2 | 401.8 (+266.6) | 103.7 | failed |
+  | This PC, debug, WARP, this change | 108.6 | 108.6 (+0.0) | 80.9 | passed |
+  | This PC, release, WARP, `dev` b5767bc | 152.6 | 190.7 (+38.1) | 158.7 | passed |
+  | This PC, release, WARP, this change | 90.4 | 90.5 (+0.1) | 84.8 | passed |
+  | This PC, release, GPU, this change (5.2a) | 150.6 | 153.7 (+3.1) | 148.1 | passed |
+
+  5.2a final (release, GPU, this PC): the editor grows 3.1 MB during use (limit 50) and is 2.5 MB under its start
+  after 150 s idle; the worker held 1,493.9 MB with SigLIP 2 and exited 119.9 s after the last search. In the same
+  run: "vad memory" passed (Find speakers and dead air add nothing; the preview stays parked), "playback memory"
+  passed (+9.8 MB over 55 s).
 - The idle park and the resume after it are unchanged (e2e "idle park resume", final release build; its import
   helper now works on release builds): 0 frames dropped in the first second and 0 from 1 s to 7 s in all three
   rounds (181 to 182 presented); first frame 62 to 78 ms after the request, playing 115 to 133 ms after it

@@ -116,7 +116,7 @@
       with the model load, then 0.1 s); both removed and reported missing; design.md R9.
 - [ ] 5.1b (macOS) Clean-profile run in the built app on macOS and Windows: install a small and a large model with consent, run
       inference, remove both; verify the flows work and record download and load times in Results.
-- [ ] 5.2a (Windows) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both
+- [x] 5.2a (Windows) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both
       machines; verify the editor grows ≤ 50 MB during use and the worker has exited after idle.
       Open (2026-12-03, Windows): the worker held 1.45 GB with the large model and exited 120.7 s after use, but the
       editor grew 283 MB during use (302 to 585 MB) and kept 212 MB after idle;
@@ -132,6 +132,10 @@
       (+57.5 MB) during the two searches, +24.2 MB after 150 s idle; worker exited after 121.7 s. Still open: the
       search builds the SigLIP 2 tokenizer in the editor for each query (+22.6 MB resident measured alone); it should
       tokenize in the model worker.
+      Done (2026-12-04, B9a part 2, release build, design.md R10): text is tokenized in the worker; editor 150.6 MB
+      before, peak 153.7 MB during use (+3.1 MB, limit 50), 148.1 MB after 150 s idle; the worker held 1,493.9 MB
+      with SigLIP 2 and exited 119.9 s after the last search. Like CI (debug build, software GPU only,
+      `OVE_GPU_SOFTWARE=1`): +0.0 MB, against +266.6 MB for `dev` b5767bc here and +482.3 MB on the CI runner.
 - [ ] 5.2b (macOS) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both
       machines; verify the editor grows ≤ 50 MB during use and the worker has exited after idle.
 - [x] 5.3a (Windows) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
