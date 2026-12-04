@@ -125,16 +125,18 @@ struct Info {
 const PI: f32 = 3.1415927;
 const TAU: f32 = 6.2831855;
 
-// Rust rounds every product; GPU compilers fuse `a * b + c` into one multiply-add with a single rounding. Where a
-// pixel sits on a tie (a cell or stripe edge, a rounding step, a near-cancelling rotation) that one-ulp difference
-// flips the result. `rd(a * b) + c` rounds the product first: adding a uniform zero cannot be folded away, and a
-// fused `a * b + 0` is the rounded product.
+// Rust rounds every operation as written; GPU compilers fuse `a * b + c` into one multiply-add with a single
+// rounding, and Metal compiles with fast maths, which also reorders sums and products. Where a pixel sits on a tie
+// (a cell or stripe edge, a rounding step, a near-cancelling rotation) that one-ulp difference flips the result.
+// `rd(a * b) + c` rounds the product first. The value passes through an integer OR with the bits of a uniform zero:
+// no compiler can fold or reorder floating-point maths across it (an addition of the zero could be reordered under
+// fast maths), and it keeps the value's bits, also of -0, as Rust does.
 fn rd(x: f32) -> f32 {
-    return x + info.zero;
+    return bitcast<f32>(bitcast<u32>(x) | bitcast<u32>(info.zero));
 }
 
 fn rd3(x: vec3<f32>) -> vec3<f32> {
-    return x + vec3<f32>(info.zero);
+    return bitcast<vec3<f32>>(bitcast<vec3<u32>>(x) | vec3<u32>(bitcast<u32>(info.zero)));
 }
 
 
@@ -284,8 +286,8 @@ fn sample(u: f32, v: f32) -> vec3<f32> {
 fn samplex(u: f32, v: f32) -> vec3<f32> {
     let w = info.w;
     let h = info.h;
-    let x = clamp(rd(u * w) - 0.5, 0.0, w - 1.0);
-    let y = clamp(rd(v * h) - 0.5, 0.0, h - 1.0);
+    let x = clamp(rd(rd(u) * w) - 0.5, 0.0, w - 1.0);
+    let y = clamp(rd(rd(v) * h) - 0.5, 0.0, h - 1.0);
     let x0 = u32(x);
     let y0 = u32(y);
     let x1 = min(x0 + 1u, u32(w) - 1u);
@@ -357,16 +359,17 @@ fn luma(c: vec3<f32>) -> f32 {
     return rd(rd(0.2126 * c.r) + rd(0.7152 * c.g)) + rd(0.0722 * c.b);
 }
 
-/// `rot` with the sine and cosine given.
-fn rot_sc(x: f32, y: f32, s: f32, c: f32) -> vec2<f32> {
+/// `rot` with the sine and cosine given. The inputs are rounded first, so their own products are not merged with
+/// the rotation's.
+fn rot_sc(x0: f32, y0: f32, s: f32, c: f32) -> vec2<f32> {
+    let x = rd(x0);
+    let y = rd(y0);
     return vec2<f32>(rd(x * c) - rd(y * s), rd(x * s) + rd(y * c));
 }
 
 fn rot(x: f32, y: f32, deg: f32) -> vec2<f32> {
     let sc = psincos(deg * 0.017453292); // f32::to_radians
-    let s = sc.x;
-    let c = sc.y;
-    return vec2<f32>(rd(x * c) - rd(y * s), rd(x * s) + rd(y * c));
+    return rot_sc(x, y, sc.x, sc.y);
 }
 
 /// Aspect-corrected offset from a centre point (`Ctx::rel`).

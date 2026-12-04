@@ -12,16 +12,22 @@ fn pool(x: f32) -> f32 {
     return rd(cdiv(rround(x * 6.0), 6.0) * 0.6) + rd(x * 0.4);
 }
 
+// sqrt((i + 0.5) / 8) for the eight taps, as Rust's correctly rounded f32 square root gives them (a GPU's sqrt
+// may be off by an ulp, and the pools below are a hard step).
+const TAP_RADIUS_INIT = array<f32, 8>(0.25, 0.433012694, 0.559017003, 0.661437809, 0.75, 0.82915622, 0.901387811, 0.968245864);
+
 fn effect(u: f32, v: f32) -> vec3<f32> {
     let r = p_brushSize() * 2.0;
     var acc = vec3<f32>(0.0);
     let n = 8u;
-    let j = noise2(cdiv(u * info.w, 7.0), cdiv(v * info.h, 7.0), 11u) * TAU;
+    var taps = TAP_RADIUS_INIT; // a function variable: indexed at run time
+    let j = rd(noise2(cdiv(rd(u * info.w), 7.0), cdiv(rd(v * info.h), 7.0), 11u) * TAU);
     for (var i = 0u; i < n; i = i + 1u) {
         let a = j + rd(f32(i) * 2.399963);
-        let rr = r * sqrt(cdiv(f32(i) + 0.5, f32(n)));
+        let rr = rd(r * taps[i]);
         let sc = psincos(a);
-        acc = acc + samplex(u + cdiv(sc.y * rr, info.w), v + cdiv(sc.x * rr, info.h));
+        // The sum rounded in order, as on the CPU: fast maths would otherwise reorder it.
+        acc = rd3(acc + samplex(u + cdiv(rd(sc.y * rr), info.w), v + cdiv(rd(sc.x * rr), info.h)));
     }
     let m = acc * (1.0 / f32(n));
     let wash = vec3<f32>(pool(m.x), pool(m.y), pool(m.z));
