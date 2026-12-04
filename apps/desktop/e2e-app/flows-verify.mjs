@@ -2085,6 +2085,11 @@ export const VERIFY_FLOWS = [
     name: "viewer layering: the picture in the viewer and a menu over it, captured from the screen with the window in front",
     async run(ctx) {
       const { app } = ctx;
+      // A measurement on the real screen of a desktop: run alone with OVE_VIEWER_LAYERING set, once per candidate.
+      if (!WINDOWS || !process.env.OVE_VIEWER_LAYERING) {
+        ctx.log("    skipped: set OVE_VIEWER_LAYERING=below|above|stream to measure a layering candidate");
+        return;
+      }
       await newProject(app, `Layering ${Date.now() % 100000}`);
       await importWithButton(ctx, [ctx.media.video]);
       await app.invoke("transport", { command: { kind: "seekFrame", frame: 45 } });

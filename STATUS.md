@@ -63,7 +63,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **523 done**, **159 open**.
+Tasks across all changes: **524 done**, **158 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -95,7 +95,7 @@ Tasks across all changes: **523 done**, **159 open**.
 | 🟡 | Timelines nesting and multicam | `add-timelines-nesting-and-multicam` | 15 | 1 |
 | 🟡 | Transcript editing | `add-transcript-editing` | 21 | 5 |
 | 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 17 | 6 |
-| 🟡 | Workspace modes and background access | `add-workspace-modes-and-background-access` | 22 | 10 |
+| 🟡 | Workspace modes and background access | `add-workspace-modes-and-background-access` | 23 | 9 |
 | 🟡 | Extend AI generation actions | `extend-ai-generation-actions` | 18 | 3 |
 | 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 21 | 6 |
 | 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 15 | 5 |
@@ -315,7 +315,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 8.1b (macOS) In the built app on macOS and Windows: close the window in background mode, have an MCP agent open a project and edit it, see the tray entry, pause access, then reopen the window; verify …
 - [ ] 8.2b (macOS) In the built app on macOS and Windows: play 4K media in the full-screen viewer at 1× and 1.5×; verify frame drops and record them in design.md Results.
 - [ ] 8.3b (macOS) Measure idle RAM with no window in background mode on both reference machines; verify ≤ 120 MB and record it.
-- [ ] 8.4a (Windows) First run on clean profiles on both OSes, timed from start to first export; record the time in Results.
 - [ ] 8.4b (macOS) First run on clean profiles on both OSes, timed from start to first export; record the time in Results.
 
 #### Extend AI generation actions (`extend-ai-generation-actions`)

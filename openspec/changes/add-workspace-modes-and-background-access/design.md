@@ -267,3 +267,29 @@ WebView2 driver switches stay), in a separate target folder that was deleted aft
 - 8.4 (not ticked): first run to first export took 18.5 s in the debug build (launch, the welcome's screens, a new
   project, one clip, the default export). Windows keeps the onboarding state in the person's profile, so the welcome
   was reopened from Help: this was not a clean profile, which the task asks for.
+
+### First run on a clean profile (task 8.4a, Windows), 2026-12-04 (batch B9c)
+
+What makes the profile clean:
+- The app's own configuration folder now follows `OVE_CONFIG_DIR` like `preferences.json` already did: the welcome's
+  state, the assistant's settings, the window state and the compositing choice (`preferences::config_dir`). Before,
+  Windows kept them in the person's `%APPDATA%` folder, which is why the earlier run had to reopen the welcome from
+  Help.
+- The e2e runner starts each run with a new `OVE_CONFIG_DIR` and a new library under a fresh temporary folder, and the
+  flow is the run's first launch.
+- Web storage: msedgedriver starts the app's WebView2 with a new temporary profile for each session (the WebView2
+  process was seen with `--user-data-dir=...\Temp\scoped_dir…\EBWebView`), so the page starts with nothing stored.
+- The owner's profile was not used for any of this; only the app's log folder is shared with other runs.
+
+App e2e flow "clean first run" (flows-workspace.mjs), timed from the launch to the finished export:
+
+| Build | Welcome shown | Welcome done | Project | Clip imported | Export dialog | Export finished |
+| --- | --- | --- | --- | --- | --- | --- |
+| Release | 1.07 s | 1.25 s | 1.78 s | 1.82 s | 1.92 s | **4.1 s** |
+| Debug | 1.15 s | 1.39 s | 2.01 s | 2.27 s | 2.41 s | **6.9 s** |
+
+The welcome (three screens) appeared on its own at the first launch. The project is named, one clip (`h264_longgop.mp4`,
+4 s) is imported and exported with the first preset ("YouTube 1080p" in the release build, the dialog's default in the
+debug build). The release build shows the system's file dialogs, so there the import and the export go to the
+commands those dialogs' answers go to; the debug build answers its dialogs from the test folder. A person reading
+the screens and choosing a file takes longer; these times are the app's part.
