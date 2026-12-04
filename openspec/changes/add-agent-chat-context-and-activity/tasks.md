@@ -44,6 +44,9 @@
       26.7 ms. Release build: 1,000 applies in 18.1 s, frame interval p50 39.9 ms, p95 40.1 ms, max 93.5 ms, no long
       task: the steady 40 ms points to the page's frames being throttled (window not in front) rather than to work
       per frame, so this is not a valid measurement yet.
+      Still open (2026-12-03, batch B8c): measured with the window in front, maximised and topmost (flow "activity
+      flood in front"; idle frames 13.3 ms at 74 Hz). Release: 1,000 applies in 14.2 s, p50 13.3 ms, p95 26.7 ms,
+      124 of 968 frames over 16.7 ms, no long task. Valid now, and over budget; design.md Results.
 
 ## 5. History by actor
 
@@ -52,7 +55,15 @@
 
 ## 6. Integration checks
 
-- [ ] 6.1 On built apps on macOS and Windows:
+- [x] 6.1a (Windows) On built apps on macOS and Windows:
+      - mention an item and have the assistant edit it;
+      - run Claude Code over MCP while the person watches the outlines and badge;
+      - undo Claude Code's changes from History.
+      Record the results.
+      Done (2026-12-03, release build, installed Claude Code 2.1.332): app e2e flow "chat with installed claude: mention
+      ..."; mention edit, outlines and badge during a Claude Code MCP session, its changes undone from History while the
+      chat's edit stayed; design.md Results.
+- [ ] 6.1b (macOS) On built apps on macOS and Windows:
       - mention an item and have the assistant edit it;
       - run Claude Code over MCP while the person watches the outlines and badge;
       - undo Claude Code's changes from History.

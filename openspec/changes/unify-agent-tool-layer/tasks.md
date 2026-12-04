@@ -93,7 +93,14 @@
 
 ## 8. Integration checks
 
-- [ ] 8.1 On built apps on macOS and Windows:
+- [x] 8.1a (Windows) On built apps on macOS and Windows:
+      - Claude Code connects through `ove mcp --project`, makes 20 edits without printing again, and undoes its own
+        changes, while the person's edits remain.
+      - Record the results.
+      Done (2026-12-03, release build): app e2e flow "claude code"; Claude Code 2.1.332 called print_timeline once,
+      apply_timeline 20 times and undo_my_changes once; all 20 edits undone, the person's 27 edits kept; design.md
+      Results.
+- [ ] 8.1b (macOS) On built apps on macOS and Windows:
       - Claude Code connects through `ove mcp --project`, makes 20 edits without printing again, and undoes its own
         changes, while the person's edits remain.
       - Record the results.

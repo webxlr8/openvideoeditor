@@ -61,6 +61,14 @@
 
 ## 6. Integration checks
 
-- [ ] 6.1 Built app on macOS and Windows: select by click, move, rotate, crop and tilt a title with handles, turn on
-      guides, play full screen at 1.25×, import and play a Lottie file, export; verify one revision per gesture, no
-      guides in the export, and record drag latency in design.md Results.
+- [x] 6.1a (Windows) Built app on macOS and Windows: select by click, move, rotate and tilt a title with handles, crop (video,
+      image, code, Lottie; text and captions have none) a clip with its handles, turn on guides, play full screen at
+      1.25×, import and play a Lottie file, export; verify one revision per gesture, no guides in the export, and
+      record drag latency in design.md Results.
+      Done (2026-12-03, debug and release builds): app e2e flow "viewer title"; click-select, move, rotate, tilt one
+      revision each; crop checked on the clip (titles have no crop handle by design); guides not in the export (SSIM
+      1.000); full screen at 1.25x and a Lottie play; drag preview to frame median 75 ms (release); design.md Results.
+- [ ] 6.1b (macOS) Built app on macOS and Windows: select by click, move, rotate and tilt a title with handles, crop (video,
+      image, code, Lottie; text and captions have none) a clip with its handles, turn on guides, play full screen at
+      1.25×, import and play a Lottie file, export; verify one revision per gesture, no guides in the export, and
+      record drag latency in design.md Results.

@@ -37,11 +37,12 @@
       selected words (10,000 generated cases); verify it passes on both OSes.
       Windows: `remaining_words_are_the_transcript_minus_the_selection` passes (10,000 cases, speeds 0.5–2×, reverse,
       all pause settings). Open until the macOS CI run passes.
-- [ ] 2.4 Audio test with the synthetic speech fixture: remove a known word, export, transcribe again; verify the word
+- [x] 2.4 Audio test with the synthetic speech fixture: remove a known word, export, transcribe again; verify the word
       is gone, its neighbours remain, and the seam peak meets the scenario limit.
-      Open (2026-12-03): the test exists (`crates/ove-tools/tests/transcript_audio.rs`, ignored) and fails on Windows:
-      the word goes but the start of the next word goes with it, because the recogniser's word times lag the speech
-      by 0.2–0.5 s (design.md R7).
+      Done (2026-12-03, Windows): the test (`crates/ove-tools/tests/transcript_audio.rs`, ignored, `OVE_WHISPER_MODEL`)
+      first failed because the recogniser's word times lag the speech by 0.2–0.5 s (design.md R7). Word times are now
+      moved onto the voice per recognition window (design.md D11, `ove_transcribe::align`); the test passes with the
+      base model (seam peak −64.8 dBFS) and the tiny model (−57.4 dBFS) against a room-noise peak of −55.2 dBFS.
 - [x] 2.5 Refusals: unknown or off-timeline word ids, locked tracks; verify each returns a named error and no revision.
       Done: `refusals_name_the_cause_and_change_nothing` (`transcript.wordMissing` naming the ids, `ripple.blocked`
       naming the item, `request.invalid`); a refusal returns before any op; the MCP test in 5.2 checks the history.

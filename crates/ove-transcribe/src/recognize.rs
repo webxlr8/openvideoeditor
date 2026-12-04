@@ -319,7 +319,10 @@ fn transcribe_windows(
         let n = expected_windows.max(index) as i32;
         let p = progress.clone();
         let report = move |pct: i32| (*p.borrow_mut())((k as i32 * 100 + pct.clamp(0, 100)) / n);
-        let (words, lang_id) = recognise_window(&ctx, &w.samples, language.as_deref(), opts, report, &cancel)?;
+        let (mut words, lang_id) = recognise_window(&ctx, &w.samples, language.as_deref(), opts, report, &cancel)?;
+        // The recogniser's word times can lag the voice (design.md R7): move them onto it.
+        let window_us = samples_to_us(w.samples.len());
+        crate::align::align_to_voice(&mut words, &w.samples, |t| finish_word_times(t, window_us));
         // Later windows keep the language detected in the first one.
         if language.is_none() {
             detected = Some(lang_id);

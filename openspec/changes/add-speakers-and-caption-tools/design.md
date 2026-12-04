@@ -167,3 +167,44 @@ short. A labelled real interview is on the owner checklist, with the macOS speed
 The measurement cache keeps the size of every word it has drawn (layout needs only sizes), so each different word is
 rasterised once. Before that change the same 1-hour run took 13.1 s (debug), because the 600-image cache was cleared
 over and over.
+
+### Integration checks in the app (tasks 4.1a, 4.2a, 4.3), Windows 11 x64, 2026-12-03 (batch B8c)
+
+App e2e flows in `apps/desktop/e2e-app/flows-verify.mjs`, debug build of `dev` (1424f8e and later), fixtures from
+`tools/speaker-fixture/make-fixture.ps1`, model store of the e2e run (speaker model and ONNX Runtime installed through
+the app's install command).
+
+- 4.1a "speakers: a 3-file podcast …": Speakers panel → Find speakers on `file-a`, `file-b`, `file-c` in one
+  project: one revision ("identify speakers: 3 new speakers in 3 files"). Voice A (David) is S1 in all three files
+  (by overlap with the reference sentences), B is S2 and C is S3. Rename S1 to "Host" in the panel (Enter) and
+  recolour it to #00ff00 with the colour input: one revision each ("rename speaker S1 \"S1\" to \"Host\"",
+  "recolour speaker S1 to #00ff00"), both listed in the History panel. With Tint on, the clip waveforms show 8,353
+  green pixels. Three Undo presses take back the recolour, the rename and the identification, in that order.
+- 4.3 "speakers over MCP …": an `ove mcp --project` session edits the printed header line
+  (` * speakers: S1 "S1" …` to `S1 "Narrator"`) with `apply_timeline`; the receipt says "changed 1 speaker" and
+  `viaApp: true`; the Speakers panel shows "Narrator" 56 ms after the call was sent. The agent then adds
+  `textSpans={[{from: 1, to: 1, color: "#ffdd00", scale: 1.4}]}` to the first caption (a styled keyword); the item
+  in the app has the span 55 ms after the call. `export_subtitles` with word timestamps wrote a WebVTT file of 27 cues.
+- 4.2a "captions tools …", the parts without the assistant: auto-captions on `file-a` with at most 32 characters and
+  2 lines: one revision, 30 captions, the longest 31 characters. `export_subtitles_file` wrote SRT and WebVTT; full
+  FFmpeg (the subtitle readers that mpv, VLC and other common players are built on) read each back with 30 cues whose
+  text and times match the caption items to the millisecond. An SRT file imported as a new caption track: one
+  revision, two captions at 1–2.5 s and 3–4.25 s. Opening the files in a player's window was not done (shared PC).
+
+- 4.2a, the translation (release build, installed Claude Code as the chat assistant, `OVE_E2E_REAL_AGENTS=1`):
+  Captions panel → Ask the assistant → Translate the captions; the chat opens with the request and the caption track
+  as a chip, Send; after 22 s "Changed 14 items": a second caption track with 14 captions at the same times, first
+  "Este proyecto tiene un final". `export_subtitles` wrote it as SRT and FFmpeg read it back.
+- 4.2a, a common player: VLC 3.0.24 (installed on the machine) opened a black 60 s video with the exported
+  `captions.srt` and `captions.vtt` as subtitle files and burnt them in (`--sout transcode{soverlay}`). Frames
+  at each cue's middle show text for 30 of 30 cues (SRT) and 29 of 30 (WebVTT; the 0.5 s cue at 13.96 s missed);
+  in 11 of 13 gaps between cues no text shows; in the 0.7 s and 0.9 s gaps after the cues ending at 4.44 s and 8.62 s
+  VLC kept the previous caption on screen (both formats; the files end those cues at those times, as FFmpeg reads
+  them).
+- 4.2a, burnt in with libass (2026-12-04, batch B9b): the same flow now renders each exported file with FFmpeg's
+  `subtitles` filter (libass, the renderer that mpv and many other players use) on a black 54 s video at 25 fps,
+  256x144, and reads every frame back. Cue times are the same as in the run above (gaps after 4.44 s and 8.62 s
+  included). SRT and WebVTT alike: 1,350 frames; each of the 30 cues shows text at its middle frame; all 311 gap
+  frames (before the first cue, the 12 gaps between cues and after the last, more than 10 ms from a cue edge, since
+  libass keeps centisecond times) are empty. So the files end their cues correctly; VLC's held captions were VLC's
+  own. FFmpeg 9.1 full build (gyan.dev, with libass); flow "captions tools" in `apps/desktop/e2e-app/flows-verify.mjs`.

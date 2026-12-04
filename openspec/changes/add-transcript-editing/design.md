@@ -87,6 +87,17 @@ timeline is reported, not guessed.
 Enable the recognition library's Metal build on macOS and its Vulkan build on Windows, with a runtime probe and CPU
 fallback. Add an "accurate" model option (large, quantised, about 550 MB) behind the download consent rule.
 
+### D11. Word times aligned to the voice (added 2026-12-03, after R7)
+The recogniser's word start times (DTW token times) can lag the voice by 0.2–0.5 s. Each 30 s recognition window's
+words are therefore moved by one lag before the windows are merged (`ove_transcribe::align`): the window's audio
+gives 10 ms levels; a cell is voice when it is 12 dB above the window's noise floor (10th percentile of the cells);
+the words, timed as the transcript will time them (start, then the next start or the natural length), are moved by
+every lag from −600 ms to +600 ms in 10 ms steps; the lag that puts the largest share of word time on voice is used
+when it gains at least 0.15 over no lag (ties go to the smaller lag). Flat levels, all-voice levels or no words move
+nothing. Words keep order, text and length. Because the transcript itself carries the aligned times, cuts, captions,
+the timeline transcript and search all use the same times. Transcripts cached before this change keep their old
+times until they are made again.
+
 ## Risks / Trade-offs
 
 - [Concurrent GUI edits during a cut] → planner ops rebase like any other edit; property tests over random documents;
@@ -214,7 +225,7 @@ VAD 6.x in both forms, one thread, test profile (optimised dependencies).
   and context words unchecked, each with its time to play from; the checked ones go to the same preview.
 - The bands are drawn over the timeline's clip area rather than on each clip's waveform.
 
-### R7. Export and transcribe again (task 2.4, Windows 11, 2026-12-03): fails
+### R7. Export and transcribe again (task 2.4, Windows 11, 2026-12-03): failed, then fixed by D11
 
 Test `crates/ove-tools/tests/transcript_audio.rs` (`--features speech`, `--ignored`, `OVE_WHISPER_MODEL`): the
 Windows speech synthesiser says "Today this video shows how captions are made" with 350 ms breaks between words, over
@@ -228,8 +239,13 @@ pauses), the project is exported to WAV and transcribed again.
   model is later still. The cut planner keeps part of the pause by those times and snaps each edge to the quietest
   10 ms within ±40 ms, so with times 0.2–0.5 s late the end edge (3.925 s) lands inside "how".
 - With the earlier fixture (espeak-ng, words run together) the cut removed "how captions are" and left "shows".
-- 2.4 stays open. A fix needs word times that follow the audio (for example snapping each word's start to the speech
-  onset found in the levels or the voice-activity mask), which is a design change for this change's owner.
+- 2.4 stayed open then. A fix needs word times that follow the audio.
+- Fixed by D11 (2026-12-03, batch B8c). The same test passes on Windows 11 with both models: base: the window lag
+  was −260 ms, "video" 2.28–2.655, "shows" 3.22–3.595, "how" 3.76–3.985; cut 2.765–3.705 s; after the export the
+  recogniser hears "Today, this video, how captions are made."; seam peak −64.8 dBFS (room-noise peak −55.2 dBFS).
+  tiny: cut 2.695–3.775 s; "Today, this video how captions are made."; seam peak −57.4 dBFS. Unit tests:
+  `align::tests` (lagging and leading words move onto the voice; words on the voice, small offsets, flat or missing
+  levels move nothing; lengths are kept).
 
 ### R8. Transcription for the shipped command line (task 5.6, Windows 11, 2026-12-03)
 

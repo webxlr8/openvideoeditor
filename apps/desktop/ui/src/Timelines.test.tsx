@@ -5,7 +5,7 @@ import type { ProjectView_Serialize } from "./bindings";
 import { commands } from "./bridge";
 import { AngleGrid } from "./AngleGrid";
 import { EDIT_ACTIONS, keyToAction } from "./keys";
-import { INITIAL_TABS, closeTab, openTab, programAt, pruneTabs, scopeProject } from "./timelines";
+import { INITIAL_TABS, closeTab, newTimelineName, openTab, programAt, pruneTabs, scopeProject } from "./timelines";
 
 async function editor() {
   render(<App />);
@@ -45,6 +45,36 @@ describe("timeline tabs", () => {
     fireEvent.click(screen.getByLabelText(/^Close /));
     await waitFor(() => expect(screen.getAllByTestId("timeline-tab").length).toBe(1));
     expect(await rev()).toBe(r1);
+  });
+});
+
+describe("new timeline from the tab bar", () => {
+  it("a one-timeline project shows the tab bar; '+' adds Timeline 2 as one revision and opens its tab", async () => {
+    await editor();
+    const v0 = await commands.projectView();
+    expect(v0.status === "ok" && v0.data?.timelines).toBeFalsy();
+    expect(screen.getAllByTestId("timeline-tab").map((t) => t.dataset.id)).toEqual(["tl_main"]);
+    const r0 = await rev();
+    fireEvent.click(screen.getByTestId("timeline-new"));
+    await waitFor(() => expect(screen.getAllByTestId("timeline-tab").length).toBe(2));
+    expect(await rev()).toBe(r0 + 1);
+    const v1 = await commands.projectView();
+    const made = v1.status === "ok" ? v1.data?.timelines?.find((t) => t.id !== "tl_main") : undefined;
+    expect(made?.name).toBe("Timeline 2");
+    await waitFor(() => expect(tab(made!.id).getAttribute("aria-selected")).toBe("true"));
+    // The new timeline is empty: Main's clip does not show in its tab.
+    expect(screen.queryAllByTestId("clip").length).toBe(0);
+    // A second "+" picks the next free name.
+    fireEvent.click(screen.getByTestId("timeline-new"));
+    await waitFor(() => expect(screen.getAllByTestId("timeline-tab").length).toBe(3));
+    const v2 = await commands.projectView();
+    expect(v2.status === "ok" ? v2.data?.timelines?.map((t) => t.name) : []).toEqual(["Main", "Timeline 2", "Timeline 3"]);
+  });
+
+  it("names skip ones in use", () => {
+    expect(newTimelineName(null)).toBe("Timeline 2");
+    const p = { timelines: [{ id: "tl_main", name: "Main" }, { id: "b", name: "Timeline 3" }] } as unknown as ProjectView_Serialize;
+    expect(newTimelineName(p)).toBe("Timeline 4");
   });
 });
 

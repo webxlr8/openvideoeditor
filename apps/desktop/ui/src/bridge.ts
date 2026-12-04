@@ -2059,6 +2059,7 @@ function createMock(): {
       return ok(null);
     },
     projectView: () => ok(project ? clone(project) : null),
+    checkMediaFiles: () => (track("checkMediaFiles"), Promise.resolve()),
     stockSearch: (kind: string, query: string, _orientation: string | null, page: number | null) => {
       track(`stockSearch:${kind}:${query}:${page ?? 1}`);
       if (!genKeys.has("pexels")) return fail("invalid_argument", "Add a Pexels key in Settings → API keys to search stock photos and video (it is free).");

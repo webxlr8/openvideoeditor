@@ -1,6 +1,6 @@
 # Project status
 
-What is done and what is still open, on the `dev` branch. Updated 2026-12-02 (`dev` at 9251cdb).
+What is done and what is still open, on the `dev` branch. Updated 2026-12-03 (`dev` at 41d8cc9).
 
 The feature table and the list of open tasks at the end come from the OpenSpec task lists
 (`openspec/changes/*/tasks.md`): a task is ticked there when it is built and verified. Run
@@ -55,51 +55,53 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
       and have no in-place updates
 - [ ] 🔒 Licence decisions: SigLIP 2 weights (semantic search), DirectML, SVT-AV1; OpenH264 (left out for now)
 - [ ] 🔒 Owner reviews: project schema and projection format specs; real camera footage for the decode tests
+- [ ] 🔒 Owner's sign-off of the desktop-shell gate decision (task 6.3a, awaiting owner sign-off; the record is in its
+      design.md)
 - [ ] Memory budget (250 MB with a project open): a hard gate for alpha.3 and the public alpha
 
 ## Features
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **491 done**, **161 open**.
+Tasks across all changes: **505 done**, **162 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
-| 🟡 | Agent chat context and activity | `add-agent-chat-context-and-activity` | 10 | 2 |
+| 🟡 | Agent chat context and activity | `add-agent-chat-context-and-activity` | 11 | 2 |
 | 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 11 | 2 |
 | 🟡 | Agent skills and connectors | `add-agent-skills-and-connectors` | 14 | 4 |
 | 🟡 | AI generation | `add-ai-generation` | 5 | 1 |
 | 🟡 | Audio intelligence | `add-audio-intelligence` | 18 | 4 |
 | 🟡 | Audio mixing and monitoring | `add-audio-mixing-and-monitoring` | 21 | 3 |
-| 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 17 | 4 |
+| 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 20 | 4 |
 | ✅ | Captions | `add-captions` | 5 | 0 |
 | ⬜ | Color management and subject mattes | `add-color-management-and-subject-mattes` | 0 | 19 |
-| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 19 | 19 |
+| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 18 | 20 |
 | 🟡 | Distribution | `add-distribution` | 3 | 2 |
 | 🟡 | Edit planners and links | `add-edit-planners-and-links` | 23 | 2 |
 | ✅ | Effects and color | `add-effects-and-color` | 5 | 0 |
 | 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 20 | 5 |
 | 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 21 | 2 |
 | 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 20 | 1 |
-| 🟡 | Model runtime | `add-model-runtime` | 14 | 5 |
+| 🟡 | Model runtime | `add-model-runtime` | 16 | 6 |
 | ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
 | 🟡 | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 19 | 12 |
 | 🟡 | Project document | `add-project-document` | 18 | 8 |
 | 🟡 | Semantic media search | `add-semantic-media-search` | 12 | 6 |
 | 🟡 | Settings and templates | `add-settings-and-templates` | 4 | 2 |
-| 🟡 | Speakers and caption tools | `add-speakers-and-caption-tools` | 12 | 4 |
+| 🟡 | Speakers and caption tools | `add-speakers-and-caption-tools` | 15 | 3 |
 | ✅ | Text animations and fonts | `add-text-animations-and-fonts` | 3 | 0 |
 | 🟡 | Timeline projection | `add-timeline-projection` | 13 | 8 |
-| 🟡 | Timelines nesting and multicam | `add-timelines-nesting-and-multicam` | 13 | 2 |
-| 🟡 | Transcript editing | `add-transcript-editing` | 19 | 6 |
-| 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 14 | 6 |
+| 🟡 | Timelines nesting and multicam | `add-timelines-nesting-and-multicam` | 15 | 1 |
+| 🟡 | Transcript editing | `add-transcript-editing` | 20 | 5 |
+| 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 15 | 6 |
 | 🟡 | Workspace modes and background access | `add-workspace-modes-and-background-access` | 22 | 10 |
 | 🟡 | Extend AI generation actions | `extend-ai-generation-actions` | 18 | 3 |
 | 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 18 | 6 |
 | 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 14 | 5 |
 | 🟡 | Harden for alpha | `harden-for-alpha` | 30 | 2 |
-| 🟡 | Improve interchange and packaging | `improve-interchange-and-packaging` | 11 | 3 |
-| 🟡 | Unify agent tool layer | `unify-agent-tool-layer` | 20 | 3 |
+| 🟡 | Improve interchange and packaging | `improve-interchange-and-packaging` | 12 | 5 |
+| 🟡 | Unify agent tool layer | `unify-agent-tool-layer` | 21 | 3 |
 
 Many open tasks are hands-on checks in the built app "on macOS and Windows": they wait for a Mac. Changes
 marked ⬜ are planned (proposal, design and tasks written) but not started.
@@ -109,7 +111,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Agent chat context and activity (`add-agent-chat-context-and-activity`)
 
 - [ ] 4.3a Frame time under 16 ms for the 1,000-apply flood, measured in the built app on both systems (moved out of the jsdom unit test on 2026-11-28 because its wall-clock numbers depend on machine load; …
-- [ ] 6.1 On built apps on macOS and Windows: - mention an item and have the assistant edit it; - run Claude Code over MCP while the person watches the outlines and badge; - undo Claude Code's changes from …
+- [ ] 6.1b (macOS) On built apps on macOS and Windows: - mention an item and have the assistant edit it; - run Claude Code over MCP while the person watches the outlines and badge; - undo Claude Code's …
 
 #### Agent CLI and MCP (`add-agent-cli-and-mcp`)
 
@@ -121,7 +123,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 1.3 Send the skill index as a second cached system block, capped at 60 skills. Verify: - a test that the fixed prompt bytes are identical with 0 and 20 skills; - a measured cache hit rate across 10 …
 - [ ] 3.3 Draft a skill from the sample project's finished cut and run it on the same media in a new project. Verify: `ove verify` diff of the two timelines within tolerance (record in Results). Open: …
 - [ ] 5.1 On built apps on macOS and Windows, install the extension in Claude Desktop and connect Cursor through its link. Each client lists the editor's tools and makes one edit that appears in the open …
-- [ ] 5.2 On both OSes, install a catalog skill from a test catalog, export it to Claude Code, and invoke it there as a slash prompt. Record the results.
+- [ ] 5.2 On both OSes, install a catalog skill from a test catalog, export it to Claude Code, and invoke it there as a slash prompt. Record the results. Open (2026-12-03, Windows): not run in batch B8c …
 
 #### AI generation (`add-ai-generation`)
 
@@ -143,9 +145,9 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Background tasks and media derivatives (`add-background-tasks-and-media-derivatives`)
 
 - [ ] 1.3b (macOS) Add OS background priority on macOS and Windows; verify a test reads back the thread priority on both OSes.
-- [ ] 7.1 In the built app on macOS and Windows: play a 4K 10-bit clip for 60 s while indexing-like P3 tasks run; verify zero dropped frames caused by background work and record numbers in design.md …
-- [ ] 7.2 Start an export during a heavy background load on both OSes; verify the export starts within 1 s.
-- [ ] 7.3 Import 200 files, skim them, build proxies, relink the folder, and reopen the project on both OSes; verify derived data is reused, the first skim tile shows within 16 ms of a pointer move, and …
+- [ ] 7.1b (macOS) In the built app on macOS and Windows: play a 4K 10-bit clip for 60 s while indexing-like P3 tasks run; verify zero dropped frames caused by background work and record numbers in …
+- [ ] 7.2b (macOS) Start an export during a heavy background load on both OSes; verify the export starts within 1 s.
+- [ ] 7.3b (macOS) Import 200 files, skim them, build proxies, relink the folder, and reopen the project on both OSes; verify derived data is reused, the first skim tile shows within 16 ms of a pointer …
 
 #### Color management and subject mattes (`add-color-management-and-subject-mattes`)
 
@@ -189,6 +191,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 6.1a (Windows) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md …
 - [ ] 6.1b (macOS) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md Results …
 - [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
+- [ ] 6.3a (Windows) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start. Awaiting owner sign-off …
 - [ ] 6.3b (macOS) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start.
 
 #### Distribution (`add-distribution`)
@@ -222,9 +225,10 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 - [ ] 1.2 Run both models under the dynamically loaded ONNX runtime and the pure-Rust runtime on macOS and Windows; verify and record in design.md Results: loads yes/no, parity, real-time factor, peak RSS, …
 - [ ] 1.3 Record the decision (D4) with the numbers; verify the owner signs off in the change notes. Recommendation recorded in design.md R4 (dynamically loaded runtime); waiting for the owner's sign-off.
-- [ ] 5.1 Clean-profile run in the built app on macOS and Windows: install a small and a large model with consent, run inference, remove both; verify the flows work and record download and load times in …
-- [ ] 5.2 Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both machines; verify the editor grows ≤ 50 MB during use and the worker has exited after idle.
-- [ ] 5.3 Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
+- [ ] 5.1b (macOS) Clean-profile run in the built app on macOS and Windows: install a small and a large model with consent, run inference, remove both; verify the flows work and record download and load …
+- [ ] 5.2a (Windows) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both machines; verify the editor grows ≤ 50 MB during use and the worker has exited …
+- [ ] 5.2b (macOS) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both machines; verify the editor grows ≤ 50 MB during use and the worker has exited after …
+- [ ] 5.3b (macOS) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
 
 #### Preferences i18n and keymaps (`add-preferences-i18n-and-keymaps`)
 
@@ -269,9 +273,8 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Speakers and caption tools (`add-speakers-and-caption-tools`)
 
 - [ ] 1.2 Implement window embeddings over speech cells, per-file clustering and per-word labels, cached by content identity; verify DER at most 15% on the 2-speaker 10-minute fixture and record the speed …
-- [ ] 4.1 In the built app on macOS and on Windows: analyse a 3-file podcast, check speakers match across files, rename and recolour a speaker, and see the waveform tint; verify each action appears in …
-- [ ] 4.2 In the built app on both OSes: build captions with a 2-line limit, import an SRT, translate a track through the assistant, export SRT and WebVTT; verify the exported files open in a common video …
-- [ ] 4.3 An external agent over MCP renames a speaker through `timeline.tsx`, styles a keyword and exports subtitles; verify the changes appear live in the open app.
+- [ ] 4.1b (macOS) In the built app on macOS and on Windows: analyse a 3-file podcast, check speakers match across files, rename and recolour a speaker, and see the waveform tint; verify each action …
+- [ ] 4.2b (macOS) In the built app on both OSes: build captions with a 2-line limit, import an SRT, translate a track through the assistant, export SRT and WebVTT; verify the exported files open in a …
 
 #### Timeline projection (`add-timeline-projection`)
 
@@ -286,14 +289,12 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Timelines nesting and multicam (`add-timelines-nesting-and-multicam`)
 
-- [ ] 5.1 In the built app on macOS and Windows: create a second timeline, nest and flatten, a three-camera multicam edit with angle switches, fork and port, save range as media; verify each behaves as …
-- [ ] 5.2 Agent round trip: an MCP agent edits `timelines/<id>.tsx` while the user edits the main timeline for 10 minutes; verify zero lost edits and no cross-timeline changes.
+- [ ] 5.1b (macOS) In the built app on macOS and Windows: create a second timeline, nest and flatten, a three-camera multicam edit with angle switches, fork and port, save range as media; verify each …
 
 #### Transcript editing (`add-transcript-editing`)
 
 - [ ] 1.2 Enable GPU recognition builds (Metal on macOS, Vulkan on Windows) with a runtime probe and CPU fallback, and add the "accurate" model option behind download consent; verify realtime factor per …
 - [ ] 2.3 Property test: after a cut, the remaining source words in timeline order equal the transcript minus the selected words (10,000 generated cases); verify it passes on both OSes. Windows: …
-- [ ] 2.4 Audio test with the synthetic speech fixture: remove a known word, export, transcribe again; verify the word is gone, its neighbours remain, and the seam peak meets the scenario limit. Open …
 - [ ] 3.1 Implement speech masks with the chosen runtime, cached in the bundle, and the relative-level dead-air rule with minimum pause and padding; verify the silence/music-bed fixture and record …
 - [ ] 6.1 In the built app on macOS and on Windows: transcribe a 10-minute interview, cut words from the panel, remove pauses, undo and redo, export; verify the export plays with no clicks at seams and …
 - [ ] 6.3b (macOS) Performance: cut planning for 200 removals on a 1-hour interview under 1 s on both reference machines; record the numbers in design.md Results.
@@ -305,7 +306,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 5.1 Spike: build ThorVG through dotlottie-rs on macOS arm64 and Windows x64 with cargo-deny passing; verify CI builds on both and record build time and binary size in Results. (Windows x64 built, …
 - [ ] 5.2 `lottie` item type in `ove-graphics` with direct frame rendering, cache by asset, frame and size, `speed`, `loop`, `holdLast` and colour slots; verify byte-identical repeat renders and ≤ 4 ms per …
 - [ ] 5.3 Lottie import and `check` diagnostics for unsupported features and corrupt files; verify the licence-checked corpus scores SSIM ≥ 0.98 against reference PNGs and the corrupt-file refusal. …
-- [ ] 6.1 Built app on macOS and Windows: select by click, move, rotate, crop and tilt a title with handles, turn on guides, play full screen at 1.25×, import and play a Lottie file, export; verify one …
+- [ ] 6.1b (macOS) Built app on macOS and Windows: select by click, move, rotate and tilt a title with handles, crop (video, image, code, Lottie; text and captions have none) a clip with its handles, turn …
 
 #### Workspace modes and background access (`add-workspace-modes-and-background-access`)
 
@@ -350,12 +351,14 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Improve interchange and packaging (`improve-interchange-and-packaging`)
 
-- [ ] 2.3 Measure the conversion factors by round trips in DaVinci Resolve 19/20 and Final Cut Pro 11 and record them in `docs/cli/interchange.md` with a manual checklist per editor release; verify the …
-- [ ] 5.1 In the built app on macOS and Windows: export the sample project for Resolve and open it in DaVinci Resolve; on macOS also export for Final Cut Pro and open it there; verify framing, levels and …
-- [ ] 5.2 On both OSes: package a project with external media, copy it to the other OS, open it; verify no offline media and record packaging speed (MB/s) in design.md Results.
+- [ ] 2.3a (Windows) Measure the conversion factors by round trips in DaVinci Resolve 19/20 and Final Cut Pro 11 and record them in `docs/cli/interchange.md` with a manual checklist per editor release; …
+- [ ] 2.3b (macOS) Measure the conversion factors by round trips in DaVinci Resolve 19/20 and Final Cut Pro 11 and record them in `docs/cli/interchange.md` with a manual checklist per editor release; …
+- [ ] 5.1a (Windows) In the built app on macOS and Windows: export the sample project for Resolve and open it in DaVinci Resolve; on macOS also export for Final Cut Pro and open it there; verify framing, …
+- [ ] 5.1b (macOS) In the built app on macOS and Windows: export the sample project for Resolve and open it in DaVinci Resolve; on macOS also export for Final Cut Pro and open it there; verify framing, …
+- [ ] 5.2b (macOS) On both OSes: package a project with external media, copy it to the other OS, open it; verify no offline media and record packaging speed (MB/s) in design.md Results.
 
 #### Unify agent tool layer (`unify-agent-tool-layer`)
 
-- [ ] 8.1 On built apps on macOS and Windows: - Claude Code connects through `ove mcp --project`, makes 20 edits without printing again, and undoes its own changes, while the person's edits remain. - …
+- [ ] 8.1b (macOS) On built apps on macOS and Windows: - Claude Code connects through `ove mcp --project`, makes 20 edits without printing again, and undoes its own changes, while the person's edits …
 - [ ] 8.2 On both OSes, a full generation flow: agent quote, then price card, then approval, then placeholder fill, then undo. Record timings in Results.
 - [ ] 8.3 Prompt-cache check: the in-app cache hit rate across 10 turns is within 5% of the rate before this change. Record the numbers in Results.
