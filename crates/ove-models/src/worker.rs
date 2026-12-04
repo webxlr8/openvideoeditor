@@ -116,6 +116,9 @@ fn read_tensors(r: &mut impl Read, hs: &[TensorHeader]) -> Result<Vec<Tensor>> {
         .collect()
 }
 
+/// Loads a model the worker knows by name instead of by file (a tokenizer, for example); `None` for other names.
+pub type CustomModels<'a> = &'a dyn Fn(&str) -> Option<Result<Box<dyn Session>>>;
+
 /// Serves jobs from `input`, answering on `output`, until the input closes or nothing arrives for `idle`.
 /// Models are loaded by `backend` on first use and kept; `builtin:` models need no backend.
 pub fn serve(
@@ -123,6 +126,17 @@ pub fn serve(
     output: impl Write,
     idle: Duration,
     backend: Option<&dyn Backend>,
+) -> Result<()> {
+    serve_with(input, output, idle, backend, &|_| None)
+}
+
+/// [`serve`] with models that `custom` loads by name (they need no runtime).
+pub fn serve_with(
+    input: impl Read + Send + 'static,
+    output: impl Write,
+    idle: Duration,
+    backend: Option<&dyn Backend>,
+    custom: CustomModels<'_>,
 ) -> Result<()> {
     let (tx, rx) = mpsc::sync_channel::<Result<(Request, Vec<Tensor>)>>(1);
     std::thread::spawn(move || {
@@ -154,7 +168,7 @@ pub fn serve(
         };
         let result = match req {
             Request::Ping => Ok(Vec::new()),
-            Request::Run { model, .. } => run_job(&mut sessions, backend, &model, &inputs),
+            Request::Run { model, .. } => run_job(&mut sessions, backend, custom, &model, &inputs),
         };
         match result {
             Ok(outputs) => {
@@ -170,12 +184,13 @@ pub fn serve(
 fn run_job(
     sessions: &mut HashMap<String, Box<dyn Session>>,
     backend: Option<&dyn Backend>,
+    custom: CustomModels<'_>,
     model: &str,
     inputs: &[Tensor],
 ) -> Result<Vec<Tensor>> {
     if !sessions.contains_key(model) {
-        let session = match builtin(model) {
-            Some(s) => s,
+        let session = match builtin(model).map(Ok).or_else(|| custom(model)) {
+            Some(s) => s?,
             None => backend
                 .ok_or_else(|| ModelError::RuntimeMissing(WORKER_RUNTIME_MISSING.into()))?
                 .load(Path::new(model))?,

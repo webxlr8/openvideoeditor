@@ -63,7 +63,8 @@ fn the_worker_gives_the_in_process_embeddings() {
     };
     let worker = WorkerClient::new(env!("CARGO_BIN_EXE_ove"), &["model-worker"]).env("OVE_ONNXRUNTIME_LIB", &lib);
     let mut a = SiglipEncoder::new(&local, files()).unwrap();
-    let mut b = SiglipEncoder::new(&worker, files()).unwrap();
+    // As the app runs it: the text is tokenized in the worker as well.
+    let mut b = SiglipEncoder::in_worker(&worker, files());
     let pixels: Vec<Vec<f32>> = (0..10).map(picture).collect();
     let ea = a.images(&pixels).unwrap();
     let t0 = Instant::now();
@@ -83,6 +84,35 @@ fn the_worker_gives_the_in_process_embeddings() {
         "worker: 10 images in {first:?} with model load, {warm:?} warm ({:.0} ms per image)",
         warm.as_secs_f64() * 100.0
     );
+}
+
+/// add-model-runtime R10: the worker tokenizes text exactly as this process does (the editor no longer loads the
+/// tokenizer). Needs only `tokenizer.model` in `OVE_SIGLIP_DIR`; the worker needs no runtime for it.
+#[test]
+#[ignore = "needs the tokenizer file (OVE_SIGLIP_DIR)"]
+fn the_worker_tokenizes_like_this_process() {
+    let path = files().tokenizer;
+    let here = ove_vision::tokenizer::Tokenizer::from_file(&path).unwrap();
+    let worker = WorkerClient::new(env!("CARGO_BIN_EXE_ove"), &["model-worker"]).env("OVE_ONNXRUNTIME_LIB", "");
+    let name = format!("{}{}", ove_vision::model::WORKER_TOKENIZER, path.display());
+    for text in ["a boat in a harbour", "Colour bars, TEST pattern!", "Straße – café 東京 🚲", "", &"long ".repeat(40)]
+    {
+        let bytes: Vec<i64> = text.bytes().map(i64::from).collect();
+        let out = worker.run(&name, &[Tensor::i64("text", &[bytes.len()], bytes)]).unwrap();
+        let ids = match &out[0].data {
+            ove_models::infer::TensorData::I64(v) => v.clone(),
+            _ => panic!("no ids"),
+        };
+        assert_eq!(ids, here.encode_for_model(text), "{text}");
+    }
+    // A missing tokenizer file fails the job with its path.
+    let e = worker
+        .run(
+            &format!("{}{}", ove_vision::model::WORKER_TOKENIZER, path.with_file_name("none.model").display()),
+            &[Tensor::i64("text", &[1], vec![97])],
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("none.model"), "{e}");
 }
 
 /// The golden pictures and texts written from the original framework (`crates/ove-vision/tests/reference/`).

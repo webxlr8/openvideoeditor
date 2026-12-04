@@ -29,6 +29,8 @@ ove-models = { path = "../ove-models", features = ["onnx"] }
 ove-render = { path = "../ove-render", optional = true }
 ove-store = { path = "../ove-store" }
 ove-tools = { path = "../ove-tools" }
+# The model worker tokenizes visual search text (`siglip-tokenizer:`).
+ove-vision = { path = "../ove-vision" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 tempfile = "3"
 mimalloc = { version = "0.1", default-features = false }
@@ -36,7 +38,6 @@ mimalloc = { version = "0.1", default-features = false }
 [dev-dependencies]
 ove-tasks = { path = "../ove-tasks" }
 ove-transcribe = { path = "../ove-transcribe", default-features = false }
-ove-vision = { path = "../ove-vision" }
 png = "0.18"
 
 [target.'cfg(windows)'.dev-dependencies]
