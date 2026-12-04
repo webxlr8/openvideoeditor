@@ -146,7 +146,9 @@ pub fn set_viewer_rect(app: AppHandle, state: State<'_, AppState>, rect: ViewerR
             layer.apply_rect(&rect);
         }
     });
+    let shown = rect.is_shown();
     state.send_viewer(ViewerMsg::Rect(rect));
+    crate::engine::set_viewer_shown(&state.engine, shown);
     Ok(())
 }
 
