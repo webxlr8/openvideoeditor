@@ -286,6 +286,41 @@ function captionsLoop(app, items, model) {
 }
 
 /** A speech model on disk for the captions job (the e2e model cache); tiny downloads (77 MB) when none is. */
+/**
+ * Burns a subtitle file onto a black video with FFmpeg's `subtitles` filter (libass) at 25 fps and reads every frame
+ * back as grey pixels. Returns the cues whose middle frame shows no text and the gap frames (no cue at that time,
+ * more than 10 ms from any cue edge, since libass keeps centisecond times) that show text.
+ */
+function burnGaps(dir, name, cues, fps = 25, [w, h] = [256, 144]) {
+  const end = Math.ceil(Math.max(...cues.map((c) => c.end)) + 1);
+  const r = spawnSync(
+    FFMPEG,
+    ["-v", "error", "-f", "lavfi", "-i", `color=c=black:s=${w}x${h}:r=${fps}:d=${end}`, "-vf", `subtitles=${name}`, "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+    { cwd: dir, maxBuffer: 1024 * 1024 * 1024 },
+  );
+  assert.equal(r.status, 0, `${name}: ${r.stderr}`);
+  const size = w * h;
+  const frames = Math.floor(r.stdout.length / size);
+  const lit = (i) => {
+    let n = 0;
+    for (let k = i * size; k < (i + 1) * size; k++) if (r.stdout[k] > 60) n++;
+    return n;
+  };
+  const cuesWithoutText = cues
+    .map((c, n) => ({ n, frame: Math.floor(((c.start + c.end) / 2) * fps) }))
+    .filter(({ frame }) => frame >= frames || lit(frame) === 0)
+    .map(({ n }) => n);
+  const gapFramesWithText = [];
+  let gapFrames = 0;
+  for (let i = 0; i < frames; i++) {
+    const t = i / fps;
+    if (cues.some((c) => t >= c.start - 0.01 && t < c.end + 0.01)) continue;
+    gapFrames++;
+    if (lit(i) > 0) gapFramesWithText.push(Math.round(t * 1000) / 1000);
+  }
+  return { frames, cues: cues.length, gapFrames, cuesWithoutText, gapFramesWithText };
+}
+
 async function speechModel(app) {
   const models = await app.invoke("caption_models");
   return models.find((m) => m.installed && m.id === "base")?.id ?? models.find((m) => m.installed)?.id ?? "tiny";
@@ -1112,6 +1147,7 @@ export const VERIFY_FLOWS = [
 
       // Export the first caption track as SRT and WebVTT; FFmpeg's subtitle readers (used by common players) read them.
       const out = {};
+      const cueLists = {};
       for (const fmt of ["srt", "vtt"]) {
         const file = path.join(ctx.out, `captions.${fmt}`);
         const written = await app.invoke("export_subtitles_file", { format: fmt, path: file, wordTimestamps: false });
@@ -1126,6 +1162,7 @@ export const VERIFY_FLOWS = [
           return { start: a, end: z, text: l.slice(2).join(" ") };
         });
         out[fmt] = cues.length;
+        cueLists[fmt] = cues;
         // The exported track: the caption track with one caption per cue.
         const all = (await app.project()).items.filter((i) => i.kind === "caption");
         const byTrack = Object.values(Object.groupBy(all, (i) => i.trackId)).map((l) => l.sort((a, b) => a.start - b.start));
@@ -1137,6 +1174,16 @@ export const VERIFY_FLOWS = [
         }
         ctx.log(`    ${fmt}: ${cues.length} cues read back by FFmpeg with matching text and times (${written})`);
       }
+      // Burnt in by FFmpeg's subtitles filter (libass, the renderer of mpv and many other players): text in every cue,
+      // and every frame between cues empty.
+      const burns = {};
+      for (const fmt of ["srt", "vtt"]) {
+        const b = burnGaps(ctx.out, `captions.${fmt}`, cueLists[fmt]);
+        burns[fmt] = b;
+        ctx.log(`    ${fmt} burnt in with libass: ${JSON.stringify(b)}`);
+        assert.deepEqual(b.cuesWithoutText, [], `${fmt}: every cue shows text`);
+        assert.deepEqual(b.gapFramesWithText, [], `${fmt}: every gap frame is empty`);
+      }
       // An SRT file imported as its own caption track.
       const srt = path.join(ctx.work, "imported.srt");
       fs.writeFileSync(srt, "1\r\n00:00:01,000 --> 00:00:02,500\r\nImported line one\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,250\r\nImported line two\r\n\r\n");
@@ -1147,7 +1194,7 @@ export const VERIFY_FLOWS = [
       assert.equal(imported.length, 2);
       assert.deepEqual(imported.map((i) => [i.start, i.end]), [[1, 2.5], [3, 4.25]]);
 
-      ctx.measure("captionTools", { captions: caps.length, exported: out });
+      ctx.measure("captionTools", { captions: caps.length, exported: out, burns });
     },
   },
 
