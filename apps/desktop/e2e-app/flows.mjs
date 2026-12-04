@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { RATE, add, clickTrack, levelDb, musicBed, noise, readWav, resampled, speechLike, writeWav } from "./lib/audio.mjs";
 import { By, Key, sleep } from "./lib/session.mjs";
-import { WINDOWS, bundleItems, captureScreen, ffprobe, logRecords, makeSpeech, revisionFiles, ssim, which } from "./lib/support.mjs";
+import { WINDOWS, bundleItems, captureScreen, ensureModels, ffprobe, logRecords, makeSpeech, revisionFiles, ssim, which } from "./lib/support.mjs";
 
 /** axe-core for the browser (a test-only dependency, MPL-2.0). */
 const AXE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "node_modules", "axe-core", "axe.min.js");
@@ -1144,6 +1144,9 @@ export const FLOWS = [
       let view = await importWithButton(ctx, [file]);
       const before = view.rev;
       const length = Math.max(...view.items.map((i) => i.end));
+      // remove_silence finds dead air with the voice activity model, which runs on the ONNX runtime: a download
+      // the person agrees to in Settings > Storage. A fresh machine (a CI runner) does not have it yet.
+      await ensureModels(app, ["onnxruntime"]);
       const mcp = startMcp(ctx, []);
       try {
         await mcp.request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e-transcript-agent", version: "1.0" } });
@@ -1543,7 +1546,12 @@ export const FLOWS = [
         const os = osPlay(r.file);
         if (os !== null) {
           ctx.log(`    OS player: ${os}`);
-          if (c.ext === "wav" || p.video?.codec_name === "h264") assert.match(os, /: PLAYS/, `${c.preset} plays in Windows`);
+          // A sound-only file cannot play without an audio output device: Windows' player does not start. A CI
+          // runner has none (the open project's playback reports the same lack); there only the probe and the
+          // decode above check the WAV.
+          const noOutput = !p.video && !/: PLAYS/.test(os) && (await app.invoke("playback_state")).audioAvailable === false;
+          if (noOutput) ctx.log(`    OS player: not checked for ${c.preset} (no audio output device on this computer)`);
+          else if (c.ext === "wav" || p.video?.codec_name === "h264") assert.match(os, /: PLAYS/, `${c.preset} plays in Windows`);
         }
       }
       fs.writeFileSync(path.join(ctx.out, "export-speeds.json"), JSON.stringify(speeds, null, 2));
@@ -3524,20 +3532,25 @@ export const FLOWS = [
       await app.drag(ruler, 240, 0, { x: -200, y: 0 });
       ctx.log(`    scrub: a 240 px ruler drag in ${Date.now() - tScrub} ms; playhead now at frame ${(await app.invoke("playback_state")).frame}`);
 
-      // Meters: play the interview and read the loudness readout.
+      // Meters: play the interview and read the loudness readout. The meters measure the mix sent to the audio
+      // output, so a computer with no output device (a CI runner) has nothing to meter: that part is skipped there.
       await app.invoke("transport", { command: { kind: "goToStart" } });
       await app.click("play");
-      const momentary = await app.waitFor(
-        async () => {
-          const m = await app.text("meter-m");
-          return /-?\d/.test(m) ? m : null;
-        },
-        "the meters to read",
-        20000,
-        100,
-      );
-      await sleep(1500);
-      ctx.log(`    meters while playing: ${momentary}, then ${await app.text("meter-m")}, true peak ${await app.text("meter-tp")}`);
+      if ((await app.invoke("playback_state")).audioAvailable === false) {
+        ctx.log("    meters: skipped (no audio output device on this computer; the meters read the mix sent to it)");
+      } else {
+        const momentary = await app.waitFor(
+          async () => {
+            const m = await app.text("meter-m");
+            return /-?\d/.test(m) ? m : null;
+          },
+          "the meters to read",
+          20000,
+          100,
+        );
+        await sleep(1500);
+        ctx.log(`    meters while playing: ${momentary}, then ${await app.text("meter-m")}, true peak ${await app.text("meter-tp")}`);
+      }
       await app.invoke("transport", { command: { kind: "pause" } });
 
       // Ducking: the music bed on the Audio track goes down under the interview on Main.
@@ -3616,8 +3629,16 @@ export const FLOWS = [
       await app.invoke("set_gpu_compositing", { enabled: true });
       const status = await app.waitFor(async () => {
         const s = await app.invoke("compositing_status");
-        return s.backend === "gpu" ? s : null;
+        // The app composites on the CPU when the computer has no GPU or only a software one (a CI runner's WARP):
+        // there is no GPU compositor to check.
+        const noGpu = s.backend === "cpu" && /only a software GPU|no GPU/.test(s.reason);
+        return s.backend === "gpu" || noGpu ? s : null;
       }, "the GPU compositor to pass its self-test", 60000);
+      if (status.backend !== "gpu") {
+        ctx.log(`    skipped: ${status.reason}`);
+        if (!was.gpuEnabled) await app.invoke("set_gpu_compositing", { enabled: false });
+        return;
+      }
       ctx.log(`    compositor: ${status.backend} (${status.adapter ?? "?"}): ${status.reason}`);
       try {
         let view = await importWithButton(ctx, [base, left, right, plate]);
@@ -3650,7 +3671,8 @@ export const FLOWS = [
         await app.waitFor(async () => ((await detail(app, k.id)).effects ?? []).some((e) => e.type === "chroma-key"), "the chroma key on the plate");
         await clickClip(app, k.id, 0.1);
         await app.click("insp-tab-effects");
-        const revBefore = (await app.project()).rev;
+        // History entries, not `rev` (a time stamp).
+        const revBefore = (await app.invoke("project_history")).length;
         await app.click("fx-key-sample");
         const sampler = await app.find("key-sampler");
         const sr = await app.rect(sampler);

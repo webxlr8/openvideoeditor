@@ -13,7 +13,7 @@ import readline from "node:readline";
 
 import { FLOWS } from "./flows.mjs";
 import { Key, sleep } from "./lib/session.mjs";
-import { WINDOWS, appPids, makeSpeech, ssim, which } from "./lib/support.mjs";
+import { WINDOWS, appPids, ensureModels, makeSpeech, ssim, which } from "./lib/support.mjs";
 
 const CACHE = process.env.OVE_E2E_CACHE ?? path.join(os.tmpdir(), "ove-e2e-cache");
 const FFMPEG = process.env.OVE_FIXTURE_FFMPEG ?? "ffmpeg";
@@ -359,16 +359,6 @@ function speakerFixtures() {
     wav: path.join(dir, `${n}.wav`),
     ref: JSON.parse(fs.readFileSync(path.join(dir, `${n}.json`), "utf8").replace(/^﻿/, "")),
   }));
-}
-
-/** Installs local models through the app (the person's consent is the Install press this stands for). */
-async function ensureModels(app, ids, timeout = 30 * 60 * 1000) {
-  for (const id of ids) {
-    const m = (await app.invoke("local_models")).models.find((x) => x.id === id);
-    if (m?.installed) continue;
-    await app.invoke("install_local_model", { id });
-    await app.waitFor(async () => (await app.invoke("local_models")).models.find((x) => x.id === id)?.installed, `${id} installed`, timeout, 1000);
-  }
 }
 
 /** Opens Settings > Storage on Home. */

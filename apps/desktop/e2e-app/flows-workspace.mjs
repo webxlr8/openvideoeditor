@@ -8,7 +8,7 @@ import path from "node:path";
 import readline from "node:readline";
 
 import { Key, sleep } from "./lib/session.mjs";
-import { appRunning, captureScreen, closeAppWindow } from "./lib/support.mjs";
+import { appRunning, captureScreen, closeAppWindow, edgeEnergy, pngSize } from "./lib/support.mjs";
 
 /** One request over the app's control link (`<library>/.ove-control.json`), as `ove` sends it. */
 function control(ctx, method, params = {}) {
@@ -242,12 +242,19 @@ export const WORKSPACE_FLOWS = [
       };
       const blurred = await save(true);
       const sharp = await save(false);
-      const [b, s] = [fs.statSync(blurred).size, fs.statSync(sharp).size];
-      ctx.log(`    screenshot PNG: blurred ${b} bytes, sharp ${s} bytes`);
       fs.copyFileSync(blurred, path.join(ctx.out, "feedback-blurred.png"));
       fs.copyFileSync(sharp, path.join(ctx.out, "feedback-sharp.png"));
-      // A blurred frame compresses better: the default really blurs the picture.
-      assert.ok(b < s, "the default screenshot has the video frame blurred");
+      // The video frame's region in the screenshot (window pixels; the screenshot may be scaled from CSS pixels).
+      const [vx, vy, vw, vh, cssWidth] = await app.driver.executeScript(
+        `const r = (document.querySelector('[data-testid="viewer-rect"]') ?? document.querySelector('[data-testid="viewer-area"]')).getBoundingClientRect();
+         return [r.x, r.y, r.width, r.height, window.innerWidth];`,
+      );
+      const k = pngSize(sharp)[0] / cssWidth;
+      const region = [vx * k, vy * k, vw * k, vh * k];
+      const [b, s] = [edgeEnergy(blurred, region), edgeEnergy(sharp, region)];
+      ctx.log(`    viewer detail (mean edge map): blurred ${b.toFixed(2)}, sharp ${s.toFixed(2)}`);
+      // The default really blurs the picture: fewer edges in the viewer than in the sharp screenshot.
+      assert.ok(b < s, `the default screenshot has the video frame blurred (detail ${b} against ${s})`);
     },
   },
   {

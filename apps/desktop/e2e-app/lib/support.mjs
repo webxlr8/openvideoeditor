@@ -255,6 +255,22 @@ export function badLogRecords(records) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Local models
+
+/**
+ * Installs local models through the app (the person's consent is the Install press this stands for). A fresh
+ * machine, such as a CI runner, has none: the runtime and models are downloads the person agrees to.
+ */
+export async function ensureModels(app, ids, timeout = 30 * 60 * 1000) {
+  for (const id of ids) {
+    const m = (await app.invoke("local_models")).models.find((x) => x.id === id);
+    if (m?.installed) continue;
+    await app.invoke("install_local_model", { id });
+    await app.waitFor(async () => (await app.invoke("local_models")).models.find((x) => x.id === id)?.installed, `${id} installed`, timeout, 1000);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Project bundles
 
 export function readJson(file) {
@@ -279,6 +295,28 @@ export function bundleItems(bundle) {
  * a full FFmpeg CLI (`OVE_FIXTURE_FFMPEG`, else `ffmpeg` on PATH; the app's LGPL build has no filters for it).
  * Throws when no such CLI is available: a skipped comparison must not pass.
  */
+/**
+ * Detail in a region of a PNG: the mean of FFmpeg's edge map (0..255) over the crop `[x, y, w, h]` in pixels. A
+ * blurred picture has fewer edges than the sharp one. (A file's size is no measure: a blurred gradient can compress
+ * worse than flat colour bars.)
+ */
+export function edgeEnergy(png, [x, y, w, h]) {
+  const bin = process.env.OVE_FIXTURE_FFMPEG || which("ffmpeg");
+  if (!bin) throw new Error("edge energy needs a full ffmpeg CLI: set OVE_FIXTURE_FFMPEG");
+  const crop = `crop=${Math.round(w)}:${Math.round(h)}:${Math.round(x)}:${Math.round(y)}`;
+  const graph = `${crop},format=gray,edgedetect=mode=wires:low=0.05:high=0.15,signalstats,metadata=print:key=lavfi.signalstats.YAVG`;
+  const r = spawnSync(bin, ["-hide_banner", "-nostats", "-i", png, "-vf", graph, "-f", "null", "-"], { encoding: "utf8" });
+  const m = /lavfi\.signalstats\.YAVG=([0-9.]+)/.exec(r.stderr ?? "");
+  if (r.status !== 0 || !m) throw new Error(`ffmpeg edge energy failed (${r.status}): ${(r.stderr ?? "").slice(-600)}`);
+  return Number(m[1]);
+}
+
+/** Width and height of a PNG, from its header. */
+export function pngSize(png) {
+  const b = fs.readFileSync(png);
+  return [b.readUInt32BE(16), b.readUInt32BE(20)];
+}
+
 export function ssim(a, b, from, to) {
   const bin = process.env.OVE_FIXTURE_FFMPEG || which("ffmpeg");
   if (!bin) throw new Error("SSIM needs a full ffmpeg CLI: set OVE_FIXTURE_FFMPEG");
