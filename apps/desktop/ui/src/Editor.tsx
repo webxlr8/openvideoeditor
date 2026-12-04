@@ -57,7 +57,18 @@ import { AgentAccessToggle } from "./workspace/AgentAccess";
 import { AspectPrompt, markAspectChosen } from "./workspace/Aspect";
 import { TimelineTabs } from "./TimelineTabs";
 import { AngleGrid } from "./AngleGrid";
-import { INITIAL_TABS, MAIN_TIMELINE, closeTab, openTab, programAt, pruneTabs, scopeProject, type TabState } from "./timelines";
+import {
+  INITIAL_TABS,
+  MAIN_TIMELINE,
+  addedTimeline,
+  closeTab,
+  newTimelineName,
+  openTab,
+  programAt,
+  pruneTabs,
+  scopeProject,
+  type TabState,
+} from "./timelines";
 
 export const RAIL: { id: string; label: string; icon: IconName }[] = [
   { id: "media", label: "Media", icon: "media" },
@@ -162,6 +173,36 @@ export function Editor({
     setTabs(next);
     if (next.active !== liveTabs.active) setZoom(next.zoom[next.active] ?? null);
   };
+  /** The tab bar's "+": an empty timeline (one revision), opened in its own tab. */
+  const newTimeline = () => {
+    const before = project;
+    const made = commands.timelineNew(newTimelineName(project), null);
+    onEdit(made);
+    // onEdit reports a failure; this only opens the tab of a timeline that was made.
+    made.then(
+      (r) => {
+        const id = r.status === "ok" ? addedTimeline(before, r.data) : undefined;
+        if (!id) return;
+        setTabs((t) => openTab({ ...t, zoom: { ...t.zoom, [t.active]: zoom } }, id));
+        setZoom(null);
+      },
+      () => {},
+    );
+  };
+  // Media files moved or deleted while the person was in another app show offline when they come back: the page's
+  // focus and visibility events start the same background check as the window's focus event (which Windows does not
+  // always send when the web view takes the focus).
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === "visible") commands.checkMediaFiles().catch(() => {});
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
   const [fitPps, setFitPps] = useState(50);
   const [snap, setSnap] = useState(true);
   const [tool, setTool] = useState<Tool>("select");
@@ -639,14 +680,8 @@ export function Editor({
         />
         {panes.timelineOpen ? (
           <ErrorBoundary region="The timeline" className="timeline">
-            {project?.timelines && (
-              <TimelineTabs
-                project={project}
-                tabs={liveTabs}
-                onActivate={showTab}
-                onClose={hideTab}
-                onNew={() => onEdit(commands.timelineNew("Timeline", null))}
-              />
+            {project && (
+              <TimelineTabs project={project} tabs={liveTabs} onActivate={showTab} onClose={hideTab} onNew={newTimeline} />
             )}
             <AspectPrompt projectId={project?.id} onEdit={onEdit} />
             {liveTabs.active === MAIN_TIMELINE && <AngleGrid project={project} playhead={playhead} onSwitch={switchAngle} />}

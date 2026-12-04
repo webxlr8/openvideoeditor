@@ -272,6 +272,22 @@ comes mostly from other changes (the FFmpeg build with encoders, new features); 
 compressed (R3) and downloads its library on first use. The check as worded compares with the previous release, which
 cannot pass now; it needs a baseline decision (for example the installer just before this change). Left open.
 
+5.3a, before and after this change (2026-12-04, batch B9b). Baseline as decided by the coordinator: the installer just
+before and just after the model runtime. The change was built on its own branch from 8cdcd25 (base) to b84e961 (its last
+commit; the next one, 04faa1b, merges the tool registry and edit planners in, and 932a0c1 brings all of it into the
+main line). Both were packaged on the Windows 11 development PC with today's `tools/package.sh --skip-ffmpeg`
+(copied into each checkout, since the native Windows packaging fixes came later) and the same LGPL FFmpeg build, so only
+the code differs:
+
+| Installer | 8cdcd25 (before) | b84e961 (after) | Change |
+| --- | --- | --- | --- |
+| NSIS `-setup.exe` | 26,790,635 B (25.5 MB) | 27,002,698 B (25.8 MB) | +212,063 B (+0.21 MB) |
+| MSI | 37,023,744 B (35.3 MB) | 37,351,424 B (35.6 MB) | +327,680 B (+0.33 MB) |
+| `.mcpb` | 16.4 MB | 16.6 MB | +0.2 MB |
+
+Within 1 MB, so 5.3a passes on this baseline. The NSIS installer is far under the 60 MB budget and below alpha.2's
+32.0 MB. ONNX Runtime itself is not in the installer: it downloads on first use.
+
 ### R10. No model in the editor process; the audio-decode leak (task 5.2a), Windows, 2026-12-04 (batch B9a)
 
 Change. Voice activity (Silero, used by dead-air detection and Find speakers), the speech clean-up

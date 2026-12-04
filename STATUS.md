@@ -1,6 +1,6 @@
 # Project status
 
-What is done and what is still open, on the `dev` branch. Updated 2026-12-02 (`dev` at 9251cdb).
+What is done and what is still open, on the `dev` branch. Updated 2026-12-03 (`dev` at 41d8cc9).
 
 The feature table and the list of open tasks at the end come from the OpenSpec task lists
 (`openspec/changes/*/tasks.md`): a task is ticked there when it is built and verified. Run
@@ -55,6 +55,8 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
       and have no in-place updates
 - [ ] 🔒 Licence decisions: SigLIP 2 weights (semantic search), DirectML, SVT-AV1; OpenH264 (left out for now)
 - [ ] 🔒 Owner reviews: project schema and projection format specs; real camera footage for the decode tests
+- [ ] 🔒 Owner's sign-off of the desktop-shell gate decision (task 6.3a, awaiting owner sign-off; the record is in its
+      design.md)
 - [ ] Memory budget (250 MB with a project open): a hard gate for alpha.3 and the public alpha
 
 ## Features
@@ -74,14 +76,14 @@ Tasks across all changes: **505 done**, **162 open**.
 | 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 20 | 4 |
 | ✅ | Captions | `add-captions` | 5 | 0 |
 | ⬜ | Color management and subject mattes | `add-color-management-and-subject-mattes` | 0 | 19 |
-| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 19 | 19 |
+| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 18 | 20 |
 | 🟡 | Distribution | `add-distribution` | 3 | 2 |
 | 🟡 | Edit planners and links | `add-edit-planners-and-links` | 23 | 2 |
 | ✅ | Effects and color | `add-effects-and-color` | 5 | 0 |
 | 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 20 | 5 |
 | 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 21 | 2 |
 | 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 20 | 1 |
-| 🟡 | Model runtime | `add-model-runtime` | 15 | 7 |
+| 🟡 | Model runtime | `add-model-runtime` | 16 | 6 |
 | ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
 | 🟡 | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 19 | 12 |
 | 🟡 | Project document | `add-project-document` | 18 | 8 |
@@ -189,6 +191,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 6.1a (Windows) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md …
 - [ ] 6.1b (macOS) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md Results …
 - [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
+- [ ] 6.3a (Windows) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start. Awaiting owner sign-off …
 - [ ] 6.3b (macOS) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start.
 
 #### Distribution (`add-distribution`)
@@ -225,7 +228,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 5.1b (macOS) Clean-profile run in the built app on macOS and Windows: install a small and a large model with consent, run inference, remove both; verify the flows work and record download and load …
 - [ ] 5.2a (Windows) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both machines; verify the editor grows ≤ 50 MB during use and the worker has exited …
 - [ ] 5.2b (macOS) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both machines; verify the editor grows ≤ 50 MB during use and the worker has exited after …
-- [ ] 5.3a (Windows) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms. Open (2026-12-03, Windows): NSIS installer of dev 36.4 MB against 28.6 MB for …
 - [ ] 5.3b (macOS) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
 
 #### Preferences i18n and keymaps (`add-preferences-i18n-and-keymaps`)
@@ -304,7 +306,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 5.1 Spike: build ThorVG through dotlottie-rs on macOS arm64 and Windows x64 with cargo-deny passing; verify CI builds on both and record build time and binary size in Results. (Windows x64 built, …
 - [ ] 5.2 `lottie` item type in `ove-graphics` with direct frame rendering, cache by asset, frame and size, `speed`, `loop`, `holdLast` and colour slots; verify byte-identical repeat renders and ≤ 4 ms per …
 - [ ] 5.3 Lottie import and `check` diagnostics for unsupported features and corrupt files; verify the licence-checked corpus scores SSIM ≥ 0.98 against reference PNGs and the corrupt-file refusal. …
-- [ ] 6.1b (macOS) Built app on macOS and Windows: select by click, move, rotate, crop and tilt a title with handles, turn on guides, play full screen at 1.25×, import and play a Lottie file, export; …
+- [ ] 6.1b (macOS) Built app on macOS and Windows: select by click, move, rotate and tilt a title with handles, crop (video, image, code, Lottie; text and captions have none) a clip with its handles, turn …
 
 #### Workspace modes and background access (`add-workspace-modes-and-background-access`)
 

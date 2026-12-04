@@ -759,22 +759,23 @@ impl MediaCache {
         self.thumbs.insert(media_id.to_string(), data_url);
     }
 
-    /// Stores checked links and thumbnails; true when something the view shows changed.
+    /// Stores checked links and thumbnails, and says what the view shows differently now.
     fn store(
         &mut self,
         bundle: &Path,
         links: Vec<(String, String, LinkView)>,
         thumbs: Vec<(String, Option<String>)>,
-    ) -> bool {
+    ) -> Stored {
         self.select(bundle);
-        let mut changed = false;
+        let mut out = Stored::default();
         for (id, key, l) in links {
             let shown = match self.links.get(&id) {
                 Some((k, old)) if *k == key => old.clone(),
                 // Shown as online at its path until now.
                 _ => LinkView { path: l.path.clone(), state: MediaState::Online },
             };
-            changed |= shown != l;
+            out.links |= shown.state != l.state;
+            out.view |= shown != l;
             self.links.insert(id, (key, l));
         }
         for (id, t) in thumbs {
@@ -782,11 +783,20 @@ impl MediaCache {
             if t.is_none() && self.thumbs.get(&id).is_some_and(Option::is_some) {
                 continue;
             }
-            changed |= self.thumbs.get(&id).cloned().flatten() != t;
+            out.view |= self.thumbs.get(&id).cloned().flatten() != t;
             self.thumbs.insert(id, t);
         }
-        changed
+        out
     }
+}
+
+/// What a media check changed in the cache.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct Stored {
+    /// Something the view shows (a status, a path or a thumbnail).
+    view: bool,
+    /// A file's status (online, offline, changed), which `timeline.tsx` also prints.
+    links: bool,
 }
 
 /// Checks the open project's media files and loads missing thumbnails on a background thread, then broadcasts the
@@ -952,7 +962,7 @@ fn refresh_once(app: &AppHandle, state: &AppState) {
         crate::audio_intel::denoise_needed(&bundle, &doc, &online)
     };
     // Released before the project is locked: the lock order is project, then media cache.
-    let changed = relock(&state.projects.media).store(&bundle, links, thumbs);
+    let stored = relock(&state.projects.media).store(&bundle, links, thumbs);
     if !missing.is_empty() {
         queue_thumbnails(app, &bundle, missing);
     }
@@ -987,10 +997,14 @@ fn refresh_once(app: &AppHandle, state: &AppState) {
     }
     // Footage search indexes (P3), keyed by content id; queued only when the visual search model is installed.
     crate::search::queue_indexing(app, &bundle, index_items);
-    if changed
+    if stored.view
         && let Ok(g) = lock(&state.projects.open)
         && let Some(p) = g.as_ref().filter(|p| p.bundle() == bundle)
     {
+        // Agents reading `timeline.tsx` see a file that went offline (or came back) without waiting for an edit.
+        if stored.links {
+            p.write_projection();
+        }
         let _ = ProjectChanged(Some(cached_view(app, state, p))).emit(app);
     }
 }
@@ -1108,11 +1122,14 @@ fn close_open(state: &AppState) -> AppResult<()> {
     Ok(())
 }
 
-/// Makes `p` the open project and broadcasts it.
+/// Makes `p` the open project and broadcasts it. Its media files are checked again on every open: the cache may
+/// hold this project's results from earlier in the session, made before a file was moved or deleted.
 fn install(app: &AppHandle, state: &AppState, p: Project) -> AppResult<ProjectView> {
     let mut g = lock(&state.projects.open)?;
     *g = Some(p);
-    emit_view(app, g.as_ref()).ok_or_else(|| AppError::new(ErrorCode::Internal, "The project did not open."))
+    let v = emit_view(app, g.as_ref()).ok_or_else(|| AppError::new(ErrorCode::Internal, "The project did not open."));
+    refresh_media(app);
+    v
 }
 
 #[tauri::command]
@@ -1160,6 +1177,14 @@ pub async fn close_project(app: AppHandle) -> AppResult<()> {
         Ok(())
     })
     .await
+}
+
+/// Checks the open project's media files again in the background (the page calls it when it gets the focus or
+/// becomes visible, beside the window's own focus event); the view is broadcast if a file went offline or came back.
+#[tauri::command]
+#[specta::specta]
+pub fn check_media_files(app: AppHandle) {
+    refresh_media(&app);
 }
 
 #[tauri::command]
@@ -2135,11 +2160,65 @@ mod tests {
                 (s.media_id, key, LinkView { path: s.path.display().to_string(), state: s.state })
             })
             .collect();
-        assert!(cache.store(p.bundle(), links, vec![("m1".into(), None)]));
+        assert_eq!(cache.store(p.bundle(), links, vec![("m1".into(), None)]), Stored { view: true, links: true });
         let (v, stale) = cache.view(p);
         assert!(!stale);
         assert_eq!(v.media[0].status, "offline");
         // The full (uncached) view agrees.
         assert_eq!(view(p).media[0].status, "offline");
+    }
+
+    /// A file checked online earlier in the session, then moved away with the registry unchanged: the cache alone does
+    /// not ask for a check (so opening the project checks again), and the check reports the change.
+    #[test]
+    fn a_file_moved_after_its_check_goes_offline_on_the_next_check() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path().join("lib"), clock()).unwrap();
+        let mut p = lib.create("P").unwrap();
+        let file = dir.path().join("clip.mp4");
+        std::fs::write(&file, b"not really a video").unwrap();
+        let (media, entry, _) = media_records(
+            &file,
+            &ove_media::MediaInfo {
+                path: file.clone(),
+                container: "mp4".into(),
+                duration_us: Some(1_000_000),
+                bit_rate: None,
+                video: None,
+                audio: None,
+                stream_count: 1,
+                source_timecode: None,
+            },
+            "m1",
+            0,
+        );
+        p.apply(vec![Op::AddMedia { media, entry: Some(entry) }], Source::Gui, None).unwrap();
+        let check = |p: &Project| -> Vec<(String, String, LinkView)> {
+            media_status(p.bundle(), p.doc())
+                .into_iter()
+                .map(|s| {
+                    let key = link_key(&p.doc().registry[&s.media_id]);
+                    (s.media_id, key, LinkView { path: s.path.display().to_string(), state: s.state })
+                })
+                .collect()
+        };
+        let mut cache = MediaCache::default();
+        let first = cache.store(p.bundle(), check(&p), vec![("m1".into(), None)]);
+        assert!(!first.links, "online, as it was shown before the check");
+        assert_eq!(cache.view(&p).0.media[0].status, "online");
+
+        let moved = dir.path().join("moved.mp4");
+        std::fs::rename(&file, &moved).unwrap();
+        let (v, stale) = cache.view(&p);
+        assert!(!stale, "the registry did not change, so only a new check finds the missing file");
+        assert_eq!(v.media[0].status, "online");
+        let again = cache.store(p.bundle(), check(&p), vec![]);
+        assert_eq!(again, Stored { view: true, links: true });
+        assert_eq!(cache.view(&p).0.media[0].status, "offline");
+
+        // Moved back: online again, and `timeline.tsx` is rewritten for that too.
+        std::fs::rename(&moved, &file).unwrap();
+        assert!(cache.store(p.bundle(), check(&p), vec![]).links);
+        assert_eq!(cache.view(&p).0.media[0].status, "online");
     }
 }

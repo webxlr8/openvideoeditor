@@ -23,3 +23,10 @@ export.
 Language, shortcuts, clip colours and the crash-report choice are kept in one preferences file, so clearing the web
 view data no longer resets them. Settings → General shows the language (English only until translations are
 reviewed); Settings → Appearance sets one colour per kind of clip.
+
+## Known limits
+
+- Multicam: making a multicam group (the `create_multicam` tool) is available to agents and the command line only. The
+  app has no button or menu for it yet. In the app you can switch angles of a group once it exists.
+- Fork and port: forking a saved version into a new timeline (`fork_version`) and porting the fork's changes back
+  (`port_version`) are agent and command-line tools only. The app has no button or menu for them yet.

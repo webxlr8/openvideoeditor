@@ -286,6 +286,41 @@ function captionsLoop(app, items, model) {
 }
 
 /** A speech model on disk for the captions job (the e2e model cache); tiny downloads (77 MB) when none is. */
+/**
+ * Burns a subtitle file onto a black video with FFmpeg's `subtitles` filter (libass) at 25 fps and reads every frame
+ * back as grey pixels. Returns the cues whose middle frame shows no text and the gap frames (no cue at that time,
+ * more than 10 ms from any cue edge, since libass keeps centisecond times) that show text.
+ */
+function burnGaps(dir, name, cues, fps = 25, [w, h] = [256, 144]) {
+  const end = Math.ceil(Math.max(...cues.map((c) => c.end)) + 1);
+  const r = spawnSync(
+    FFMPEG,
+    ["-v", "error", "-f", "lavfi", "-i", `color=c=black:s=${w}x${h}:r=${fps}:d=${end}`, "-vf", `subtitles=${name}`, "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+    { cwd: dir, maxBuffer: 1024 * 1024 * 1024 },
+  );
+  assert.equal(r.status, 0, `${name}: ${r.stderr}`);
+  const size = w * h;
+  const frames = Math.floor(r.stdout.length / size);
+  const lit = (i) => {
+    let n = 0;
+    for (let k = i * size; k < (i + 1) * size; k++) if (r.stdout[k] > 60) n++;
+    return n;
+  };
+  const cuesWithoutText = cues
+    .map((c, n) => ({ n, frame: Math.floor(((c.start + c.end) / 2) * fps) }))
+    .filter(({ frame }) => frame >= frames || lit(frame) === 0)
+    .map(({ n }) => n);
+  const gapFramesWithText = [];
+  let gapFrames = 0;
+  for (let i = 0; i < frames; i++) {
+    const t = i / fps;
+    if (cues.some((c) => t >= c.start - 0.01 && t < c.end + 0.01)) continue;
+    gapFrames++;
+    if (lit(i) > 0) gapFramesWithText.push(Math.round(t * 1000) / 1000);
+  }
+  return { frames, cues: cues.length, gapFrames, cuesWithoutText, gapFramesWithText };
+}
+
 async function speechModel(app) {
   const models = await app.invoke("caption_models");
   return models.find((m) => m.installed && m.id === "base")?.id ?? models.find((m) => m.installed)?.id ?? "tiny";
@@ -1186,6 +1221,7 @@ export const VERIFY_FLOWS = [
 
       // Export the first caption track as SRT and WebVTT; FFmpeg's subtitle readers (used by common players) read them.
       const out = {};
+      const cueLists = {};
       for (const fmt of ["srt", "vtt"]) {
         const file = path.join(ctx.out, `captions.${fmt}`);
         const written = await app.invoke("export_subtitles_file", { format: fmt, path: file, wordTimestamps: false });
@@ -1200,6 +1236,7 @@ export const VERIFY_FLOWS = [
           return { start: a, end: z, text: l.slice(2).join(" ") };
         });
         out[fmt] = cues.length;
+        cueLists[fmt] = cues;
         // The exported track: the caption track with one caption per cue.
         const all = (await app.project()).items.filter((i) => i.kind === "caption");
         const byTrack = Object.values(Object.groupBy(all, (i) => i.trackId)).map((l) => l.sort((a, b) => a.start - b.start));
@@ -1211,6 +1248,16 @@ export const VERIFY_FLOWS = [
         }
         ctx.log(`    ${fmt}: ${cues.length} cues read back by FFmpeg with matching text and times (${written})`);
       }
+      // Burnt in by FFmpeg's subtitles filter (libass, the renderer of mpv and many other players): text in every cue,
+      // and every frame between cues empty.
+      const burns = {};
+      for (const fmt of ["srt", "vtt"]) {
+        const b = burnGaps(ctx.out, `captions.${fmt}`, cueLists[fmt]);
+        burns[fmt] = b;
+        ctx.log(`    ${fmt} burnt in with libass: ${JSON.stringify(b)}`);
+        assert.deepEqual(b.cuesWithoutText, [], `${fmt}: every cue shows text`);
+        assert.deepEqual(b.gapFramesWithText, [], `${fmt}: every gap frame is empty`);
+      }
       // An SRT file imported as its own caption track.
       const srt = path.join(ctx.work, "imported.srt");
       fs.writeFileSync(srt, "1\r\n00:00:01,000 --> 00:00:02,500\r\nImported line one\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,250\r\nImported line two\r\n\r\n");
@@ -1221,7 +1268,7 @@ export const VERIFY_FLOWS = [
       assert.equal(imported.length, 2);
       assert.deepEqual(imported.map((i) => [i.start, i.end]), [[1, 2.5], [3, 4.25]]);
 
-      ctx.measure("captionTools", { captions: caps.length, exported: out });
+      ctx.measure("captionTools", { captions: caps.length, exported: out, burns });
     },
   },
 
@@ -1645,7 +1692,7 @@ export const VERIFY_FLOWS = [
         nest = (await app.project()).items.find((i) => i.kind === "nest");
         assert.ok(nest, "a nest item");
       });
-      // Another timeline from the tab bar's "+" (the bar shows once the project has two timelines: the nest made one).
+      // Another timeline from the tab bar's "+".
       await oneStep("new timeline", () => app.click('[aria-label="New timeline"]'), async () => {
         assert.equal((await app.project()).timelines.length, 3);
       });
@@ -1886,6 +1933,124 @@ export const VERIFY_FLOWS = [
       fs.renameSync(`${ext}-gone`, ext);
       ctx.measure("package", { inputMb: Math.round(bytes / 1048576), rows: rows.map(({ report, ...r }) => r), copyMedia: arr.length, offline: offline.length });
       assert.equal(offline.length, 0, "no offline media in the copy");
+    },
+  },
+  {
+    name: "offline media: a file moved while the project is closed, and one moved while it is open, show offline in the app, list_media and timeline.tsx",
+    async run(ctx) {
+      const { app } = ctx;
+      const folder = path.join(ctx.work, "offline-media");
+      fs.rmSync(folder, { recursive: true, force: true });
+      fs.mkdirSync(folder, { recursive: true });
+      const a = path.join(folder, "closed-move.mp4");
+      const b = path.join(folder, "open-move.mp4");
+      fs.copyFileSync(ctx.media.video, a);
+      fs.copyFileSync(ctx.media.video, b);
+      const project = `Offline check ${Date.now() % 100000}`;
+      await newProject(app, project);
+      let view = await importWithButton(ctx, [a, b]);
+      const idOf = (file) => view.media.find((m) => path.basename(m.path) === path.basename(file))?.id;
+      const [ida, idb] = [idOf(a), idOf(b)];
+      assert.ok(ida && idb, "both files imported");
+      const statusOf = async (id) => (await app.project()).media.find((m) => m.id === id)?.status;
+      await app.waitFor(async () => (await statusOf(ida)) === "online" && (await statusOf(idb)) === "online", "both online", 30000);
+      await queueEmpty(app, "thumbnails of the two files", 5 * 60 * 1000);
+      const bundle = (await app.project()).bundle;
+      const move = async (from, to) => {
+        for (let i = 0; i < 30; i++) {
+          try {
+            fs.renameSync(from, to);
+            return;
+          } catch {
+            await sleep(1000);
+          }
+        }
+        assert.fail(`could not move ${from} (still open?)`);
+      };
+      const printed = (id) =>
+        fs
+          .readFileSync(path.join(bundle, "timeline.tsx"), "utf8")
+          .split("\n")
+          .find((l) => l.includes(id));
+
+      // Closed, moved, opened again in the same session: the app had checked it online before.
+      await goHome(app);
+      await sleep(1000);
+      await move(a, `${a}-moved`);
+      let t = Date.now();
+      await openFromHome(app, project);
+      await app.waitFor(async () => (await statusOf(ida)) === "offline", "the file moved while closed to show offline after reopening", 10000, 100);
+      const reopenMs = Date.now() - t;
+      assert.equal(await statusOf(idb), "online");
+      await app.waitFor(async () => /offline/.test(printed(ida) ?? ""), "timeline.tsx to print it offline", 10000, 100);
+      ctx.log(`    moved while closed: offline ${reopenMs} ms after the reopen; timeline.tsx: ${printed(ida)?.trim()}`);
+
+      // Moved while open: noticed when the person comes back to the window. The page's focus event stands for that:
+      // on this shared desktop, restoring the window from another process did not give the web view the focus (no
+      // focus event, document.hasFocus() false) in four runs, and minimising it broke the runner's window close.
+      await move(b, `${b}-moved`);
+      const backTo = async (what) => {
+        await sleep(500);
+        const before = { a: await statusOf(ida), b: await statusOf(idb) };
+        const t0 = Date.now();
+        await app.driver.executeScript("window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))");
+        await app.waitFor(what, "the check after the page got the focus back", 10000, 50);
+        return { ms: Date.now() - t0, before };
+      };
+      const back = await backTo(async () => (await statusOf(idb)) === "offline");
+      assert.equal(back.before.b, "online", "not checked until the person comes back");
+      const focusMs = back.ms;
+      ctx.log(`    moved while open: offline ${focusMs} ms after the page got the focus back`);
+
+      // Agents see the same through the tools.
+      const mcp = startMcp(ctx, ["--project", project]);
+      try {
+        await mcp.init();
+        const listed = JSON.stringify(await mcp.call("list_media"));
+        const rows = JSON.parse(listed);
+        const flat = JSON.stringify(rows);
+        assert.ok(/offline/.test(flat), `list_media reports offline media: ${flat.slice(0, 400)}`);
+        ctx.log(`    list_media: ${flat.slice(0, 300)}`);
+      } finally {
+        mcp.close();
+      }
+      await app.waitFor(async () => /offline/.test(printed(idb) ?? ""), "timeline.tsx to print the second file offline", 10000, 100);
+      // Back in place: online again on the next focus.
+      await move(`${a}-moved`, a);
+      await move(`${b}-moved`, b);
+      const again = await backTo(async () => (await statusOf(ida)) === "online" && (await statusOf(idb)) === "online");
+      ctx.log(`    moved back: both online ${again.ms} ms after the page got the focus back`);
+      ctx.measure("offline media", { reopenMs, focusMs, onlineAgainMs: again.ms });
+      await goHome(app);
+    },
+  },
+  {
+    name: "new timeline: a one-timeline project shows the tab bar; '+' adds Timeline 2 in one revision and opens its tab; undo removes it",
+    async run(ctx) {
+      const { app } = ctx;
+      let view = await newProject(app, `One timeline ${Date.now() % 100000}`);
+      assert.ok(!view.timelines, "a new project has only the main timeline");
+      await app.find("timeline-tabs");
+      assert.equal((await app.all("timeline-tab")).length, 1, "the Main tab");
+      const r0 = await revOf(app);
+      await app.click("timeline-new");
+      view = await app.waitFor(async () => {
+        const p = await app.project();
+        return p.timelines?.length === 2 ? p : null;
+      }, "a second timeline", 30000);
+      assert.equal(await revOf(app), r0 + 1, "one revision");
+      const made = view.timelines.find((t) => t.id !== "tl_main");
+      assert.equal(made.name, "Timeline 2");
+      await app.waitFor(
+        async () => (await app.find(`[data-testid="timeline-tab"][data-id="${made.id}"]`).then((e) => e.getAttribute("aria-selected"))) === "true",
+        "the new timeline's tab to be active",
+        10000,
+      );
+      ctx.log(`    '+' made ${made.name} (${made.id}) as revision ${r0 + 1}; its tab is active`);
+      await app.click("undo");
+      await app.waitFor(async () => !(await app.project()).timelines, "undo to remove the timeline", 30000);
+      await app.waitFor(async () => (await app.all("timeline-tab")).length === 1, "only the Main tab after undo", 10000);
+      await goHome(app);
     },
   },
 ];

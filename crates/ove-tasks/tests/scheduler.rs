@@ -211,6 +211,24 @@ fn the_persons_pause_holds_interactive_work_but_not_export() {
 }
 
 #[test]
+fn a_watched_condition_outside_the_scheduler_pauses_and_resumes_work() {
+    let s = scheduler();
+    let exporting = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = exporting.clone();
+    s.watch_pause(PauseReason::Export, Duration::from_millis(10), move || flag.load(Ordering::SeqCst));
+    let id = s.submit(spec("index", Priority::Analysis, Class::Cpu), steps(300));
+    within(Duration::from_secs(2), || state(&s, id) == Some(TaskState::Running)).unwrap();
+    exporting.store(true, Ordering::SeqCst);
+    within(Duration::from_millis(500), || s.get(id).unwrap().pause_reason == Some(PauseReason::Export))
+        .expect("the watched export pauses the task");
+    assert_eq!(s.pause_reasons(), vec![PauseReason::Export]);
+    exporting.store(false, Ordering::SeqCst);
+    within(Duration::from_millis(500), || state(&s, id) == Some(TaskState::Running)).expect("the task resumes");
+    assert!(s.pause_reasons().is_empty());
+    assert_eq!(s.wait_task(id, Duration::from_secs(5)).unwrap().state, TaskState::Done);
+}
+
+#[test]
 fn export_starts_within_1s_and_indexing_yields_its_slot() {
     // One decode session, held by an analysis task: the export needs it.
     let s = scheduler_with(|l| l.decode = 1);

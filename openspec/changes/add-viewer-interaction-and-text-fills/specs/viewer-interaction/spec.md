@@ -30,8 +30,9 @@ layer is drawn SHALL clear the selection.
 - **THEN** the video clip is selected, not the title
 
 ### Requirement: Transform and crop handles
-When a layer is selected and playback is paused, the viewer SHALL show handles to move, scale, rotate and crop it, and
-to tilt it when it is text. Dragging SHALL preview live. Releasing SHALL create exactly one revision. Handles SHALL
+When a layer is selected and playback is paused, the viewer SHALL show handles to move, scale and rotate it (captions
+stay upright), to crop it when it is a video, image, code or Lottie layer (text and captions have no crop handles),
+and to tilt it when it is text. Dragging SHALL preview live. Releasing SHALL create exactly one revision. Handles SHALL
 snap to canvas centre and edges, and rotation SHALL snap to 15° steps while Shift is held.
 
 #### Scenario: One revision per drag
@@ -41,6 +42,11 @@ snap to canvas centre and edges, and rotation SHALL snap to 15° steps while Shi
 #### Scenario: Crop a rotated layer
 - **WHEN** the person drags the right crop handle of a layer rotated by 30°
 - **THEN** the crop moves along the layer's own right edge
+
+#### Scenario: No crop on text
+- **WHEN** the person selects a title or a caption in the viewer
+- **THEN** move and scale handles show, rotate and tilt handles show for the title (a caption stays upright), and no
+  crop handles show
 
 #### Scenario: Drag cancelled
 - **WHEN** the person presses Esc during a drag

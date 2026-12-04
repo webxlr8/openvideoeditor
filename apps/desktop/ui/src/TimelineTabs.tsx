@@ -1,5 +1,5 @@
 // The tab bar of open timelines (add-timelines-nesting-and-multicam task 2.4). Switching and closing tabs changes
-// only view state; "New timeline" is one revision.
+// only view state; "New timeline" (the "+", shown for a project with one timeline too) is one revision.
 
 import type { ProjectView_Serialize } from "./bindings";
 import { MAIN_TIMELINE, type TabState } from "./timelines";
@@ -53,7 +53,14 @@ export function TimelineTabs({ project, tabs, onActivate, onClose, onNew }: Time
           </button>
         ))}
       {onNew && (
-        <button type="button" className="timeline-tab new" aria-label="New timeline" onClick={onNew}>
+        <button
+          type="button"
+          className="timeline-tab new"
+          aria-label="New timeline"
+          title="New timeline"
+          data-testid="timeline-new"
+          onClick={onNew}
+        >
           +
         </button>
       )}

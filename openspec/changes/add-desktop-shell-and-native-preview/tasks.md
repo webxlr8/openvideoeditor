@@ -138,8 +138,9 @@
       media-playback performance requirement.
       Open: the `ove-bench` numbers for the full matrix and in-app 4K playback are in design.md, Results (Windows 11, owner's machine);
       in-app playback of the full matrix, idle and with a panel animating, was measured on the release build
-      (2026-12-03, design.md "In-app playback of the matrix"): no 60 s files of the required formats exist (2.1),
-      and the two variable-frame-rate files drop 7–11 frames in 3 s.
+      (2026-12-03, design.md "In-app playback of the matrix"): no 60 s files of the required formats exist (2.1).
+      The two variable-frame-rate files dropped 7–15 frames in 3 s from a coarse engine tick; fixed 2026-12-04, every
+      matrix file now drops 0 in the release app (design.md "VFR drops: cause and fix").
 - [ ] 6.1b (macOS) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the
       UI idle and with a panel animating; record all numbers in design.md Results and compare to the
       media-playback performance requirement.
@@ -148,9 +149,10 @@
       checked in CI by `tools/idle-memory.py` (release workflow, real-Windows job).
 - [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in
       Results.
-- [x] 6.3a (Windows) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the
+- [ ] 6.3a (Windows) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the
       owner for sign-off before changes 5–7 start.
-      Done: the gate decision record for Windows is in design.md ("Gate decision (task 6.3a)"). Owner sign-off
-      is asked for in the batch B8a report.
+      Awaiting owner sign-off (2026-12-03): the gate decision record for Windows is written in design.md ("Gate
+      decision (task 6.3a)") and was presented in the batch B8a report; the owner has not signed it off yet, so the
+      task stays open until they do.
 - [ ] 6.3b (macOS) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the
       owner for sign-off before changes 5–7 start.

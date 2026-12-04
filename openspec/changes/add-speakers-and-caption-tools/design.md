@@ -201,3 +201,10 @@ the app's install command).
   in 11 of 13 gaps between cues no text shows; in the 0.7 s and 0.9 s gaps after the cues ending at 4.44 s and 8.62 s
   VLC kept the previous caption on screen (both formats; the files end those cues at those times, as FFmpeg reads
   them).
+- 4.2a, burnt in with libass (2026-12-04, batch B9b): the same flow now renders each exported file with FFmpeg's
+  `subtitles` filter (libass, the renderer that mpv and many other players use) on a black 54 s video at 25 fps,
+  256x144, and reads every frame back. Cue times are the same as in the run above (gaps after 4.44 s and 8.62 s
+  included). SRT and WebVTT alike: 1,350 frames; each of the 30 cues shows text at its middle frame; all 311 gap
+  frames (before the first cue, the 12 gaps between cues and after the last, more than 10 ms from a cue edge, since
+  libass keeps centisecond times) are empty. So the files end their cues correctly; VLC's held captions were VLC's
+  own. FFmpeg 9.1 full build (gyan.dev, with libass); flow "captions tools" in `apps/desktop/e2e-app/flows-verify.mjs`.
