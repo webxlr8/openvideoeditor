@@ -123,6 +123,14 @@ pub fn engraving(c: &Ctx, u: f32, v: f32) -> V3 {
     mix(p.c("paperColor"), p.c("inkColor"), ink)
 }
 
+/// Pigment pools: `y` rounded to a whole level, with a narrow smooth band (0.1 level wide) at each half level
+/// instead of a hard step. The pools look the same, and the result is continuous: an ulp of difference in the
+/// sampled colour (the GPU's sine is not the platform's to the last bit) cannot flip a pixel a whole level.
+fn pool_step(y: f32) -> f32 {
+    let f = y.floor();
+    f + smoothstep(0.45, 0.55, y - f)
+}
+
 pub fn watercolor(c: &Ctx, u: f32, v: f32) -> V3 {
     let p = c.p;
     let r = p.n("brushSize") * 2.0;
@@ -135,7 +143,7 @@ pub fn watercolor(c: &Ctx, u: f32, v: f32) -> V3 {
         let rr = r * ((i as f32 + 0.5) / n as f32).sqrt();
         acc = add(acc, c.sample(u + a.cos() * rr / c.w, v + a.sin() * rr / c.h));
     }
-    let wash = scale(acc, 1.0 / n as f32).map(|x| ((x * 6.0).round() / 6.0) * 0.6 + x * 0.4);
+    let wash = scale(acc, 1.0 / n as f32).map(|x| (pool_step(x * 6.0) / 6.0) * 0.6 + x * 0.4);
     // Edge darkening where pigment pools (bleed), by the local contrast.
     let e = 1.5 / c.h;
     let g = (luma(c.sample(u + e * c.h / c.w, v)) - luma(c.sample(u - e * c.h / c.w, v))).abs()

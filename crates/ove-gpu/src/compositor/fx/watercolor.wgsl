@@ -1,19 +1,17 @@
 // stylize::watercolor
-// Rust f32::round: halves away from zero (WGSL round goes to even).
-fn rround(x: f32) -> f32 {
-    let t = trunc(x);
-    if (abs(x - t) >= 0.5) {
-        return t + sign(x);
-    }
-    return t;
+// `stylize::pool_step`: a whole level, with a narrow smooth band at each half level (continuous, so an ulp of
+// difference in the sampled colour cannot flip a pixel a whole level).
+fn pool_step(y: f32) -> f32 {
+    let f = floor(y);
+    return f + sstep(0.45, 0.55, y - f);
 }
 
 fn pool(x: f32) -> f32 {
-    return rd(cdiv(rround(x * 6.0), 6.0) * 0.6) + rd(x * 0.4);
+    return rd(cdiv(pool_step(x * 6.0), 6.0) * 0.6) + rd(x * 0.4);
 }
 
 // sqrt((i + 0.5) / 8) for the eight taps, as Rust's correctly rounded f32 square root gives them (a GPU's sqrt
-// may be off by an ulp, and the pools below are a hard step).
+// may be off by an ulp).
 const TAP_RADIUS_INIT = array<f32, 8>(0.25, 0.433012694, 0.559017003, 0.661437809, 0.75, 0.82915622, 0.901387811, 0.968245864);
 
 fn effect(u: f32, v: f32) -> vec3<f32> {
