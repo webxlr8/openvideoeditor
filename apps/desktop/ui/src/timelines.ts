@@ -64,6 +64,20 @@ export function closeTab(s: TabState, id: string): TabState {
   return { ...s, open, active: s.active === id ? (open[open.length - 1] ?? MAIN_TIMELINE) : s.active };
 }
 
+/** The name the tab bar's "+" gives a new timeline: "Timeline 2", "Timeline 3", … (the first number not in use). */
+export function newTimelineName(p: ProjectView_Serialize | null): string {
+  const names = new Set((p?.timelines ?? []).map((t) => t.name));
+  let n = Math.max(2, (p?.timelines?.length ?? 1) + 1);
+  while (names.has(`Timeline ${n}`)) n++;
+  return `Timeline ${n}`;
+}
+
+/** The timeline in `after` that `before` did not have (the one just made). */
+export function addedTimeline(before: ProjectView_Serialize | null, after: ProjectView_Serialize): string | undefined {
+  const had = new Set([MAIN_TIMELINE, ...(before?.timelines ?? []).map((t) => t.id)]);
+  return (after.timelines ?? []).find((t) => !had.has(t.id))?.id;
+}
+
 /** Drops tabs of timelines that no longer exist. */
 export function pruneTabs(s: TabState, p: ProjectView_Serialize | null): TabState {
   const ids = new Set([MAIN_TIMELINE, ...(p?.timelines ?? []).map((t) => t.id)]);

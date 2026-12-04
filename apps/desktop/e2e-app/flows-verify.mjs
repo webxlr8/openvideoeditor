@@ -1571,7 +1571,7 @@ export const VERIFY_FLOWS = [
         nest = (await app.project()).items.find((i) => i.kind === "nest");
         assert.ok(nest, "a nest item");
       });
-      // Another timeline from the tab bar's "+" (the bar shows once the project has two timelines: the nest made one).
+      // Another timeline from the tab bar's "+".
       await oneStep("new timeline", () => app.click('[aria-label="New timeline"]'), async () => {
         assert.equal((await app.project()).timelines.length, 3);
       });
@@ -1897,6 +1897,35 @@ export const VERIFY_FLOWS = [
       await app.waitFor(async () => (await statusOf(ida)) === "online" && (await statusOf(idb)) === "online", "both online again", 10000, 100);
       frontWindow(ctx, true);
       ctx.measure("offline media", { reopenMs, focusMs });
+      await goHome(app);
+    },
+  },
+  {
+    name: "new timeline: a one-timeline project shows the tab bar; '+' adds Timeline 2 in one revision and opens its tab; undo removes it",
+    async run(ctx) {
+      const { app } = ctx;
+      let view = await newProject(app, `One timeline ${Date.now() % 100000}`);
+      assert.ok(!view.timelines, "a new project has only the main timeline");
+      await app.find("timeline-tabs");
+      assert.equal((await app.all("timeline-tab")).length, 1, "the Main tab");
+      const r0 = await revOf(app);
+      await app.click("timeline-new");
+      view = await app.waitFor(async () => {
+        const p = await app.project();
+        return p.timelines?.length === 2 ? p : null;
+      }, "a second timeline", 30000);
+      assert.equal(await revOf(app), r0 + 1, "one revision");
+      const made = view.timelines.find((t) => t.id !== "tl_main");
+      assert.equal(made.name, "Timeline 2");
+      await app.waitFor(
+        async () => (await app.find(`[data-testid="timeline-tab"][data-id="${made.id}"]`).then((e) => e.getAttribute("aria-selected"))) === "true",
+        "the new timeline's tab to be active",
+        10000,
+      );
+      ctx.log(`    '+' made ${made.name} (${made.id}) as revision ${r0 + 1}; its tab is active`);
+      await app.click("undo");
+      await app.waitFor(async () => !(await app.project()).timelines, "undo to remove the timeline", 30000);
+      await app.waitFor(async () => (await app.all("timeline-tab")).length === 1, "only the Main tab after undo", 10000);
       await goHome(app);
     },
   },
