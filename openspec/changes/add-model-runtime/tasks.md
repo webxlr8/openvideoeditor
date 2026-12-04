@@ -121,6 +121,11 @@
       before, peak 200.5 MB (+74.2 MB), 144.5 MB after 150 s idle (+18.2 MB); worker exited after 121.8 s. Still open:
       the peak is over 50 MB because any revision wakes the parked preview (a control edit with no model: +51 to
       71 MB); Find speakers itself adds 26 MB over that.
+      Update (2026-12-04, B9a part 2, design.md R10): edits that need no frame no longer wake the preview, and the
+      video decoder leak is fixed. Same check: editor 120.6 MB before, +6.3 MB after Find speakers, peak 178.1 MB
+      (+57.5 MB) during the two searches, +24.2 MB after 150 s idle; worker exited after 121.7 s. Still open: the
+      search builds the SigLIP 2 tokenizer in the editor for each query (+22.6 MB resident measured alone); it should
+      tokenize in the model worker.
 - [ ] 5.2b (macOS) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both
       machines; verify the editor grows ≤ 50 MB during use and the worker has exited after idle.
 - [x] 5.3a (Windows) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
