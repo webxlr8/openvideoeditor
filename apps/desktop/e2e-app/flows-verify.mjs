@@ -6,14 +6,13 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 
 import { FLOWS } from "./flows.mjs";
 import { Key, sleep } from "./lib/session.mjs";
-import { WINDOWS, appPids, ensureModels, makeSpeech, ssim, which } from "./lib/support.mjs";
+import { appPids, ensureModels, makeSpeech, ssim, which } from "./lib/support.mjs";
 
 const CACHE = process.env.OVE_E2E_CACHE ?? path.join(os.tmpdir(), "ove-e2e-cache");
 const FFMPEG = process.env.OVE_FIXTURE_FFMPEG ?? "ffmpeg";
@@ -41,30 +40,6 @@ function uhd10(seconds, variant = 0) {
     "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error:keyint=60",
     "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1", "-c:a", "aac", "-shortest",
   ]);
-}
-
-/** One request over the app's control link, as `ove` sends it. */
-function control(ctx, method, params = {}) {
-  const ep = JSON.parse(fs.readFileSync(path.join(ctx.library, ".ove-control.json"), "utf8"));
-  return new Promise((resolve, reject) => {
-    const s = net.connect(ep.port, "127.0.0.1");
-    let buf = "";
-    s.setTimeout(30000, () => {
-      s.destroy();
-      reject(new Error(`${method}: no answer`));
-    });
-    s.on("data", (d) => {
-      buf += d;
-      const nl = buf.indexOf("\n");
-      if (nl < 0) return;
-      s.end();
-      const m = JSON.parse(buf.slice(0, nl));
-      if (m.ok) resolve(m.result);
-      else reject(Object.assign(new Error(`${m.error.code}: ${m.error.message}`), { code: m.error.code }));
-    });
-    s.on("error", reject);
-    s.write(`${JSON.stringify({ token: ep.token, method, params })}\n`);
-  });
 }
 
 /** An `ove mcp` session over stdio (JSON-RPC, one message per line), as an external agent runs it. */
@@ -357,7 +332,7 @@ function speakerFixtures() {
   }
   return ["file-a", "file-b", "file-c"].map((n) => ({
     wav: path.join(dir, `${n}.wav`),
-    ref: JSON.parse(fs.readFileSync(path.join(dir, `${n}.json`), "utf8").replace(/^﻿/, "")),
+    ref: JSON.parse(fs.readFileSync(path.join(dir, `${n}.json`), "utf8").replace(/^\uFEFF/, "")),
   }));
 }
 
@@ -1118,7 +1093,8 @@ export const VERIFY_FLOWS = [
       const { app } = ctx;
       const fx = speakerFixtures();
       await newProject(app, "Caption Tools E2E");
-      let view = await importWithButton(ctx, [fx[0].wav]);
+      let view;
+      await importWithButton(ctx, [fx[0].wav]);
       const model = await speechModel(app);
       {
         const r0 = await revOf(app);
@@ -1272,7 +1248,8 @@ export const VERIFY_FLOWS = [
       const status = await app.invoke("media_index_status");
       assert.ok(status.available, "visual search is offered in this build (release builds need OVE_VISUAL_SEARCH=1)");
       await app.invoke("pause_tasks", { paused: true });
-      let view = await importWithButton(ctx, [clip], 120000);
+      let view;
+      await importWithButton(ctx, [clip], 120000);
       await app.invoke("import_media", { paths: bulk });
       view = await app.project();
       ctx.log(`    import: ${view.media.length} media; 4K clip ${view.media.find((m) => m.path === clip)?.width}x${view.media.find((m) => m.path === clip)?.height}`);
@@ -1513,7 +1490,7 @@ export const VERIFY_FLOWS = [
       } finally {
         mcp.close();
       }
-      view = await app.waitFor(
+      await app.waitFor(
         async () => {
           const p = await app.project();
           return p.media.every((m) => m.status === "online" && m.path.startsWith(folderB)) ? p : null;
@@ -1573,8 +1550,9 @@ export const VERIFY_FLOWS = [
           "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000", "-shortest",
         ]),
       );
-      let view = await newProject(app, project);
-      view = await importWithButton(ctx, [cams[0], ctx.media.video]);
+      let view;
+      await newProject(app, project);
+      await importWithButton(ctx, [cams[0], ctx.media.video]);
       const rev = () => revOf(app);
       const steps = [];
       /** Runs `act`, checks it made exactly one revision, undoes and redoes it with the app's buttons. */
@@ -1846,7 +1824,7 @@ export const VERIFY_FLOWS = [
       ctx.log(`    copy opened in the app from ${copy}: ${opened.media.length} media, ${offline.length} offline or outside the copy`);
       await goHome(app);
       fs.renameSync(`${ext}-gone`, ext);
-      ctx.measure("package", { inputMb: Math.round(bytes / 1048576), rows: rows.map(({ report, ...r }) => r), copyMedia: arr.length, offline: offline.length });
+      ctx.measure("package", { inputMb: Math.round(bytes / 1048576), rows: rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "report"))), copyMedia: arr.length, offline: offline.length });
       assert.equal(offline.length, 0, "no offline media in the copy");
     },
   },
