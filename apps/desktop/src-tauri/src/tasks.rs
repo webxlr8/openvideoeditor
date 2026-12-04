@@ -318,7 +318,7 @@ mod tests {
     fn a_queued_export_pauses_background_work_until_it_ends() {
         let dir = tempfile::tempdir().unwrap();
         let clock: std::sync::Arc<dyn ove_core::Clock> = std::sync::Arc::new(ove_core::SystemClock);
-        let library = ove_store::Library::open(&dir.path().join("lib"), clock).unwrap();
+        let library = ove_store::Library::open(dir.path().join("lib"), clock).unwrap();
         let mut p = library.create("Title").unwrap();
         let ops: Vec<ove_core::Op> = serde_json::from_value(serde_json::json!([
             {"op": "addTrack", "track": {"id": "text", "name": "Text", "order": 0, "type": "video"}},
