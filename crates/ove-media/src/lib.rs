@@ -12,6 +12,7 @@ mod convert;
 mod error;
 mod fallback;
 mod frame;
+pub mod precise;
 mod probe;
 pub mod proxy;
 pub mod skim;

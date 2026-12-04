@@ -621,6 +621,18 @@ the same 2 ms channel timeout and now sleeps the same way. Same flow, release bu
 (reached/due, presented, dropped.) Every other matrix file dropped 0 before and after. 6.1a stays open: it needs the
 reference machines and the 60 s files of the required formats (2.1).
 
+**The playback tick on macOS (2026-12-04).** The engine's tick test (`a_busy_engine_ticks_every_few_milliseconds`,
+median under 6 ms for a 2 ms tick) failed on GitHub's macOS runner with a median of 18 ms, also in the serial test
+step. The runner was not too slow to measure: macOS coalesces timers. A diagnostic on the hosted `macos-15` runner (a
+3-core VM; 200 waits each, median / p90) measured, for a 2 ms wait: `thread::sleep` 10.0 / 10.1 ms, a channel
+timeout 10.0 / 10.5, `mach_wait_until` 10.0 / 10.0, the same at QoS user-interactive and utility and with every core
+busy; a kqueue timer marked critical (`NOTE_CRITICAL` with no leeway) 2.05 / 2.1 ms; and every kind of wait 2.0 ms
+on a thread with the time-constraint (real-time) policy. Timer coalescing is a power feature of macOS in general, not
+only of the VM, so the engine's tick waits with `ove_media::precise::sleep`: a one-shot critical kqueue timer on
+macOS (`thread::sleep` elsewhere). The decode worker's wait on a full queue uses it too. A real-time thread was not
+chosen: the engine does unbounded work between ticks (opening files, seeks), which a time-constraint policy does not
+allow. Windows (hosted `windows-2025`): `thread::sleep(2 ms)` 2.5 ms, a channel timeout 15.5 ms.
+
 ### Gate decision (task 6.3a, Windows)
 
 - **Layering on Windows: candidate 3 (frame streaming into the web view).** It is the default on Windows, and the app
