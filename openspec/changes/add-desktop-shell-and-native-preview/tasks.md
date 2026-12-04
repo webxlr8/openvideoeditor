@@ -148,9 +148,10 @@
       checked in CI by `tools/idle-memory.py` (release workflow, real-Windows job).
 - [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in
       Results.
-- [x] 6.3a (Windows) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the
+- [ ] 6.3a (Windows) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the
       owner for sign-off before changes 5–7 start.
-      Done: the gate decision record for Windows is in design.md ("Gate decision (task 6.3a)"). Owner sign-off
-      is asked for in the batch B8a report.
+      Awaiting owner sign-off (2026-12-03): the gate decision record for Windows is written in design.md ("Gate
+      decision (task 6.3a)") and was presented in the batch B8a report; the owner has not signed it off yet, so the
+      task stays open until they do.
 - [ ] 6.3b (macOS) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the
       owner for sign-off before changes 5–7 start.
