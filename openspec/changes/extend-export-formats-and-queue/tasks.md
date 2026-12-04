@@ -37,8 +37,10 @@
       Open: needs the macOS build (VideoToolbox HEVC; AV1 is refused there) and the macOS machine.
 - [x] 2.4 Implement alpha export for ProRes 4444 and VP9 with a transparent canvas; verify the alpha scenarios with a
       text-only timeline.
-      Note: both verified on Windows with the rebuilt FFmpeg; the two encoders (`prores_ks`, `libvpx-vp9`) are the same
-      on macOS.
+      Note: both verified on Windows with the rebuilt FFmpeg. macOS is not verified: the test
+      `prores_4444_and_vp9_carry_the_alpha_of_a_text_only_timeline` passed in CI run 47306694559 (`claude/integrate-dev` at ae11926, 2026-12-04), job "workspace + desktop (macos)" on `macos-15`, but it returns early
+      without the FFmpeg tools and skips VP9 when the build has no `libvpx-vp9`, and its output is not in the log, so
+      that run does not show the alpha was checked there. (Corrected 2026-12-04; the task's check names no system.)
 - [x] 2.5 Implement the HDR tag path (10-bit conversion, BT.2020, PQ/HLG, mastering metadata) behind a check that the
       timeline produces HDR frames; verify the refusal scenario now and the tag scenario with a synthetic HDR frame
       source.

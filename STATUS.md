@@ -63,12 +63,12 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **524 done**, **158 open**.
+Tasks across all changes: **524 done**, **159 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
 | 🟡 | Agent chat context and activity | `add-agent-chat-context-and-activity` | 12 | 2 |
-| 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 11 | 2 |
+| 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 11 | 3 |
 | 🟡 | Agent skills and connectors | `add-agent-skills-and-connectors` | 15 | 4 |
 | 🟡 | AI generation | `add-ai-generation` | 5 | 1 |
 | 🟡 | Audio intelligence | `add-audio-intelligence` | 18 | 4 |
@@ -116,6 +116,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Agent CLI and MCP (`add-agent-cli-and-mcp`)
 
 - [ ] 1.3b (macOS) Verify the link on macOS and Windows builds (endpoint file permissions on Windows: library ACL).
+- [ ] 3.4b (macOS) "Install command line tool" in Settings (symlink into PATH on macOS; PATH entry on Windows) — change 13. Settings adds `ove` to the user's PATH on Windows (registry, then a …
 - [ ] 3.5b (macOS) Launch Claude Code / Codex from the app in the project folder with the skill and MCP preconfigured — change 9.
 
 #### Agent skills and connectors (`add-agent-skills-and-connectors`)

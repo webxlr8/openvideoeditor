@@ -27,6 +27,7 @@
 - [x] 2.4 Implement export to detected agents' skill folders, with the `ove-` prefix and an overwrite confirmation.
       Verify: integration tests with temporary home folders on both OSes.
       Run on Windows 11 here; the same tests run on macOS in the CI matrix (not run by this worker).
+      macOS: passed in CI run 47306694559 (`claude/integrate-dev` at ae11926, 2026-12-04), job "workspace + desktop (macos)" on `macos-15` (design.md Results, "Export tests on macOS CI").
 - [x] 2.5 Build the Settings → Skills pane (Installed, Community, Local; editor; export menu). Verify: UI tests for
       list, edit, install and export.
 

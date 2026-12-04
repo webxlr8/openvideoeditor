@@ -268,3 +268,10 @@ written (checked after the run: no `ove-beat-trims` there).
 - Claude Code talked to a local stand-in of the Messages API (`ANTHROPIC_BASE_URL`, a fake key), not to the real
   service, so no account was used and nothing was spent. The check is that the slash prompt reaches the model with
   the skill's text; the reply came from the stand-in.
+
+### Export tests on macOS CI (task 2.4), recorded 2026-12-04 (honesty pass)
+
+CI run 47306694559 (`claude/integrate-dev` at ae11926, 2026-12-04), job "workspace + desktop (macos)" on `macos-15`: the export tests with temporary home folders passed on macOS: `skills_cli`
+`export_goes_to_the_installed_agents_and_keeps_their_edits` and `export_with_no_agent_installed_says_why`, and the
+`ove-tools` unit tests `skills::export::tests::*` (5). The job failed on other tests (a worker restart test, a
+hardware-decode test and an engine timing test), none in skills export.

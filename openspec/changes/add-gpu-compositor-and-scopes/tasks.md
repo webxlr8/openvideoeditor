@@ -17,6 +17,8 @@
       existing renderer tests and the export golden test pass unchanged.
 - [x] 2.2 Build the tolerance parity harness (charts plus 3 reference frames, max, mean and CIEDE2000 p99) and replace
       the old effect comparison; verify the harness runs on macOS and Windows CI (Linux is not a platform).
+      Both: CI run 47060640443, step "GPU parity (software adapter)": `windows-2025` on WARP and `macos-15` on its
+      Metal device, 116 cases each, worst max 1/255 (design.md Results, "2.2 and 2.3 closed").
 - [x] 2.3 Add a WARP GPU job to Windows CI (macOS runners use their Metal device) and design a nightly real-GPU job
       that records timings (it runs once the owner names runners with a hardware GPU; no self-hosted runner is added
       here); verify a deliberately wrong shader fails the parity job and names the case, on CI and locally with WARP.

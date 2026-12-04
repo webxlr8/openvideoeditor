@@ -25,7 +25,16 @@
 - [x] 3.1 `ove mcp` with the tool table; verify initialize, tools/list, edits, refusals and image results.
 - [x] 3.2 `ove skills install` (Claude Code / Codex skills folders) and the agents guide (`ove docs agents`).
 - [x] 3.3 Ship `ove` as an installer sidecar (tools/package.sh).
-- [x] 3.4 "Install command line tool" in Settings (symlink into PATH on macOS; PATH entry on Windows) — change 13. Settings adds `ove` to the user's PATH on Windows (registry, then a settings-changed broadcast) and shows the one command on macOS; ported from phase2.
+- [x] 3.4a (Windows) "Install command line tool" in Settings (symlink into PATH on macOS; PATH entry on Windows) —
+      change 13. Settings adds `ove` to the user's PATH on Windows (registry, then a settings-changed broadcast) and
+      shows the one command on macOS; ported from phase2.
+      Windows: `cli_install` tests (registry round trip, PATH lists) pass on Windows, run again 2026-12-04. Split then:
+      the macOS half has no recorded check on a Mac.
+- [ ] 3.4b (macOS) "Install command line tool" in Settings (symlink into PATH on macOS; PATH entry on Windows) —
+      change 13. Settings adds `ove` to the user's PATH on Windows (registry, then a settings-changed broadcast) and
+      shows the one command on macOS; ported from phase2.
+      Open: the macOS behaviour (the one command shown in Settings) is not checked in the built app on a Mac. The
+      platform-neutral PATH-list test passed on macOS CI (CI run 47306694559 (`claude/integrate-dev` at ae11926, 2026-12-04), job "workspace + desktop (macos)" on `macos-15`).
 - [x] 3.5a (Windows) Launch Claude Code / Codex from the app in the project folder with the skill and MCP preconfigured —
       change 9. Ported from phase2 (83fe482): the editor's chat header ("Terminal") and Settings → Agents start the
       installed Claude or Codex in Windows Terminal; results in design.md (Results, task 3.5).
