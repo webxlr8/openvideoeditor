@@ -1,0 +1,21 @@
+# Temporary (branch claude/perf-macos): wait granularity on the hosted runners; removed before the branch merges.
+name: diag timing
+on:
+  push:
+    branches: ["claude/perf-macos"]
+jobs:
+  timing:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - name: sleep timing
+        shell: bash
+        run: |
+          rustc -O --edition 2024 tools/diag/sleep_timing.rs -o sleep_timing
+          ./sleep_timing
+          ./sleep_timing
