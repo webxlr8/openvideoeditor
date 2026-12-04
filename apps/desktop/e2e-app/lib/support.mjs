@@ -255,6 +255,26 @@ export function badLogRecords(records) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// What this computer has (for checks that need it; see the e2e README)
+
+/**
+ * Whether the computer has a hardware GPU, as the app's compositor sees it: `{ gpu: false, reason }` when the app
+ * found no GPU or only a software one (a CI runner's WARP), else `{ gpu: true }`. Performance budgets are set for a
+ * machine with a GPU.
+ */
+export async function hardwareGpu(app) {
+  for (let i = 0; i < 120; i++) {
+    const s = await app.invoke("compositing_status");
+    if (s.backend !== "starting") {
+      const none = s.backend === "cpu" && /only a software GPU|no GPU/.test(s.reason ?? "");
+      return none ? { gpu: false, reason: s.reason } : { gpu: true };
+    }
+    await sleep(500);
+  }
+  return { gpu: true };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Local models
 
 /**

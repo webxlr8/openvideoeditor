@@ -12,7 +12,7 @@ import readline from "node:readline";
 
 import { FLOWS } from "./flows.mjs";
 import { Key, sleep } from "./lib/session.mjs";
-import { appPids, ensureModels, makeSpeech, ssim, which } from "./lib/support.mjs";
+import { appPids, ensureModels, hardwareGpu, makeSpeech, ssim, which } from "./lib/support.mjs";
 
 const CACHE = process.env.OVE_E2E_CACHE ?? path.join(os.tmpdir(), "ove-e2e-cache");
 const FFMPEG = process.env.OVE_FIXTURE_FFMPEG ?? "ffmpeg";
@@ -322,6 +322,52 @@ function bulkFiles() {
   return fs.readdirSync(src).filter((n) => n.endsWith(".mp4")).sort().map((n) => path.join(src, n));
 }
 
+/** The Windows voices the speaker fixtures use (A, B and C in tools/speaker-fixture/make-fixture.ps1). */
+const SPEAKER_VOICES = ["Microsoft David Desktop", "Microsoft Zira Desktop", "Microsoft Hazel Desktop"];
+let installedVoices = null;
+
+/** The speaker fixtures' voices this computer lacks: none when the fixtures are already in the cache. */
+function missingSpeakerVoices() {
+  if (fs.existsSync(path.join(CACHE, "speakers", "file-c.json"))) return [];
+  if (installedVoices === null) {
+    const list =
+      "Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | " +
+      "Where-Object Enabled | ForEach-Object { $_.VoiceInfo.Name }";
+    const r = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", list], { encoding: "utf8" });
+    installedVoices = r.status === 0 ? r.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [];
+  }
+  return SPEAKER_VOICES.filter((v) => !installedVoices.includes(v));
+}
+
+/**
+ * True when the speaker fixtures can be made on this computer. Else logs the skip of `what` and returns false: the
+ * fixtures need three distinct voices (a GitHub runner lacks some of them).
+ */
+function speakerVoices(ctx, what) {
+  const missing = missingSpeakerVoices();
+  if (!missing.length) return true;
+  ctx.skip(`${what} (the speaker fixtures need the Windows voices ${SPEAKER_VOICES.join(", ")}; missing: ${missing.join(", ")})`);
+  return false;
+}
+
+/**
+ * A speech recording at least `seconds` long, for flows that need some speech but not the fixtures' three voices:
+ * speaker fixture `fixture` (0 to 2) when the fixtures can be made, else a sentence in the default voice padded with
+ * silence.
+ */
+function speechRecording(ctx, seconds, fixture = 0) {
+  if (!missingSpeakerVoices().length) return speakerFixtures()[fixture].wav;
+  const said = makeSpeech(
+    path.join(ctx.work, "speech-said.wav"),
+    "The team needs more time in the edit before the deadline. Our editor finds a clear beginning every single week.",
+  );
+  assert.ok(said, "speech for the recording (needs the Windows speech synthesiser or espeak-ng)");
+  const out = path.join(ctx.work, `speech-${seconds}s.wav`);
+  const r = spawnSync(FFMPEG, ["-loglevel", "error", "-y", "-i", said, "-af", `apad=whole_dur=${seconds}`, "-ar", "48000", out], { encoding: "utf8" });
+  assert.equal(r.status, 0, `padded speech: ${r.stderr}`);
+  return out;
+}
+
 /** The speaker fixtures (tools/speaker-fixture/make-fixture.ps1): file-a (voices A, B), file-b (A, C), file-c (A). */
 function speakerFixtures() {
   const dir = path.join(CACHE, "speakers");
@@ -412,7 +458,7 @@ async function rangeMenuAt(app, entry) {
  * stream-json output), its final text and its exit code. Skips (returns null) when Claude Code is not installed.
  */
 async function runClaude(ctx, project, prompt, timeoutMs = 15 * 60 * 1000) {
-  const bin = process.env.OVE_E2E_CLAUDE ?? which("claude");
+  const bin = claudeBin();
   if (!bin) return null;
   const cfg = path.join(ctx.work, `claude-mcp-${Date.now()}.json`);
   const env = Object.fromEntries(Object.entries(ctx.env).filter(([k]) => k.startsWith("OVE_") && k !== "OVE_AGENT_OVERRIDE"));
@@ -508,6 +554,19 @@ async function exportPreset(ctx, project, preset, name) {
   return to;
 }
 
+/** The installed Claude Code: OVE_E2E_CLAUDE, else `claude` on PATH, else null. */
+const claudeBin = () => process.env.OVE_E2E_CLAUDE ?? which("claude");
+
+/**
+ * True when the installed Claude Code can run a flow. A computer without it (a CI runner) skips the flow, logged. A
+ * computer with it must also run the app with real agents (OVE_E2E_REAL_AGENTS=1), so a dev run never skips it.
+ */
+function needClaude(ctx) {
+  if (claudeBin()) return true;
+  ctx.skip("the whole flow (Claude Code is not installed: no claude on PATH and OVE_E2E_CLAUDE is not set)");
+  return false;
+}
+
 /** The chat with the installed Claude Code as its assistant (needs OVE_E2E_REAL_AGENTS=1: no stand-in, no test key). */
 async function realClaudeChat(ctx) {
   assert.equal(process.env.OVE_E2E_REAL_AGENTS, "1", "set OVE_E2E_REAL_AGENTS=1: this flow talks to the installed Claude Code");
@@ -535,6 +594,7 @@ export const VERIFY_FLOWS = [
     timeoutMs: 30 * 60 * 1000,
     async run(ctx) {
       const { app } = ctx;
+      if (!needClaude(ctx)) return;
       const project = "Chat Claude E2E";
       await newProject(app, project);
       const titles = [["t1", "Alpha"], ["t2", "Beta"], ["t3", "Gamma"]].map(([id, n], i) => ({ id, name: n, trackId: "t_text", type: "text", startTime: i * 2, endTime: i * 2 + 2, textContent: `${n} text` }));
@@ -618,7 +678,8 @@ export const VERIFY_FLOWS = [
     timeoutMs: 30 * 60 * 1000,
     async run(ctx) {
       const { app } = ctx;
-      const fx = speakerFixtures();
+      if (!needClaude(ctx)) return;
+      const fx = [null, null, { wav: speechRecording(ctx, 12, 2) }];
       await newProject(app, "Translate E2E");
       await importWithButton(ctx, [fx[2].wav]);
       const model = await speechModel(app);
@@ -787,7 +848,12 @@ export const VERIFY_FLOWS = [
       await app.invoke("transport", { command: { kind: "pause" } });
       const lottieFrames = (await presented()) - p1;
       ctx.log(`    lottie: ${lottieFrames} frames presented in 1.5 s of play`);
-      assert.ok(lottieFrames > 5, "the Lottie item plays");
+      // It plays: its frames advance. More than 5 frames in 1.5 s is the frame rate of a computer with a GPU; the CPU
+      // compositor of a CI runner presents fewer.
+      assert.ok(lottieFrames >= 2, "the Lottie item plays");
+      const hw = await hardwareGpu(app);
+      if (hw.gpu) assert.ok(lottieFrames > 5, "the Lottie item plays at more than 3 frames a second");
+      else ctx.skip(`the Lottie frame-rate check (${hw.reason})`);
       const withGuides = await exportPreset(ctx, project, "social-720p", "viewer-guides-on.mp4");
       await app.click("guides-button");
       await app.click("guides-title");
@@ -805,6 +871,7 @@ export const VERIFY_FLOWS = [
     timeoutMs: 25 * 60 * 1000,
     async run(ctx) {
       const { app } = ctx;
+      if (!needClaude(ctx)) return;
       const project = "Claude Code E2E";
       await newProject(app, project);
       const titles = Array.from({ length: 20 }, (_, i) => ({ id: `c${i}`, trackId: "t_text", type: "text", startTime: i, endTime: i + 1, textContent: `Title ${i}` }));
@@ -834,7 +901,7 @@ export const VERIFY_FLOWS = [
       const run = await runClaude(ctx, project, prompt);
       stop = true;
       await person;
-      if (!run) throw new Error("Claude Code is not installed (claude not on PATH; set OVE_E2E_CLAUDE)");
+      assert.ok(run, "Claude Code ran");
       const seconds = (Date.now() - t0) / 1000;
       const count = (n) => run.calls.filter((c) => c.name === n).length;
       const hist = await app.invoke("project_history");
@@ -921,9 +988,12 @@ export const VERIFY_FLOWS = [
       }
 
       // Use: speakers (the small model) on three files, visual search (the large model) over a 4K clip.
-      const fx = speakerFixtures();
+      // Without the fixtures' three voices the speaker model still runs, on one speech recording; only the
+      // speakers-found check needs them.
+      const voices = speakerVoices(ctx, "the speakers-found check");
+      const speech = voices ? speakerFixtures().map((f) => f.wav) : [speechRecording(ctx, 20)];
       await newProject(app, "Models E2E");
-      await importWithButton(ctx, [...fx.map((f) => f.wav), uhd10(62)]);
+      await importWithButton(ctx, [...speech, uhd10(62)]);
       await queueEmpty(app, "import work");
       const appPid = appPids(ctx.appPath)[0];
       await sleep(12000);
@@ -982,7 +1052,7 @@ export const VERIFY_FLOWS = [
       const st2 = await app.invoke("media_index_status");
       ctx.log(`    after removal: speaker model installed ${sv2.model.installed}, search model installed ${st2.modelInstalled}`);
       ctx.measure("models", { installs, speakerSeconds, indexSeconds, firstQueryMs: first.ms, secondQueryMs: second.ms, editorMb: { before, peak, after, idle }, workers: ws, workerGoneAfter: gone });
-      assert.ok(sv.speakers.length >= 2, "speakers found");
+      if (voices) assert.ok(sv.speakers.length >= 2, "speakers found");
       assert.equal(sv2.model.installed, false);
       assert.equal(st2.modelInstalled, false);
       assert.ok(peak - before <= 50, `editor grew ${peak - before} MB`);
@@ -996,6 +1066,7 @@ export const VERIFY_FLOWS = [
     timeoutMs: 40 * 60 * 1000,
     async run(ctx) {
       const { app } = ctx;
+      if (!speakerVoices(ctx, "the whole flow")) return;
       const fx = speakerFixtures();
       await ensureModels(app, ["onnxruntime", "campplus-voxceleb"]);
       await newProject(app, "Podcast E2E");
@@ -1091,7 +1162,7 @@ export const VERIFY_FLOWS = [
     timeoutMs: 20 * 60 * 1000,
     async run(ctx) {
       const { app } = ctx;
-      const fx = speakerFixtures();
+      const fx = [{ wav: speechRecording(ctx, 12) }];
       await newProject(app, "Caption Tools E2E");
       let view;
       await importWithButton(ctx, [fx[0].wav]);
@@ -1169,6 +1240,7 @@ export const VERIFY_FLOWS = [
     timeoutMs: 30 * 60 * 1000,
     async run(ctx) {
       const { app } = ctx;
+      if (!speakerVoices(ctx, "the whole flow")) return;
       const fx = speakerFixtures();
       await ensureModels(app, ["onnxruntime", "campplus-voxceleb"]);
       const project = "Speakers MCP E2E";
@@ -1531,7 +1603,9 @@ export const VERIFY_FLOWS = [
       assert.equal(withSkim, 200, "every file has a skim sheet");
       assert.ok(reusedAfterRelink, "relinking rebuilt nothing");
       assert.ok(reusedAfterReopen, "reopening rebuilt nothing");
-      assert.ok(skimRow.p95 <= 16.7, `first tile within 16 ms (p95 ${skimRow.p95} ms)`);
+      const hw = await hardwareGpu(ctx.app);
+      if (hw.gpu) assert.ok(skimRow.p95 <= 16.7, `first tile within 16 ms (p95 ${skimRow.p95} ms)`);
+      else ctx.skip(`the first-tile budget of 16 ms (p95 ${skimRow.p95} ms here; ${hw.reason})`);
       assert.ok(app0 !== null && app0 <= 250, `idle RAM ${app0} MB`);
     },
   },
@@ -1543,7 +1617,7 @@ export const VERIFY_FLOWS = [
       const { app } = ctx;
       const project = "Timelines E2E";
       // Three cameras of one scene: each its own picture, the same sound started 0, 0.8 and 1.6 s later.
-      const master = speakerFixtures()[0].wav;
+      const master = speechRecording(ctx, 25);
       const cams = [0, 1, 2].map((k) =>
         made(`cam-${k}.mp4`, [
           "-f", "lavfi", "-i", `testsrc2=s=1280x720:r=30:d=20,hue=h=${k * 120}`, "-ss", String(k * 0.8), "-t", "20", "-i", master,
@@ -1768,7 +1842,7 @@ export const VERIFY_FLOWS = [
       const project = "Package E2E";
       const ext = path.join(ctx.work, "external-media");
       fs.mkdirSync(ext, { recursive: true });
-      const files = [uhd10(62), ...bulkFiles().slice(0, 30), speakerFixtures()[0].wav].map((f) => {
+      const files = [uhd10(62), ...bulkFiles().slice(0, 30), speechRecording(ctx, 12)].map((f) => {
         const to = path.join(ext, path.basename(f));
         fs.copyFileSync(f, to);
         return to;
