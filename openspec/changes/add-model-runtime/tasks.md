@@ -117,7 +117,11 @@
       the voice-activity step of Find speakers loads ONNX Runtime inside the editor (+270 MB); design.md R9.
 - [ ] 5.2b (macOS) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both
       machines; verify the editor grows ≤ 50 MB during use and the worker has exited after idle.
-- [ ] 5.3a (Windows) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
-      Open (2026-12-03, Windows): NSIS installer of dev 36.4 MB against 28.6 MB for 0.1.0-alpha.1 (+7.8 MB, mostly other
-      changes; the runtime adds 83 KB, R3); the baseline needs a decision; design.md R9.
+- [x] 5.3a (Windows) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
+      Baseline (coordinator decision, 2026-12-03): the installer just before and just after this change, not the
+      previous release, whose size also moved with other changes. Done (2026-12-04, Windows): tools/package.sh at
+      8cdcd25 (base of the model-runtime branch) and b84e961 (its last commit before other branches were merged in),
+      same FFmpeg and packaging script: NSIS 26,790,635 to 27,002,698 bytes (+0.21 MB), MSI +0.33 MB; within 1 MB,
+      far under the 60 MB budget, below alpha.2's 32.0 MB. Earlier: dev 36.4 MB against 28.6 MB for alpha.1, mostly
+      other changes; design.md R9.
 - [ ] 5.3b (macOS) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
