@@ -189,6 +189,20 @@ export function Editor({
       () => {},
     );
   };
+  // Media files moved or deleted while the person was in another app show offline when they come back: the page's
+  // focus and visibility events start the same background check as the window's focus event (which Windows does not
+  // always send when the web view takes the focus).
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === "visible") commands.checkMediaFiles().catch(() => {});
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
   const [fitPps, setFitPps] = useState(50);
   const [snap, setSnap] = useState(true);
   const [tool, setTool] = useState<Tool>("select");

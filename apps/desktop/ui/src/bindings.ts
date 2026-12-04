@@ -63,6 +63,11 @@ export const commands = {
 	openProject: (bundle: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("open_project", { bundle })),
 	closeProject: () => typedError<null, AppError>(__TAURI_INVOKE("close_project")),
 	projectView: () => typedError<ProjectView_Serialize | null, AppError>(__TAURI_INVOKE("project_view")),
+	/**
+	 *  Checks the open project's media files again in the background (the page calls it when it gets the focus or
+	 *  becomes visible, beside the window's own focus event); the view is broadcast if a file went offline or came back.
+	 */
+	checkMediaFiles: () => __TAURI_INVOKE<void>("check_media_files"),
 	importMedia: (paths: string[]) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("import_media", { paths })),
 	importMediaDialog: () => typedError<ProjectView_Serialize | null, AppError>(__TAURI_INVOKE("import_media_dialog")),
 	/**

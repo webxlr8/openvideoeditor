@@ -1179,6 +1179,14 @@ pub async fn close_project(app: AppHandle) -> AppResult<()> {
     .await
 }
 
+/// Checks the open project's media files again in the background (the page calls it when it gets the focus or
+/// becomes visible, beside the window's own focus event); the view is broadcast if a file went offline or came back.
+#[tauri::command]
+#[specta::specta]
+pub fn check_media_files(app: AppHandle) {
+    refresh_media(&app);
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn project_view(app: AppHandle) -> AppResult<Option<ProjectView>> {

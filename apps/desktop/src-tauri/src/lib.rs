@@ -171,6 +171,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             projects::open_project,
             projects::close_project,
             projects::project_view,
+            projects::check_media_files,
             projects::import_media,
             projects::import_media_dialog,
             projects::move_item,

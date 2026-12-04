@@ -485,8 +485,7 @@ async function runClaude(ctx, project, prompt, timeoutMs = 15 * 60 * 1000) {
 function frontWindow(ctx, release = false) {
   const pid = appPids(ctx.appPath)[0];
   const script = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "lib", "front-window.ps1");
-  const flag = release === "minimize" ? ["-Minimize"] : release ? ["-Release"] : [];
-  const r = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Id", String(pid), ...flag], { encoding: "utf8" });
+  const r = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Id", String(pid), ...(release ? ["-Release"] : [])], { encoding: "utf8" });
   return `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
 }
 
@@ -1911,17 +1910,22 @@ export const VERIFY_FLOWS = [
       await app.waitFor(async () => /offline/.test(printed(ida) ?? ""), "timeline.tsx to print it offline", 10000, 100);
       ctx.log(`    moved while closed: offline ${reopenMs} ms after the reopen; timeline.tsx: ${printed(ida)?.trim()}`);
 
-      // Moved while open: noticed when the window gets the focus back.
+      // Moved while open: noticed when the person comes back to the window. The page's focus event stands for that:
+      // on this shared desktop, restoring the window from another process did not give the web view the focus (no
+      // focus event, document.hasFocus() false) in four runs, and minimising it broke the runner's window close.
       await move(b, `${b}-moved`);
-      const out = frontWindow(ctx, "minimize");
-      await sleep(500);
-      assert.equal(await statusOf(idb), "online", "not checked until the window gets the focus back");
-      t = Date.now();
-      const front = frontWindow(ctx);
-      await app.waitFor(async () => (await statusOf(idb)) === "offline", "the file moved while open to show offline on focus", 10000, 100);
-      const focusMs = Date.now() - t;
-      frontWindow(ctx, true);
-      ctx.log(`    moved while open: offline ${focusMs} ms after the window came back (${out}; ${front})`);
+      const backTo = async (what) => {
+        await sleep(500);
+        const before = { a: await statusOf(ida), b: await statusOf(idb) };
+        const t0 = Date.now();
+        await app.driver.executeScript("window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))");
+        await app.waitFor(what, "the check after the page got the focus back", 10000, 50);
+        return { ms: Date.now() - t0, before };
+      };
+      const back = await backTo(async () => (await statusOf(idb)) === "offline");
+      assert.equal(back.before.b, "online", "not checked until the person comes back");
+      const focusMs = back.ms;
+      ctx.log(`    moved while open: offline ${focusMs} ms after the page got the focus back`);
 
       // Agents see the same through the tools.
       const mcp = startMcp(ctx, ["--project", project]);
@@ -1939,11 +1943,9 @@ export const VERIFY_FLOWS = [
       // Back in place: online again on the next focus.
       await move(`${a}-moved`, a);
       await move(`${b}-moved`, b);
-      frontWindow(ctx, "minimize");
-      frontWindow(ctx);
-      await app.waitFor(async () => (await statusOf(ida)) === "online" && (await statusOf(idb)) === "online", "both online again", 10000, 100);
-      frontWindow(ctx, true);
-      ctx.measure("offline media", { reopenMs, focusMs });
+      const again = await backTo(async () => (await statusOf(ida)) === "online" && (await statusOf(idb)) === "online");
+      ctx.log(`    moved back: both online ${again.ms} ms after the page got the focus back`);
+      ctx.measure("offline media", { reopenMs, focusMs, onlineAgainMs: again.ms });
       await goHome(app);
     },
   },
