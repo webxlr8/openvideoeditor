@@ -60,6 +60,9 @@ headers plus raw tensor bytes over stdio. The worker loads models lazily, serves
 after 120 s idle. The editor restarts it on demand and fails the job on a crash.
 Alternatives: threads in the editor process (memory stays high after use; a model crash kills the editor); a local
 HTTP server (ports, firewall prompts, more code).
+Amended 2026-12-04 (R10): the editor runs no model in process, small ones included. Loading ONNX Runtime itself kept
+about 270 MB in the editor (R9), so voice activity, the speech clean-up and the beat model also run in the worker,
+and the editor is built without the ONNX backend. The manifest's in-process flag no longer decides where a model runs.
 
 ### D6. Consent gate
 The store knows each manifest's total bytes. `ensure_installed(id, origin)` returns `NeedsConsent{bytes}` when the

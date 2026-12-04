@@ -528,7 +528,80 @@ async function sendAndWait(app, timeout = 8 * 60 * 1000) {
   return app.textOf(reviews[reviews.length - 1]);
 }
 
+/** True when ONNX Runtime is loaded in process `pid`. Windows only. */
+function hasRuntime(pid) {
+  const ps = `(Get-Process -Id ${pid}).Modules | Where-Object { $_.ModuleName -like 'onnxruntime*' } | Measure-Object | ForEach-Object Count`;
+  const r = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { encoding: "utf8" });
+  return Number((r.stdout ?? "").trim()) > 0;
+}
+
 export const VERIFY_FLOWS = [
+  {
+    // add-model-runtime 5.2a (Windows), design.md R10: voice activity runs in the model worker, so Find speakers and
+    // dead-air detection leave the editor near its memory before the job and load no ONNX Runtime in it.
+    name: "vad memory: speakers and dead air run voice activity in the model worker; the editor keeps its memory",
+    timeoutMs: 40 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const fx = speakerFixtures();
+      await ensureModels(app, ["onnxruntime", "silero-vad", "campplus-voxceleb"]);
+      await newProject(app, "VAD memory");
+      await importWithButton(ctx, fx.map((f) => f.wav));
+      await queueEmpty(app, "import work");
+      const appPid = appPids(ctx.appPath)[0];
+      await sleep(15000);
+      const mb = { start: privateMb(appPid) };
+      const seconds = {};
+      // Control: an edit that runs no model. Any revision wakes the parked preview (it parks again 10 s later), so
+      // this is the growth a model job's revision brings without the model.
+      await app.invoke("add_items", { itemsJson: JSON.stringify([{ id: "vad_title", trackId: "t_text", type: "text", startTime: 0, endTime: 2, textContent: "Control" }]), summary: "control" });
+      mb.afterControlEdit = privateMb(appPid);
+      await sleep(15000);
+      mb.beforeSpeakers = privateMb(appPid);
+      // Find speakers on three files (voice activity + speaker embeddings, all in the worker).
+      let t = Date.now();
+      await app.invoke("speakers_edit", { tool: "identify_speakers", args: "{}" });
+      seconds.speakers = (Date.now() - t) / 1000;
+      mb.afterSpeakers = privateMb(appPid);
+      await sleep(15000);
+      mb.speakersParked = privateMb(appPid);
+      const sv = JSON.parse(await app.invoke("speakers_view"));
+      const runtimeAfterSpeakers = hasRuntime(appPid);
+      // Dead air on a new 10-minute recording (its speech mask is not cached yet: voice activity runs again).
+      await importWithButton(ctx, [path.join(CACHE, "speakers", "two-speakers.wav")]);
+      await queueEmpty(app, "import work");
+      await sleep(5000);
+      mb.beforeDeadAir = privateMb(appPid);
+      t = Date.now();
+      const dead = JSON.parse(await app.invoke("transcript_query", { tool: "remove_silence", args: "{}" }));
+      seconds.deadAir = (Date.now() - t) / 1000;
+      mb.afterDeadAir = privateMb(appPid);
+      const runtimeAfterDeadAir = hasRuntime(appPid);
+      const ws = workers(appPid).map((w) => ({ ...w, mb: privateMb(w.pid) }));
+      // Idle: the worker exits after 120 s without work and the editor stays where it was.
+      const tIdle = Date.now();
+      let gone = null;
+      while (Date.now() - tIdle < 150000) {
+        await sleep(5000);
+        if (!workers(appPid).length && gone === null) gone = (Date.now() - tIdle) / 1000;
+      }
+      mb.idle = privateMb(appPid);
+      const cuts = (dead.media ?? []).reduce((n, m) => n + (m.ranges?.length ?? 0), 0);
+      ctx.log(`    speakers: ${sv.speakers.length} found in ${seconds.speakers.toFixed(1)} s; dead air: ${cuts} ranges in ${seconds.deadAir.toFixed(1)} s`);
+      ctx.log(`    editor private MB ${JSON.stringify(mb)}; runtime in editor after speakers ${runtimeAfterSpeakers}, after dead air ${runtimeAfterDeadAir}; workers ${JSON.stringify(ws)}; worker gone after ${gone} s`);
+      ctx.measure("vad-memory", { mb, seconds, speakers: sv.speakers.length, deadAirRanges: cuts, runtimeAfterSpeakers, runtimeAfterDeadAir, workers: ws, workerGoneAfter: gone });
+      assert.ok(sv.speakers.length >= 2, "speakers found");
+      assert.ok(dead.speechFound, `speech found: ${JSON.stringify(dead).slice(0, 300)}`);
+      assert.ok(!runtimeAfterSpeakers && !runtimeAfterDeadAir, "no ONNX Runtime in the editor");
+      // The speakers revision wakes the preview like the control edit does; the job itself may add at most 50 MB over
+      // that, and the editor parks back to within 50 MB of where it started.
+      const control = Math.max(0, mb.afterControlEdit - mb.start);
+      assert.ok(mb.afterSpeakers - mb.beforeSpeakers - control <= 50, `editor grew ${mb.afterSpeakers - mb.beforeSpeakers} MB with speakers (control edit ${control} MB)`);
+      assert.ok(mb.speakersParked - mb.beforeSpeakers <= 50, `editor kept ${mb.speakersParked - mb.beforeSpeakers} MB after speakers`);
+      assert.ok(mb.afterDeadAir - mb.beforeDeadAir <= 50, `editor grew ${mb.afterDeadAir - mb.beforeDeadAir} MB with dead air`);
+      assert.ok(gone !== null, "the worker exited after idle");
+    },
+  },
   {
     // add-agent-chat-context-and-activity 6.1a (Windows), with the installed Claude Code.
     name: "chat with installed claude: mention an item and the assistant edits it; Claude Code over MCP with outlines and badge; undo its changes from History",
