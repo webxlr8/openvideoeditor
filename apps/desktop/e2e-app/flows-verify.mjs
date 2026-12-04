@@ -546,7 +546,9 @@ export const VERIFY_FLOWS = [
       const fx = speakerFixtures();
       await ensureModels(app, ["onnxruntime", "silero-vad", "campplus-voxceleb"]);
       await newProject(app, "VAD memory");
-      await importWithButton(ctx, fx.map((f) => f.wav));
+      // The 4K clip makes the project like the one in the models flow, where the editor grew 270 MB around Find
+      // speakers: the control edit shows how much of that any revision brings.
+      await importWithButton(ctx, [...fx.map((f) => f.wav), uhd10(62)]);
       await queueEmpty(app, "import work");
       const appPid = appPids(ctx.appPath)[0];
       await sleep(15000);

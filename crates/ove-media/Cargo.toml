@@ -23,3 +23,7 @@ workspace = true
 [dev-dependencies]
 md-5 = "0.10"
 tempfile = "3"
+
+[target.'cfg(windows)'.dev-dependencies]
+# tests/audio.rs: the memory of the test process (packet leak regression).
+windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
