@@ -16,6 +16,14 @@ impl From<ModelError> for Fail {
     }
 }
 
+/// A session for the model file `model` in the shared model worker (`ove model-worker`, add-model-runtime D5). ONNX
+/// Runtime and the model load in the worker, never in this process, so the editor keeps its memory budget: the
+/// worker exits after 120 s without work and gives its memory back. Callers check the runtime first
+/// (`ove_models::runtime::library_path`), so a missing runtime is reported before anything starts.
+pub fn worker_session(model: &std::path::Path) -> Box<dyn ove_models::infer::Session> {
+    Box::new(ove_models::worker::SharedWorkerSession::new(crate::tools::search::shared_worker(), model))
+}
+
 /// The model store at its usual place (`OVE_MODELS_DIR`, else the app's data folder). Speech models saved there by
 /// earlier versions are recorded where they are, the first time they are seen.
 pub fn open_store() -> Result<Store, Fail> {

@@ -44,11 +44,13 @@ pub fn speech_mask(bundle: &Path, doc: &Document, path: &Path, media: &str) -> R
     Ok(mask)
 }
 
+/// Runs the voice-activity model in the shared model worker (add-model-runtime D5), not in this process: loading
+/// ONNX Runtime here kept about 270 MB in the editor after the job (design.md R9).
 #[cfg(feature = "media")]
 fn compute_mask(path: &Path) -> Result<SpeechMask, Fail> {
-    use ove_models::infer::Backend;
     let store = crate::tools::models::open_store()?;
-    let lib = ove_models::runtime::library_path(&store)?;
+    // The worker loads the runtime itself; checking here reports a missing runtime before the worker starts.
+    ove_models::runtime::library_path(&store)?;
     // The voice-activity model is 2.2 MB: it downloads on first use, with progress, from its pinned location.
     let paths = match store.ensure_installed(
         ove_models::manifest::VAD_ID,
@@ -60,8 +62,7 @@ fn compute_mask(path: &Path) -> Result<SpeechMask, Fail> {
         ove_models::Ensure::NeedsConsent(n) => return Err(Fail::new("model.consent", n.message)),
     };
     let model = paths.first().ok_or_else(|| Fail::new("model.unknown", "the voice-activity model has no file"))?;
-    let backend = ove_models::onnx::OnnxBackend::load(&lib)?.with_threads(1);
-    let mut session = backend.load(model)?;
+    let mut session = crate::tools::models::worker_session(model);
     let mut vad = ove_transcribe::vad::OnnxVad::default();
     let mut err = None;
     ove_transcribe::levels::decode(path, &mut |chunk| {
@@ -73,9 +74,19 @@ fn compute_mask(path: &Path) -> Result<SpeechMask, Fail> {
     })
     .map_err(|e| Fail::new(e.code(), e.to_string()))?;
     if let Some(e) = err {
-        return Err(Fail::new(e.code(), e.to_string()));
+        return Err(vad_fail(e));
     }
-    vad.finish(session.as_mut()).map_err(|e| Fail::new(e.code(), e.to_string()))
+    vad.finish(session.as_mut()).map_err(vad_fail)
+}
+
+/// A voice-activity failure as the person reads it: "voice activity failed: the model worker stopped during the job
+/// (…)", without the speech-recognition prefix of the transcription errors.
+#[cfg(feature = "media")]
+fn vad_fail(e: ove_transcribe::TranscribeError) -> Fail {
+    match e {
+        ove_transcribe::TranscribeError::Model(m) => Fail::new("transcribe.model", m),
+        e => Fail::new(e.code(), e.to_string()),
+    }
 }
 
 #[cfg(not(feature = "media"))]

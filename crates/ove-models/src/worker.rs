@@ -22,6 +22,8 @@ use crate::infer::{Backend, DType, Session, Tensor, builtin};
 
 /// The worker exits after this long without a job.
 pub const DEFAULT_IDLE: Duration = Duration::from_secs(120);
+/// What a worker without a loaded runtime answers to a model job.
+const WORKER_RUNTIME_MISSING: &str = "runtime not installed: no inference runtime is available in the model worker";
 /// Largest header accepted (the tensors travel after it).
 const MAX_HEADER: u32 = 1 << 20;
 /// Largest tensor payload accepted in one frame.
@@ -175,11 +177,7 @@ fn run_job(
         let session = match builtin(model) {
             Some(s) => s,
             None => backend
-                .ok_or_else(|| {
-                    ModelError::RuntimeMissing(
-                        "runtime not installed: no inference runtime is available in the model worker".into(),
-                    )
-                })?
+                .ok_or_else(|| ModelError::RuntimeMissing(WORKER_RUNTIME_MISSING.into()))?
                 .load(Path::new(model))?,
         };
         sessions.insert(model.to_string(), session);
@@ -271,6 +269,21 @@ impl WorkerClient {
     /// Runs `model` (a model file path, or a `builtin:` model) on `inputs` in the worker. If the worker dies during
     /// the job, the job fails and the next job starts a new worker.
     pub fn run(&self, model: &str, inputs: &[Tensor]) -> Result<Vec<Tensor>> {
+        match self.run_once(model, inputs) {
+            // The worker started before the runtime was installed (it loads the runtime once, at its start): a new
+            // worker finds it. When the new one has none either, the job fails as "runtime not installed".
+            Err(ModelError::JobFailed(m)) if m == WORKER_RUNTIME_MISSING => {
+                self.shutdown();
+                match self.run_once(model, inputs) {
+                    Err(ModelError::JobFailed(m)) if m == WORKER_RUNTIME_MISSING => Err(ModelError::RuntimeMissing(m)),
+                    r => r,
+                }
+            }
+            r => r,
+        }
+    }
+
+    fn run_once(&self, model: &str, inputs: &[Tensor]) -> Result<Vec<Tensor>> {
         for t in inputs {
             t.check()?;
         }
@@ -336,6 +349,26 @@ pub struct WorkerSession<'a> {
 }
 
 impl Session for WorkerSession<'_> {
+    fn run(&mut self, inputs: &[Tensor]) -> Result<Vec<Tensor>> {
+        self.client.run(&self.model, inputs)
+    }
+}
+
+/// A session whose model runs in a worker shared with other callers (the process-wide worker of the app or the CLI).
+/// The model is loaded in the worker on the first job; nothing of the runtime is loaded in this process.
+#[derive(Debug, Clone)]
+pub struct SharedWorkerSession {
+    pub client: std::sync::Arc<WorkerClient>,
+    pub model: String,
+}
+
+impl SharedWorkerSession {
+    pub fn new(client: std::sync::Arc<WorkerClient>, model: &Path) -> SharedWorkerSession {
+        SharedWorkerSession { client, model: model.to_string_lossy().into_owned() }
+    }
+}
+
+impl Session for SharedWorkerSession {
     fn run(&mut self, inputs: &[Tensor]) -> Result<Vec<Tensor>> {
         self.client.run(&self.model, inputs)
     }

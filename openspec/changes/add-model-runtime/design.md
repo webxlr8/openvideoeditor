@@ -60,6 +60,9 @@ headers plus raw tensor bytes over stdio. The worker loads models lazily, serves
 after 120 s idle. The editor restarts it on demand and fails the job on a crash.
 Alternatives: threads in the editor process (memory stays high after use; a model crash kills the editor); a local
 HTTP server (ports, firewall prompts, more code).
+Amended 2026-12-04 (R10): the editor runs no model in process, small ones included. Loading ONNX Runtime itself kept
+about 270 MB in the editor (R9), so voice activity, the speech clean-up and the beat model also run in the worker,
+and the editor is built without the ONNX backend. The manifest's in-process flag no longer decides where a model runs.
 
 ### D6. Consent gate
 The store knows each manifest's total bytes. `ensure_installed(id, origin)` returns `NeedsConsent{bytes}` when the
@@ -284,3 +287,88 @@ the code differs:
 
 Within 1 MB, so 5.3a passes on this baseline. The NSIS installer is far under the 60 MB budget and below alpha.2's
 32.0 MB. ONNX Runtime itself is not in the installer: it downloads on first use.
+
+### R10. No model in the editor process; the audio-decode leak (task 5.2a), Windows, 2026-12-04 (batch B9a)
+
+Change. Voice activity (Silero, used by dead-air detection and Find speakers), the speech clean-up
+(DeepFilterNet3) and the beat model now run in the shared model worker through `SharedWorkerSession`
+(`ove_tools::tools::models::worker_session`), like the speaker and visual search models. `ove-tools` no longer
+enables the `ove-models` ONNX backend, so the editor binary contains no ONNX Runtime code at all (`OrtGetApiBase`
+appears 0 times in the new `ove-desktop.exe`, 3 times in the old one; `cargo tree -p ove-desktop -i ort` finds
+nothing). The editor still checks that the runtime is installed before it starts the worker, so a missing runtime is
+reported the same way as before. A worker started before the runtime was installed is restarted once; if it still
+has no runtime, the job fails with `model.runtimeMissing`.
+
+Finding. The ONNX Runtime was not the main cause of the growth in R9. In the editor, loading ONNX Runtime with Silero
+cost about 5 MB private working set. The cause was a leak in `ove_media::AudioDecoder`: it reused one packet for
+every `av_read_frame` call, and `av_read_frame` does not release the packet it is given, so every skipped video
+packet leaked. Reading the audio of the 62 s 4K HEVC clip leaked about 102 MB each time. Find speakers reads each file
+twice (voice activity and embeddings), and dead-air detection reads it once more for levels. Fixed in
+`crates/ove-media/src/audio.rs` (and the same pattern in the frame-rate scan of `probe.rs`). Test:
+`reading_the_audio_of_a_video_file_releases_the_video_packets` (5 decodes of a 19.6 MB file: +98.9 MB before the
+fix, +0.1 MB after). The same pattern is still in `ove_media::VideoDecoder::feed` (skipped audio packets during
+playback, a few hundred KB per minute); that file belongs to the playback work and was not changed here.
+
+Results, release builds, app e2e flow "vad memory" (`flows-verify.mjs`): three speaker fixture files (Find speakers),
+then a 10-minute recording (dead air through `remove_silence` as a preview), with or without the 62 s 4K HEVC clip in
+the project. Editor private working set (Task Manager's Memory) in MB. "Old" is a release build of `dev` before
+this change (in-process voice activity, leaking decoder); "no ONNX" is this change without the decoder fix; "fixed" is
+the final build. A control edit (a title added, no model) shows what any revision costs: it wakes the parked preview,
+which parks again after 10 s.
+
+| Project | Build | Start | Control edit | Before speakers | After speakers | 15 s later | Before dead air | After dead air | 150 s idle | ONNX Runtime in editor |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 3 WAV + 10 min WAV | old | 113.0 | 177.5 | 165.5 | 201.6 (+36.1) | 185.6 | 182.3 | 186.5 (+4.2) | 145.3 | yes |
+| 3 WAV + 10 min WAV | no ONNX | 116.2 | 181.7 | 169.9 | 200.4 (+30.5) | 184.4 | 172.0 | 173.7 (+1.7) | 140.9 | no |
+| + 4K HEVC clip | old | 223.5 | 294.8 | 282.8 | 511.2 (+228.4) | 495.1 | 496.8 | 603.1 (+106.3) | 560.6 | yes |
+| + 4K HEVC clip | no ONNX | 219.5 | 282.4 | 270.4 | 501.4 (+231.0) | 485.3 | 478.1 | 582.4 (+104.3) | 543.7 | no |
+| + 4K HEVC clip | fixed | 139.6 | 190.3 | 178.3 | 204.4 (+26.1) | 188.4 | 182.8 | 185.3 (+2.5) | 147.7 | no |
+
+The model worker held 174 to 177 MB with Silero and the speaker model, and exited 118 to 121 s after the last job
+(93 s in the old build, whose worker had only the speaker job). With the fix, the editor is 8 MB above its start after
+the jobs and the idle time, against 337 MB before.
+
+Job time (the move adds one worker round trip per 32 ms step of voice activity):
+
+| Job | In process (before) | In the worker (after) |
+| --- | --- | --- |
+| Voice activity of 620.9 s of speech (`vad_worker.rs`, runtime and model load included) | 1.72 s | 3.81 s cold (worker start included), 3.64 s warm |
+| `detect_silence` speech mode over MCP on that file (decode, levels, voice activity) | – | 3.67 s |
+| Find speakers, 3 files in the app (e2e, worker start included) | 1.9 to 2.2 s | 2.3 to 2.6 s |
+| Dead air on the 10-minute file in the app (e2e) | 1.7 s | 3.1 to 3.4 s |
+| Find speakers on the 10.3 min fixture (`speakers_model.rs`) | 7.7 s (add-speakers-and-caption-tools Results, 2026-12-02) | 9.1 s |
+
+Voice activity is about 2 times slower (0.1 ms per step for the pipe round trip), which is still 170 times faster
+than real time; the result is cached per media. Batching steps inside the worker would remove most of this, if it is
+needed later.
+
+The 5.2a check itself (app e2e flow "models", final build, the same project as R9: three speaker files and the 4K
+clip, Find speakers, indexing with SigLIP 2, two searches, 150 s idle):
+
+| Process | R9 (before) | R10 (after) |
+| --- | --- | --- |
+| Editor before use | 302.3 MB | 126.3 MB |
+| Editor after Find speakers | 620.6 MB (second R9 run) | 194.9 MB |
+| Editor peak during use | 585.3 MB (+283 MB) | 200.5 MB (+74.2 MB) |
+| Model worker with SigLIP 2 base loaded | 1,453.1 MB | 1,458.8 MB |
+| Worker after idle | exited after 120.7 s | exited after 121.8 s |
+| Editor after 150 s idle | 514.4 MB (+212 MB) | 144.5 MB (+18.2 MB) |
+
+5.2a is still not met as worded: the editor peak is 74 MB over its start, not 50. The rest is not a model: Find speakers
+makes one revision, and any revision wakes the parked preview (the control edit above, with no model, added 51 to
+71 MB; Find speakers itself added 26 MB over that). The preview parks again 10 s later, and after the idle time the
+editor is 18 MB over its start. Deciding whether the check should count the preview's wake-up, or making the wake-up
+cheaper (playback work), is left to the owners of 5.2a and of the preview.
+
+Results unchanged (`crates/ove-cli/tests/vad_worker.rs`, ignored by default, needs the runtime, the model store and
+the fixture): the speech probabilities through the worker equal the in-process ones exactly (max difference 0, 19,403
+cells, 146 speech runs); the 145 dead-air ranges from both masks and from `detect_silence` over MCP are identical.
+Speakers (`speakers_model.rs`): DER 0.00% (collar 0.25 s) and 1.96% (no collar), 2 speakers; voice A is S1 in all
+three files in both analysis orders; the same as the add-speakers-and-caption-tools Results.
+
+Errors: a worker killed during voice activity fails the job with "voice activity failed: the model worker stopped
+during the job (…)" and the next job starts a new worker and succeeds; a model file missing in the worker fails the job
+with its path and keeps the worker; a worker that cannot load the runtime reports `model.runtimeMissing` "runtime not
+installed …" (that test runs in every `cargo test`). The calling process loads no ONNX Runtime and grew 2.3 MB during
+voice activity of the 10-minute file (`the_calling_process_loads_no_runtime_and_keeps_its_memory`).
+

@@ -141,8 +141,10 @@ impl AudioDecoder {
             }
             return Ok(false);
         }
-        let mut packet = Packet::empty();
         loop {
+            // A new packet per read: `av_read_frame` overwrites the packet it is given without releasing it, so a
+            // reused one leaked every skipped packet (a 4K video stream: about 100 MB per decode of a minute).
+            let mut packet = Packet::empty();
             match packet.read(&mut self.input) {
                 Ok(()) if packet.stream() == self.stream_index => match self.dec.send_packet(&packet) {
                     Ok(()) | Err(AvError::InvalidData) => return Ok(true),

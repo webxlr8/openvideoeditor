@@ -121,6 +121,12 @@
       Open (2026-12-03, Windows): the worker held 1.45 GB with the large model and exited 120.7 s after use, but the
       editor grew 283 MB during use (302 to 585 MB) and kept 212 MB after idle;
       the voice-activity step of Find speakers loads ONNX Runtime inside the editor (+270 MB); design.md R9.
+      Update (2026-12-04, B9a, design.md R10): voice activity, the speech clean-up and the beat model now run in the
+      model worker, and the editor is built without ONNX Runtime. The +270 MB was mostly a leak in the audio decoder
+      (every skipped video packet of the 4K clip, about 102 MB per read), now fixed. Same check again: editor 126.3 MB
+      before, peak 200.5 MB (+74.2 MB), 144.5 MB after 150 s idle (+18.2 MB); worker exited after 121.8 s. Still open:
+      the peak is over 50 MB because any revision wakes the parked preview (a control edit with no model: +51 to
+      71 MB); Find speakers itself adds 26 MB over that.
 - [ ] 5.2b (macOS) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both
       machines; verify the editor grows ≤ 50 MB during use and the worker has exited after idle.
 - [x] 5.3a (Windows) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
