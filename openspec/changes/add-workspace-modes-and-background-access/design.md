@@ -254,6 +254,12 @@ WebView2 driver switches stay), in a separate target folder that was deleted aft
   misses any reasonable bar: the Windows stream backend copies each 4K frame (33 MB RGBA) to the web view canvas. The
   design's mitigation (a lower preview resolution in full screen when drops pass a threshold) is not built in this
   batch; preview performance is the B-PERF batch's gate.
+- 8.2a re-measured after the B-PERF changes (2026-12-04, same flow, an optimized build with debug assertions on, stream
+  backend, no rustc running at the start): 1×, 6 s: **180 presented, 0 dropped**; 1.5×, 6 s: **271 presented, 0
+  dropped**; a second run: 181 / 0 and 273 / 0. The build before the engine's 2 ms playback tick (the frame pipeline changes only): 181
+  / 0 at 1× and 270 / 1 at 1.5×. The 4K clip is a timeline clip: it is composited at 1080 lines (decoded ahead with
+  slice-threaded conversion), and the stream backend sends frames capped at 1920×1080, so the frame pipeline removed
+  the drops; the mitigation (a lower preview resolution in full screen) is not needed on this PC.
 - 8.3a (`python tools/idle-memory.py --background …`, optimized build, 320×180 clip, 15 s idle, private working set of
   ove-desktop.exe, three runs each): started with `--background` and the project opened headless: 23, 24, 24 MB;
   started with the window, the project opened there (timeline loaded), then the window closed: 107, 106, 107 MB

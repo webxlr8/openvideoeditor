@@ -481,7 +481,9 @@ builds ignore its scripted dialogs), `OVE_STAGE_TIMINGS=1`, one other worker's r
   4-frame queue filled). Headless (`a_resumed_4k_preview_keeps_up`, decoders closed as by the park, a 4K60 clip with
   keyframes every 250 frames): first frame 0.4–1.3 s (the seek from the keyframe), then median 10.0–14.3 ms and p95
   20.7–24.7 ms per frame; a player with a 4-frame lead drops none (before the slice threads: 27 / 46 ms).
-- Finding, not fixed here: queued exports (presets, the export dialog) do not pass the app's "GPU compositing"
+- Fixed 2026-12-04 (e872c53): the app now writes its GPU compositing choice into a queued export's settings (`cpu`
+  when off, else `OVE_BACKEND` or `auto`) unless the request names a backend. What follows describes it before.
+- Finding: queued exports (presets, the export dialog) did not pass the app's "GPU compositing"
   setting to the worker, which chooses by itself (`auto`, the GPU here). So the flow's "CPU" export ran on the GPU too
   (6.8 s, SSIM 1.00000 against the GPU file); the Group 7 figures (189 s GPU, 179 s CPU, SSIM 1.00000) may have been
   the same backend twice. The CPU export is measured headless and with `ove export --backend cpu` instead.

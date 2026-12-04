@@ -132,6 +132,23 @@ fn panic_message(p: Box<dyn std::any::Any + Send>) -> String {
     }
 }
 
+/// The next command, waiting at most `wait`. A channel wait with a timeout sleeps in steps of the system timer (15.6 ms
+/// on Windows for a 2 ms wait), which held a full queue that long after the reader took a frame; `thread::sleep` uses
+/// a high-resolution timer.
+fn wait_cmd(cmd: &Receiver<Cmd>, wait: Duration) -> Result<Cmd, RecvTimeoutError> {
+    let map = |e: TryRecvError| match e {
+        TryRecvError::Empty => RecvTimeoutError::Timeout,
+        TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
+    };
+    match cmd.try_recv() {
+        Err(TryRecvError::Empty) => {
+            std::thread::sleep(wait);
+            cmd.try_recv().map_err(map)
+        }
+        r => r.map_err(map),
+    }
+}
+
 fn run(
     mut decoder: Box<dyn VideoDecoder>,
     cmd: Receiver<Cmd>,
@@ -204,7 +221,7 @@ fn run(
                 Err(TrySendError::Disconnected(_)) => return,
                 Err(TrySendError::Full(m)) => {
                     msg = m;
-                    match cmd.recv_timeout(Duration::from_millis(2)) {
+                    match wait_cmd(&cmd, Duration::from_millis(2)) {
                         Ok(Cmd::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                         Ok(Cmd::Seek { t_us, generation: g }) => {
                             // Re-queue the seek for the top of the loop and drop the stale frame.

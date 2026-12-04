@@ -644,8 +644,7 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
         let busy = pending_steps != 0
             || deferred.is_some()
             || session.as_ref().is_some_and(|s| s.player.transport().is_playing() || !s.player.is_settled());
-        let timeout = if busy { Duration::from_millis(4) } else { Duration::from_millis(20) };
-        let msg = rx.recv_timeout(timeout);
+        let msg = if busy { recv_busy(&rx) } else { rx.recv_timeout(IDLE_WAIT) };
         if busy || msg.is_ok() {
             active = Instant::now();
         }
@@ -875,6 +874,31 @@ fn log_stages() {
     stages::reset();
 }
 
+/// The engine's wait between playback ticks. Frames are shown at the tick after they fall due, so a frame shorter than
+/// the tick can be superseded: variable-frame-rate files have frames of 8-10 ms.
+const BUSY_TICK: Duration = Duration::from_millis(2);
+/// The wait for a message while nothing plays.
+const IDLE_WAIT: Duration = Duration::from_millis(20);
+
+/// The next message while playing, waiting at most [`BUSY_TICK`]. A channel wait with a timeout sleeps in steps of
+/// the system timer (15.6 ms on Windows: a 4 ms wait took 15.5 ms, so the player ticked at about 64 Hz and dropped 7-11
+/// short frames of the VFR test files in 3 s), while `thread::sleep` uses a high-resolution timer (4.2 ms for 4 ms).
+fn recv_busy(rx: &Receiver<EngineMsg>) -> Result<EngineMsg, RecvTimeoutError> {
+    use std::sync::mpsc::TryRecvError;
+    let map = |e: TryRecvError| match e {
+        TryRecvError::Empty => RecvTimeoutError::Timeout,
+        TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
+    };
+    match rx.try_recv() {
+        Ok(m) => Ok(m),
+        Err(TryRecvError::Empty) => {
+            std::thread::sleep(BUSY_TICK);
+            rx.try_recv().map_err(map)
+        }
+        Err(e) => Err(map(e)),
+    }
+}
+
 /// How long a play request waits for a resumed preview to render ahead before it plays anyway.
 const RESUME_WAIT: Duration = Duration::from_secs(1);
 
@@ -924,7 +948,27 @@ pub fn precheck(path: &std::path::Path) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{frame_index, to_gpu_frame, viewer_decoder_options};
+    use super::{BUSY_TICK, EngineMsg, frame_index, recv_busy, to_gpu_frame, viewer_decoder_options};
+
+    /// Playback ticks every few milliseconds on every platform (a channel wait with a timeout took 15.5 ms on Windows).
+    #[test]
+    fn a_busy_engine_ticks_every_few_milliseconds() {
+        let (tx, rx) = std::sync::mpsc::channel::<EngineMsg>();
+        let mut waits: Vec<f64> = (0..40)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                assert!(recv_busy(&rx).is_err());
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        waits.sort_by(f64::total_cmp);
+        let median = waits[20];
+        assert!(median < BUSY_TICK.as_secs_f64() * 1e3 + 4.0, "median wait {median:.2} ms");
+        tx.send(EngineMsg::Close).unwrap();
+        assert!(matches!(recv_busy(&rx), Ok(EngineMsg::Close)));
+        drop(tx);
+        assert!(matches!(recv_busy(&rx), Err(std::sync::mpsc::RecvTimeoutError::Disconnected)));
+    }
     use ove_media::VideoDecoder;
 
     /// harden-for-alpha 4.2: an HDR (PQ) source reaches the viewer as P010 with its transfer, and both the GPU

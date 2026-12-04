@@ -582,6 +582,24 @@ footage, 2.1, is still missing); 4K60 H.264 dropped 0 frames idle and 1 with the
 variable-frame-rate files drop 7–11 frames in 3 s in the app (headless `ove-bench` drops none on the same files),
 with or without the animation; not investigated in this batch. 6.1a stays open.
 
+**VFR drops: cause and fix (2026-12-04, batch B-PERF follow-up).** Both VFR files have a frame of 8-10 ms in every
+three (`vfr_phone.mp4`: 45, 45, 10 ms ...). The engine waited between playback ticks with a 4 ms channel timeout, but
+a channel wait sleeps in steps of the system timer: on this PC `recv_timeout(4 ms)` took 15.5 ms (median of 50) and
+`thread::sleep(4 ms)` 4.2 ms. So the player ticked at about 64 Hz, a short frame often fell due in the same tick as
+the next one and was superseded, and superseded frames count as dropped; `ove-bench` sleeps with `thread::sleep`
+(0.5 ms) and dropped none. While playing, the engine now polls its channel and sleeps 2 ms with `thread::sleep`
+(`recv_busy`, unit test `a_busy_engine_ticks_every_few_milliseconds`); the decode worker's wait on a full queue had
+the same 2 ms channel timeout and now sleeps the same way. Same flow, release builds, back to back (no rustc running):
+
+| file | before (387f3f2): idle | animating | after (7423bfc): idle | animating |
+|---|---|---|---|---|
+| hevc_hdr_vfr.mov (1280×720 29.3 VFR, D3D11VA) | 56/59, 51, **7** | 56/59, 49, **10** | 56/59, 58, **0** | 56/59, 58, **0** |
+| vfr_phone.mp4 (320×180 29.9 VFR, D3D11VA) | 88/90, 73, **15** | 89/92, 78, **14** | 88/90, 88, **0** | 88/90, 88, **0** |
+| h264_4k60.mp4 (3840×2160 60, D3D11VA) | 59/60, 58, **2** | 59/60, 58, **2** | 0 dropped | 0 dropped |
+
+(reached/due, presented, dropped.) Every other matrix file dropped 0 before and after. 6.1a stays open: it needs the
+reference machines and the 60 s files of the required formats (2.1).
+
 ### Gate decision (task 6.3a, Windows)
 
 - **Layering on Windows: candidate 3 (frame streaming into the web view).** It is the default on Windows, and the app

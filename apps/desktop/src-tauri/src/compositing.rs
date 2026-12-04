@@ -54,6 +54,21 @@ fn choice(gpu_enabled: bool) -> Choice {
     if gpu_enabled { Choice::from_env_or(Choice::Auto) } else { Choice::Cpu }
 }
 
+/// `settings` with the backend the app's setting chooses, unless it names one already (design D9: export follows
+/// the same choice as the preview). Queued exports run in `ove export --worker`, which otherwise picks by itself.
+pub fn with_app_backend(mut settings: ove_render::ExportSettings, gpu_enabled: bool) -> ove_render::ExportSettings {
+    if settings.backend.is_none() {
+        settings.backend = Some(choice(gpu_enabled).as_str().to_string());
+    }
+    settings
+}
+
+/// [`with_app_backend`] with the current setting.
+pub fn follow_setting(settings: ove_render::ExportSettings) -> ove_render::ExportSettings {
+    let enabled = relock(state()).gpu_enabled;
+    with_app_backend(settings, enabled)
+}
+
 /// A backend for a new renderer, and the status it gives.
 pub fn backend() -> (Box<dyn Backend>, CompositingStatus) {
     let enabled = relock(state()).gpu_enabled;
@@ -169,6 +184,17 @@ pub async fn set_gpu_compositing(enabled: bool) -> AppResult<CompositingStatus> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queued_exports_follow_the_gpu_compositing_setting() {
+        let plain = ove_render::ExportSettings::for_container(ove_render::export::settings::Container::Mp4);
+        assert_eq!(with_app_backend(plain.clone(), false).backend.as_deref(), Some("cpu"));
+        let on = with_app_backend(plain.clone(), true).backend;
+        assert!(matches!(on.as_deref(), Some("auto" | "gpu")), "{on:?}");
+        // A request that names a backend keeps it.
+        let forced = ove_render::ExportSettings { backend: Some("gpu".into()), ..plain };
+        assert_eq!(with_app_backend(forced, false).backend.as_deref(), Some("gpu"));
+    }
 
     fn status(backend: &str, adapter: Option<&str>, reason: &str) -> CompositingStatus {
         CompositingStatus {
