@@ -10,8 +10,13 @@
 
 ## 2. Printer and typings
 
-- [ ] 2.1 Implement the printer (header, tracks, items, attribute order, number/string rules, default omission); verify
-      golden tests pass byte-for-byte on macOS and Windows.
+- [x] 2.1a (Windows) Implement the printer (header, tracks, items, attribute order, number/string rules, default
+      omission); verify golden tests pass byte-for-byte on macOS and Windows.
+      Done (Windows): golden corpus byte-for-byte (design.md "Results (Windows 11, owner's machine)"); `cargo test -p
+      ove-projection` run again on 2026-12-04 (batch B9c).
+- [ ] 2.1b (macOS) Implement the printer (header, tracks, items, attribute order, number/string rules, default
+      omission); verify golden tests pass byte-for-byte on macOS and Windows.
+      Open: macOS.
 - [x] 2.2 Generate `timeline.d.ts` from the document type definitions with a CI drift check; verify the corpus
       projections type-check against it with the TypeScript compiler.
 - [x] 2.3 Rewrite the projection after every revision in `ove-store`; verify a test applying batches from different
@@ -22,8 +27,13 @@
 - [x] 3.1 Implement the oxc-based parser into the projection model with literal-only enforcement and line/column
       diagnostics; verify all invalid-corpus cases report the expected code at the expected position.
 - [x] 3.2 Implement unknown-attribute round trip and unknown-key-in-object warnings; verify with corpus cases.
-- [ ] 3.3 Property test round trip (10,000 generated documents): `parse(print(D)) == normalise(D)` and print idempotence;
-      verify passes on both OSes.
+- [x] 3.3a (Windows) Property test round trip (10,000 generated documents): `parse(print(D)) == normalise(D)` and print
+      idempotence; verify passes on both OSes.
+      Done (Windows): property suites pass (design.md "Results (Windows 11, owner's machine)"); run again with full case
+      counts on 2026-12-04 (batch B9c).
+- [ ] 3.3b (macOS) Property test round trip (10,000 generated documents): `parse(print(D)) == normalise(D)` and print
+      idempotence; verify passes on both OSes.
+      Open: macOS.
 - [ ] 3.4 Fuzz the parser (nightly, 30 min); verify no panics and every input yields a result or diagnostics.
 
 ## 4. Merge and apply
@@ -47,9 +57,15 @@
 
 ## 6. CLI
 
-- [ ] 6.1 Implement `ove source print|check|apply`, `verify`, `history`, `undo [rev]` with project resolution, `--json`,
-      exit codes and lock-held refusal; verify a CLI integration test suite runs each command's success and refusal
-      paths on both OSes.
+- [x] 6.1a (Windows) Implement `ove source print|check|apply`, `verify`, `history`, `undo [rev]` with project
+      resolution, `--json`, exit codes and lock-held refusal; verify a CLI integration test suite runs each command's
+      success and refusal paths on both OSes.
+      Done (Windows): the CLI suite including the lock-held refusal passes (design.md "Results (Windows 11, owner's
+      machine)").
+- [ ] 6.1b (macOS) Implement `ove source print|check|apply`, `verify`, `history`, `undo [rev]` with project resolution,
+      `--json`, exit codes and lock-held refusal; verify a CLI integration test suite runs each command's success and
+      refusal paths on both OSes.
+      Open: macOS.
 - [x] 6.2 Document the commands in `docs/cli/` (usage, JSON shapes, exit codes); verify the docs' examples are executed
       by the integration tests.
 
@@ -57,5 +73,10 @@
 
 - [ ] 7.1 Concurrency soak: one process applies random GUI-style batches while another prints, edits and applies
       projections for 30 minutes; verify zero lost edits (checked against an oracle model) and zero invariant failures.
-- [ ] 7.2 Performance: 5,000-item print ≤ 100 ms and one-item check + apply ≤ 150 ms on both reference machines;
-      record numbers in design.md Results.
+- [x] 7.2a (Windows) Performance: 5,000-item print ≤ 100 ms and one-item check + apply ≤ 150 ms on both reference
+      machines; record numbers in design.md Results.
+      Done (Windows reference machine): print 23 ms p50, check + apply 51 ms p50 (57 ms max) with mimalloc (design.md
+      "Results (Windows 11, owner's machine)").
+- [ ] 7.2b (macOS) Performance: 5,000-item print ≤ 100 ms and one-item check + apply ≤ 150 ms on both reference
+      machines; record numbers in design.md Results.
+      Open: the macOS reference machine.

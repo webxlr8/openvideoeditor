@@ -149,3 +149,12 @@ The app has no telemetry, so onboarding is judged by watching people use it, not
 2. In-app chat through a local agent with the harmless-agent rules and the hostile stand-in; hints and starter
    prompts that depend on the chosen assistant.
 3. Vendor artwork where permitted; Connect for the remaining agents as each is checked against a real install.
+
+### First-run flow on a clean Windows profile (task 2.7), 2026-12-04 (batch B9c)
+
+Debug build, app e2e run with `--only "first run:,shortcuts: in each preset,first run to first export,clean first
+run"`: the runner's fresh `OVE_CONFIG_DIR` now also holds the welcome's state (workspace-modes 8.4a), and msedgedriver
+gives WebView2 a new temporary profile, so the first launch is a clean profile. Flow 1 "first run: the welcome's three
+screens, Try the sample, a picture in the viewer, Cut ticked by a split" logged "clean profile: the welcome is shown
+before Home" and passed; the following flows ("shortcuts …", "first run to first export …") passed with the welcome
+handled as on a used profile.

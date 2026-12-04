@@ -1432,6 +1432,93 @@ fn queue_thumbnails(app: &AppHandle, bundle: &Path, files: Vec<(String, String, 
     }
 }
 
+/// The shortest time between two views sent for agents' changes (control link). An agent can apply a hundred
+/// changes a second; each view is the whole project, which the window parses and draws, so a flood of them took
+/// more than one display frame each (agent-chat-context 4.3a). The person's own edits are not paced.
+pub(crate) const AGENT_VIEW_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// What to do with the view after an agent's change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pace {
+    /// Send it now.
+    Now,
+    /// Send the view as it is after this delay (the last change of a burst is always sent).
+    Later(std::time::Duration),
+    /// A send is already scheduled and will carry this change.
+    Skip,
+}
+
+/// Paces the views sent for agents' changes: at most one per `AGENT_VIEW_INTERVAL`, and the last one always.
+#[derive(Debug, Default)]
+pub(crate) struct ViewPacer {
+    last: Option<std::time::Instant>,
+    scheduled: bool,
+}
+
+impl ViewPacer {
+    pub(crate) const fn new() -> Self {
+        ViewPacer { last: None, scheduled: false }
+    }
+
+    /// A change at `now`.
+    pub(crate) fn change(&mut self, now: std::time::Instant) -> Pace {
+        if self.scheduled {
+            return Pace::Skip;
+        }
+        match self.last {
+            Some(last) if now.duration_since(last) < AGENT_VIEW_INTERVAL => {
+                self.scheduled = true;
+                Pace::Later(AGENT_VIEW_INTERVAL - now.duration_since(last))
+            }
+            _ => {
+                self.last = Some(now);
+                Pace::Now
+            }
+        }
+    }
+
+    /// The scheduled view was sent at `now`.
+    pub(crate) fn sent(&mut self, now: std::time::Instant) {
+        self.scheduled = false;
+        self.last = Some(now);
+    }
+}
+
+static AGENT_VIEWS: Mutex<ViewPacer> = Mutex::new(ViewPacer::new());
+
+/// After an agent's change through the control link: the preview and the activity display follow at once; the view
+/// is paced (`ViewPacer`).
+pub(crate) fn emit_agent_change(app: &AppHandle, p: &Project) {
+    let state = app.state::<AppState>();
+    crate::exporting::notify_doc(&state, p.doc(), p.bundle());
+    crate::activity::after_change(app, p);
+    match relock(&AGENT_VIEWS).change(std::time::Instant::now()) {
+        Pace::Now => {
+            let _ = ProjectChanged(Some(cached_view(app, &state, p))).emit(app);
+        }
+        Pace::Skip => {}
+        Pace::Later(delay) => {
+            let a = app.clone();
+            let send = move || {
+                let state = a.state::<AppState>();
+                let view = lock(&state.projects.open).ok().and_then(|g| g.as_ref().map(|p| cached_view(&a, &state, p)));
+                relock(&AGENT_VIEWS).sent(std::time::Instant::now());
+                if let Some(v) = view {
+                    let _ = ProjectChanged(Some(v)).emit(&a);
+                }
+            };
+            let spawned = std::thread::Builder::new().name("agent-view".into()).spawn(move || {
+                std::thread::sleep(delay);
+                send();
+            });
+            if spawned.is_err() {
+                relock(&AGENT_VIEWS).sent(std::time::Instant::now());
+                let _ = ProjectChanged(Some(cached_view(app, &state, p))).emit(app);
+            }
+        }
+    }
+}
+
 /// Sends the open project's view shortly, once for a burst of changes (thumbnails arriving).
 pub(crate) fn emit_view_soon(app: &AppHandle) {
     static PENDING: AtomicBool = AtomicBool::new(false);
@@ -1836,6 +1923,26 @@ pub async fn redo(app: AppHandle) -> AppResult<ProjectView> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Agents' changes: the first view goes at once, a burst within the interval gives one more view after it (the
+    /// last change of the burst), and a change after a quiet interval goes at once again.
+    #[test]
+    fn agent_views_are_paced_and_the_last_change_is_sent() {
+        use std::time::{Duration, Instant};
+        let t0 = Instant::now();
+        let ms = |n: u64| t0 + Duration::from_millis(n);
+        let mut p = ViewPacer::new();
+        assert_eq!(p.change(t0), Pace::Now);
+        assert_eq!(p.change(ms(10)), Pace::Later(Duration::from_millis(40)));
+        // Ninety more changes in the same burst ride on the scheduled view.
+        for n in 11..100 {
+            assert_eq!(p.change(ms(n)), Pace::Skip);
+        }
+        p.sent(ms(50));
+        assert_eq!(p.change(ms(60)), Pace::Later(Duration::from_millis(40)));
+        p.sent(ms(100));
+        assert_eq!(p.change(ms(200)), Pace::Now);
+    }
 
     /// Import of 200 files: probes run as tasks and the files go into the project as one revision before any
     /// thumbnail exists; thumbnails then appear as their tasks finish.

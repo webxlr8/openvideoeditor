@@ -320,8 +320,9 @@ pub fn migrate(prefs: &mut Preferences, web: &WebStorageValues, older_install: b
     true
 }
 
-/// The folder of `preferences.json`: `OVE_CONFIG_DIR` when set (the end-to-end suite keeps the person's profile out
-/// of a run, as for the settings the app and `ove` share), else the app configuration folder.
+/// The app's configuration folder (`preferences.json`, the welcome's state, the assistant's settings, the window
+/// state, the compositing choice): `OVE_CONFIG_DIR` when set (the end-to-end suite and a clean-profile first run keep
+/// the person's profile out, as for the settings the app and `ove` share), else the app configuration folder.
 pub fn config_dir(app_config_dir: Option<PathBuf>) -> Option<PathBuf> {
     std::env::var_os("OVE_CONFIG_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).or(app_config_dir)
 }
@@ -498,7 +499,7 @@ pub async fn preferences_migrate_web(app: AppHandle, web: WebStorageValues) -> A
     worker::blocking("preferences_migrate_web", move || {
         let Some(s) = store(&app) else { return Ok(Preferences::default()) };
         let older_install =
-            app.path().app_config_dir().map(|d| d.join(crate::onboarding::FILE_NAME).exists()).unwrap_or(false);
+            config_dir(app.path().app_config_dir().ok()).is_some_and(|d| d.join(crate::onboarding::FILE_NAME).exists());
         let (prefs, changed) = s.migrate_web(&web, older_install);
         if changed {
             on_changed(&app, &prefs);

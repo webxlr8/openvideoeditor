@@ -35,10 +35,17 @@ pub struct StreamSink {
 }
 
 impl StreamSink {
-    pub fn publish(&self, width: u32, height: u32, rgba: Vec<u8>) -> u64 {
+    /// Publishes the frame unless it equals the latest one (same size, same pixels): `None` then, and the page has
+    /// nothing new to fetch. A timeline edit away from the playhead renders the same picture again; an agent applying
+    /// many edits a second would otherwise send the page a full frame for each (agent-chat-context 4.3a).
+    pub fn publish_if_changed(&self, width: u32, height: u32, rgba: Vec<u8>) -> Option<u64> {
+        let mut latest = relock(&self.latest);
+        if latest.as_ref().is_some_and(|f| f.width == width && f.height == height && f.rgba == rgba) {
+            return None;
+        }
         let seq = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
-        *relock(&self.latest) = Some(StreamFrame { seq, width, height, rgba });
-        seq
+        *latest = Some(StreamFrame { seq, width, height, rgba });
+        Some(seq)
     }
 
     pub fn latest(&self) -> Option<StreamFrame> {
@@ -81,11 +88,23 @@ mod tests {
     fn response_carries_size_headers() {
         let sink = StreamSink::default();
         assert_eq!(sink.response().status(), 204);
-        let seq = sink.publish(2, 1, vec![1; 8]);
+        let seq = sink.publish_if_changed(2, 1, vec![1; 8]).unwrap();
         let r = sink.response();
         assert_eq!(r.status(), 200);
         assert_eq!(r.headers()["X-Frame-Width"], "2");
         assert_eq!(r.headers()["X-Frame-Seq"], seq.to_string().as_str());
         assert_eq!(r.body().len(), 8);
+    }
+
+    #[test]
+    fn the_same_picture_again_is_not_published() {
+        let sink = StreamSink::default();
+        let first = sink.publish_if_changed(2, 1, vec![1; 8]).unwrap();
+        assert_eq!(sink.publish_if_changed(2, 1, vec![1; 8]), None);
+        // Another picture, or the same bytes at another size, is new.
+        let second = sink.publish_if_changed(2, 1, vec![2; 8]).unwrap();
+        assert!(second > first);
+        assert!(sink.publish_if_changed(1, 2, vec![2; 8]).is_some());
+        assert_eq!(sink.latest().unwrap().height, 2);
     }
 }

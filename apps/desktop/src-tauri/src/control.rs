@@ -16,7 +16,7 @@ use tauri_specta::Event;
 
 use crate::AppState;
 use crate::error::AppResult;
-use crate::projects::{ProjectView, emit, lock};
+use crate::projects::{ProjectView, lock};
 use crate::transport::TransportCommand;
 use crate::worker::relock;
 
@@ -230,7 +230,7 @@ fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_con
                 p.apply_as(ops, source, summary, actor).map_err(|e| refusal(e.code(), e.to_string()))?;
                 Ok(((), (p.rev() != before).then(|| p.rev())))
             })?;
-            emit(app, Some(p));
+            crate::projects::emit_agent_change(app, p);
             crate::keep_running::agent_edited(app, &p.doc().project.name);
             Ok(json!({"rev": p.rev()}))
         }
@@ -240,7 +240,7 @@ fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_con
             let mut g = lock(&state.projects.open).map_err(|e| refusal("app.busy", e.message))?;
             let p = check_open(g.as_mut(), &params)?;
             let c = p.restore_as(rev, Source::Undo).map_err(|e| refusal(e.code(), e.to_string()))?;
-            emit(app, Some(p));
+            crate::projects::emit_agent_change(app, p);
             Ok(match c {
                 Some(c) => json!({"rev": c.record.rev, "summary": c.record.summary}),
                 None => json!({"rev": null}),
@@ -269,7 +269,7 @@ fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_con
                     .map_err(|f| refusal(&f.code, f.message))?;
                 Ok((rev, Some(rev)))
             })?;
-            emit(app, Some(p));
+            crate::projects::emit_agent_change(app, p);
             Ok(json!({"rev": rev}))
         }
         // The end-to-end suite only (debug build, OVE_E2E_DIALOGS): the tray menu, which WebDriver cannot click.

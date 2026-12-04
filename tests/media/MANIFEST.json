@@ -135,5 +135,51 @@
       "sha256": "d2401cab21e0c6d585b6a3bb3a291f70c07e014038cfdf0c640385d2093b8975"
     }
   ],
-  "real": []
+  "real": [],
+  "performance": {
+    "about": "60 s files of the formats in the playback performance requirement and the 1-hour long-GOP seek file; made on request with `python3 tests/media/media.py perf` into tests/media/files-perf.",
+    "generatedWith": "ffmpeg version 9.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+    "files": [
+      {
+        "name": "perf_h264_4k60_60s.mp4",
+        "description": "H.264 High 3840x2160 60 fps, 60 s, GOP 60, AAC stereo",
+        "format": "MP4 / H.264 4K60, 60 s",
+        "seconds": 60.0,
+        "bytes": 447154113,
+        "sha256": "54c2f7e560fbadb6f6a1c8569d05b9613d04b3ea9aed39a4d5c58fc09370380c"
+      },
+      {
+        "name": "perf_hevc10_4k60_60s.mp4",
+        "description": "HEVC Main10 4:2:0 3840x2160 60 fps, 60 s, GOP 60, AAC stereo",
+        "format": "MP4 / HEVC 10-bit 4K60, 60 s",
+        "seconds": 60.0,
+        "bytes": 303978328,
+        "sha256": "3aaa85ab7371f85f067d76cf34878f07d67874ae21fc13f6aff8e666660a49ba"
+      },
+      {
+        "name": "perf_prores_hq_4k30_60s.mov",
+        "description": "ProRes 422 HQ 3840x2160 30 fps, 60 s, 24-bit PCM stereo",
+        "format": "MOV / ProRes 422 HQ 4K30, 60 s",
+        "seconds": 60.0,
+        "bytes": 2045568662,
+        "sha256": "1b73dc94f6eb2bc3d356a6892f112b5035b75a844d602af9ee65e95dfa77d31b"
+      },
+      {
+        "name": "perf_dnxhr_hq_1080p60_60s.mxf",
+        "description": "DNxHR HQ 4:2:2 8-bit 1920x1080 60 fps in MXF OP1a, 60 s, PCM",
+        "format": "MXF / DNxHR HQ 1080p60, 60 s",
+        "seconds": 60.0,
+        "bytes": 3314080813,
+        "sha256": "6ad8d530ab8dd76b2976a508140402a21dd44580d8b8e5d08dae5cf6f8600aaa"
+      },
+      {
+        "name": "perf_h264_1h_longgop.mp4",
+        "description": "H.264 Main 1920x1080 30 fps, 1 hour, long GOP (GOP 250, 3 B-frames), AAC stereo: the seek-latency file",
+        "format": "MP4 / H.264 long-GOP, 1 hour",
+        "seconds": 3600.0,
+        "bytes": 4911744326,
+        "sha256": "6a6fcd2dfca6aa19161f2deff163fa852075becf18c3c07bff427c62622a41f4"
+      }
+    ]
+  }
 }

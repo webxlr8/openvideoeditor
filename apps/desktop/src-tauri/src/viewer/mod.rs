@@ -355,8 +355,8 @@ impl ViewerThread {
                 match renderer.render_to_rgba(w, h) {
                     Ok((rgba, i)) => {
                         info = Some(i);
-                        let seq = self.stream.publish(w, h, rgba);
-                        published = Some((seq, w, h));
+                        // The same picture again (an edit away from the playhead) is not sent to the page.
+                        published = self.stream.publish_if_changed(w, h, rgba).map(|seq| (seq, w, h));
                     }
                     Err(e) => tracing::warn!("stream render failed: {e}"),
                 }
@@ -369,8 +369,7 @@ impl ViewerThread {
                     }
                     None => [0u8, 0, 0, 255].repeat(w as usize * h as usize),
                 };
-                let seq = self.stream.publish(w, h, rgba);
-                published = Some((seq, w, h));
+                published = self.stream.publish_if_changed(w, h, rgba).map(|seq| (seq, w, h));
             }
         }
         {
@@ -471,9 +470,16 @@ mod tests {
         let err = errors.recv_timeout(wait).unwrap();
         assert_eq!(err.code, crate::error::ErrorCode::WorkerPanic);
 
-        // Still serving after the panic; device loss recovers and keeps the frame.
+        // Still serving after the panic; device loss recovers and keeps the frame. The picture after the recovery is
+        // the same, so the page is not sent it again; the render shows in the presented count.
+        let presented = relock(&stats).presented_frames;
         tx.send(ViewerMsg::LoseDevice).unwrap();
-        frames.recv_timeout(wait).unwrap();
+        let end = std::time::Instant::now() + wait;
+        while relock(&stats).presented_frames == presented && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(relock(&stats).presented_frames > presented, "rendered again after the device loss");
+        assert!(frames.try_recv().is_err(), "the same picture is not sent to the page again");
         let s = relock(&stats).clone();
         if s.gpu_adapter.is_some() {
             assert_eq!(s.device_recoveries, 1);
