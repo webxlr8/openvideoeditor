@@ -386,8 +386,11 @@ Follow-up (2026-12-04, batch B9a part 2):
   `SiglipEncoder` in the editor, which loads the SigLIP 2 SentencePiece tokenizer (256k pieces). Measured alone in
   a test process, loading it adds 22.6 MB resident (freed when dropped; the parse peak and the allocator's retained
   pages come on top). Tokenizing in the model worker (an add-semantic-media-search change) is the next step for
-  5.2a. The flow's "idle park resume" check could not run on this build: its 4K import timed out after 60 s (the
-  same flow ran in B-PERF; not caused by this change, which does not touch import).
+  5.2a.
+- The idle park and the resume after it are unchanged (e2e "idle park resume", final release build; its import
+  helper now works on release builds): 0 frames dropped in the first second and 0 from 1 s to 7 s in all three
+  rounds (181 to 182 presented); first frame 62 to 78 ms after the request, playing 115 to 133 ms after it
+  (gpu-compositor Results: 68 to 74 ms and 142 to 159 ms).
 
 Results unchanged (`crates/ove-cli/tests/vad_worker.rs`, ignored by default, needs the runtime, the model store and
 the fixture): the speech probabilities through the worker equal the in-process ones exactly (max difference 0, 19,403
