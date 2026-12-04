@@ -619,3 +619,51 @@ reference machines and the 60 s files of the required formats (2.1).
   native layer on Windows needs the DirectComposition variant. Owner sign-off on this record is still needed; the
   macOS half is 6.3b.
 
+### Layering candidates on Windows 11 and the remaining transport checks (tasks 5.2a, 5.3a, 5.4a), 2026-12-04 (batch B9c)
+
+Machine: Windows 11 Enterprise 26320, Ryzen 9 5950X, RTX 4070, one display at 100 %. Release build of this batch.
+
+**Layering, measured on the screen.** App e2e flow "viewer layering" (flows-verify.mjs), run once per candidate with
+`OVE_VIEWER_LAYERING=below|above|stream`. The window is restored, maximised and made topmost
+(`lib/front-window.ps1`); `lib/screen-rect.ps1` then copies the viewer rectangle from the screen (physical pixels,
+from the window's client area) and counts its colours (4 bits per channel). A clip of colour bars (`h264_longgop.mp4`)
+is paused at frame 45. Then the viewer's context menu is opened over the picture, and the menu's rectangle is captured
+open and again after it closed: the menu is visible when the two captures differ.
+
+| Candidate | Backend reported | Viewer rectangle on screen | Menu over the viewer |
+| --- | --- | --- | --- |
+| 1, under a transparent WebView2 (`below`) | nativeBelow | **No picture.** The rectangle shows the windows behind the app (84 colours of other applications' text): the transparent web view makes the window see-through there, and the native child surface under it is not shown. | Visible (drawn by the page), mean difference 15.3 |
+| 2, above the web view (`above`) | nativeAbove | Picture (181 colours, the bars and the timecode) | **Hidden.** The capture with the menu open equals the one with it closed (difference 0.0): the video covers the menu |
+| 3, frames streamed into the page (`stream`, the Windows default) | stream | Picture (181 colours) | Visible, mean difference 94.6 |
+
+Candidate 1 therefore fails on Windows 11 as it did on Windows Server 2025 (the earlier record, "Gate decision"):
+WebView2's transparent background does not show a native window under it. The screen captures stay in the test
+output only (they show other applications' windows).
+
+Candidate 3 with the placement scenarios:
+- Resize and layout changes: e2e "layout: at 1280x800 and 1920x1080 nothing sticks out of its panel or overlaps"
+  passed; "workspace: layouts, a splitter drag while playing, maximise" passed (83 frames presented, 2 dropped during
+  the drag).
+- Full screen and alignment: e2e "viewer: overlay lines up with the frame …, full screen, rates" passed; overlay
+  against the frame 0.00 px.
+- Menu over the viewer: visible (table above).
+- Scale change: in "viewer layering", the page's pixel ratio set to 1.25 and back to 1 through the DevTools protocol
+  (`Emulation.setDeviceMetricsOverride`): the streamed frame followed at the new physical size (1150×646 CSS pixels
+  → a 1437×808 frame at 1.25, 1150×646 at 1) and filled the viewer rectangle exactly. This emulates the page side of a
+  move to a 125 % display; a real second display was not available.
+
+**Transport.** App e2e flow "transport frames" (flows-verify.mjs), debug and release builds, with two clips made by the
+fixture FFmpeg whose frames show their own number as a 12-bit code (so the frame on screen is identified exactly at
+any viewer size): a long-GOP H.264 file (GOP 60, 3 B-frames, 30 fps, 600 frames) and a variable-frame-rate file
+(600 timescale, frames 0, 12 or 24 ms late in turn, 599 frames). The reference decode (FFmpeg) reads every frame's code
+as its index. For each file, 20 seeks (keyframes, the frames around them, B-frames, the last frames) through the
+transport's `seekFrame`, which asks for the middle of frame N's interval:
+- Long-GOP: 20 of 20 show frame N.
+- VFR: 20 of 20 show the frame whose presentation interval holds the time asked for (for example 59 → 58, 179 → 178,
+  where the late frame 58 still covers the time).
+- Ten steps from frame 100: frame 110 on both files.
+- 3 s of playback: 93–94 frames presented, 0 dropped, mean audio/video offset 1.1–1.4 ms (max 1.9 ms) on both files.
+
+The e2e flow "transport" (step, Home/End, J/K/L at ±1× and ±2×, play button, Space, timecode entry, loop, scrub)
+passed again in the same run. The diagnostics overlay is used by the e2e flows "resilience" (its panic buttons)
+and "audio device" (its device line).

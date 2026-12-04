@@ -103,30 +103,46 @@
       frame and a forced device-removal test on Windows.
       Verified on Windows (2026-12-03): `ove-gpu` golden frames (NV12, P010, RGBA), `recovers_from_device_loss` and
       `device_loss_while_rendering_continues_on_the_cpu` on the RTX 4070 (D3D12).
-- [ ] 5.2a (Windows) Implement viewer layering candidate 1 (under + transparent web view) on macOS and Windows with rect/scale sync
+- [x] 5.2a (Windows) Implement viewer layering candidate 1 (under + transparent web view) on macOS and Windows with rect/scale sync
       from the UI; verify all placement scenarios (resize, display/scale change, fullscreen, menu over viewer) with
       screenshot-based UI tests on both OSes.
       Open: candidate 1 starts on Windows (`OVE_VIEWER_LAYERING=below` logs "native viewer surface attached"),
       but its picture was not checked on this machine (a screen capture shows whatever window is in front, and this
       PC is shared). Recorded earlier on Windows Server 2025: WebView2's transparent background does not reveal the
       child window below it. See the gate record (6.3a).
+      Done (2026-12-04, Windows 11, batch B9c): screen-capture check (e2e "viewer layering" with
+      `OVE_VIEWER_LAYERING=below`): candidate 1 fails. The viewer rectangle shows the windows behind the app, not the
+      picture; WebView2's transparent background makes the window see-through there. The other placement scenarios
+      are moot for it; candidate 3 is the Windows layering (5.3a). design.md Results, "Layering candidates on
+      Windows 11".
 - [ ] 5.2b (macOS) Implement viewer layering candidate 1 (under + transparent web view) on macOS and Windows with rect/scale sync
       from the UI; verify all placement scenarios (resize, display/scale change, fullscreen, menu over viewer) with
       screenshot-based UI tests on both OSes.
-- [ ] 5.3a (Windows) If candidate 1 fails any placement or performance scenario on an OS, implement candidate 2, then candidate
+- [x] 5.3a (Windows) If candidate 1 fails any placement or performance scenario on an OS, implement candidate 2, then candidate
       3, for that OS behind the same viewer interface; verify the same tests. Record each candidate's results.
       Open: Windows uses candidate 3 (frame streaming) by default, and the app e2e viewer and layout flows pass
       with it (again 2026-12-03, batch B8b). Candidate 2 starts (`above`) but has no popup layer, so menus over the
       viewer would be hidden; its placement scenarios, and candidate 1's, were not measured on this machine, so
       "record each candidate's results" is not met.
+      Done (2026-12-04, Windows 11, batch B9c): each candidate's results recorded with screen captures (design.md
+      Results, "Layering candidates on Windows 11"): candidate 1 shows no picture; candidate 2 shows the picture
+      but covers a menu opened over the viewer; candidate 3 (streaming, the Windows default) shows the picture and
+      the menu, passes the layout, workspace and viewer e2e flows (resize, maximise, splitter, full screen, overlay
+      0.00 px), and follows a scale change to 1.25 and back. The scale change is emulated in the page (one display
+      here), not a move to a second display.
 - [ ] 5.3b (macOS) If candidate 1 fails any placement or performance scenario on an OS, implement candidate 2, then candidate
       3, for that OS behind the same viewer interface; verify the same tests. Record each candidate's results.
-- [ ] 5.4a (Windows) Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar,
+- [x] 5.4a (Windows) Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar,
       timecode entry, loop) and the diagnostics overlay; verify every media-playback transport scenario in the built app
       on both OSes.
       Open: the app e2e flow "transport" (2026-12-03) checks step, Home/End, J/K/L, play/pause, timecode entry,
       loop and scrub (a looping bug was fixed); the frame-accurate seek by checksum and a variable-frame-rate file are
       not checked in the built app (design.md Results, "Batch B8b checks").
+      Done (2026-12-04, batch B9c): e2e "transport frames" (debug and release): 20 of 20 seeks on a long-GOP file
+      and 20 of 20 on a variable-frame-rate file show the frame whose interval holds the time, identified by a code
+      in each frame and checked against FFmpeg's reference decode; ten steps land ten frames on; 3 s of VFR
+      playback drops 0 with a mean A/V offset of 1.1–1.4 ms. The "transport" flow passed again (design.md
+      Results, "Layering candidates on Windows 11 and the remaining transport checks").
 - [ ] 5.4b (macOS) Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar,
       timecode entry, loop) and the diagnostics overlay; verify every media-playback transport scenario in the built app
       on both OSes.
