@@ -49,7 +49,8 @@
       Done (2026-12-03): app e2e flows "captions tools" (debug) and "chat with installed claude: captions translated"
       (release); 2-line limit, SRT import, translation through the assistant into a new track, SRT/WebVTT export read
       back exactly by FFmpeg and shown by VLC 3.0.24 at every cue time (VLC kept a caption on screen in 2 of 13 gaps);
-      design.md Results.
+      burnt in with FFmpeg's libass `subtitles` filter (2026-12-04): text in all 30 cues and all 311 gap frames empty,
+      SRT and WebVTT; design.md Results.
 - [ ] 4.2b (macOS) In the built app on both OSes: build captions with a 2-line limit, import an SRT, translate a track through
       the assistant, export SRT and WebVTT; verify the exported files open in a common video player with correct text
       and timing.
