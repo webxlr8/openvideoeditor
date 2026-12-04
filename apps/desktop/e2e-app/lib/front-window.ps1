@@ -2,7 +2,8 @@
 # -Release, takes topmost off again. Prints one line: "front=<true|false> pid=<foreground window's pid>".
 # Used by the app e2e flows that measure frame times, which need a window that is in front and not occluded
 # (Chromium throttles the frames of a hidden or occluded page).
-param([Parameter(Mandatory = $true)][int]$Id, [switch]$Release)
+# With -Minimize, minimises the window instead, so it loses the focus (a later call without it gives it back).
+param([Parameter(Mandatory = $true)][int]$Id, [switch]$Release, [switch]$Minimize)
 
 Add-Type @"
 using System;
@@ -21,7 +22,11 @@ $p = Get-Process -Id $Id -ErrorAction Stop
 $h = $p.MainWindowHandle
 if ($h -eq [IntPtr]::Zero) { Write-Output "front=false pid=0 (no main window)"; exit 1 }
 $SWP = 0x0001 -bor 0x0002 -bor 0x0040 # no size, no move, show
-if ($Release) {
+if ($Minimize) {
+  [void][FrontWin]::SetWindowPos($h, [IntPtr](-2), 0, 0, 0, 0, $SWP)
+  [void][FrontWin]::ShowWindow($h, 6) # minimise
+  Start-Sleep -Milliseconds 300
+} elseif ($Release) {
   [void][FrontWin]::SetWindowPos($h, [IntPtr](-2), 0, 0, 0, 0, $SWP)
 } else {
   [void][FrontWin]::ShowWindow($h, 9) # restore

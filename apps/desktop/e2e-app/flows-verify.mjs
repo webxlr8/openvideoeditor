@@ -450,7 +450,8 @@ async function runClaude(ctx, project, prompt, timeoutMs = 15 * 60 * 1000) {
 function frontWindow(ctx, release = false) {
   const pid = appPids(ctx.appPath)[0];
   const script = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "lib", "front-window.ps1");
-  const r = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Id", String(pid), ...(release ? ["-Release"] : [])], { encoding: "utf8" });
+  const flag = release === "minimize" ? ["-Minimize"] : release ? ["-Release"] : [];
+  const r = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Id", String(pid), ...flag], { encoding: "utf8" });
   return `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
 }
 
@@ -1811,6 +1812,92 @@ export const VERIFY_FLOWS = [
       fs.renameSync(`${ext}-gone`, ext);
       ctx.measure("package", { inputMb: Math.round(bytes / 1048576), rows: rows.map(({ report, ...r }) => r), copyMedia: arr.length, offline: offline.length });
       assert.equal(offline.length, 0, "no offline media in the copy");
+    },
+  },
+  {
+    name: "offline media: a file moved while the project is closed, and one moved while it is open, show offline in the app, list_media and timeline.tsx",
+    async run(ctx) {
+      const { app } = ctx;
+      const folder = path.join(ctx.work, "offline-media");
+      fs.rmSync(folder, { recursive: true, force: true });
+      fs.mkdirSync(folder, { recursive: true });
+      const a = path.join(folder, "closed-move.mp4");
+      const b = path.join(folder, "open-move.mp4");
+      fs.copyFileSync(ctx.media.video, a);
+      fs.copyFileSync(ctx.media.video, b);
+      const project = `Offline check ${Date.now() % 100000}`;
+      await newProject(app, project);
+      let view = await importWithButton(ctx, [a, b]);
+      const idOf = (file) => view.media.find((m) => path.basename(m.path) === path.basename(file))?.id;
+      const [ida, idb] = [idOf(a), idOf(b)];
+      assert.ok(ida && idb, "both files imported");
+      const statusOf = async (id) => (await app.project()).media.find((m) => m.id === id)?.status;
+      await app.waitFor(async () => (await statusOf(ida)) === "online" && (await statusOf(idb)) === "online", "both online", 30000);
+      await queueEmpty(app, "thumbnails of the two files", 5 * 60 * 1000);
+      const bundle = (await app.project()).bundle;
+      const move = async (from, to) => {
+        for (let i = 0; i < 30; i++) {
+          try {
+            fs.renameSync(from, to);
+            return;
+          } catch {
+            await sleep(1000);
+          }
+        }
+        assert.fail(`could not move ${from} (still open?)`);
+      };
+      const printed = (id) =>
+        fs
+          .readFileSync(path.join(bundle, "timeline.tsx"), "utf8")
+          .split("\n")
+          .find((l) => l.includes(id));
+
+      // Closed, moved, opened again in the same session: the app had checked it online before.
+      await goHome(app);
+      await sleep(1000);
+      await move(a, `${a}-moved`);
+      let t = Date.now();
+      await openFromHome(app, project);
+      await app.waitFor(async () => (await statusOf(ida)) === "offline", "the file moved while closed to show offline after reopening", 10000, 100);
+      const reopenMs = Date.now() - t;
+      assert.equal(await statusOf(idb), "online");
+      await app.waitFor(async () => /offline/.test(printed(ida) ?? ""), "timeline.tsx to print it offline", 10000, 100);
+      ctx.log(`    moved while closed: offline ${reopenMs} ms after the reopen; timeline.tsx: ${printed(ida)?.trim()}`);
+
+      // Moved while open: noticed when the window gets the focus back.
+      await move(b, `${b}-moved`);
+      const out = frontWindow(ctx, "minimize");
+      await sleep(500);
+      assert.equal(await statusOf(idb), "online", "not checked until the window gets the focus back");
+      t = Date.now();
+      const front = frontWindow(ctx);
+      await app.waitFor(async () => (await statusOf(idb)) === "offline", "the file moved while open to show offline on focus", 10000, 100);
+      const focusMs = Date.now() - t;
+      frontWindow(ctx, true);
+      ctx.log(`    moved while open: offline ${focusMs} ms after the window came back (${out}; ${front})`);
+
+      // Agents see the same through the tools.
+      const mcp = startMcp(ctx, ["--project", project]);
+      try {
+        await mcp.init();
+        const listed = JSON.stringify(await mcp.call("list_media"));
+        const rows = JSON.parse(listed);
+        const flat = JSON.stringify(rows);
+        assert.ok(/offline/.test(flat), `list_media reports offline media: ${flat.slice(0, 400)}`);
+        ctx.log(`    list_media: ${flat.slice(0, 300)}`);
+      } finally {
+        mcp.close();
+      }
+      await app.waitFor(async () => /offline/.test(printed(idb) ?? ""), "timeline.tsx to print the second file offline", 10000, 100);
+      // Back in place: online again on the next focus.
+      await move(`${a}-moved`, a);
+      await move(`${b}-moved`, b);
+      frontWindow(ctx, "minimize");
+      frontWindow(ctx);
+      await app.waitFor(async () => (await statusOf(ida)) === "online" && (await statusOf(idb)) === "online", "both online again", 10000, 100);
+      frontWindow(ctx, true);
+      ctx.measure("offline media", { reopenMs, focusMs });
+      await goHome(app);
     },
   },
 ];
