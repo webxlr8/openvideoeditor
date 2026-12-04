@@ -31,7 +31,8 @@ fn a_clean_profile_worker_reports_runtime_not_installed() {
     let w = client(30);
     let model = std::env::temp_dir().join("no-such-model.onnx");
     let e = w.run(&model.display().to_string(), &[Tensor::f32("x", &[1], vec![0.0])]).unwrap_err();
-    assert_eq!(e.code(), "model.jobFailed");
+    // The worker is started again once (it may have started before the runtime was installed), then the job fails.
+    assert_eq!(e.code(), "model.runtimeMissing");
     assert!(e.to_string().contains("runtime not installed"), "{e}");
     // Built-in models still run, and the worker survived.
     assert!(w.run("builtin:echo", &[Tensor::f32("x", &[1], vec![1.0])]).is_ok());
@@ -113,9 +114,9 @@ fn a_failed_job_keeps_the_worker() {
     let c = client(120);
     c.run("builtin:echo", &[]).unwrap();
     let pid = c.pid();
-    // No runtime library is configured: an ONNX model cannot load, and the worker says so.
-    match c.run("does-not-exist.onnx", &[Tensor::f32("x", &[1], vec![0.0])]) {
-        Err(ModelError::JobFailed(msg)) => assert!(msg.contains("runtime"), "{msg}"),
+    // A job that fails inside the worker is reported, and the worker stays.
+    match c.run("builtin:fail", &[Tensor::f32("x", &[1], vec![0.0])]) {
+        Err(ModelError::JobFailed(msg)) => assert!(msg.contains("failed the job"), "{msg}"),
         other => panic!("expected JobFailed, got {other:?}"),
     }
     c.run("builtin:echo", &[]).unwrap();
