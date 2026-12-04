@@ -322,6 +322,22 @@ function bulkFiles() {
   return fs.readdirSync(src).filter((n) => n.endsWith(".mp4")).sort().map((n) => path.join(src, n));
 }
 
+/**
+ * Whether two paths name the same file. A CI runner's temp folder is an 8.3 short path (`RUNNER~1`) while the app
+ * keeps the long one, so the strings differ; their real paths do not.
+ */
+function samePath(a, b) {
+  const real = (p) => {
+    try {
+      return fs.realpathSync.native(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  const [x, y] = [real(a), real(b)];
+  return WINDOWS ? x.toLowerCase() === y.toLowerCase() : x === y;
+}
+
 /** The Windows voices the speaker fixtures use (A, B and C in tools/speaker-fixture/make-fixture.ps1). */
 const SPEAKER_VOICES = ["Microsoft David Desktop", "Microsoft Zira Desktop", "Microsoft Hazel Desktop"];
 let installedVoices = null;
@@ -1400,7 +1416,7 @@ export const VERIFY_FLOWS = [
       await importWithButton(ctx, [clip], 120000);
       await app.invoke("import_media", { paths: bulk });
       view = await app.project();
-      ctx.log(`    import: ${view.media.length} media; 4K clip ${view.media.find((m) => m.path === clip)?.width}x${view.media.find((m) => m.path === clip)?.height}`);
+      ctx.log(`    import: ${view.media.length} media; 4K clip ${view.media.find((m) => samePath(m.path, clip))?.width}x${view.media.find((m) => samePath(m.path, clip))?.height}`);
       // Thumbnails and skim sheets first; indexing is what stays.
       await app.invoke("pause_tasks", { paused: false });
       await app.waitFor(async () => (await openTasks(app)).every((t) => t.kind === "media-index"), "derivative work to finish", 20 * 60 * 1000, 500);
@@ -1452,6 +1468,13 @@ export const VERIFY_FLOWS = [
     timeoutMs: 40 * 60 * 1000,
     async run(ctx) {
       const { app } = ctx;
+      // The flow is the measurement: the 1 s budget under a load of 4K proxies and captions is set for a computer
+      // with a GPU. Exports themselves are checked by the export flows on every computer.
+      const hw = await hardwareGpu(app);
+      if (!hw.gpu) {
+        ctx.skip(`the whole flow, a performance budget (${hw.reason})`);
+        return;
+      }
       const clips = [0, 1, 2, 3, 4, 5].map((v) => uhd10(8, v + 10));
       const speech = makeSpeech(
         path.join(ctx.work, "speech-load.wav"),
@@ -1747,7 +1770,7 @@ export const VERIFY_FLOWS = [
 
       // Multicam: the agent makes the group (create_multicam is a tool); the person switches angles in the app.
       const camView = await importWithButton(ctx, cams.slice(1));
-      const camMedia = cams.map((c) => camView.media.find((m) => m.path === c).id);
+      const camMedia = cams.map((c) => camView.media.find((m) => samePath(m.path, c)).id);
       const mcp = startMcp(ctx, ["--project", project]);
       try {
         await mcp.init("e2e timelines agent");
