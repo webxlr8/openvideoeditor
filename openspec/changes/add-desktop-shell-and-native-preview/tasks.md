@@ -33,6 +33,10 @@
       HEVC 10-bit 4:2:0 and 4:2:2, iPhone HEVC HDR VFR, AV1, VP9, audio-only AAC/PCM, a truncated file) with sha256 in
       `tests/media/MANIFEST.json`; files stored outside git (download script); verify the script fetches and checksums
       all files.
+      Open (2026-12-04, batch B9c): the synthetic part is made on Windows: the 22-file matrix, and a performance
+      tier (`media.py perf`: 60 s 4K60 H.264 and HEVC 10-bit, 4K30 ProRes 422 HQ, 1080p60 DNxHR HQ, and a 1-hour
+      long-GOP H.264 file) with sha256 under "performance" in MANIFEST.json (design.md Results, "Media matrix").
+      Still missing: real camera footage (Apple ProRes, iPhone HDR VFR, camera MXF) from the owner.
 - [x] 2.2 Implement probe (container, streams, duration, frame rate incl. VFR detection, codec/profile, audio layout) in
       `ove-media`; verify with snapshot tests against `ffprobe` output for every matrix file.
 - [x] 2.3 Implement software decode with a bounded frame queue and exact seek (keyframe + decode-forward); verify frame

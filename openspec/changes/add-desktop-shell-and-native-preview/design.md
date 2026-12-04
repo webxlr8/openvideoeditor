@@ -131,6 +131,27 @@ MXF (+PCM), AV1 (MKV), VP9 + Opus (WebM), H.264 VFR (+AAC), AAC/PCM/ALAC/Opus au
 `fetch` hook downloads and checksums owner-provided camera originals listed under `real` (none yet). Task 2.1 stays open
 until real footage (Apple ProRes, iPhone HDR, camera MXF, 1-hour long-GOP file) is in the manifest.
 
+Synthetic part on Windows (2026-12-04, batch B9c). `media.py generate` with the fixture FFmpeg (9.1, gyan.dev full
+build) made all 22 matrix files; their checksums differ from MANIFEST.json, which was made with Ubuntu's FFmpeg 6.1.1
+(encoders are not bit-reproducible across builds), so each was accepted after the integrity check and recorded in
+`files/.generated.json`, as the script intends. New performance tier, `media.py perf [--record]`, into
+`tests/media/files-perf` (outside `files/`, which tests list), with sha256, duration and size under "performance" in
+MANIFEST.json (made with FFmpeg 9.1 on this machine):
+
+| File | Video | Size |
+| --- | --- | --- |
+| perf_h264_4k60_60s.mp4 | H.264 High 3840×2160 60 fps, 60 s, AAC | 447 MB |
+| perf_hevc10_4k60_60s.mp4 | HEVC Main 10 3840×2160 60 fps, 60 s, AAC | 304 MB |
+| perf_prores_hq_4k30_60s.mov | ProRes 422 HQ 3840×2160 30 fps, 60 s, PCM 24-bit | 2,046 MB |
+| perf_dnxhr_hq_1080p60_60s.mxf | DNxHR HQ 1920×1080 60 fps in MXF, 60 s, PCM | 3,314 MB |
+| perf_h264_1h_longgop.mp4 | H.264 Main 1920×1080 30 fps, 1 hour, GOP 250, 3 B-frames, AAC | 4,912 MB |
+
+These are the formats and lengths of the playback performance requirement (60 s at 4K60 H.264 and HEVC 10-bit, 4K30
+ProRes 422 HQ, 1080p60 DNxHR HQ) and of the seek-latency scenario (a 1-hour long-GOP H.264 file), for 6.1a. Making
+all five took 5 min 16 s; a second run kept all five by checksum (8 s), and `media.py verify` checked them. Still
+missing for 2.1: real camera footage (Apple ProRes, an iPhone HDR VFR recording, camera MXF), which only the owner can
+provide; the `real` list stays empty, so 2.1 stays open.
+
 ### Probe, decode, seek, audio (tasks 2.2, 2.3, 2.5)
 - Probe matches `ffprobe` (container, duration ±1 ms, codec, profile, size, pixel format, avg/base frame rate, frame
   count, audio codec/rate/channels/layout/sample format) for all 19 openable files; VFR flagged for exactly the two VFR

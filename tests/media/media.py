@@ -9,6 +9,9 @@ fetched from URLs listed in MANIFEST.json ("real" entries) when the owner provid
   python3 tests/media/media.py update-manifest  # regenerate what differs and record new sha256 values
                                                 # (--force regenerates everything, e.g. for another ffmpeg)
   python3 tests/media/media.py fetch            # download "real" entries that have a url (skips when none)
+  python3 tests/media/media.py perf [--record]  # the performance tier: 60 s 4K/1080p files of the playback
+                                                # performance requirement and a 1-hour long-GOP file, in files-perf
+                                                # (about 10 GB; --record writes their sha256 into MANIFEST.json)
 
 The generator is `OVE_FIXTURE_FFMPEG` if set, else `ffmpeg` on PATH (it needs lavfi sources and the encoders).
 
@@ -171,6 +174,50 @@ MATRIX = {
 TRUNCATED = {
     "truncated_faststart.mp4": ("H.264 with moov at front, cut at 45% (opens, ends early)", "h264_longgop.mp4", 0.45),
     "truncated_nomoov.mp4": ("H.264 with moov at end, cut at 50% (cannot be opened)", "h264_longgop.mp4", 0.50),
+}
+
+# The performance tier (`perf`): 60 s files of the formats the playback performance requirement names, and the 1-hour
+# long-GOP file of the seek-latency scenario. They are large (about 10 GB together) and slow to make, so they are made
+# only on request, into tests/media/files-perf (outside files/, which tests list), with their checksums under
+# "performance" in MANIFEST.json.
+PERF_DIR = os.path.join(HERE, "files-perf")
+PERF = {
+    "perf_h264_4k60_60s.mp4": (
+        "H.264 High 3840x2160 60 fps, 60 s, GOP 60, AAC stereo",
+        "MP4 / H.264 4K60, 60 s",
+        video(size="3840x2160", rate=60, dur=60) + tone(dur=60)
+        + ["-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-pix_fmt", "yuv420p", "-g", "60",
+           "-b:v", "60M", "-maxrate", "80M", "-bufsize", "120M", "-c:a", "aac", "-ac", "2", "-shortest"],
+    ),
+    "perf_hevc10_4k60_60s.mp4": (
+        "HEVC Main10 4:2:0 3840x2160 60 fps, 60 s, GOP 60, AAC stereo",
+        "MP4 / HEVC 10-bit 4K60, 60 s",
+        video(size="3840x2160", rate=60, dur=60) + tone(dur=60)
+        + ["-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1",
+           "-x265-params", "log-level=error:keyint=60:bitrate=40000:vbv-maxrate=60000:vbv-bufsize=90000",
+           "-c:a", "aac", "-ac", "2", "-shortest"],
+    ),
+    "perf_prores_hq_4k30_60s.mov": (
+        "ProRes 422 HQ 3840x2160 30 fps, 60 s, 24-bit PCM stereo",
+        "MOV / ProRes 422 HQ 4K30, 60 s",
+        video(size="3840x2160", rate=30, dur=60) + tone(dur=60)
+        + ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", "-c:a", "pcm_s24le", "-ac", "2",
+           "-shortest"],
+    ),
+    "perf_dnxhr_hq_1080p60_60s.mxf": (
+        "DNxHR HQ 4:2:2 8-bit 1920x1080 60 fps in MXF OP1a, 60 s, PCM",
+        "MXF / DNxHR HQ 1080p60, 60 s",
+        video(size="1920x1080", rate=60, dur=60) + tone(dur=60)
+        + ["-c:v", "dnxhd", "-profile:v", "dnxhr_hq", "-pix_fmt", "yuv422p", "-c:a", "pcm_s16le", "-ac", "1",
+           "-shortest"],
+    ),
+    "perf_h264_1h_longgop.mp4": (
+        "H.264 Main 1920x1080 30 fps, 1 hour, long GOP (GOP 250, 3 B-frames), AAC stereo: the seek-latency file",
+        "MP4 / H.264 long-GOP, 1 hour",
+        video(size="1920x1080", rate=30, dur=3600) + tone(dur=3600)
+        + ["-c:v", "libx264", "-preset", "ultrafast", "-profile:v", "high", "-pix_fmt", "yuv420p", "-g", "250",
+           "-bf", "3", "-crf", "28", "-c:a", "aac", "-ac", "2", "-shortest"],
+    ),
 }
 
 # Smallest plausible size of any generated file; anything shorter is a damaged leftover.
@@ -428,6 +475,65 @@ def generate(force=False, recording=False):
         os.close(lock)
 
 
+def perf(record=False):
+    """Makes the performance tier in files-perf. A file whose checksum is in MANIFEST.json (or in this machine's
+    record) is kept. A fresh file must pass the integrity check and a duration check; one whose checksum differs from
+    the manifest is a warning (encoders are not bit-reproducible). `record` writes the checksums into MANIFEST.json."""
+    os.makedirs(PERF_DIR, exist_ok=True)
+    m = load_manifest()
+    tier = m.get("performance") or {}
+    expected = {e["name"]: e["sha256"] for e in tier.get("files", [])}
+    version = ffmpeg_version()
+    stamps = load_stamps()
+    rows = []
+    for name, (desc, fmt, args) in PERF.items():
+        out = os.path.join(PERF_DIR, name)
+        stamp = stamps.get(f"perf/{name}")
+        have = sha256(out) if os.path.exists(out) else None
+        if have and (have == expected.get(name) or (stamp and stamp.get("sha256") == have)):
+            print(f"{name}: kept ({have[:12]})")
+        else:
+            print(f"{name}: making...", flush=True)
+            tmp = os.path.join(PERF_DIR, f".tmp-{os.getpid()}-{name}")
+            try:
+                run(args + ["-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact", tmp])
+                with open(tmp, "r+b") as f:
+                    os.fsync(f.fileno())
+                os.replace(tmp, out)
+            finally:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            problem = integrity_problem(out)
+            if problem:
+                raise GenerateError(f"{name}: freshly generated file is damaged: {problem}")
+            have = sha256(out)
+            if expected.get(name) and expected[name] != have and not record:
+                warn(f"{name}: checksum differs from MANIFEST.json (made with {tier.get('generatedWith')}; this is "
+                     f"{version}); accepted after an integrity check")
+            stamps[f"perf/{name}"] = {"sha256": have, "ffmpeg": version}
+        p = subprocess.run([ffprobe_bin(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out],
+                           capture_output=True, text=True)
+        seconds = round(float(p.stdout.strip() or 0), 3)
+        want = 3600 if "_1h_" in name else 60
+        if abs(seconds - want) > 1:
+            raise GenerateError(f"{name}: {seconds} s, expected {want} s")
+        rows.append({"name": name, "description": desc, "format": fmt, "seconds": seconds,
+                     "bytes": os.path.getsize(out), "sha256": have})
+    save_stamps(stamps)
+    if record:
+        m["performance"] = {
+            "about": "60 s files of the formats in the playback performance requirement and the 1-hour long-GOP "
+                     "seek file; made on request with `python3 tests/media/media.py perf` into tests/media/files-perf.",
+            "generatedWith": version,
+            "files": rows,
+        }
+        with open(MANIFEST, "w", newline="\n") as f:
+            json.dump(m, f, indent=2)
+            f.write("\n")
+    for r in rows:
+        print(f"{r['name']}: {r['seconds']} s, {r['bytes'] / 1e6:.1f} MB, sha256 {r['sha256']}")
+
+
 def entries():
     for name, (desc, fmt, _) in MATRIX.items():
         yield name, desc, fmt
@@ -453,6 +559,15 @@ def verify(strict):
         if os.path.exists(path) and sha256(path) != e["sha256"]:
             print(f"CHECKSUM {e['name']} (real footage)")
             bad += 1
+    perf_files = (m.get("performance") or {}).get("files", [])
+    present = [e for e in perf_files if os.path.exists(os.path.join(PERF_DIR, e["name"]))]
+    for e in present:
+        got = sha256(os.path.join(PERF_DIR, e["name"]))
+        if got != e["sha256"]:
+            print(f"CHECKSUM files-perf/{e['name']}: {got} != {e['sha256']}")
+            bad += 1
+    if present:
+        print(f"{len(present)} of {len(perf_files)} performance files present and checked")
     print(f"{len(m['synthetic'])} synthetic files checked, {bad} problems")
     if bad and (strict or m["generatedWith"] == ffmpeg_version()):
         sys.exit(1)
@@ -471,6 +586,8 @@ def update_manifest():
         ],
         "real": old.get("real", []),
     }
+    if "performance" in old:
+        m["performance"] = old["performance"]
     with open(MANIFEST, "w") as f:
         json.dump(m, f, indent=2)
         f.write("\n")
@@ -506,6 +623,8 @@ def main():
             update_manifest()
         elif cmd == "fetch":
             fetch()
+        elif cmd == "perf":
+            perf(record="--record" in sys.argv)
         else:
             sys.exit(__doc__)
     except GenerateError as e:
