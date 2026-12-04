@@ -64,6 +64,7 @@ pub mod versions;
 pub mod viewer;
 pub mod voice_clone;
 pub mod waveforms;
+pub mod webview_health;
 pub mod window_state;
 pub mod worker;
 
@@ -590,7 +591,8 @@ pub(crate) fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
             builder = builder.data_directory(std::path::PathBuf::from(dir));
         }
     }
-    builder.build()?;
+    let window = builder.build()?;
+    webview_health::watch(&window);
     Ok(())
 }
 
