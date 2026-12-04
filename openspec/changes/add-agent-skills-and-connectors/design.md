@@ -247,3 +247,31 @@ Measured on Windows 11 (x64), debug test builds.
   UI).
 - Noted, not changed: an exported skill keeps its body as written, including lines another agent may treat as
   commands; that agent's own permission settings still apply, and export runs only on the person's click.
+
+### Catalog skill exported to Claude Code and invoked as a slash prompt (task 5.2a, Windows), 2026-12-04 (batch B9c)
+
+Script `tools/skills-check/claude-code-slash.mjs` with the release `ove` and the installed Claude Code 2.1.332, in
+a throwaway folder only: library, `OVE_CONFIG_DIR`, the home folder (`HOME`, `USERPROFILE`) that `ove` exports
+into, and Claude Code's `CLAUDE_CONFIG_DIR` (that home's `.claude`). The owner's `~/.claude` was not read or
+written (checked after the run: no `ove-beat-trims` there).
+
+- Test catalog: a local HTTP server (plain HTTP to this computer is allowed) with one skill, `beat-trims`, whose body
+  asks for a random code word.
+- `ove skills catalog --set <url>`, `ove skills catalog`: the entry is listed with its pin.
+- `ove skills install beat-trims` without confirmation: refused with `skill.confirm`, showing the text and
+  "matches its pinned SHA-256"; with `--yes --sha256 <pin>`: installed, origin `catalog`.
+- `ove skills export beat-trims --to claude`: `<home>/.claude/skills/ove-beat-trims/SKILL.md` with fresh front
+  matter (`name: ove-beat-trims`) and the body.
+- `claude -p /ove-beat-trims` (cwd in the throwaway folder): Claude Code expanded the slash prompt from that folder.
+  The request it sent carried `<command-name>/ove-beat-trims</command-name>` and the skill body ("Base directory for
+  this skill: …\.claude\skills\ove-beat-trims"); the result was the code word, in 0.8 s.
+- Claude Code talked to a local stand-in of the Messages API (`ANTHROPIC_BASE_URL`, a fake key), not to the real
+  service, so no account was used and nothing was spent. The check is that the slash prompt reaches the model with
+  the skill's text; the reply came from the stand-in.
+
+### Export tests on macOS CI (task 2.4), recorded 2026-12-04 (honesty pass)
+
+CI run 47306694559 (`claude/integrate-dev` at ae11926, 2026-12-04), job "workspace + desktop (macos)" on `macos-15`: the export tests with temporary home folders passed on macOS: `skills_cli`
+`export_goes_to_the_installed_agents_and_keeps_their_edits` and `export_with_no_agent_installed_says_why`, and the
+`ove-tools` unit tests `skills::export::tests::*` (5). The job failed on other tests (a worker restart test, a
+hardware-decode test and an engine timing test), none in skills export.

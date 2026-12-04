@@ -131,6 +131,27 @@ MXF (+PCM), AV1 (MKV), VP9 + Opus (WebM), H.264 VFR (+AAC), AAC/PCM/ALAC/Opus au
 `fetch` hook downloads and checksums owner-provided camera originals listed under `real` (none yet). Task 2.1 stays open
 until real footage (Apple ProRes, iPhone HDR, camera MXF, 1-hour long-GOP file) is in the manifest.
 
+Synthetic part on Windows (2026-12-04, batch B9c). `media.py generate` with the fixture FFmpeg (9.1, gyan.dev full
+build) made all 22 matrix files; their checksums differ from MANIFEST.json, which was made with Ubuntu's FFmpeg 6.1.1
+(encoders are not bit-reproducible across builds), so each was accepted after the integrity check and recorded in
+`files/.generated.json`, as the script intends. New performance tier, `media.py perf [--record]`, into
+`tests/media/files-perf` (outside `files/`, which tests list), with sha256, duration and size under "performance" in
+MANIFEST.json (made with FFmpeg 9.1 on this machine):
+
+| File | Video | Size |
+| --- | --- | --- |
+| perf_h264_4k60_60s.mp4 | H.264 High 3840×2160 60 fps, 60 s, AAC | 447 MB |
+| perf_hevc10_4k60_60s.mp4 | HEVC Main 10 3840×2160 60 fps, 60 s, AAC | 304 MB |
+| perf_prores_hq_4k30_60s.mov | ProRes 422 HQ 3840×2160 30 fps, 60 s, PCM 24-bit | 2,046 MB |
+| perf_dnxhr_hq_1080p60_60s.mxf | DNxHR HQ 1920×1080 60 fps in MXF, 60 s, PCM | 3,314 MB |
+| perf_h264_1h_longgop.mp4 | H.264 Main 1920×1080 30 fps, 1 hour, GOP 250, 3 B-frames, AAC | 4,912 MB |
+
+These are the formats and lengths of the playback performance requirement (60 s at 4K60 H.264 and HEVC 10-bit, 4K30
+ProRes 422 HQ, 1080p60 DNxHR HQ) and of the seek-latency scenario (a 1-hour long-GOP H.264 file), for 6.1a. Making
+all five took 5 min 16 s; a second run kept all five by checksum (8 s), and `media.py verify` checked them. Still
+missing for 2.1: real camera footage (Apple ProRes, an iPhone HDR VFR recording, camera MXF), which only the owner can
+provide; the `real` list stays empty, so 2.1 stays open.
+
 ### Probe, decode, seek, audio (tasks 2.2, 2.3, 2.5)
 - Probe matches `ffprobe` (container, duration ±1 ms, codec, profile, size, pixel format, avg/base frame rate, frame
   count, audio codec/rate/channels/layout/sample format) for all 19 openable files; VFR flagged for exactly the two VFR
@@ -600,6 +621,18 @@ the same 2 ms channel timeout and now sleeps the same way. Same flow, release bu
 (reached/due, presented, dropped.) Every other matrix file dropped 0 before and after. 6.1a stays open: it needs the
 reference machines and the 60 s files of the required formats (2.1).
 
+**The playback tick on macOS (2026-12-04).** The engine's tick test (`a_busy_engine_ticks_every_few_milliseconds`,
+median under 6 ms for a 2 ms tick) failed on GitHub's macOS runner with a median of 18 ms, also in the serial test
+step. The runner was not too slow to measure: macOS coalesces timers. A diagnostic on the hosted `macos-15` runner (a
+3-core VM; 200 waits each, median / p90) measured, for a 2 ms wait: `thread::sleep` 10.0 / 10.1 ms, a channel
+timeout 10.0 / 10.5, `mach_wait_until` 10.0 / 10.0, the same at QoS user-interactive and utility and with every core
+busy; a kqueue timer marked critical (`NOTE_CRITICAL` with no leeway) 2.05 / 2.1 ms; and every kind of wait 2.0 ms
+on a thread with the time-constraint (real-time) policy. Timer coalescing is a power feature of macOS in general, not
+only of the VM, so the engine's tick waits with `ove_media::precise::sleep`: a one-shot critical kqueue timer on
+macOS (`thread::sleep` elsewhere). The decode worker's wait on a full queue uses it too. A real-time thread was not
+chosen: the engine does unbounded work between ticks (opening files, seeks), which a time-constraint policy does not
+allow. Windows (hosted `windows-2025`): `thread::sleep(2 ms)` 2.5 ms, a channel timeout 15.5 ms.
+
 ### Gate decision (task 6.3a, Windows)
 
 - **Layering on Windows: candidate 3 (frame streaming into the web view).** It is the default on Windows, and the app
@@ -619,3 +652,51 @@ reference machines and the 60 s files of the required formats (2.1).
   native layer on Windows needs the DirectComposition variant. Owner sign-off on this record is still needed; the
   macOS half is 6.3b.
 
+### Layering candidates on Windows 11 and the remaining transport checks (tasks 5.2a, 5.3a, 5.4a), 2026-12-04 (batch B9c)
+
+Machine: Windows 11 Enterprise 26320, Ryzen 9 5950X, RTX 4070, one display at 100 %. Release build of this batch.
+
+**Layering, measured on the screen.** App e2e flow "viewer layering" (flows-verify.mjs), run once per candidate with
+`OVE_VIEWER_LAYERING=below|above|stream`. The window is restored, maximised and made topmost
+(`lib/front-window.ps1`); `lib/screen-rect.ps1` then copies the viewer rectangle from the screen (physical pixels,
+from the window's client area) and counts its colours (4 bits per channel). A clip of colour bars (`h264_longgop.mp4`)
+is paused at frame 45. Then the viewer's context menu is opened over the picture, and the menu's rectangle is captured
+open and again after it closed: the menu is visible when the two captures differ.
+
+| Candidate | Backend reported | Viewer rectangle on screen | Menu over the viewer |
+| --- | --- | --- | --- |
+| 1, under a transparent WebView2 (`below`) | nativeBelow | **No picture.** The rectangle shows the windows behind the app (84 colours of other applications' text): the transparent web view makes the window see-through there, and the native child surface under it is not shown. | Visible (drawn by the page), mean difference 15.3 |
+| 2, above the web view (`above`) | nativeAbove | Picture (181 colours, the bars and the timecode) | **Hidden.** The capture with the menu open equals the one with it closed (difference 0.0): the video covers the menu |
+| 3, frames streamed into the page (`stream`, the Windows default) | stream | Picture (181 colours) | Visible, mean difference 94.6 |
+
+Candidate 1 therefore fails on Windows 11 as it did on Windows Server 2025 (the earlier record, "Gate decision"):
+WebView2's transparent background does not show a native window under it. The screen captures stay in the test
+output only (they show other applications' windows).
+
+Candidate 3 with the placement scenarios:
+- Resize and layout changes: e2e "layout: at 1280x800 and 1920x1080 nothing sticks out of its panel or overlaps"
+  passed; "workspace: layouts, a splitter drag while playing, maximise" passed (83 frames presented, 2 dropped during
+  the drag).
+- Full screen and alignment: e2e "viewer: overlay lines up with the frame …, full screen, rates" passed; overlay
+  against the frame 0.00 px.
+- Menu over the viewer: visible (table above).
+- Scale change: in "viewer layering", the page's pixel ratio set to 1.25 and back to 1 through the DevTools protocol
+  (`Emulation.setDeviceMetricsOverride`): the streamed frame followed at the new physical size (1150×646 CSS pixels
+  → a 1437×808 frame at 1.25, 1150×646 at 1) and filled the viewer rectangle exactly. This emulates the page side of a
+  move to a 125 % display; a real second display was not available.
+
+**Transport.** App e2e flow "transport frames" (flows-verify.mjs), debug and release builds, with two clips made by the
+fixture FFmpeg whose frames show their own number as a 12-bit code (so the frame on screen is identified exactly at
+any viewer size): a long-GOP H.264 file (GOP 60, 3 B-frames, 30 fps, 600 frames) and a variable-frame-rate file
+(600 timescale, frames 0, 12 or 24 ms late in turn, 599 frames). The reference decode (FFmpeg) reads every frame's code
+as its index. For each file, 20 seeks (keyframes, the frames around them, B-frames, the last frames) through the
+transport's `seekFrame`, which asks for the middle of frame N's interval:
+- Long-GOP: 20 of 20 show frame N.
+- VFR: 20 of 20 show the frame whose presentation interval holds the time asked for (for example 59 → 58, 179 → 178,
+  where the late frame 58 still covers the time).
+- Ten steps from frame 100: frame 110 on both files.
+- 3 s of playback: 93–94 frames presented, 0 dropped, mean audio/video offset 1.1–1.4 ms (max 1.9 ms) on both files.
+
+The e2e flow "transport" (step, Home/End, J/K/L at ±1× and ±2×, play button, Space, timecode entry, loop, scrub)
+passed again in the same run. The diagnostics overlay is used by the e2e flows "resilience" (its panic buttons)
+and "audio device" (its device line).

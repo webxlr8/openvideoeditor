@@ -118,7 +118,7 @@ pub fn label(s: &CompositingStatus) -> String {
 /// Reads the stored preference and runs the GPU self-test once in the background, so the first preview does not
 /// wait for it.
 pub fn init(app: &AppHandle) {
-    let file = app.path().app_config_dir().ok().map(|d| d.join(FILE));
+    let file = crate::preferences::config_dir(app.path().app_config_dir().ok()).map(|d| d.join(FILE));
     let enabled = file
         .as_ref()
         .and_then(|f| std::fs::read(f).ok())

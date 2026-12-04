@@ -4,6 +4,7 @@ node_modules/
 dist/
 *.log
 /tests/media/files/
+/tests/media/files-perf/
 .claude/worktrees/
 /tools/ffmpeg/out/
 /tools/ffmpeg/.work/

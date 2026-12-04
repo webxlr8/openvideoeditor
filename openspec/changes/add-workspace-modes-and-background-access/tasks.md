@@ -90,7 +90,9 @@ Group 5 is after alpha.3 (CEO decision, 2026-12-03): 5.1 and 5.2 stay open; 8.4 
       record it.
 - [ ] 8.3b (macOS) Measure idle RAM with no window in background mode on both reference machines; verify ≤ 120 MB and
       record it.
-- [ ] 8.4a (Windows) First run on clean profiles on both OSes, timed from start to first export; record the time in
+- [x] 8.4a (Windows) First run on clean profiles on both OSes, timed from start to first export; record the time in
       Results.
+      Done (2026-12-04, batch B9c): e2e "clean first run" with a new OVE_CONFIG_DIR, library and WebView2 profile:
+      launch to finished first export 4.1 s (release) and 6.9 s (debug); design.md Results.
 - [ ] 8.4b (macOS) First run on clean profiles on both OSes, timed from start to first export; record the time in
       Results.

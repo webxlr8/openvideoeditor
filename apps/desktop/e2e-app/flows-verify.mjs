@@ -12,7 +12,7 @@ import readline from "node:readline";
 
 import { FLOWS } from "./flows.mjs";
 import { Key, sleep } from "./lib/session.mjs";
-import { appPids, ensureModels, hardwareGpu, makeSpeech, ssim, which } from "./lib/support.mjs";
+import { WINDOWS, appPids, ensureModels, hardwareGpu, makeSpeech, ssim, which } from "./lib/support.mjs";
 
 const CACHE = process.env.OVE_E2E_CACHE ?? path.join(os.tmpdir(), "ove-e2e-cache");
 const FFMPEG = process.env.OVE_FIXTURE_FFMPEG ?? "ffmpeg";
@@ -587,7 +587,83 @@ async function sendAndWait(app, timeout = 8 * 60 * 1000) {
   return app.textOf(reviews[reviews.length - 1]);
 }
 
+/** True when ONNX Runtime is loaded in process `pid`. Windows only. */
+function hasRuntime(pid) {
+  const ps = `(Get-Process -Id ${pid}).Modules | Where-Object { $_.ModuleName -like 'onnxruntime*' } | Measure-Object | ForEach-Object Count`;
+  const r = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { encoding: "utf8" });
+  return Number((r.stdout ?? "").trim()) > 0;
+}
+
 export const VERIFY_FLOWS = [
+  {
+    // add-model-runtime 5.2a (Windows), design.md R10: voice activity runs in the model worker, so Find speakers and
+    // dead-air detection leave the editor near its memory before the job and load no ONNX Runtime in it.
+    name: "vad memory: speakers and dead air run voice activity in the model worker; the editor keeps its memory",
+    timeoutMs: 40 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      if (!speakerVoices(ctx, "the whole flow")) return;
+      const fx = speakerFixtures();
+      await ensureModels(app, ["onnxruntime", "silero-vad", "campplus-voxceleb"]);
+      await newProject(app, "VAD memory");
+      // The 4K clip makes the project like the one in the models flow, where the editor grew 270 MB around Find
+      // speakers: the control edit shows how much of that any revision brings.
+      await importWithButton(ctx, [...fx.map((f) => f.wav), uhd10(62)]);
+      await queueEmpty(app, "import work");
+      const appPid = appPids(ctx.appPath)[0];
+      await sleep(15000);
+      const mb = { start: privateMb(appPid) };
+      const seconds = {};
+      // Control: an edit that runs no model. Any revision wakes the parked preview (it parks again 10 s later), so
+      // this is the growth a model job's revision brings without the model.
+      await app.invoke("add_items", { itemsJson: JSON.stringify([{ id: "vad_title", trackId: "t_text", type: "text", startTime: 0, endTime: 2, textContent: "Control" }]), summary: "control" });
+      mb.afterControlEdit = privateMb(appPid);
+      await sleep(15000);
+      mb.beforeSpeakers = privateMb(appPid);
+      // Find speakers on three files (voice activity + speaker embeddings, all in the worker).
+      let t = Date.now();
+      await app.invoke("speakers_edit", { tool: "identify_speakers", args: "{}" });
+      seconds.speakers = (Date.now() - t) / 1000;
+      mb.afterSpeakers = privateMb(appPid);
+      await sleep(15000);
+      mb.speakersParked = privateMb(appPid);
+      const sv = JSON.parse(await app.invoke("speakers_view"));
+      const runtimeAfterSpeakers = hasRuntime(appPid);
+      // Dead air on a new 10-minute recording (its speech mask is not cached yet: voice activity runs again).
+      await importWithButton(ctx, [path.join(CACHE, "speakers", "two-speakers.wav")]);
+      await queueEmpty(app, "import work");
+      await sleep(5000);
+      mb.beforeDeadAir = privateMb(appPid);
+      t = Date.now();
+      const dead = JSON.parse(await app.invoke("transcript_query", { tool: "remove_silence", args: "{}" }));
+      seconds.deadAir = (Date.now() - t) / 1000;
+      mb.afterDeadAir = privateMb(appPid);
+      const runtimeAfterDeadAir = hasRuntime(appPid);
+      const ws = workers(appPid).map((w) => ({ ...w, mb: privateMb(w.pid) }));
+      // Idle: the worker exits after 120 s without work and the editor stays where it was.
+      const tIdle = Date.now();
+      let gone = null;
+      while (Date.now() - tIdle < 150000) {
+        await sleep(5000);
+        if (!workers(appPid).length && gone === null) gone = (Date.now() - tIdle) / 1000;
+      }
+      mb.idle = privateMb(appPid);
+      const cuts = (dead.media ?? []).reduce((n, m) => n + (m.ranges?.length ?? 0), 0);
+      ctx.log(`    speakers: ${sv.speakers.length} found in ${seconds.speakers.toFixed(1)} s; dead air: ${cuts} ranges in ${seconds.deadAir.toFixed(1)} s`);
+      ctx.log(`    editor private MB ${JSON.stringify(mb)}; runtime in editor after speakers ${runtimeAfterSpeakers}, after dead air ${runtimeAfterDeadAir}; workers ${JSON.stringify(ws)}; worker gone after ${gone} s`);
+      ctx.measure("vad-memory", { mb, seconds, speakers: sv.speakers.length, deadAirRanges: cuts, runtimeAfterSpeakers, runtimeAfterDeadAir, workers: ws, workerGoneAfter: gone });
+      assert.ok(sv.speakers.length >= 2, "speakers found");
+      assert.ok(dead.speechFound, `speech found: ${JSON.stringify(dead).slice(0, 300)}`);
+      assert.ok(!runtimeAfterSpeakers && !runtimeAfterDeadAir, "no ONNX Runtime in the editor");
+      // The speakers revision wakes the preview like the control edit does; the job itself may add at most 50 MB over
+      // that, and the editor parks back to within 50 MB of where it started.
+      const control = Math.max(0, mb.afterControlEdit - mb.start);
+      assert.ok(mb.afterSpeakers - mb.beforeSpeakers - control <= 50, `editor grew ${mb.afterSpeakers - mb.beforeSpeakers} MB with speakers (control edit ${control} MB)`);
+      assert.ok(mb.speakersParked - mb.beforeSpeakers <= 50, `editor kept ${mb.speakersParked - mb.beforeSpeakers} MB after speakers`);
+      assert.ok(mb.afterDeadAir - mb.beforeDeadAir <= 50, `editor grew ${mb.afterDeadAir - mb.beforeDeadAir} MB with dead air`);
+      assert.ok(gone !== null, "the worker exited after idle");
+    },
+  },
   {
     // add-agent-chat-context-and-activity 6.1a (Windows), with the installed Claude Code.
     name: "chat with installed claude: mention an item and the assistant edits it; Claude Code over MCP with outlines and badge; undo its changes from History",
@@ -2020,7 +2096,288 @@ export const VERIFY_FLOWS = [
       await goHome(app);
     },
   },
+  {
+    // add-desktop-shell-and-native-preview 5.4a (Windows): frame-accurate seek checked against a reference decode, on
+    // a long-GOP constant-rate file and a variable-frame-rate file. Each frame carries its own number as a 12-bit
+    // code, so the frame on screen is identified exactly however the viewer scales it.
+    name: "transport frames: seeks show exactly the frame whose interval holds the time (long-GOP and VFR), checked against a reference decode",
+    timeoutMs: 10 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const files = { cfr: codedClip("cfr"), vfr: codedClip("vfr") };
+      const ref = {};
+      for (const [k, f] of Object.entries(files)) {
+        ref[k] = referenceDecode(f);
+        const wrong = ref[k].codes.findIndex((c, i) => c !== i);
+        assert.equal(wrong, -1, `${k}: the reference decode reads frame ${wrong} as ${ref[k].codes[wrong]}`);
+        ctx.log(`    ${k}: ${ref[k].codes.length} frames; reference decode reads every frame's code as its index; pts ${ref[k].pts.slice(0, 5).map((t) => t.toFixed(4)).join(", ")} …`);
+      }
+      await newProject(app, `Frames ${Date.now() % 100000}`);
+      const view = await importWithButton(ctx, Object.values(files));
+      const state = () => app.invoke("playback_state");
+      const results = {};
+      for (const [k, f] of Object.entries(files)) {
+        const media = view.media.find((m) => path.basename(m.path ?? m.name ?? "") === path.basename(f) || (m.name ?? "").startsWith(path.basename(f, ".mp4")));
+        const clip = view.items.find((i) => i.mediaId === media?.id && i.kind === "video") ?? view.items.find((i) => i.mediaId === media?.id);
+        assert.ok(clip, `a clip of ${path.basename(f)}`);
+        const el = await app.find(`[data-testid="clip"][data-id="${clip.id}"]`);
+        await el.click();
+        if ((await (await app.find("preview-source")).getAttribute("aria-checked")) !== "true") await app.click("preview-source");
+        await app.waitFor(async () => {
+          const s = await state();
+          return s.hasMedia && s.totalFrames > 0 && Math.abs(s.totalFrames - ref[k].codes.length) <= 1 ? s : null;
+        }, `${k} in the source viewer`, 15000);
+        await sleep(1000);
+        const fps = (await state()).frameRate;
+        const { pts } = ref[k];
+        const n = ref[k].codes.length;
+        // Keyframes, the frames just before and after them, B-frames in the middle of a GOP, the last frame.
+        const targets = [0, 1, 59, 60, 61, 97, 133, 179, 180, 241, 299, 300, 377, 419, 455, 512, 538, 589, n - 2, n - 1].filter((x) => x < n);
+        const rows = [];
+        for (const frame of targets) {
+          const t = (frame + 0.5) / fps;
+          let want = pts.findIndex((p, i) => p <= t + 1e-9 && (i === n - 1 || pts[i + 1] > t + 1e-9));
+          if (want < 0) want = n - 1;
+          const p0 = (await app.invoke("diagnostics")).viewer.presentedFrames;
+          await app.invoke("transport", { command: { kind: "seekFrame", frame } });
+          // A variable-rate file reports the frame it shows, which can be one off the frame number asked for.
+          const s = await app.waitFor(async () => {
+            const st = await state();
+            return Math.abs(st.frame - frame) <= 1 && (await app.invoke("diagnostics")).viewer.presentedFrames > p0 ? st : null;
+          }, `seek to ${frame}`, 10000, 50);
+          const shown = await stableCode(app);
+          rows.push({ frame, t: Number(t.toFixed(4)), want, shown, state: s.frame });
+        }
+        // Ten steps from a seek land ten frames on.
+        await app.invoke("transport", { command: { kind: "seekFrame", frame: 100 } });
+        await app.waitFor(async () => Math.abs((await state()).frame - 100) <= 1, "seek to 100", 10000, 50);
+        const from = await stableCode(app);
+        for (let i = 0; i < 10; i++) await app.invoke("transport", { command: { kind: "step", frames: 1 } });
+        const steppedState = await app.waitFor(async () => {
+          const st = await state();
+          return Math.abs(st.frame - 110) <= 1 && !st.playing ? st : null;
+        }, "ten steps", 10000, 50);
+        await sleep(300);
+        const stepped = await stableCode(app);
+        // A step is one frame of the file: ten steps show the frame ten after the one shown before.
+        const want110 = from + 10;
+        // Plays 3 s from the start: presented, dropped and the audio/video offset.
+        await app.invoke("transport", { command: { kind: "seekFrame", frame: 0 } });
+        await sleep(500);
+        const d0 = await app.invoke("diagnostics");
+        await app.invoke("transport", { command: { kind: "play" } });
+        const offsets = [];
+        const end = Date.now() + 3000;
+        while (Date.now() < end) {
+          await sleep(250);
+          const d = await app.invoke("diagnostics");
+          if (d.avOffsetMs != null) offsets.push(d.avOffsetMs);
+        }
+        await app.invoke("transport", { command: { kind: "pause" } });
+        const d1 = await app.invoke("diagnostics");
+        const play = {
+          presented: d1.viewer.presentedFrames - d0.viewer.presentedFrames,
+          dropped: d1.droppedFrames - d0.droppedFrames,
+          avOffsetMs: offsets.length ? { mean: Number((offsets.reduce((a, b) => a + Math.abs(b), 0) / offsets.length).toFixed(1)), max: Math.max(...offsets.map(Math.abs)) } : null,
+          audio: d1.audioAvailable,
+        };
+        const bad = rows.filter((r) => r.shown !== r.want);
+        results[k] = { fps, frames: n, seeks: rows.length, wrong: bad, stepped: { want: want110, shown: stepped, state: steppedState.frame }, play };
+        ctx.log(`    ${k} (${fps.toFixed(3)} fps, ${n} frames): ${rows.length - bad.length}/${rows.length} seeks show the expected frame${bad.length ? `; wrong: ${JSON.stringify(bad)}` : ""}`);
+        ctx.log(`      seeks: ${rows.map((r) => `${r.frame}->${r.shown}`).join(" ")}`);
+        ctx.log(`      10 steps from frame ${from}: frame ${stepped} (expected ${want110}, transport frame ${steppedState.frame}); 3 s play: ${JSON.stringify(play)}`);
+        await app.click("preview-timeline");
+      }
+      ctx.measure("transportFrames", results);
+      for (const [k, r] of Object.entries(results)) {
+        assert.equal(r.wrong.length, 0, `${k}: every seek shows the frame whose interval holds the time`);
+        assert.equal(r.stepped.shown, r.stepped.want, `${k}: ten steps`);
+      }
+      await goHome(app);
+    },
+  },
+  {
+    // add-desktop-shell-and-native-preview 5.2a/5.3a (Windows): what the screen shows for the viewer layering in use
+    // (OVE_VIEWER_LAYERING=below|above|stream for the run): the picture in the viewer rectangle, and a menu opened over
+    // the viewer (visible when its pixels differ from the same place with the menu closed).
+    name: "viewer layering: the picture in the viewer and a menu over it, captured from the screen with the window in front",
+    async run(ctx) {
+      const { app } = ctx;
+      // A measurement on the real screen of a desktop: run alone with OVE_VIEWER_LAYERING set, once per candidate.
+      if (!WINDOWS || !process.env.OVE_VIEWER_LAYERING) {
+        ctx.log("    skipped: set OVE_VIEWER_LAYERING=below|above|stream to measure a layering candidate");
+        return;
+      }
+      await newProject(app, `Layering ${Date.now() % 100000}`);
+      await importWithButton(ctx, [ctx.media.video]);
+      await app.invoke("transport", { command: { kind: "seekFrame", frame: 45 } });
+      const backend = (await app.invoke("app_info")).viewerBackend;
+      await sleep(2500);
+      const front = frontWindow(ctx);
+      ctx.log(`    backend ${backend}; window: ${front}`);
+      try {
+        // Topmost is what the capture needs (nothing covers the window); Windows may refuse the foreground to a
+        // background process while the person works in another window.
+        if (!/front=True/i.test(front)) ctx.log("    (the window is topmost but not the foreground window)");
+        await sleep(1000);
+        const rectOf = (sel) =>
+          app.driver.executeScript(
+            `const r = document.querySelector(arguments[0]).getBoundingClientRect(); const d = devicePixelRatio;
+             return [Math.round(r.left * d), Math.round(r.top * d), Math.round(r.width * d), Math.round(r.height * d)];`,
+            sel,
+          );
+        const v = await rectOf('[data-testid="viewer-rect"]');
+        const pic = screenRect(ctx, v, `layering-${backend}-viewer.png`);
+        const page = backend === "stream" ? await app.driver.executeScript(`const c = document.querySelector('[data-testid="viewer-canvas"]'); return c ? [c.width, c.height] : null;`) : null;
+        const el = await app.find("viewer-rect");
+        await app.driver.actions().contextClick(el).perform();
+        await app.find("context-menu");
+        await sleep(600);
+        const m = await rectOf('[data-testid="context-menu"]');
+        const overlaps = m[0] < v[0] + v[2] && m[0] + m[2] > v[0] && m[1] < v[1] + v[3] && m[1] + m[3] > v[1];
+        const open = screenRect(ctx, m, `layering-${backend}-menu-open.png`);
+        // Closed by choosing "Zoom to fit" (the zoom is already fit, so the picture stays as it was).
+        await app.driver.executeScript("document.querySelector('[data-testid=\"context-menu\"] [role=\"menuitem\"], [data-testid=\"context-menu\"] button').click()");
+        await app.waitGone("context-menu", 5000);
+        await sleep(600);
+        const closed = screenRect(ctx, m, `layering-${backend}-menu-closed.png`);
+        const diff = gridDiff(open.grid, closed.grid);
+        const row = {
+          backend,
+          viewerRect: v,
+          viewerColours: pic.colours,
+          canvas: page,
+          menuRect: m,
+          menuOverViewer: overlaps,
+          menuDiff: Number(diff.toFixed(1)),
+          menuVisible: diff > 8,
+        };
+        ctx.log(`    ${JSON.stringify(row)}`);
+        if (backend === "stream") {
+          // A scale change (as when the window moves to a display at 125 %): the page's pixel ratio changes, and the
+          // streamed frame must follow at the new physical size and still fill the viewer rectangle.
+          const sizes = [];
+          let lastScale = null;
+          for (const scale of [1.25, 1]) {
+            await app.cdp("Emulation.setDeviceMetricsOverride", { width: 0, height: 0, deviceScaleFactor: scale, mobile: false });
+            const s = await app.waitFor(
+              async () => {
+                const r = await app.driver.executeScript(`
+                  const v = document.querySelector('[data-testid="viewer-rect"]').getBoundingClientRect();
+                  const c = document.querySelector('[data-testid="viewer-canvas"]');
+                  const b = c.getBoundingClientRect();
+                  return { dpr: devicePixelRatio, rect: [v.width, v.height], canvas: [c.width, c.height], box: [b.left - v.left, b.top - v.top, b.width - v.width, b.height - v.height] };`);
+                const want = [Math.round(r.rect[0] * scale), Math.round(r.rect[1] * scale)];
+                lastScale = { ...r, want };
+                return Math.abs(r.dpr - scale) < 1e-3 && Math.abs(r.canvas[0] - want[0]) <= 1 && Math.abs(r.canvas[1] - want[1]) <= 1 ? { ...r, want } : null;
+              },
+              `the streamed frame at ${scale}x`,
+              10000,
+            ).catch((e) => {
+              throw new Error(`${e.message}; last ${JSON.stringify(lastScale)}`);
+            });
+            sizes.push(s);
+          }
+          await app.cdp("Emulation.clearDeviceMetricsOverride");
+          row.scaleChange = sizes;
+          ctx.log(`    scale change: ${JSON.stringify(sizes)}`);
+          for (const s of sizes) assert.ok(s.box.every((d) => Math.abs(d) <= 1), `the canvas fills the viewer rectangle at ${s.dpr}x`);
+        }
+        ctx.measure(`layering-${backend}`, row);
+        assert.ok(overlaps, "the menu opens over the viewer");
+      } finally {
+        frontWindow(ctx, true);
+      }
+      await goHome(app);
+    },
+  },
 ];
+
+/**
+ * A 640x360 30 fps long-GOP H.264 clip (GOP 60, 3 B-frames, 20 s) whose frames show their own number as a 12-bit code
+ * (12 vertical stripes, least significant bit on the left; dark grey 0, light grey 1). `vfr` gives it irregular
+ * timestamps like a phone recording (600 timescale, frames 0, 12 or 24 ms late in turn) and no B-frames.
+ */
+function codedClip(kind) {
+  const code = "color=c=gray:s=640x360:r=30:d=20,format=yuv420p,geq=lum='64+160*mod(floor(N/pow(2\\,floor(X*12/W)))\\,2)':cb=128:cr=128";
+  const tone = ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=20"];
+  if (kind === "cfr") {
+    return made("coded-cfr.mp4", ["-f", "lavfi", "-i", code, ...tone, "-c:v", "libx264", "-g", "60", "-bf", "3", "-crf", "12", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"]);
+  }
+  return made("coded-vfr.mp4", [
+    "-f", "lavfi", "-i", code, ...tone,
+    "-vf", "settb=1/600,setpts=(N/30+0.012*mod(N\\,3))/TB", "-fps_mode", "passthrough",
+    "-enc_time_base", "1/600", "-video_track_timescale", "600",
+    "-c:v", "libx264", "-bf", "0", "-g", "60", "-crf", "12", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+  ]);
+}
+
+/** The reference decode of a coded clip with the fixture FFmpeg: each decoded frame's code and presentation time. */
+function referenceDecode(file) {
+  const probe = FFMPEG.replace(/ffmpeg(\.exe)?$/i, (m, e) => `ffprobe${e ?? ""}`);
+  const p = spawnSync(probe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "frame=best_effort_timestamp_time", "-of", "csv=p=0", file], { encoding: "utf8" });
+  assert.equal(p.status, 0, p.stderr);
+  const pts = p.stdout.trim().split(/\r?\n/).map(Number);
+  const r = spawnSync(FFMPEG, ["-v", "error", "-i", file, "-fps_mode", "passthrough", "-vf", "crop=iw:ih/2,scale=12:1:flags=area,format=gray", "-f", "rawvideo", "-"], { maxBuffer: 1 << 24 });
+  assert.equal(r.status, 0, String(r.stderr));
+  const codes = [];
+  for (let i = 0; i + 12 <= r.stdout.length; i += 12) {
+    let c = 0;
+    for (let b = 0; b < 12; b++) if (r.stdout[i + b] > 144) c |= 1 << b;
+    codes.push(c);
+  }
+  return { pts, codes };
+}
+
+/** The code of the frame in the viewer canvas, read twice 120 ms apart until both reads agree (null: no picture). */
+async function stableCode(app, timeout = 4000) {
+  const read = () =>
+    app.driver.executeScript(`
+      const c = document.querySelector('[data-testid="viewer-canvas"]');
+      if (!c || !c.width) return null;
+      const g = c.getContext("2d"), y = Math.floor(c.height / 2), row = g.getImageData(0, y, c.width, 1).data;
+      let l = -1, r = -1;
+      for (let x = 0; x < c.width; x++) if (Math.max(row[x * 4], row[x * 4 + 1], row[x * 4 + 2]) > 30) { if (l < 0) l = x; r = x; }
+      if (l < 0) return null;
+      const w = r - l + 1;
+      let code = 0;
+      for (let b = 0; b < 12; b++) {
+        const x = Math.floor(l + (b + 0.5) * w / 12);
+        const d = g.getImageData(x - 1, y - 1, 3, 3).data;
+        let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i];
+        if (s / 9 > 150) code |= 1 << b;
+      }
+      return code;`);
+  const end = Date.now() + timeout;
+  let a = await read();
+  while (Date.now() < end) {
+    await sleep(120);
+    const b = await read();
+    if (b !== null && b === a) return b;
+    a = b;
+  }
+  return a;
+}
+
+/** A capture of a rectangle of the app window's client area (physical pixels) from the screen (lib/screen-rect.ps1). */
+function screenRect(ctx, [x, y, w, h], name) {
+  const pid = appPids(ctx.appPath)[0];
+  const script = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "lib", "screen-rect.ps1");
+  const r = spawnSync(
+    "powershell",
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Id", String(pid), "-X", String(x), "-Y", String(y), "-W", String(w), "-H", String(h), "-Save", path.join(ctx.out, name)],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `screen capture of ${JSON.stringify([x, y, w, h])}: ${r.stderr}`);
+  return JSON.parse(r.stdout.trim());
+}
+
+/** Mean absolute difference between two 16x16 colour grids (0–255). */
+function gridDiff(a, b) {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) for (let c = 0; c < 3; c++) s += Math.abs(a[i][c] - b[i][c]);
+  return s / (a.length * 3);
+}
 
 /** The test media makers, for preparing the cache ahead of a run. */
 export const VERIFY_MEDIA = { bulkFiles, uhd10, speakerFixtures };

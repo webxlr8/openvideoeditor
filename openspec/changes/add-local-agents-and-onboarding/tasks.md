@@ -47,6 +47,10 @@
 - [x] 2.7 App end-to-end: a first-run flow on a clean profile (Linux, Windows); the other flows dismiss the welcome.
       Verified on Linux: the full suite passes under Xvfb with the first-run flow first. Not yet run on Windows;
       there the profile is not fresh on a developer machine, and the flow then reopens the welcome from Help.
+      Windows (2026-12-04, batch B9c): the app's configuration folder now follows OVE_CONFIG_DIR, so each e2e run
+      starts with a clean profile; the flow "first run: the welcome's three screens …" ran first and logged "clean
+      profile: the welcome is shown before Home", passed, and the next flows dismissed the welcome (design.md
+      Results). Linux is no longer a platform (owner's decision, 2026-12-01).
 
 ## 3. Chat through a local agent
 

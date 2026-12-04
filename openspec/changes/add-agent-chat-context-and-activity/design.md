@@ -220,6 +220,42 @@ This is now a valid measurement (window in front, page visible and focused, fram
 and it does not meet the target: about 13 % of frames take two display refreshes during the flood. No task is longer
 than 50 ms, so the cost is spread over many frames. 4.3a stays open.
 
+### Flood within the frame budget (task 4.3a, Windows), 2026-12-04 (batch B9c)
+
+Same flow ("activity flood in front", release build, window in front, maximised and topmost, display at 74 Hz). The
+flow can now record a CPU profile and page metrics (`OVE_E2E_PROFILE=1`) and a DevTools trace of the renderer and
+GPU processes (`OVE_E2E_TRACE=1`, through WebView2's debugging port).
+
+What the measurements showed, in order:
+
+1. Before (release build of `dev` 96a6b28): p95 26.7 ms, 123 of 939 frames over 16.7 ms. CPU profile of the page:
+   46 % "(program)" (native work outside JavaScript), 33 % idle, no JavaScript function above 3 %. Every control-link
+   apply sent the whole project view (400 items) to the page, and every re-render of the preview sent a full RGBA
+   frame (up to 1920×1080) although the picture at the playhead did not change.
+2. Views paced: the view after an agent's change through the control link (`apply`, `undo`, `restore`) is sent at
+   most once per 50 ms, and the last change of a burst always (`projects::ViewPacer`, `emit_agent_change`; the
+   preview and the activity display still follow every change; the person's own edits are not paced). The page went
+   from 33 % to 66 % idle, but p95 stayed at 26.7 ms in 2 of 3 runs.
+3. Same picture not re-sent: the stream viewer publishes a rendered frame only when it differs from the last one
+   (`StreamSink::publish_if_changed`; the presented-frame count still counts every render). p95 still 26.7 ms.
+4. The trace located the rest: the GPU process main thread was busy 6.5 s of a 20.6 s flood, 3.4 s of it rasterising
+   page content in tasks of 8–20 ms. Turning off the activity outlines' 120 ms fade-in (an animating outline gets a
+   composited layer of its own; a burst adds and removes outlines every 100 ms) removed it: with the same flood and
+   the animation off by injected CSS, 18 of 1,154 frames were over. The fade-in is removed from `activity.css`
+   (the band and the badge dot keep theirs).
+
+Result with all three changes, five runs in a row (CPU load of the machine before each run 1–18 %):
+
+| Run | Applies | Frames | p50 | p95 | p99 | Max | Over 16.7 ms | Long tasks |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1,000 in 12.1 s | 934 | 13.3 ms | 13.5 ms | 13.6 ms | 66.7 ms | 4 | 0 |
+| 2 | 1,000 in 12.2 s | 936 | 13.3 ms | 13.5 ms | 13.7 ms | 53.4 ms | 7 | 0 |
+| 3 | 1,000 in 12.0 s | 928 | 13.3 ms | 13.5 ms | 13.6 ms | 53.3 ms | 2 | 0 |
+| 4 | 1,000 in 12.1 s | 937 | 13.3 ms | 13.4 ms | 13.5 ms | 40.0 ms | 3 | 0 |
+| 5 | 1,000 in 12.0 s | 929 | 13.3 ms | 13.5 ms | 13.6 ms | 40.0 ms | 2 | 0 |
+
+p95 ≤ 16 ms in every run; 200 items outlined at the end. 4.3a is ticked.
+
 ### Integration checks with the installed Claude Code (task 6.1a, Windows), 2026-12-03 (batch B8c)
 
 App e2e flow "chat with installed claude: mention …" (release build, `OVE_E2E_REAL_AGENTS=1`: the chat uses the

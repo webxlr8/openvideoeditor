@@ -39,6 +39,10 @@ ove-transcribe = { path = "../ove-transcribe", default-features = false }
 ove-vision = { path = "../ove-vision" }
 png = "0.18"
 
+[target.'cfg(windows)'.dev-dependencies]
+# tests/vad_worker.rs: the memory of the test process and whether ONNX Runtime is loaded in it.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
 [features]
 # Reading media, analysis and `ove export` (links FFmpeg). Desktop bundles build the CLI with it.
 media = ["dep:ove-analyze", "dep:ove-media", "dep:ove-render", "ove-tools/media"]

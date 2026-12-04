@@ -36,8 +36,9 @@
       skipped when the person is editing, capped at 200. Verify:
       - UI tests of each scenario;
       - the flood test (1,000 applies in 10 s): batching and the 200 cap in the unit test. Record in Results.
-- [ ] 4.3a Frame time under 16 ms for the 1,000-apply flood, measured in the built app on both systems (moved out of
-      the jsdom unit test on 2026-11-28 because its wall-clock numbers depend on machine load; docs/flaky-tests.md).
+- [x] 4.3a (Windows) Frame time under 16 ms for the 1,000-apply flood, measured in the built app on both systems (moved
+      out of the jsdom unit test on 2026-11-28 because its wall-clock numbers depend on machine load;
+      docs/flaky-tests.md).
       Open (2026-12-03, Windows): app e2e flow "activity flood" (1,000 control-link applies, 400 items, 200 outlined,
       no long tasks). Debug build, machine busy with a parallel build: 696 of 1,000 applies landed (the rest were
       refused as busy when 80 were in flight; the flow now keeps 16 in flight), frame interval p50 13.4 ms, p95
@@ -47,6 +48,12 @@
       Still open (2026-12-03, batch B8c): measured with the window in front, maximised and topmost (flow "activity
       flood in front"; idle frames 13.3 ms at 74 Hz). Release: 1,000 applies in 14.2 s, p50 13.3 ms, p95 26.7 ms,
       124 of 968 frames over 16.7 ms, no long task. Valid now, and over budget; design.md Results.
+      Done (2026-12-04, Windows, batch B9c): views after agents' changes paced to one per 50 ms, an unchanged
+      viewer picture not sent again, and no fade-in on the outlines. Release build, five runs: p95 13.4–13.5 ms,
+      2–7 of about 930 frames over 16.7 ms (design.md Results, "Flood within the frame budget").
+- [ ] 4.3b (macOS) Frame time under 16 ms for the 1,000-apply flood, measured in the built app on both systems (moved
+      out of the jsdom unit test on 2026-11-28 because its wall-clock numbers depend on machine load;
+      docs/flaky-tests.md).
 
 ## 5. History by actor
 

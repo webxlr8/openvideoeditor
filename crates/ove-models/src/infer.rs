@@ -175,12 +175,22 @@ pub trait Backend: Send + Sync {
 }
 
 /// Built-in diagnostic models, used by the tests and to check that the worker answers: `builtin:echo` returns its
-/// inputs; `builtin:sleep` sleeps for the milliseconds in its first input's first element, then returns its inputs.
+/// inputs; `builtin:sleep` sleeps for the milliseconds in its first input's first element, then returns its inputs;
+/// `builtin:fail` fails every job (a job that fails inside a healthy worker).
 pub fn builtin(model: &str) -> Option<Box<dyn Session>> {
     match model {
         "builtin:echo" => Some(Box::new(Echo { sleep: false })),
         "builtin:sleep" => Some(Box::new(Echo { sleep: true })),
+        "builtin:fail" => Some(Box::new(Fail)),
         _ => None,
+    }
+}
+
+struct Fail;
+
+impl Session for Fail {
+    fn run(&mut self, _: &[Tensor]) -> Result<Vec<Tensor>> {
+        Err(ModelError::Inference("builtin:fail failed the job".into()))
     }
 }
 

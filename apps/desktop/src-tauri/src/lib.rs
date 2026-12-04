@@ -479,7 +479,7 @@ fn route_paths(app: &tauri::AppHandle, paths: Vec<String>) {
 }
 
 fn state_file(app: &tauri::AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join("window-state.json"))
+    preferences::config_dir(app.path().app_config_dir().ok()).map(|d| d.join("window-state.json"))
 }
 
 fn restore_window(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
@@ -774,7 +774,7 @@ pub fn run() -> ExitCode {
             app.manage(AppState {
                 engine,
                 projects: projects::Projects::default(),
-                assistant: assistant::Assistant::new(app.path().app_config_dir().ok()),
+                assistant: assistant::Assistant::new(preferences::config_dir(app.path().app_config_dir().ok())),
                 viewer_tx: Mutex::new(viewer_tx),
                 viewer_stats: stats,
                 seek_started,
@@ -793,7 +793,7 @@ pub fn run() -> ExitCode {
             compositing::init(&handle);
             app.manage(generation::Generation::default());
             ai_actions::init_catalog();
-            app.manage(onboarding::Onboarding::new(app.path().app_config_dir().ok()));
+            app.manage(onboarding::Onboarding::new(preferences::config_dir(app.path().app_config_dir().ok())));
             let prefs = preferences::PreferencesStore::new(preferences::config_dir(app.path().app_config_dir().ok()));
             let language = i18n::NativeLanguage::default();
             language.set(Some(&prefs.get().language), None);

@@ -281,6 +281,7 @@ try {
       if (!ctx.app?.alive) {
         if (appRunning(APP)) killApp(APP);
         try {
+          ctx.launchedAt = Date.now();
           ctx.app = await newSession().start({ dismissWelcome: !flow.firstRun });
           launchFailures = 0;
         } catch (e) {

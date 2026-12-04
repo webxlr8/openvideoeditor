@@ -376,4 +376,69 @@ export const WORKSPACE_FLOWS = [
       await app.clickText("Done", "export-dialog");
     },
   },
+  {
+    // 8.4a (Windows): the first launch of a run with a clean profile (run it alone, as the first flow, with a fresh
+    // OVE_CONFIG_DIR, library and WEBVIEW2_USER_DATA_FOLDER): timed from the launch to the finished first export.
+    // Release builds show the real file dialogs, so there the import and the export go to the commands the dialogs'
+    // answers go to.
+    name: "clean first run: the welcome on a clean profile, one clip, one export, timed from launch",
+    firstRun: true,
+    timeoutMs: 15 * 60 * 1000,
+    async run(ctx) {
+      const t0 = ctx.launchedAt ?? Date.now();
+      const { app, media } = ctx;
+      const release = /[\\/]release[\\/]/i.test(ctx.appPath);
+      const marks = {};
+      const mark = (what) => (marks[what] = Number(((Date.now() - t0) / 1000).toFixed(2)));
+      if (!(await app.exists("welcome"))) {
+        // Not the run's first launch (a full suite): there is no clean profile to time here.
+        ctx.log("    skipped: not the first launch of a clean profile (run it alone: --only \"clean first run\")");
+        return;
+      }
+      mark("welcome");
+      let screens = 0;
+      while (await app.exists("welcome-next")) {
+        await app.click("welcome-next");
+        screens++;
+      }
+      if (await app.exists("welcome-done")) await app.click("welcome-done");
+      else if (await app.exists("welcome-skip")) await app.click("welcome-skip");
+      await app.waitGone("welcome");
+      mark("welcomeDone");
+      await newProject(app, "First export");
+      mark("project");
+      if (release) {
+        await app.invoke("import_media", { paths: [media.video] });
+        await app.waitFor(async () => (await app.count("clip")) > 0, "the clip on the timeline", 120000);
+      } else await importFile(ctx, media.video);
+      mark("imported");
+      await app.click("open-export");
+      await app.find("export-presets", 30000);
+      mark("exportDialog");
+      if (release) {
+        const opts = await app.invoke("export_options");
+        const preset = opts.presets[0];
+        const job = await app.invoke("queue_export", { form: preset.form, path: path.join(ctx.out, "first-export.mp4") });
+        await app.waitFor(
+          async () => {
+            const j = (await app.invoke("export_jobs")).find((x) => x.id === job.id);
+            if (j?.status === "failed") throw new Error(`export failed: ${j.error}`);
+            return j?.status === "done";
+          },
+          "the first export to finish",
+          10 * 60 * 1000,
+          100,
+        );
+        ctx.log(`    preset: ${preset.name}`);
+      } else {
+        await app.click("export-start");
+        await app.find("export-done", 10 * 60 * 1000);
+      }
+      const seconds = (Date.now() - t0) / 1000;
+      mark("exported");
+      ctx.log(`    clean first run to first export: ${seconds.toFixed(1)} s (${release ? "release" : "debug"} build, ${screens} welcome screens); marks ${JSON.stringify(marks)}`);
+      ctx.measure("cleanFirstRunToExportSeconds", { seconds, release, screens, marks });
+      if (!release) await app.clickText("Done", "export-dialog");
+    },
+  },
 ];

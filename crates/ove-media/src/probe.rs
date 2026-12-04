@@ -222,8 +222,9 @@ fn index_timestamps(st: &ffmpeg_the_third::format::stream::Stream) -> Vec<i64> {
 
 fn scan_timestamps(input: &mut ffmpeg_the_third::format::context::Input, idx: usize) -> Vec<i64> {
     let mut ts = Vec::new();
-    let mut packet = ffmpeg_the_third::Packet::empty();
     while ts.len() < VFR_SCAN_PACKETS {
+        // A new packet per read: `av_read_frame` does not release the packet it is given.
+        let mut packet = ffmpeg_the_third::Packet::empty();
         match packet.read(input) {
             Ok(()) => {
                 if packet.stream() == idx
