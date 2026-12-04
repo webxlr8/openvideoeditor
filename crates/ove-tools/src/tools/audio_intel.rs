@@ -29,7 +29,7 @@ mod bake_imp {
     use std::path::{Path, PathBuf};
 
     use ove_analyze::denoise::{self, DF_BINS, DF_ORDER, EMB, ERB_BANDS, Model};
-    use ove_models::infer::{Backend, Session, Tensor};
+    use ove_models::infer::{Session, Tensor};
 
     use super::*;
 
@@ -119,7 +119,9 @@ mod bake_imp {
     /// limit).
     fn load_model(progress: &mut dyn FnMut(f64) -> bool) -> Result<Dfn3, Fail> {
         let store = crate::tools::models::open_store()?;
-        let lib = ove_models::runtime::library_path(&store)?;
+        // The models run in the shared model worker (add-model-runtime D5); the runtime is checked here so a missing
+        // one is reported before anything downloads or starts.
+        ove_models::runtime::library_path(&store)?;
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let paths = match store.ensure_installed(
             ove_models::manifest::DFN3_ID,
@@ -141,11 +143,11 @@ mod bake_imp {
                 .cloned()
                 .ok_or_else(|| Fail::new("model.unknown", format!("the denoise model has no {name}")))
         };
-        let backend = ove_models::onnx::OnnxBackend::load(&lib)?;
+        let session = crate::tools::models::worker_session;
         Ok(Dfn3 {
-            enc: backend.load(&file("enc.onnx")?)?,
-            erb: backend.load(&file("erb_dec.onnx")?)?,
-            df: backend.load(&file("df_dec.onnx")?)?,
+            enc: session(&file("enc.onnx")?),
+            erb: session(&file("erb_dec.onnx")?),
+            df: session(&file("df_dec.onnx")?),
         })
     }
 
@@ -290,7 +292,7 @@ mod beats_imp {
     use std::path::{Path, PathBuf};
 
     use ove_analyze::beats::{self, Activations, BeatAnalysis, MELS, MODEL_ID, PINS};
-    use ove_models::infer::{Backend, Tensor};
+    use ove_models::infer::Tensor;
     use serde_json::{Value, json};
     use sha2::{Digest, Sha256};
 
@@ -319,11 +321,11 @@ mod beats_imp {
 
     fn infer(path: &Path, files: &[PathBuf]) -> Result<BeatAnalysis, Fail> {
         use ove_media::{AudioDecoder, AudioOutputSpec, SampleFormat, Samples};
+        // Both graphs run in the shared model worker (add-model-runtime D5), not in this process.
         let store = crate::tools::models::open_store()?;
-        let lib = ove_models::runtime::library_path(&store)?;
-        let backend = ove_models::onnx::OnnxBackend::load(&lib)?;
-        let mut front = backend.load(&files[0])?;
-        let mut net = backend.load(&files[1])?;
+        ove_models::runtime::library_path(&store)?;
+        let mut front = crate::tools::models::worker_session(&files[0]);
+        let mut net = crate::tools::models::worker_session(&files[1]);
         ove_media::init();
         let spec = AudioOutputSpec { sample_rate: beats::MODEL_RATE, channels: 1, format: SampleFormat::F32 };
         let unreadable = |e: ove_media::MediaError| Fail::new("media.unreadable", e.to_string());

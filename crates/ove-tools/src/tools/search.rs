@@ -71,7 +71,12 @@ pub fn set_worker_program(p: PathBuf) {
     let _ = WORKER_PROGRAM.set(p);
 }
 
+/// The `ove` that serves the worker: `OVE_MODEL_WORKER` when set (tests whose own binary is not `ove`), this program
+/// when it is `ove`, else the `ove` beside it (the app ships it there), else `ove` on the search path.
 fn default_program() -> PathBuf {
+    if let Some(p) = std::env::var_os("OVE_MODEL_WORKER").filter(|v| !v.is_empty()) {
+        return PathBuf::from(p);
+    }
     let name = if cfg!(windows) { "ove.exe" } else { "ove" };
     let exe = std::env::current_exe().ok();
     if let Some(e) = &exe
