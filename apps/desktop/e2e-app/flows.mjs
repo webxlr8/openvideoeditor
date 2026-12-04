@@ -126,6 +126,51 @@ async function stepDone(app, step) {
 }
 
 /** Every file named `name` under `dir`. */
+/** The `n` functions with the most self time in a DevTools CPU profile, one line each (ms, share, name, place). */
+function topFunctions(profile, n) {
+  const self = new Map();
+  const byId = new Map(profile.nodes.map((x) => [x.id, x]));
+  const dt = profile.timeDeltas;
+  profile.samples.forEach((id, i) => {
+    const node = byId.get(id);
+    const f = node.callFrame;
+    const key = `${f.functionName || "(anonymous)"} ${f.url.split("/").pop()}:${f.lineNumber + 1}:${f.columnNumber + 1}`;
+    self.set(key, (self.get(key) ?? 0) + (dt[i + 1] ?? 0) / 1000);
+  });
+  const total = [...self.values()].reduce((a, b) => a + b, 0);
+  return [...self.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, n)
+    .map(([k, ms]) => `      ${ms.toFixed(0).padStart(6)} ms ${((100 * ms) / total).toFixed(1).padStart(5)} %  ${k}`)
+    .join("\n");
+}
+
+/** Per thread of a DevTools trace: the total time of each kind of top-level work, the busiest first. */
+function traceSummary(events) {
+  const names = new Map();
+  for (const e of events) if (e.ph === "M" && e.name === "thread_name") names.set(`${e.pid}:${e.tid}`, e.args.name);
+  const by = new Map();
+  // Complete events only, not nested in another of the same thread (approximate: the outermost by start time).
+  const open = new Map();
+  for (const e of events.filter((x) => x.ph === "X" && x.dur).sort((a, b) => a.ts - b.ts)) {
+    const key = `${e.pid}:${e.tid}`;
+    const end = open.get(key) ?? 0;
+    if (e.ts < end) continue;
+    open.set(key, e.ts + e.dur);
+    const t = names.get(key) ?? key;
+    const m = by.get(t) ?? new Map();
+    m.set(e.name, (m.get(e.name) ?? 0) + e.dur / 1000);
+    by.set(t, m);
+  }
+  const lines = [];
+  for (const [t, m] of [...by.entries()].sort((a, b) => [...b[1].values()].reduce((x, y) => x + y, 0) - [...a[1].values()].reduce((x, y) => x + y, 0)).slice(0, 6)) {
+    const total = [...m.values()].reduce((x, y) => x + y, 0);
+    const top = [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n, ms]) => `${n} ${ms.toFixed(0)}`).join(", ");
+    lines.push(`      ${t}: ${total.toFixed(0)} ms (${top})`);
+  }
+  return lines.join("\n");
+}
+
 function filesNamed(dir, name) {
   if (!fs.existsSync(dir)) return [];
   return fs
@@ -2846,6 +2891,19 @@ export const FLOWS = [
           window.__floodObs = new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__flood.long.push(e.duration)));
           window.__floodObs.observe({ entryTypes: ["longtask"] });
         } catch {}`);
+      // OVE_E2E_PROFILE=1 (Windows): a CPU profile of the page during the flood, saved as flood.cpuprofile with the
+      // functions that took the most time.
+      const profile = process.env.OVE_E2E_PROFILE === "1";
+      const metrics = async () => Object.fromEntries((await app.cdp("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
+      let m0 = null;
+      if (profile) {
+        await app.cdp("Performance.enable");
+        m0 = await metrics();
+        m0.presented = (await app.invoke("diagnostics")).viewer.presentedFrames;
+        await app.cdp("Profiler.enable");
+        await app.cdp("Profiler.setSamplingInterval", { interval: 200 });
+        await app.cdp("Profiler.start");
+      }
       const t0 = Date.now();
       let applied = 0;
       // At most 16 requests in flight (the link answers server.busy above 32); a refusal is retried once.
@@ -2853,6 +2911,7 @@ export const FLOWS = [
       const refusals = {};
       const send = (i) =>
         call("apply", { bundle, ops: [{ op: "updateItem", id: `f${(i * 37) % 400}`, set: { textContent: `T${i}` } }], source: "mcp", actor, summary: `flood ${i}` });
+      const flood = async () => {
       for (let i = 0; i < 1000; i++) {
         const wait = t0 + i * 10 - Date.now();
         if (wait > 0) await sleep(wait);
@@ -2870,7 +2929,24 @@ export const FLOWS = [
         pending.add(job);
       }
       await Promise.all(pending);
+      };
+      // OVE_E2E_TRACE=1 (Windows): a DevTools trace of the flood, saved as flood-trace.json, with the busiest kinds of
+      // work per thread.
+      if (process.env.OVE_E2E_TRACE === "1") {
+        const { events } = await app.trace(flood);
+        fs.writeFileSync(path.join(ctx.out, "flood-trace.json"), JSON.stringify({ traceEvents: events }));
+        ctx.log(`    trace: flood-trace.json (${events.length} events); busiest work per thread:\n${traceSummary(events)}`);
+      } else await flood();
       const seconds = (Date.now() - t0) / 1000;
+      if (profile) {
+        const { profile: p } = await app.cdp("Profiler.stop");
+        fs.writeFileSync(path.join(ctx.out, "flood.cpuprofile"), JSON.stringify(p));
+        ctx.log(`    profile: flood.cpuprofile; most self time:\n${topFunctions(p, 25)}`);
+        const m1 = await metrics();
+        m1.presented = (await app.invoke("diagnostics")).viewer.presentedFrames;
+        const keys = ["TaskDuration", "ScriptDuration", "LayoutDuration", "RecalcStyleDuration", "LayoutCount", "RecalcStyleCount", "Nodes", "JSEventListeners", "presented"];
+        ctx.log(`    page metrics during the flood: ${keys.map((k) => `${k} ${(k.endsWith("Duration") ? (m1[k] - m0[k]) * 1000 : m1[k] - m0[k]).toFixed(0)}${k.endsWith("Duration") ? " ms" : ""}`).join(", ")}`);
+      }
       await sleep(500);
       const r = await app.driver.executeScript(`
         cancelAnimationFrame(window.__floodRaf); window.__floodObs?.disconnect();

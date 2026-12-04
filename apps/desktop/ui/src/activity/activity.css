@@ -11,13 +11,15 @@
   animation: activity-in 120ms ease-out;
 }
 
+/* No entry animation: an agent's burst adds and removes many outlines every 100 ms, and an animating outline gets a
+   layer of its own while it fades in, so a flood kept re-layering and re-rastering the timeline and frames took two
+   display refreshes (agent-chat-context 4.3a). */
 .activity-outline {
   position: absolute;
   z-index: 3;
   pointer-events: none;
   border-radius: 6px;
   box-sizing: border-box;
-  animation: activity-in 120ms ease-out;
 }
 .activity-outline.change {
   border: 2px solid var(--accent, var(--accent-7));
@@ -74,7 +76,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .activity-band,
-  .activity-outline,
   .activity-dot {
     animation: none;
   }

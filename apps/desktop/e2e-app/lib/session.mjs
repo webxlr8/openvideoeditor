@@ -313,6 +313,64 @@ export class AppSession {
     return r.data;
   }
 
+  /**
+   * Sends a DevTools protocol command to the page (msedgedriver's `ms/cdp/execute`, Windows only), for profiling.
+   * Resolves with the command's result.
+   */
+  async cdp(cmd, params = {}) {
+    const session = await this.driver.getSession();
+    const url = new URL(`session/${session.getId()}/ms/cdp/execute`, this.opts.server);
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cmd, params }) });
+    const body = await r.json();
+    if (!r.ok || body.value?.error) throw new Error(`${cmd}: ${JSON.stringify(body.value ?? body)}`);
+    return body.value;
+  }
+
+  /**
+   * Records a DevTools trace of the page's renderer and GPU processes while `during()` runs (Windows: WebView2's
+   * debugging port, which msedgedriver opened). Resolves with `{ result, events }`.
+   */
+  async trace(during, categories = "devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.frame,blink,cc,gpu,viz,v8") {
+    const caps = await this.driver.getCapabilities();
+    const address = caps.get("ms:edgeOptions")?.debuggerAddress;
+    if (!address) throw new Error("no DevTools address in the session");
+    const targets = await (await fetch(`http://${address}/json`)).json();
+    const page = targets.find((t) => t.type === "page");
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.onopen = resolve;
+      ws.onerror = reject;
+    });
+    const events = [];
+    let id = 0;
+    const waiting = new Map();
+    let complete;
+    const done = new Promise((r) => (complete = r));
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg.id && waiting.has(msg.id)) {
+        waiting.get(msg.id)(msg);
+        waiting.delete(msg.id);
+      } else if (msg.method === "Tracing.dataCollected") events.push(...msg.params.value);
+      else if (msg.method === "Tracing.tracingComplete") complete();
+    };
+    const send = (method, params = {}) =>
+      new Promise((resolve) => {
+        waiting.set(++id, resolve);
+        ws.send(JSON.stringify({ id, method, params }));
+      });
+    await send("Tracing.start", { categories, transferMode: "ReportEvents" });
+    let result;
+    try {
+      result = await during();
+    } finally {
+      await send("Tracing.end");
+      await Promise.race([done, sleep(30000)]);
+      ws.close();
+    }
+    return { result, events };
+  }
+
   /** The open project as the editor sees it (`null` on Home). */
   async project() {
     return this.invoke("project_view").catch(() => null);

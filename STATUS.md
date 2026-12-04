@@ -63,11 +63,11 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **519 done**, **162 open**.
+Tasks across all changes: **520 done**, **162 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
-| 🟡 | Agent chat context and activity | `add-agent-chat-context-and-activity` | 11 | 2 |
+| 🟡 | Agent chat context and activity | `add-agent-chat-context-and-activity` | 12 | 2 |
 | 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 11 | 2 |
 | 🟡 | Agent skills and connectors | `add-agent-skills-and-connectors` | 15 | 4 |
 | 🟡 | AI generation | `add-ai-generation` | 5 | 1 |
@@ -110,7 +110,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Agent chat context and activity (`add-agent-chat-context-and-activity`)
 
-- [ ] 4.3a Frame time under 16 ms for the 1,000-apply flood, measured in the built app on both systems (moved out of the jsdom unit test on 2026-11-28 because its wall-clock numbers depend on machine load; …
+- [ ] 4.3b (macOS) Frame time under 16 ms for the 1,000-apply flood, measured in the built app on both systems (moved out of the jsdom unit test on 2026-11-28 because its wall-clock numbers depend on …
 - [ ] 6.1b (macOS) On built apps on macOS and Windows: - mention an item and have the assistant edit it; - run Claude Code over MCP while the person watches the outlines and badge; - undo Claude Code's …
 
 #### Agent CLI and MCP (`add-agent-cli-and-mcp`)
