@@ -1,6 +1,6 @@
 # Project status
 
-What is done and what is still open, on the `dev` branch. Updated 2026-12-02 (`dev` at 9251cdb).
+What is done and what is still open, on the `dev` branch. Updated 2026-12-03 (`dev` at 41d8cc9).
 
 The feature table and the list of open tasks at the end come from the OpenSpec task lists
 (`openspec/changes/*/tasks.md`): a task is ticked there when it is built and verified. Run
@@ -55,13 +55,15 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
       and have no in-place updates
 - [ ] 🔒 Licence decisions: SigLIP 2 weights (semantic search), DirectML, SVT-AV1; OpenH264 (left out for now)
 - [ ] 🔒 Owner reviews: project schema and projection format specs; real camera footage for the decode tests
+- [ ] 🔒 Owner's sign-off of the desktop-shell gate decision (task 6.3a, awaiting owner sign-off; the record is in its
+      design.md)
 - [ ] Memory budget (250 MB with a project open): a hard gate for alpha.3 and the public alpha
 
 ## Features
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **504 done**, **163 open**.
+Tasks across all changes: **505 done**, **162 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -81,7 +83,7 @@ Tasks across all changes: **504 done**, **163 open**.
 | 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 20 | 5 |
 | 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 21 | 2 |
 | 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 20 | 1 |
-| 🟡 | Model runtime | `add-model-runtime` | 15 | 7 |
+| 🟡 | Model runtime | `add-model-runtime` | 16 | 6 |
 | ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
 | 🟡 | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 19 | 12 |
 | 🟡 | Project document | `add-project-document` | 18 | 8 |
@@ -226,7 +228,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 5.1b (macOS) Clean-profile run in the built app on macOS and Windows: install a small and a large model with consent, run inference, remove both; verify the flows work and record download and load …
 - [ ] 5.2a (Windows) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both machines; verify the editor grows ≤ 50 MB during use and the worker has exited …
 - [ ] 5.2b (macOS) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both machines; verify the editor grows ≤ 50 MB during use and the worker has exited after …
-- [ ] 5.3a (Windows) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms. Open (2026-12-03, Windows): NSIS installer of dev 36.4 MB against 28.6 MB for …
 - [ ] 5.3b (macOS) Installer size: verify the installer is unchanged within 1 MB of the previous release on both platforms.
 
 #### Preferences i18n and keymaps (`add-preferences-i18n-and-keymaps`)
