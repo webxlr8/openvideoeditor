@@ -153,7 +153,7 @@ Measured on Windows 11 x64 (32 cores, `CARGO_BUILD_JOBS=8`), unless a line says 
 - The overlay is SVG in the web view over the viewer rectangle (`apps/desktop/ui/src/overlay/`), the same on every
   viewer backend. Move (snaps the centre to the canvas centre, and the edges to the canvas edges when the layer is
   not rotated, within 8 px), scale from the corners, rotate (15° steps with Shift), and crop along the layer's own
-  edges (video, stills and code items; text and captions draw without a crop, captions without rotation).
+  edges (video, image, code and Lottie items; text and captions draw without a crop, captions without rotation).
 - A drag sends transient previews (`viewer_preview`: the engine swaps the document in the running timeline renderer
   and re-renders the paused frame, no revision; one preview in flight at a time) and one `update_item` on release.
   Esc puts the layer back with a preview of the saved document. Handles hide while playing.
