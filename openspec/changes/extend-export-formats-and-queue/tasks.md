@@ -13,9 +13,12 @@
       `check-license.sh` passes (no GPL or nonfree component) and record the installer size per platform in
       `sizes.txt` (≤ 60 MB).
       Open: needs the macOS build machine.
-- [ ] 1.2 Add a run-time encoder inventory to `ove doctor`; verify it lists the expected encoders on the macOS and
-      Windows reference machines.
-      Open: implemented and checked on Windows (see design.md Results); macOS reference machine not available.
+- [x] 1.2a (Windows) Add a run-time encoder inventory to `ove doctor`; verify it lists the expected encoders on the
+      macOS and Windows reference machines.
+      Done (Windows): implemented and checked on the Windows reference machine (design.md Results).
+- [ ] 1.2b (macOS) Add a run-time encoder inventory to `ove doctor`; verify it lists the expected encoders on the macOS
+      and Windows reference machines.
+      Open: macOS reference machine not available.
 
 ## 2. Settings model and encoders
 
@@ -87,8 +90,15 @@
       encoder exists), VP9 WebM, ProRes 4444 with alpha and 24-bit WAV from the sample project; verify each file plays
       in the OS player and probes as expected.
       Open: needs the macOS build and machine.
-- [ ] 6.2 In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record encode speed
-      (× realtime) per codec at 1080p in design.md Results.
-      Open: Windows half done (e2e flow "export queue"; debug-build speeds in Results); macOS half not available here.
-- [ ] 6.3 Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on both OSes.
-      Open: Windows half done (e2e flow "agent export"); macOS half not available here.
+- [x] 6.2a (Windows) In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record
+      encode speed (× realtime) per codec at 1080p in design.md Results.
+      Done (Windows): e2e flow "export queue"; debug-build speeds in design.md Results.
+- [ ] 6.2b (macOS) In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record
+      encode speed (× realtime) per codec at 1080p in design.md Results.
+      Open: macOS not available here.
+- [x] 6.3a (Windows) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on
+      both OSes.
+      Done (Windows): e2e flow "agent export".
+- [ ] 6.3b (macOS) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on
+      both OSes.
+      Open: macOS not available here.

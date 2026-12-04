@@ -63,13 +63,13 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **505 done**, **162 open**.
+Tasks across all changes: **519 done**, **162 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
 | 🟡 | Agent chat context and activity | `add-agent-chat-context-and-activity` | 11 | 2 |
 | 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 11 | 2 |
-| 🟡 | Agent skills and connectors | `add-agent-skills-and-connectors` | 14 | 4 |
+| 🟡 | Agent skills and connectors | `add-agent-skills-and-connectors` | 15 | 4 |
 | 🟡 | AI generation | `add-ai-generation` | 5 | 1 |
 | 🟡 | Audio intelligence | `add-audio-intelligence` | 18 | 4 |
 | 🟡 | Audio mixing and monitoring | `add-audio-mixing-and-monitoring` | 21 | 3 |
@@ -83,22 +83,22 @@ Tasks across all changes: **505 done**, **162 open**.
 | 🟡 | GPU compositor and scopes | `add-gpu-compositor-and-scopes` | 20 | 5 |
 | 🟡 | Local agents and onboarding | `add-local-agents-and-onboarding` | 21 | 2 |
 | 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 20 | 1 |
-| 🟡 | Model runtime | `add-model-runtime` | 16 | 6 |
+| 🟡 | Model runtime | `add-model-runtime` | 17 | 6 |
 | ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
 | 🟡 | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 19 | 12 |
 | 🟡 | Project document | `add-project-document` | 18 | 8 |
-| 🟡 | Semantic media search | `add-semantic-media-search` | 12 | 6 |
+| 🟡 | Semantic media search | `add-semantic-media-search` | 13 | 6 |
 | 🟡 | Settings and templates | `add-settings-and-templates` | 4 | 2 |
 | 🟡 | Speakers and caption tools | `add-speakers-and-caption-tools` | 15 | 3 |
 | ✅ | Text animations and fonts | `add-text-animations-and-fonts` | 3 | 0 |
-| 🟡 | Timeline projection | `add-timeline-projection` | 13 | 8 |
+| 🟡 | Timeline projection | `add-timeline-projection` | 17 | 8 |
 | 🟡 | Timelines nesting and multicam | `add-timelines-nesting-and-multicam` | 15 | 1 |
-| 🟡 | Transcript editing | `add-transcript-editing` | 20 | 5 |
-| 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 15 | 6 |
+| 🟡 | Transcript editing | `add-transcript-editing` | 21 | 5 |
+| 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 17 | 6 |
 | 🟡 | Workspace modes and background access | `add-workspace-modes-and-background-access` | 22 | 10 |
 | 🟡 | Extend AI generation actions | `extend-ai-generation-actions` | 18 | 3 |
-| 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 18 | 6 |
-| 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 14 | 5 |
+| 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 21 | 6 |
+| 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 15 | 5 |
 | 🟡 | Harden for alpha | `harden-for-alpha` | 30 | 2 |
 | 🟡 | Improve interchange and packaging | `improve-interchange-and-packaging` | 12 | 5 |
 | 🟡 | Unify agent tool layer | `unify-agent-tool-layer` | 21 | 3 |
@@ -123,7 +123,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 1.3 Send the skill index as a second cached system block, capped at 60 skills. Verify: - a test that the fixed prompt bytes are identical with 0 and 20 skills; - a measured cache hit rate across 10 …
 - [ ] 3.3 Draft a skill from the sample project's finished cut and run it on the same media in a new project. Verify: `ove verify` diff of the two timelines within tolerance (record in Results). Open: …
 - [ ] 5.1 On built apps on macOS and Windows, install the extension in Claude Desktop and connect Cursor through its link. Each client lists the editor's tools and makes one edit that appears in the open …
-- [ ] 5.2 On both OSes, install a catalog skill from a test catalog, export it to Claude Code, and invoke it there as a slash prompt. Record the results. Open (2026-12-03, Windows): not run in batch B8c …
+- [ ] 5.2b (macOS) On both OSes, install a catalog skill from a test catalog, export it to Claude Code, and invoke it there as a slash prompt. Record the results. Open: macOS.
 
 #### AI generation (`add-ai-generation`)
 
@@ -223,7 +223,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Model runtime (`add-model-runtime`)
 
-- [ ] 1.2 Run both models under the dynamically loaded ONNX runtime and the pure-Rust runtime on macOS and Windows; verify and record in design.md Results: loads yes/no, parity, real-time factor, peak RSS, …
+- [ ] 1.2b (macOS) Run both models under the dynamically loaded ONNX runtime and the pure-Rust runtime on macOS and Windows; verify and record in design.md Results: loads yes/no, parity, real-time factor, …
 - [ ] 1.3 Record the decision (D4) with the numbers; verify the owner signs off in the change notes. Recommendation recorded in design.md R4 (dynamically loaded runtime); waiting for the owner's sign-off.
 - [ ] 5.1b (macOS) Clean-profile run in the built app on macOS and Windows: install a small and a large model with consent, run inference, remove both; verify the flows work and record download and load …
 - [ ] 5.2a (Windows) Memory: with a large model loaded and then idle for 2 minutes, measure editor and worker RSS on both machines; verify the editor grows ≤ 50 MB during use and the worker has exited …
@@ -261,7 +261,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 1.1 Confirm the weight and tokenizer licences at a pinned revision and record them in design.md; verify the owner signs off. _Apply note: licences checked and recorded (design.md "Model and tokenizer …
 - [ ] 1.2 Export the image encoder (half precision and 8-bit) and the 8-bit text encoder with our own scripts, add their manifest to `ove-models`; verify cosine ≥ 0.99 against the reference implementation …
 - [ ] 3.1 Implement best-frame-per-shot ranking, calibrated confidence, suggested windows and "more like this"; verify recall@5/@10 and MRR on the labelled set and record them in design.md Results. _Apply …
-- [ ] 3.3 Measure query latency at 10,000 and 100,000 rows on both OSes; verify it is ≤ 50 ms at 100,000 rows. _Apply note: Windows measured (18 ms at 100,000 rows, design.md Results). Open: macOS._
+- [ ] 3.3b (macOS) Measure query latency at 10,000 and 100,000 rows on both OSes; verify it is ≤ 50 ms at 100,000 rows. Open: macOS.
 - [ ] 7.1 In the built app on macOS and Windows: install the model with consent, index 10 hours of footage, search, drag results; verify results appear within 300 ms and record indexing throughput and …
 - [ ] 7.2 Run an agent session over MCP on both OSes that searches, pastes hits into `timeline.tsx` and organises media; verify every step is one revision and the project opens correctly afterwards.
 
@@ -279,13 +279,13 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Timeline projection (`add-timeline-projection`)
 
 - [ ] 1.1 Write `docs/spec/projection-format.md`: header layout, element and attribute order per item type, number and string printing rules, default omission, literal grammar, diagnostic codes; verify …
-- [ ] 2.1 Implement the printer (header, tracks, items, attribute order, number/string rules, default omission); verify golden tests pass byte-for-byte on macOS and Windows.
-- [ ] 3.3 Property test round trip (10,000 generated documents): `parse(print(D)) == normalise(D)` and print idempotence; verify passes on both OSes.
+- [ ] 2.1b (macOS) Implement the printer (header, tracks, items, attribute order, number/string rules, default omission); verify golden tests pass byte-for-byte on macOS and Windows. Open: macOS.
+- [ ] 3.3b (macOS) Property test round trip (10,000 generated documents): `parse(print(D)) == normalise(D)` and print idempotence; verify passes on both OSes. Open: macOS.
 - [ ] 3.4 Fuzz the parser (nightly, 30 min); verify no panics and every input yields a result or diagnostics.
 - [ ] 5.1 Implement `src` resolution and new-path registration (`awaiting-probe`, de-duplicated names); verify the media reference scenarios with real files on both OSes, including `~/` and `..` paths and …
-- [ ] 6.1 Implement `ove source print|check|apply`, `verify`, `history`, `undo [rev]` with project resolution, `--json`, exit codes and lock-held refusal; verify a CLI integration test suite runs each …
+- [ ] 6.1b (macOS) Implement `ove source print|check|apply`, `verify`, `history`, `undo [rev]` with project resolution, `--json`, exit codes and lock-held refusal; verify a CLI integration test suite runs …
 - [ ] 7.1 Concurrency soak: one process applies random GUI-style batches while another prints, edits and applies projections for 30 minutes; verify zero lost edits (checked against an oracle model) and …
-- [ ] 7.2 Performance: 5,000-item print ≤ 100 ms and one-item check + apply ≤ 150 ms on both reference machines; record numbers in design.md Results.
+- [ ] 7.2b (macOS) Performance: 5,000-item print ≤ 100 ms and one-item check + apply ≤ 150 ms on both reference machines; record numbers in design.md Results. Open: the macOS reference machine.
 
 #### Timelines nesting and multicam (`add-timelines-nesting-and-multicam`)
 
@@ -294,15 +294,15 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Transcript editing (`add-transcript-editing`)
 
 - [ ] 1.2 Enable GPU recognition builds (Metal on macOS, Vulkan on Windows) with a runtime probe and CPU fallback, and add the "accurate" model option behind download consent; verify realtime factor per …
-- [ ] 2.3 Property test: after a cut, the remaining source words in timeline order equal the transcript minus the selected words (10,000 generated cases); verify it passes on both OSes. Windows: …
+- [ ] 2.3b (macOS) Property test: after a cut, the remaining source words in timeline order equal the transcript minus the selected words (10,000 generated cases); verify it passes on both OSes. Open until …
 - [ ] 3.1 Implement speech masks with the chosen runtime, cached in the bundle, and the relative-level dead-air rule with minimum pause and padding; verify the silence/music-bed fixture and record …
 - [ ] 6.1 In the built app on macOS and on Windows: transcribe a 10-minute interview, cut words from the panel, remove pauses, undo and redo, export; verify the export plays with no clicks at seams and …
 - [ ] 6.3b (macOS) Performance: cut planning for 200 removals on a 1-hour interview under 1 s on both reference machines; record the numbers in design.md Results.
 
 #### Viewer interaction and text fills (`add-viewer-interaction-and-text-fills`)
 
-- [ ] 2.1 SVG overlay layer over the viewer rectangle on every viewer backend; verify it lines up with the frame within 1 screen pixel on macOS and on the Windows stream backend. (Windows stream backend: …
-- [ ] 3.3 Full-screen viewer with floating controls and Esc exit; verify a UI test on both operating systems. (UI suite and the built app on Windows pass; macOS open.)
+- [ ] 2.1b (macOS) SVG overlay layer over the viewer rectangle on every viewer backend; verify it lines up with the frame within 1 screen pixel on macOS and on the Windows stream backend. Open: macOS.
+- [ ] 3.3b (macOS) Full-screen viewer with floating controls and Esc exit; verify a UI test on both operating systems. Open: macOS.
 - [ ] 5.1 Spike: build ThorVG through dotlottie-rs on macOS arm64 and Windows x64 with cargo-deny passing; verify CI builds on both and record build time and binary size in Results. (Windows x64 built, …
 - [ ] 5.2 `lottie` item type in `ove-graphics` with direct frame rendering, cache by asset, frame and size, `speed`, `loop`, `holdLast` and colour slots; verify byte-identical repeat renders and ≤ 4 ms per …
 - [ ] 5.3 Lottie import and `check` diagnostics for unsupported features and corrupt files; verify the licence-checked corpus scores SSIM ≥ 0.98 against reference PNGs and the corrupt-file refusal. …
@@ -330,15 +330,15 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Extend export formats and queue (`extend-export-formats-and-queue`)
 
 - [ ] 1.1b (macOS) Enable the HEVC, ProRes, DNxHD/DNxHR, libvpx-vp9, libopus and hardware AV1 encoders and the MOV, Matroska, WebM, iPod, WAV and FLAC muxers in `tools/ffmpeg/build.sh` for macOS and …
-- [ ] 1.2 Add a run-time encoder inventory to `ove doctor`; verify it lists the expected encoders on the macOS and Windows reference machines. Open: implemented and checked on Windows (see design.md …
+- [ ] 1.2b (macOS) Add a run-time encoder inventory to `ove doctor`; verify it lists the expected encoders on the macOS and Windows reference machines. Open: macOS reference machine not available.
 - [ ] 2.3b (macOS) Implement ProRes (all profiles), DNxHR (all profiles), HEVC 8/10-bit, VP9 and hardware AV1 encoding paths; verify an ffprobe matrix test (codec, profile, pixel format, colour tags) and …
 - [ ] 6.1b (macOS) In the built app on macOS and Windows: export ProRes 422 HQ, DNxHR HQ, HEVC 10-bit (where an encoder exists), VP9 WebM, ProRes 4444 with alpha and 24-bit WAV from the sample project; …
-- [ ] 6.2 In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record encode speed (× realtime) per codec at 1080p in design.md Results. Open: Windows half done (e2e …
-- [ ] 6.3 Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on both OSes. Open: Windows half done (e2e flow "agent export"); macOS half not available here.
+- [ ] 6.2b (macOS) In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record encode speed (× realtime) per codec at 1080p in design.md Results. Open: macOS not …
+- [ ] 6.3b (macOS) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on both OSes. Open: macOS not available here.
 
 #### Fix render and edit correctness (`fix-render-and-edit-correctness`)
 
-- [ ] 1.3 Make the effect golden tests compare with a tolerance (max channel difference ≤ 1) and run them on macOS, Windows and Linux; verify `cargo test -p ove-render` passes on all three. (Implemented; …
+- [ ] 1.3b (macOS) Make the effect golden tests compare with a tolerance (max channel difference ≤ 1) and run them on macOS, Windows and Linux; verify `cargo test -p ove-render` passes on all three. Open …
 - [ ] 3.1b (macOS) Enable the VideoToolbox encoders in `tools/ffmpeg/build.sh`; verify the licence check passes and `ffmpeg -encoders` lists them on the macOS build machine. Open: needs the macOS build …
 - [ ] 3.2b (macOS) Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB. Open: needs the macOS build machine.
 - [ ] 3.3b (Windows, AMF and QSV) Export with `h264/hevc/av1_amf` and `h264/hevc/av1_qsv` forced; verify their codec's output and no fallback warning. Open: the test PC has an NVIDIA RTX 4070 only; needs a …

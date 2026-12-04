@@ -38,8 +38,11 @@
       set of the owner's footage (≥ 300 shots, 100 queries) and the threshold re-fit on it._
 - [x] 3.2 Implement folded, phrase-aware, BM25-ranked transcript search with padded word ranges; verify golden tests
       for accents, punctuation and phrases that cross segment boundaries.
-- [ ] 3.3 Measure query latency at 10,000 and 100,000 rows on both OSes; verify it is ≤ 50 ms at 100,000 rows.
-      _Apply note: Windows measured (18 ms at 100,000 rows, design.md Results). Open: macOS._
+- [x] 3.3a (Windows) Measure query latency at 10,000 and 100,000 rows on both OSes; verify it is ≤ 50 ms at 100,000
+      rows.
+      Done (Windows): 18 ms at 100,000 rows (design.md Results).
+- [ ] 3.3b (macOS) Measure query latency at 10,000 and 100,000 rows on both OSes; verify it is ≤ 50 ms at 100,000 rows.
+      Open: macOS.
 
 ## 4. Organisation
 

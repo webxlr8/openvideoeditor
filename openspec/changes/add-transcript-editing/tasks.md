@@ -33,10 +33,13 @@
 - [x] 2.2 Make caption items follow cuts (drop cut words, re-time the rest, remove empty captions) in the same
       revision; verify the caption scenarios in specs/transcript-editing as named tests.
       Done: `caption_shortened_keeps_its_words_aligned`, `a_caption_with_every_word_cut_is_removed`.
-- [ ] 2.3 Property test: after a cut, the remaining source words in timeline order equal the transcript minus the
-      selected words (10,000 generated cases); verify it passes on both OSes.
-      Windows: `remaining_words_are_the_transcript_minus_the_selection` passes (10,000 cases, speeds 0.5–2×, reverse,
-      all pause settings). Open until the macOS CI run passes.
+- [x] 2.3a (Windows) Property test: after a cut, the remaining source words in timeline order equal the transcript minus
+      the selected words (10,000 generated cases); verify it passes on both OSes.
+      Done (Windows): `remaining_words_are_the_transcript_minus_the_selection` passes (10,000 cases, speeds 0.5–2×,
+      reverse, all pause settings); run again on 2026-12-04 (batch B9c).
+- [ ] 2.3b (macOS) Property test: after a cut, the remaining source words in timeline order equal the transcript minus
+      the selected words (10,000 generated cases); verify it passes on both OSes.
+      Open until the macOS CI run passes.
 - [x] 2.4 Audio test with the synthetic speech fixture: remove a known word, export, transcribe again; verify the word
       is gone, its neighbours remain, and the seam peak meets the scenario limit.
       Done (2026-12-03, Windows): the test (`crates/ove-tools/tests/transcript_audio.rs`, ignored, `OVE_WHISPER_MODEL`)
