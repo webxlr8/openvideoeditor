@@ -24,6 +24,7 @@ pub mod feedback;
 pub mod feedback_shot;
 pub mod fx;
 pub mod generation;
+pub mod heap;
 pub mod history;
 pub mod i18n;
 pub mod interchange;
@@ -158,6 +159,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::set_volume,
             commands::playback_state,
             commands::diagnostics,
+            commands::debug_trim_memory,
             commands::simulate_device_loss,
             commands::debug_panic_worker,
             commands::debug_panic_viewer,

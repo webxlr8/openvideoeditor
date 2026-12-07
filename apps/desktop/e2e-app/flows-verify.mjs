@@ -1670,8 +1670,22 @@ export const VERIFY_FLOWS = [
       const kids = pids.length ? children(pids[0]) : [];
       const webview = kids.filter((k) => /msedgewebview2/i.test(k.name));
       const wvMb = webview.map((k) => privateMb(k.pid) ?? 0).reduce((a, b) => a + b, 0);
-      const ram = { appPrivateMb: app0, webviewPrivateMb: Math.round(wvMb), webviewProcesses: webview.length, queue: (await openTasks(ctx.app)).length };
+      // The app's own split (debug builds count the Rust heap): what the rest is held by is native memory.
+      const dg = await ctx.app.invoke("diagnostics");
+      const mbOf = (b) => (b == null ? null : Math.round((b / 1048576) * 10) / 10);
+      const ram = { appPrivateMb: app0, appPrivateBytesMb: mbOf(dg.processPrivateBytes), rustHeapMb: mbOf(dg.heapBytes), webviewPrivateMb: Math.round(wvMb), webviewProcesses: webview.length, queue: (await openTasks(ctx.app)).length };
       ctx.log(`    idle RAM, empty queue: ${JSON.stringify(ram)}`);
+      if (process.env.OVE_E2E_TRIM_PROBE) {
+        const heaps = await ctx.app.invoke("debug_trim_memory", { workingSet: false });
+        await sleep(2000);
+        const dg2 = await ctx.app.invoke("diagnostics");
+        ctx.log(`    after compacting ${heaps} heaps: private working set ${privateMb(pids[0])} MB, private bytes ${mbOf(dg2.processPrivateBytes)} MB`);
+        await ctx.app.invoke("debug_trim_memory", { workingSet: true });
+        await sleep(1000);
+        const ws1 = privateMb(pids[0]);
+        await sleep(20000);
+        ctx.log(`    after releasing the working set: ${ws1} MB at once, ${privateMb(pids[0])} MB 20 s later`);
+      }
       ctx.measure("bulk200", { importSeconds, derivedSeconds, counts: counts(d1), withSkim, skim: skimRow, offline, relinkSeconds, reusedAfterRelink, reusedAfterReopen, ram });
       assert.equal(withSkim, 200, "every file has a skim sheet");
       assert.ok(reusedAfterRelink, "relinking rebuilt nothing");

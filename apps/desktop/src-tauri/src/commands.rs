@@ -43,6 +43,11 @@ pub struct Diagnostics {
     /// Audio/video offset in milliseconds; None while there is no audio clock.
     pub av_offset_ms: Option<f64>,
     pub process_memory_bytes: Option<f64>,
+    /// Committed private memory of this process (Windows: private bytes).
+    pub process_private_bytes: Option<f64>,
+    /// Bytes in live Rust allocations (debug builds count them, see `heap`); the rest of the process's memory is
+    /// native code (FFmpeg, the GPU driver, WebView2's host side) or pages the allocator keeps.
+    pub heap_bytes: Option<f64>,
     pub audio_available: bool,
     /// The audio output device playback uses (the system default; followed when it changes).
     pub audio_device: Option<String>,
@@ -203,10 +208,24 @@ pub fn diagnostics(state: State<'_, AppState>) -> AppResult<Diagnostics> {
         dropped_frames: d.dropped_frames.min(u32::MAX as u64) as u32,
         av_offset_ms: d.av_offset_ms,
         process_memory_bytes: memory_stats::memory_stats().map(|m| m.physical_mem as f64),
+        process_private_bytes: memory_stats::memory_stats().map(|m| m.virtual_mem as f64),
+        heap_bytes: crate::heap::live_bytes().map(|b| b as f64),
         audio_available,
         audio_device: d.audio_device,
         audio_device_changes: d.audio_device_changes,
     })
+}
+
+/// Diagnostics hook: compacts the native heaps now ([`crate::heap::trim`]), and with `working_set` also releases the
+/// resident pages ([`crate::heap::release_working_set`]); returns how many heaps there are.
+#[tauri::command]
+#[specta::specta]
+pub fn debug_trim_memory(working_set: bool) -> AppResult<u32> {
+    let n = crate::heap::trim() as u32;
+    if working_set {
+        crate::heap::release_working_set();
+    }
+    Ok(n)
 }
 
 /// Diagnostics hook: destroys the GPU device; the viewer must recover on its own.

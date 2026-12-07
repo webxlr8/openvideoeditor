@@ -629,7 +629,7 @@ fn create_hw_device(
     // SAFETY: `cname` is a NUL-terminated string that outlives the lookup. `avcodec_find_decoder` and
     // `avcodec_get_hw_config` return null or pointers into static tables (null ends the loop before any
     // dereference). `device` starts null and is either left null on failure or set to a context we then own
-    // (released by `HwDevice::drop`).
+    // (released by `HwDevice::drop`). The device string, when given, is NUL-terminated and outlives the call.
     unsafe {
         let ty = ffi::av_hwdevice_find_type_by_name(cname.as_ptr());
         if ty == ffi::AVHWDeviceType::NONE {
@@ -662,7 +662,16 @@ fn create_hw_device(
             return Err(format!("{name} cannot decode this codec"));
         };
         let mut device = ptr::null_mut();
-        let r = ffi::av_hwdevice_ctx_create(&mut device, ty, ptr::null(), ptr::null_mut(), 0);
+        // `OVE_HWACCEL_DEVICE`: the device FFmpeg opens (for D3D11VA the adapter index), for diagnostics such as
+        // decoding on the software adapter as on a machine without a GPU.
+        let chosen = std::env::var("OVE_HWACCEL_DEVICE").ok().and_then(|d| std::ffi::CString::new(d).ok());
+        let r = ffi::av_hwdevice_ctx_create(
+            &mut device,
+            ty,
+            chosen.as_ref().map_or(ptr::null(), |d| d.as_ptr()),
+            ptr::null_mut(),
+            0,
+        );
         if r < 0 {
             return Err(format!("{name} device unavailable: {}", AvError::from(r)));
         }

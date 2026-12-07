@@ -1958,11 +1958,14 @@ function createMock(): {
         droppedFrames: 0,
         avOffsetMs: null,
         processMemoryBytes: null,
+        processPrivateBytes: null,
+        heapBytes: null,
         audioAvailable: false,
         audioDevice: null,
         audioDeviceChanges: 0,
       }),
     simulateDeviceLoss: () => ok(null),
+    debugTrimMemory: (_workingSet: boolean) => ok(0),
     debugPanicWorker: () =>
       fail(
         "worker_panic",

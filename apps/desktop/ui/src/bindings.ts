@@ -38,6 +38,11 @@ export const commands = {
 	setVolume: (volume: number | null, muted: boolean) => typedError<PlaybackState, AppError>(__TAURI_INVOKE("set_volume", { volume, muted })),
 	playbackState: () => typedError<PlaybackState, AppError>(__TAURI_INVOKE("playback_state")),
 	diagnostics: () => typedError<Diagnostics_Serialize, AppError>(__TAURI_INVOKE("diagnostics")),
+	/**
+	 *  Diagnostics hook: compacts the native heaps now ([`crate::heap::trim`]), and with `working_set` also releases the
+	 *  resident pages ([`crate::heap::release_working_set`]); returns how many heaps there are.
+	 */
+	debugTrimMemory: (workingSet: boolean) => typedError<number, AppError>(__TAURI_INVOKE("debug_trim_memory", { workingSet })),
 	/**  Diagnostics hook: destroys the GPU device; the viewer must recover on its own. */
 	simulateDeviceLoss: () => typedError<null, AppError>(__TAURI_INVOKE("simulate_device_loss")),
 	/**  Diagnostics hook: panics inside a background worker and returns the contained error. */
@@ -1356,6 +1361,13 @@ export type Diagnostics_Deserialize = {
 	/**  Audio/video offset in milliseconds; None while there is no audio clock. */
 	avOffsetMs?: number | null,
 	processMemoryBytes?: number | null,
+	/**  Committed private memory of this process (Windows: private bytes). */
+	processPrivateBytes?: number | null,
+	/**
+	 *  Bytes in live Rust allocations (debug builds count them, see `heap`); the rest of the process's memory is
+	 *  native code (FFmpeg, the GPU driver, WebView2's host side) or pages the allocator keeps.
+	 */
+	heapBytes?: number | null,
 	audioAvailable: boolean,
 	/**  The audio output device playback uses (the system default; followed when it changes). */
 	audioDevice?: string | null,
@@ -1371,6 +1383,13 @@ export type Diagnostics_Serialize = {
 	/**  Audio/video offset in milliseconds; None while there is no audio clock. */
 	avOffsetMs: number | null,
 	processMemoryBytes: number | null,
+	/**  Committed private memory of this process (Windows: private bytes). */
+	processPrivateBytes: number | null,
+	/**
+	 *  Bytes in live Rust allocations (debug builds count them, see `heap`); the rest of the process's memory is
+	 *  native code (FFmpeg, the GPU driver, WebView2's host side) or pages the allocator keeps.
+	 */
+	heapBytes: number | null,
 	audioAvailable: boolean,
 	/**  The audio output device playback uses (the system default; followed when it changes). */
 	audioDevice: string | null,
