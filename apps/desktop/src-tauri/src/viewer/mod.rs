@@ -110,6 +110,14 @@ pub struct ViewerStats {
     pub backend: Option<ViewerBackend>,
     pub gpu_adapter: Option<String>,
     pub presented_frames: u32,
+    /// Frames the engine sent that a newer frame replaced before the viewer could present them (a viewer slower than
+    /// playback).
+    pub superseded_frames: u32,
+    /// Presentation time (seconds) of the frame on screen: the frame last presented (and streamed, see `stream_seq`).
+    pub frame_time: Option<f64>,
+    /// Number of the newest picture published to the page (stream presenter); the page marks the canvas with the
+    /// number it painted (`data-seq`).
+    pub stream_seq: f64,
     pub frame_width: u32,
     pub frame_height: u32,
     pub pixel_format: Option<String>,
@@ -195,16 +203,46 @@ pub fn spawn(
             last_transfer: ove_gpu::Transfer::Sdr,
         };
         while let Ok(msg) = rx.recv() {
-            if matches!(msg, ViewerMsg::Quit) {
-                break;
+            // Everything waiting is handled at once, and of its frames only the newest is presented. A viewer slower
+            // than the engine (a software GPU) otherwise queued every frame of playback: the editor grew by the
+            // frames' size (8 MB each at 1080p) every second, and after a seek the viewer still showed the old
+            // position's frames for seconds.
+            let batch = latest_frame_only(std::iter::once(msg).chain(rx.try_iter()).collect());
+            if batch.superseded > 0 {
+                relock(&t.stats).superseded_frames += batch.superseded;
             }
-            // A panic while handling one message is contained: logged (with backtrace by the
-            // panic hook), reported to the UI, and the thread keeps serving.
-            if let Err(e) = crate::worker::contain("the viewer", || t.handle(msg)) {
-                (t.hooks.on_error)(e);
+            for msg in batch.msgs {
+                if matches!(msg, ViewerMsg::Quit) {
+                    return;
+                }
+                // A panic while handling one message is contained: logged (with backtrace by the
+                // panic hook), reported to the UI, and the thread keeps serving.
+                if let Err(e) = crate::worker::contain("the viewer", || t.handle(msg)) {
+                    (t.hooks.on_error)(e);
+                }
             }
         }
     })
+}
+
+/// Messages to handle in order, and how many frames were left out.
+struct Batch {
+    msgs: Vec<ViewerMsg>,
+    superseded: u32,
+}
+
+/// `msgs` in order without the frames a later frame in `msgs` supersedes.
+fn latest_frame_only(msgs: Vec<ViewerMsg>) -> Batch {
+    let last = msgs.iter().rposition(|m| matches!(m, ViewerMsg::Frame(..)));
+    let total = msgs.len();
+    let msgs: Vec<ViewerMsg> = msgs
+        .into_iter()
+        .enumerate()
+        .filter(|(i, m)| !matches!(m, ViewerMsg::Frame(..)) || Some(*i) == last)
+        .map(|(_, m)| m)
+        .collect();
+    let superseded = (total - msgs.len()) as u32;
+    Batch { msgs, superseded }
 }
 
 impl ViewerThread {
@@ -384,6 +422,16 @@ impl ViewerThread {
             if recovered {
                 s.device_recoveries += 1;
             }
+            if let Some((seq, _, _)) = published {
+                s.stream_seq = seq as f64;
+            }
+            // Set with the picture's number, once the frame is presented: a check that sees this time also sees the
+            // number of the picture that shows it.
+            if (info.is_some() || published.is_some())
+                && let Some(f) = &self.last_frame
+            {
+                s.frame_time = Some(f.pts as f64 / 1e6);
+            }
             if info.is_some()
                 && let Some(t) = relock(&self.seek_started).take()
             {
@@ -412,6 +460,60 @@ mod tests {
         assert!(!ViewerRect::hidden().is_shown());
         // A bogus scale factor never yields a zero or negative surface.
         assert_eq!(ViewerRect { scale_factor: f64::NAN, ..r }.physical().width, 100);
+    }
+
+    fn frame(pts_frame: u32) -> ViewerMsg {
+        ViewerMsg::Frame(crate::media::test_pattern_frame(pts_frame, 100, 30.0), ove_gpu::Transfer::Sdr)
+    }
+
+    fn pts(m: &ViewerMsg) -> Option<i64> {
+        match m {
+            ViewerMsg::Frame(f, _) => Some(f.pts),
+            _ => None,
+        }
+    }
+
+    /// B9e: of the frames waiting for a slow viewer only the newest is presented; other messages keep their order.
+    #[test]
+    fn only_the_newest_waiting_frame_is_presented() {
+        let rect = ViewerRect { x: 0.0, y: 0.0, width: 64.0, height: 36.0, scale_factor: 1.0, visible: true };
+        let b = latest_frame_only(vec![frame(1), ViewerMsg::Rect(rect), frame(2), frame(3), ViewerMsg::LoseDevice]);
+        assert_eq!(b.superseded, 2);
+        assert_eq!(b.msgs.len(), 3);
+        assert!(matches!(b.msgs[0], ViewerMsg::Rect(_)));
+        assert_eq!(pts(&b.msgs[1]), pts(&frame(3)));
+        assert!(matches!(b.msgs[2], ViewerMsg::LoseDevice));
+        let b = latest_frame_only(vec![ViewerMsg::Rect(rect)]);
+        assert_eq!((b.msgs.len(), b.superseded), (1, 0));
+    }
+
+    /// B9e: 300 frames sent faster than the viewer presents them (the playback memory flow on a software GPU grew the
+    /// editor 1.6 GB in 55 s) leave nothing queued: the viewer presents far fewer frames than it was sent, ends on the
+    /// last one, and counts the rest as superseded.
+    #[test]
+    fn a_slow_viewer_does_not_queue_playback_frames() {
+        let (tx, sink, stats, _frames, _errors) = start();
+        let rect = ViewerRect { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0, scale_factor: 1.0, visible: true };
+        tx.send(ViewerMsg::Rect(rect)).unwrap();
+        let sent = 300u32;
+        for i in 0..sent {
+            tx.send(ViewerMsg::Frame(crate::media::test_pattern_frame(i, 1080, 30.0), ove_gpu::Transfer::Sdr)).unwrap();
+        }
+        let last = f64::from(sent - 1) / 30.0;
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            let s = relock(&stats).clone();
+            if s.frame_time.is_some_and(|t| (t - last).abs() < 1e-3) {
+                assert!(s.superseded_frames > 0 && s.superseded_frames < sent, "{s:?}");
+                assert!(s.presented_frames < sent / 2, "{s:?}");
+                // The time of the frame on screen comes with the number of the picture streamed for it.
+                assert_eq!(sink.latest().map(|f| f.seq as f64), Some(s.stream_seq), "{s:?}");
+                break;
+            }
+            assert!(std::time::Instant::now() < end, "frames still waiting: {s:?}");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        tx.send(ViewerMsg::Quit).unwrap();
     }
 
     type Harness = (
