@@ -26,7 +26,8 @@ export const commands = {
 	openAgentTerminal: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("open_agent_terminal", { id })),
 	/**
 	 *  Paths the app was launched with (or that arrived before the UI was ready). Marks the UI ready:
-	 *  later paths arrive as `OpenPathsRequested` events.
+	 *  later paths arrive as `OpenPathsRequested` events. The first call also starts the hardware encoder probe, off the
+	 *  startup path, so that the export dialog offers only the presets this computer can write.
 	 */
 	takePendingOpenPaths: () => typedError<string[], AppError>(__TAURI_INVOKE("take_pending_open_paths")),
 	/**  Opens a media file in the viewer. On failure nothing changes (the current file keeps playing). */
