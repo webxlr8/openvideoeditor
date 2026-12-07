@@ -57,6 +57,12 @@ Presets (names match ignoring case, spaces and punctuation, so `--preset prores-
 | Audio M4A | The mix as AAC in M4A |
 | Audio FLAC | The mix as 24-bit FLAC |
 
+HEVC and AV1 come only from hardware encoders (the graphics card's or the operating system's). The FFmpeg build can
+contain an encoder whose card is not in this computer, so each hardware encoder gets a short test encode, once per
+session (at most 2 s each; the app runs it in the background after its window shows). A preset whose encoders all failed
+the test is not offered: `ove export presets` lists it under "Not available on this computer" with the reason, the
+app's export dialog shows it disabled, and an export that asks for it is refused before rendering with a suggestion.
+
 MCP and the app can also pass a whole settings value as JSON (`export_video` argument `settings`):
 
 ```json

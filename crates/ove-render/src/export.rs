@@ -289,8 +289,15 @@ pub fn frame_size(aspect: &str, size: Size) -> (u32, u32) {
 /// Checks the settings against what this build and computer can write (no document needed).
 fn check_settings(settings: &ExportSettings, duration: Micros) -> Result<(Plan, Choice), ExportError> {
     let plan = settings.validate(Some(duration)).map_err(ExportError::Invalid)?;
-    let choice =
-        encoders::choose(&plan, Inventory::current(), settings.encoder.as_deref()).map_err(ExportError::Invalid)?;
+    // A codec written only by hardware encoders (HEVC, AV1) is refused before rendering when none passed the hardware
+    // probe. Other codecs keep their software encoders, and an encoder that fails to open is skipped while exporting,
+    // so they do not wait for the probe. A forced encoder (tests, and the probe's own test encodes) does not either.
+    let hardware_only = plan.video.as_ref().is_some_and(|v| {
+        let candidates = encoders::video_candidates(v.codec, v.alpha);
+        !candidates.is_empty() && candidates.iter().all(|n| is_hardware_encoder(n))
+    });
+    let inv = if hardware_only && settings.encoder.is_none() { Inventory::usable() } else { Inventory::current() };
+    let choice = encoders::choose(&plan, inv, settings.encoder.as_deref()).map_err(ExportError::Invalid)?;
     Ok((plan, choice))
 }
 
@@ -1807,6 +1814,73 @@ impl Muxer {
             Ok(())
         }
     }
+}
+
+/// The hardware probe's test encode (design D2a): three 256×144 frames through `case.encoder`, 8-bit or 10-bit
+/// 4:2:0, into a temporary file that is removed afterwards.
+fn probe_encoder(case: encoders::ProbeCase, cancel: &AtomicBool) -> Result<(), String> {
+    let container = match case.codec {
+        VideoCodec::Prores | VideoCodec::Dnxhr => Container::Mov,
+        VideoCodec::Vp9 => Container::Webm,
+        _ => Container::Mp4,
+    };
+    let settings = ExportSettings {
+        container,
+        video: Some(VideoSettings {
+            codec: case.codec,
+            bit_depth: case.ten_bit.then_some(10),
+            ..VideoSettings::default()
+        }),
+        audio: None,
+        // Forced, so that the check of the settings does not wait for the probe this encode is part of.
+        encoder: Some(case.encoder.to_string()),
+        ..ExportSettings::default()
+    };
+    let bits = if case.ten_bit { 10 } else { 8 };
+    let file = std::env::temp_dir().join(format!(
+        "ove-encoder-probe-{}-{}-{bits}.{}",
+        std::process::id(),
+        case.encoder,
+        container.extension()
+    ));
+    let spec = SourceSpec { width: 256, height: 144, fps: 30, duration: 100_000, hdr: false };
+    let r = export_frames(
+        spec,
+        &settings,
+        &file,
+        |_| Picture::Rgba8(crate::Rgba::filled(256, 144, [40, 90, 160, 255])),
+        |_, n| vec![0.0; n * CHANNELS],
+        cancel,
+        |_| {},
+    );
+    let _ = std::fs::remove_file(&file);
+    let _ = std::fs::remove_file(partial_path(&file));
+    r.map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Removes test files that earlier probes left behind (a test encode that timed out in a process that then exited).
+/// Only files older than ten minutes go, so a probe running in another process keeps its own.
+fn remove_stale_probe_files() {
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    let old = |e: &std::fs::DirEntry| {
+        e.metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > std::time::Duration::from_secs(600))
+    };
+    for e in entries.flatten() {
+        if e.file_name().to_string_lossy().starts_with("ove-encoder-probe-") && old(&e) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+/// Why this computer cannot write a preset (no encoder, or none that passed the hardware probe); `None` when it can.
+/// Waits for the hardware probe when it has not finished.
+pub fn preset_unavailable(p: &Preset) -> Option<String> {
+    let plan = p.settings.validate(None).ok()?;
+    encoders::choose(&plan, Inventory::usable(), None).err().map(|e| e.message)
 }
 
 /// What `ove doctor` reports about one encoder.

@@ -6,11 +6,19 @@
 //! fallback, so a computer without one is refused before rendering with a suggestion. The licence rule keeps GPL
 //! encoders out of shipped builds (the build script and `check-license.sh` refuse them); `libx264` stays in the H.264
 //! list only for development builds that have it.
+//!
+//! A build can contain a vendor encoder whose graphics card is not in this computer (NVENC without an NVIDIA card).
+//! The hardware probe (design D2a) test-encodes a few small frames with each hardware encoder of the build, each for
+//! at most [`PROBE_TIMEOUT`], once per session; [`Inventory::usable`] is the build's inventory without
+//! the encoders that failed. The app starts the probe after its window shows; the export dialog, the preset lists and
+//! the HEVC and AV1 export checks use its result.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::CStr;
 use std::ptr;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock, mpsc};
+use std::time::{Duration, Instant};
 
 use ffmpeg_the_third::ffi;
 
@@ -99,6 +107,214 @@ impl Inventory {
     pub fn has_muxer(&self, name: &str) -> bool {
         self.muxers.contains(name)
     }
+
+    /// The test encodes this inventory needs: one for each platform hardware encoder of the build, and a 10-bit one
+    /// for each HEVC and AV1 hardware encoder that declares 10-bit 4:2:0 pictures (a card can write HEVC 8-bit and
+    /// not 10-bit).
+    pub fn probe_cases(&self) -> Vec<ProbeCase> {
+        let mut out: Vec<ProbeCase> = Vec::new();
+        for codec in VideoCodec::ALL {
+            for encoder in video_candidates(codec, false) {
+                if !is_hardware_encoder(encoder)
+                    || !self.has_encoder(encoder)
+                    || out.iter().any(|c| c.encoder == encoder)
+                {
+                    continue;
+                }
+                out.push(ProbeCase { encoder, codec, ten_bit: false });
+                let deep = matches!(codec, VideoCodec::Hevc | VideoCodec::Av1)
+                    && self.pixel_formats.get(encoder).is_some_and(|f| TEN_BIT_420.iter().any(|t| f.contains(*t)));
+                if deep {
+                    out.push(ProbeCase { encoder, codec, ten_bit: true });
+                }
+            }
+        }
+        out
+    }
+
+    /// This inventory as the probe found it: an encoder whose 8-bit test failed or timed out is left out, and one whose
+    /// 10-bit test failed no longer takes 10-bit 4:2:0 pictures.
+    pub fn after_probe(&self, results: &[ProbeResult]) -> Inventory {
+        let mut inv = self.clone();
+        for ProbeResult { case, outcome, .. } in results {
+            if *outcome == ProbeOutcome::Works {
+                continue;
+            }
+            if case.ten_bit {
+                if let Some(formats) = inv.pixel_formats.get_mut(case.encoder) {
+                    formats.retain(|f| !TEN_BIT_420.contains(&f.as_str()));
+                }
+            } else {
+                inv.encoders.remove(case.encoder);
+            }
+        }
+        inv
+    }
+
+    /// What this computer can use: [`Inventory::current`] without the hardware encoders that failed their test encode.
+    /// The first call runs the probe (at most [`PROBE_TIMEOUT`] per encoder); a call made while it runs waits for it, and later
+    /// calls return the same result at once.
+    pub fn usable() -> &'static Inventory {
+        &hardware_probe().inventory
+    }
+
+    /// Runs the hardware probe on a thread of its own (the app calls this once its window shows), so that the export
+    /// dialog does not wait for it.
+    pub fn probe_in_background() {
+        let spawned = std::thread::Builder::new().name("encoder-probe".into()).spawn(|| {
+            hardware_probe();
+        });
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, "could not start the hardware encoder probe; it runs when first needed");
+        }
+    }
+}
+
+/// The 10-bit 4:2:0 pixel formats of [`pixel_formats`] (FFmpeg names).
+const TEN_BIT_420: [&str; 2] = ["p010le", "yuv420p10le"];
+
+/// How long one hardware encoder's test encode may take before it counts as failed.
+pub const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// One test encode of the hardware probe: a hardware encoder with 8-bit or 10-bit 4:2:0 pictures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProbeCase {
+    pub encoder: &'static str,
+    pub codec: VideoCodec,
+    pub ten_bit: bool,
+}
+
+/// What a test encode found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProbeOutcome {
+    Works,
+    /// Why it failed.
+    Failed(String),
+    /// No answer within [`PROBE_TIMEOUT`].
+    TimedOut,
+}
+
+/// One case of the probe and what it found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProbeResult {
+    pub case: ProbeCase,
+    pub outcome: ProbeOutcome,
+    /// How long the test encode took (until it timed out, for one that did).
+    pub took: Duration,
+}
+
+/// A test encode: `Err` says why it failed. The flag is set when the probe has stopped waiting for it.
+pub type ProbeFn = dyn Fn(ProbeCase, &AtomicBool) -> Result<(), String> + Send + Sync;
+
+/// The session's hardware probe.
+#[derive(Debug, Clone)]
+pub struct HardwareProbe {
+    /// Each case and what its test encode found, in [`Inventory::probe_cases`] order.
+    pub results: Vec<ProbeResult>,
+    /// [`Inventory::current`] after the probe.
+    pub inventory: Inventory,
+    /// How long the probe took.
+    pub took: Duration,
+}
+
+/// The session's hardware probe, run on first use (see [`Inventory::usable`]).
+pub fn hardware_probe() -> &'static HardwareProbe {
+    static PROBE: OnceLock<HardwareProbe> = OnceLock::new();
+    PROBE.get_or_init(|| {
+        let inv = Inventory::current();
+        super::remove_stale_probe_files();
+        let start = Instant::now();
+        let results = run_probes(&inv.probe_cases(), Arc::new(super::probe_encoder), PROBE_TIMEOUT);
+        let took = start.elapsed();
+        for r in &results {
+            tracing::info!(
+                encoder = r.case.encoder,
+                ten_bit = r.case.ten_bit,
+                outcome = ?r.outcome,
+                ms = r.took.as_millis() as u64,
+                "hardware encoder probed"
+            );
+        }
+        tracing::info!(ms = took.as_millis() as u64, cases = results.len(), "hardware encoder probe finished");
+        HardwareProbe { inventory: inv.after_probe(&results), results, took }
+    })
+}
+
+/// The vendor API of a hardware encoder ("nvenc" for `hevc_nvenc`): the probe tests one encoder per API at a time.
+fn vendor(encoder: &str) -> &str {
+    encoder.split_once('_').map_or(encoder, |(_, v)| v)
+}
+
+/// The test encode that runs now for one vendor API.
+struct Running {
+    index: usize,
+    started: Instant,
+    stop: Arc<AtomicBool>,
+}
+
+/// Runs `probe` for every case. The vendor APIs are tested at the same time, and the cases of one API one after the
+/// other: opening several sessions of one driver at once makes them wait for each other (NVENC did not answer within
+/// 2 s when its six cases started together). Each test encode runs on a thread of its own and gets `timeout` from its
+/// own start; without an answer by then it counts as timed out, its flag is set, its thread is left to finish on its
+/// own, and the API's next case starts.
+pub fn run_probes(cases: &[ProbeCase], probe: Arc<ProbeFn>, timeout: Duration) -> Vec<ProbeResult> {
+    let (tx, rx) = mpsc::channel::<(usize, Result<(), String>)>();
+    let mut results: Vec<Option<ProbeResult>> = vec![None; cases.len()];
+    // Per vendor API: its cases still to run (in order), and the one running.
+    let mut queues: BTreeMap<&str, (std::collections::VecDeque<usize>, Option<Running>)> = BTreeMap::new();
+    for (i, case) in cases.iter().enumerate() {
+        queues.entry(vendor(case.encoder)).or_default().0.push_back(i);
+    }
+    let start_next =
+        |queue: &mut std::collections::VecDeque<usize>, results: &mut Vec<Option<ProbeResult>>| -> Option<Running> {
+            while let Some(index) = queue.pop_front() {
+                let case = cases[index];
+                let stop = Arc::new(AtomicBool::new(false));
+                let (tx, probe, flag) = (tx.clone(), probe.clone(), stop.clone());
+                let started = Instant::now();
+                let spawned =
+                    std::thread::Builder::new().name(format!("encoder-probe-{}", case.encoder)).spawn(move || {
+                        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| probe(case, &flag)))
+                            .unwrap_or_else(|_| Err("the test encode stopped with an internal error".into()));
+                        let _ = tx.send((index, r));
+                    });
+                match spawned {
+                    Ok(_) => return Some(Running { index, started, stop }),
+                    Err(e) => {
+                        let outcome = ProbeOutcome::Failed(format!("could not start the test encode: {e}"));
+                        results[index] = Some(ProbeResult { case, outcome, took: Duration::ZERO });
+                    }
+                }
+            }
+            None
+        };
+    for (queue, running) in queues.values_mut() {
+        *running = start_next(queue, &mut results);
+    }
+    loop {
+        let Some(deadline) = queues.values().filter_map(|(_, r)| r.as_ref()).map(|r| r.started + timeout).min() else {
+            break;
+        };
+        let answer = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).ok();
+        for (queue, running) in queues.values_mut() {
+            let Some(r) = running.as_ref() else { continue };
+            let case = cases[r.index];
+            let outcome = match &answer {
+                Some((i, result)) if *i == r.index => match result {
+                    Ok(()) => ProbeOutcome::Works,
+                    Err(why) => ProbeOutcome::Failed(why.clone()),
+                },
+                _ if r.started.elapsed() >= timeout => {
+                    r.stop.store(true, Ordering::Relaxed);
+                    ProbeOutcome::TimedOut
+                }
+                _ => continue,
+            };
+            results[r.index] = Some(ProbeResult { case, outcome, took: r.started.elapsed() });
+            *running = start_next(queue, &mut results);
+        }
+    }
+    results.into_iter().flatten().collect()
 }
 
 /// H.264 encoder names to try, best first (the export of change 6).
@@ -425,6 +641,121 @@ mod tests {
         assert_eq!(pixel_formats(p.video.as_ref().unwrap())[0], "yuv422p10le");
         let h = plan(Container::Mp4, VideoCodec::H264);
         assert_eq!(pixel_formats(h.video.as_ref().unwrap())[0], "yuv420p");
+    }
+
+    /// A build with NVENC (HEVC declares 10-bit 4:2:0), Quick Sync AV1 (declares nothing), Media Foundation H.264 and
+    /// the software encoders.
+    fn gpu_build() -> Inventory {
+        let mut inv =
+            Inventory::from_names(["h264_mf", "hevc_nvenc", "av1_qsv", "prores_ks", "libvpx-vp9", "aac"], ALL_MUXERS);
+        inv.pixel_formats.insert("hevc_nvenc".into(), ["nv12", "p010le", "yuv444p"].map(String::from).into());
+        inv
+    }
+
+    fn case(encoder: &'static str, codec: VideoCodec, ten_bit: bool) -> ProbeCase {
+        ProbeCase { encoder, codec, ten_bit }
+    }
+
+    #[test]
+    fn the_probe_tests_each_hardware_encoder_and_10_bit_where_declared() {
+        let cases = gpu_build().probe_cases();
+        assert!(cases.iter().all(|c| is_hardware_encoder(c.encoder)), "{cases:?}");
+        if cfg!(windows) {
+            assert_eq!(
+                cases,
+                [
+                    case("h264_mf", VideoCodec::H264, false),
+                    case("hevc_nvenc", VideoCodec::Hevc, false),
+                    case("hevc_nvenc", VideoCodec::Hevc, true),
+                    case("av1_qsv", VideoCodec::Av1, false),
+                ]
+            );
+        }
+        assert!(Inventory::from_names(["prores_ks", "aac"], ALL_MUXERS).probe_cases().is_empty());
+    }
+
+    /// A fake probe: H.264 passes, HEVC 8-bit passes, HEVC 10-bit fails, Quick Sync AV1 never answers (it stops once
+    /// told the probe has given up) and the Quick Sync HEVC test after it still runs and passes, AMF panics.
+    #[test]
+    fn a_fake_probe_passes_fails_and_times_out() {
+        let cases = [
+            case("h264_mf", VideoCodec::H264, false),
+            case("hevc_nvenc", VideoCodec::Hevc, false),
+            case("hevc_nvenc", VideoCodec::Hevc, true),
+            case("av1_qsv", VideoCodec::Av1, false),
+            case("hevc_qsv", VideoCodec::Hevc, false),
+            case("h264_amf", VideoCodec::H264, false),
+        ];
+        let (told_tx, told_rx) = mpsc::channel();
+        let probe: Arc<ProbeFn> = Arc::new(move |c: ProbeCase, stop: &AtomicBool| match (c.encoder, c.ten_bit) {
+            ("hevc_nvenc", true) => Err("10-bit not supported by this card".into()),
+            ("av1_qsv", _) => {
+                while !stop.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                let _ = told_tx.send(c.encoder);
+                Err("stopped".into())
+            }
+            ("h264_amf", _) => std::panic::panic_any("driver crashed"),
+            _ => Ok(()),
+        });
+        let start = Instant::now();
+        let results = run_probes(&cases, probe, Duration::from_millis(300));
+        let took = start.elapsed();
+        assert!(took >= Duration::from_millis(300) && took < Duration::from_secs(2), "{took:?}");
+        let outcomes: Vec<(&str, bool, &ProbeOutcome)> =
+            results.iter().map(|r| (r.case.encoder, r.case.ten_bit, &r.outcome)).collect();
+        assert_eq!(
+            outcomes,
+            [
+                ("h264_mf", false, &ProbeOutcome::Works),
+                ("hevc_nvenc", false, &ProbeOutcome::Works),
+                ("hevc_nvenc", true, &ProbeOutcome::Failed("10-bit not supported by this card".into())),
+                ("av1_qsv", false, &ProbeOutcome::TimedOut),
+                ("hevc_qsv", false, &ProbeOutcome::Works),
+                ("h264_amf", false, &ProbeOutcome::Failed("the test encode stopped with an internal error".into())),
+            ]
+        );
+        assert!(results[3].took >= Duration::from_millis(300), "{:?}", results[3].took);
+        assert_eq!(told_rx.recv_timeout(Duration::from_secs(2)), Ok("av1_qsv"), "the timed-out test is told to stop");
+
+        let inv = gpu_build().after_probe(&results);
+        assert!(inv.has_encoder("h264_mf") && inv.has_encoder("hevc_nvenc"));
+        assert!(!inv.has_encoder("av1_qsv"), "a timed-out encoder is not offered");
+        assert!(inv.takes("hevc_nvenc", &["nv12"]) && !inv.takes("hevc_nvenc", &["p010le", "yuv420p10le"]));
+        if cfg!(windows) {
+            assert_eq!(choose(&plan(Container::Mp4, VideoCodec::H264), &inv, None).unwrap().video, ["h264_mf"]);
+            let ten = ExportSettings {
+                container: Container::Mp4,
+                video: Some(VideoSettings { codec: VideoCodec::Hevc, bit_depth: Some(10), ..Default::default() }),
+                audio: None,
+                ..ExportSettings::default()
+            };
+            let e = choose(&ten.validate(None).unwrap(), &inv, None).unwrap_err();
+            assert!(e.message.contains("takes 10-bit"), "{e}");
+            let e = choose(&plan(Container::Mp4, VideoCodec::Av1), &inv, None).unwrap_err();
+            assert!(e.message.contains("no AV1 hardware encoder"), "{e}");
+            // Before the probe, the build alone offered both.
+            assert!(choose(&ten.validate(None).unwrap(), &gpu_build(), None).is_ok());
+            assert!(choose(&plan(Container::Mp4, VideoCodec::Av1), &gpu_build(), None).is_ok());
+        }
+    }
+
+    #[test]
+    fn a_failed_8_bit_test_removes_the_encoder() {
+        let result = |case, outcome| ProbeResult { case, outcome, took: Duration::ZERO };
+        let results = vec![
+            result(case("hevc_nvenc", VideoCodec::Hevc, false), ProbeOutcome::Failed("no NVIDIA card".into())),
+            result(case("hevc_nvenc", VideoCodec::Hevc, true), ProbeOutcome::Failed("no NVIDIA card".into())),
+            result(case("av1_qsv", VideoCodec::Av1, false), ProbeOutcome::Works),
+        ];
+        let inv = gpu_build().after_probe(&results);
+        assert!(!inv.has_encoder("hevc_nvenc") && inv.has_encoder("av1_qsv") && inv.has_encoder("prores_ks"));
+        if cfg!(windows) {
+            let e = choose(&plan(Container::Mp4, VideoCodec::Hevc), &inv, None).unwrap_err();
+            assert!(e.message.contains("no HEVC encoder on this computer"), "{e}");
+        }
+        assert_eq!(run_probes(&[], Arc::new(|_: ProbeCase, _: &AtomicBool| Ok(())), PROBE_TIMEOUT), []);
     }
 
     #[test]

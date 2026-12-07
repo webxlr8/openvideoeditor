@@ -86,7 +86,12 @@ pub fn settings_from_args(a: &Args, out: &Path) -> Result<ExportSettings, Fail> 
             .with_defaults()
     } else if let Some(name) = a.str("preset") {
         let p = ove_render::export::preset(name).ok_or_else(|| {
-            let names: Vec<&str> = ove_render::export::presets().iter().map(|p| p.name.as_str()).collect();
+            // Only the presets this computer can write (the hardware encoder probe; design D2a).
+            let names: Vec<&str> = ove_render::export::presets()
+                .iter()
+                .filter(|p| ove_render::export::preset_unavailable(p).is_none())
+                .map(|p| p.name.as_str())
+                .collect();
             Fail::new("export.preset.unknown", format!("there is no preset {name:?}; presets: {}", names.join(", ")))
         })?;
         p.settings.clone().with_defaults()

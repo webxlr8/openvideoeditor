@@ -73,13 +73,15 @@ pub async fn app_info(app: AppHandle) -> AppResult<AppInfo> {
 }
 
 /// Paths the app was launched with (or that arrived before the UI was ready). Marks the UI ready:
-/// later paths arrive as `OpenPathsRequested` events.
+/// later paths arrive as `OpenPathsRequested` events. The first call also starts the hardware encoder probe, off the
+/// startup path, so that the export dialog offers only the presets this computer can write.
 #[tauri::command]
 #[specta::specta]
 pub fn take_pending_open_paths(state: State<'_, AppState>) -> AppResult<Vec<String>> {
     let mut pending = relock(&state.pending_paths);
     if !state.ui_ready.swap(true, Ordering::SeqCst) {
         tracing::info!("ui ready");
+        ove_render::export::Inventory::probe_in_background();
     }
     Ok(std::mem::take(&mut *pending))
 }

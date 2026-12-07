@@ -45,6 +45,30 @@ Each codec has an ordered candidate list, filtered by what the FFmpeg build repo
 The chosen encoder and any fallback are reported in the job result. Alternatives: always software encoders (needs GPL
 x264/x265 or nonfree, violates the licence rule); always hardware (fails on machines without a given encoder).
 
+### D2a. Hardware encoder probe (batch B9f, 2026-12-07)
+A build can contain a vendor encoder whose graphics card is not in the computer: the windows-2025 CI runner has
+NVENC, Quick Sync and AMF in its FFmpeg build and no GPU, so HEVC 10-bit and AV1 were offered and the export then
+failed. The inventory now also test-encodes:
+- Cases: each platform hardware encoder of the build (`is_hardware_encoder`: NVENC, Quick Sync, AMF, Media
+  Foundation, VideoToolbox) at 8-bit 4:2:0, plus 10-bit 4:2:0 for HEVC and AV1 encoders that declare it.
+- Test: three 256×144 frames through the normal export path with the encoder forced, into a temporary file that is
+  deleted. The vendor APIs (NVENC, Quick Sync, AMF, Media Foundation, VideoToolbox) are tested at the same time, the
+  cases of one API one after the other: with all 17 cases started at once, NVENC's 8-bit cases did not answer within
+  2 s. Each case runs on a thread of its own; one without an answer 2 s after its own start counts as failed (its
+  cancel flag is set, its thread finishes on its own, and the API's next case starts). Test files that a timed-out
+  case left behind in an exited process are removed by a later probe.
+- Result: once per session (`hardware_probe()`, `Inventory::usable()`). An encoder whose 8-bit test fails is left out;
+  one whose 10-bit test fails no longer takes 10-bit 4:2:0 pictures.
+- Start: the app starts the probe in the background on its first `ui ready`, so cold start does not include it. A
+  caller that needs the result before it is ready waits for it (at most 2 s per case of the largest vendor API).
+- Users: the export dialog (presets, codecs, the form check), `ove export presets` (unavailable presets listed apart
+  with the reason), the preset list in `export_video`'s unknown-preset error, and the pre-render check of exports whose
+  codec has only hardware encoders (HEVC, AV1). Other codecs do not wait for the probe: an encoder that does not open
+  is still skipped during the export, and the export's error stays the fallback.
+Alternatives: a static GPU vendor check (misses driver and card-generation limits, such as AV1 on older NVIDIA cards);
+all cases at once (NVENC sessions wait for each other and time out); all cases in one sequence (the vendors' failures
+would add up before the working encoders are tested).
+
 ### D3. Alpha
 ProRes 4444 with alpha and VP9 with alpha (WebM) carry the composite's alpha channel. The compositor already produces
 straight-alpha RGBA; the export path premultiplies only where the codec expects it. The canvas background is

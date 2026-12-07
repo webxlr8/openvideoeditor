@@ -29,7 +29,10 @@ SHALL be refused before any rendering starts, with a message that names the conf
 Export SHALL offer H.264, HEVC 8-bit and 10-bit, ProRes 422 Proxy, LT, 422, HQ and 4444, DNxHR LB, SQ, HQ, HQX and
 444, VP9, and AV1. HEVC and AV1 SHALL use only encoders provided by the operating system or the graphics vendor. When no
 permitted encoder for the requested codec exists on the computer, export SHALL be refused with a message that names the
-codec and suggests an available alternative. The job result SHALL name the encoder that was used.
+codec and suggests an available alternative. The job result SHALL name the encoder that was used. A hardware encoder
+SHALL count as existing only when a short test encode with it succeeds within 2 seconds; the test SHALL run once per
+session and off the app's startup path, and presets whose encoders all fail it SHALL NOT be offered in the app, the
+CLI or MCP.
 
 #### Scenario: ProRes master
 - **WHEN** a person exports ProRes 422 HQ on macOS and on Windows
@@ -38,6 +41,12 @@ codec and suggests an available alternative. The job result SHALL name the encod
 #### Scenario: HEVC without a hardware encoder
 - **WHEN** an HEVC export is requested on a computer that has no permitted HEVC encoder
 - **THEN** export is refused before rendering, and the message suggests ProRes or H.264
+
+#### Scenario: Hardware encoder without its graphics card
+- **WHEN** the FFmpeg build contains NVENC, Quick Sync and AMF encoders and the computer has none of those graphics
+  cards
+- **THEN** the HEVC 10-bit and AV1 presets are not offered in the export dialog, `ove export presets` or the
+  `export_video` preset list, and an export that asks for them is refused before rendering with a suggestion
 
 #### Scenario: Encoder reported
 - **WHEN** any video export finishes

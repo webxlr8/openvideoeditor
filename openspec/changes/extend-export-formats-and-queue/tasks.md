@@ -104,3 +104,15 @@
 - [ ] 6.3b (macOS) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on
       both OSes.
       Open: macOS not available here.
+
+## 7. Hardware encoder probe (batch B9f)
+
+- [ ] 7.1 Probe each hardware encoder with a short test encode (2 s timeout each, once per session, started
+      after the app's window shows) and offer HEVC and AV1 presets only when one of their encoders passed, in the app,
+      `ove export presets` and `export_video`; verify unit tests with a fake probe that passes, fails and times out.
+- [ ] 7.2a (Windows) Run the probe on the reference machines; verify NVENC passes on the Windows reference PC (RTX 4070)
+      and the presets follow the result.
+- [ ] 7.2b (macOS) Run the probe on the reference machines; verify VideoToolbox passes on the macOS reference machine
+      and the presets follow the result.
+- [ ] 7.3a (Windows) Measure cold start before and after the probe; verify it is not slower and record both in Results.
+- [ ] 7.3b (macOS) Measure cold start before and after the probe; verify it is not slower and record both in Results.
