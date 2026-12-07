@@ -118,6 +118,8 @@
 - [ ] 7.2b (macOS) Run the probe on the reference machines; verify VideoToolbox passes on the macOS reference machine
       and the presets follow the result.
       Open: needs the macOS machine.
-- [ ] 7.3a (Windows) Measure cold start before and after the probe; verify it is not slower and record both in Results.
+- [x] 7.3a (Windows) Measure cold start before and after the probe; verify it is not slower and record both in Results.
+      Done (Windows): 21 interleaved runs each, median 389 ms before and 396 ms after; a control build without the
+      probe start was not faster, and the probe starts after the measured "ui ready" line (design.md Results).
 - [ ] 7.3b (macOS) Measure cold start before and after the probe; verify it is not slower and record both in Results.
       Open: needs the macOS machine.

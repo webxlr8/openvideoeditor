@@ -408,3 +408,20 @@ encoders (w5-encoders `tools/ffmpeg/out/windows-x64`), debug test builds.
   visible, the same export wrote HEVC 10-bit through `hevc_nvenc` in 0.6 s.
 - With the older FFmpeg build that `ffenv.sh` points to (Media Foundation only), `ove export presets` lists HEVC 10-bit
   and AV1 as not available (`hevc_mf` fails its test picture; no AV1 encoder).
+- 7.3a: cold start, process start to the app's "ui ready" log line, release builds
+  (`cargo build -p ove-desktop --release --features tauri/custom-protocol`, the same UI bundle) of dev 72efe44
+  ("before") and of this change at 941edad ("after"), the export FFmpeg build, warm file cache, no other app instance,
+  runs interleaved:
+
+  | Set | Before (ms) | After (ms) | After, without the probe start (ms) |
+  |---|---|---|---|
+  | 1 (before first) | 453, 367, 376, 374, 396, 384, 367; median 376 | 401, 427, 384, 377, 390, 443, 377; median 390 | |
+  | 2 (after first) | 372, 391, 371, 372, 364, 389, 384; median 372 | 395, 396, 398, 393, 388, 386, 377; median 393 | |
+  | 3 (three-way) | 425, 412, 420, 415, 397, 401, 426; median 415 | 488, 412, 397, 416, 419, 414, 389; median 414 | 443, 397, 395, 429, 446, 394, 404; median 404 |
+
+  Over all 21 runs each: before median 389 ms, after median 396 ms (budget 1.5 s). Sets 1 and 2 showed the after
+  build 14–21 ms slower; the log placed that difference before "window shown" (median 287 ms before, 295 ms after),
+  which runs no changed code: the probe starts only in the "ui ready" handler, after the line that is measured. Set 3
+  added a control build of the after code without the probe start; it was not faster than the after build, and before
+  and after were equal there. The differences are within the run-to-run spread (set medians moved by 40 ms). In the
+  after build the probe finished 1.45–1.60 s after "ui ready" (17 cases).
