@@ -1937,11 +1937,14 @@ function createMock(): {
     diagnostics: () =>
       ok<Diagnostics_Serialize>({
         decodePath: state.hasMedia ? "test pattern (mock)" : "none",
+        mediaName: state.hasMedia ? "test pattern" : null,
         viewer: {
           backend,
           gpuAdapter: null,
           presentedFrames: 0,
           supersededFrames: 0,
+          frameTime: null,
+          streamSeq: 0,
           frameWidth: 0,
           frameHeight: 0,
           pixelFormat: null,

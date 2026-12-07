@@ -2192,7 +2192,9 @@ export const VERIFY_FLOWS = [
         if ((await (await app.find("preview-source")).getAttribute("aria-checked")) !== "true") await app.click("preview-source");
         await app.waitFor(async () => {
           const s = await state();
-          return s.hasMedia && s.totalFrames > 0 && Math.abs(s.totalFrames - ref[k].codes.length) <= 1 ? s : null;
+          // By name: both clips have about 600 frames, so the frame count alone also matches the clip open before.
+          const named = (await app.invoke("diagnostics")).mediaName === path.basename(f);
+          return named && s.hasMedia && s.totalFrames > 0 && Math.abs(s.totalFrames - ref[k].codes.length) <= 1 ? s : null;
         }, `${k} in the source viewer`, 15000);
         await sleep(1000);
         const fps = (await state()).frameRate;
@@ -2205,26 +2207,18 @@ export const VERIFY_FLOWS = [
           const t = (frame + 0.5) / fps;
           let want = pts.findIndex((p, i) => p <= t + 1e-9 && (i === n - 1 || pts[i + 1] > t + 1e-9));
           if (want < 0) want = n - 1;
-          const p0 = (await app.invoke("diagnostics")).viewer.presentedFrames;
           await app.invoke("transport", { command: { kind: "seekFrame", frame } });
           // A variable-rate file reports the frame it shows, which can be one off the frame number asked for.
-          const s = await app.waitFor(async () => {
-            const st = await state();
-            return Math.abs(st.frame - frame) <= 1 && (await app.invoke("diagnostics")).viewer.presentedFrames > p0 ? st : null;
-          }, `seek to ${frame}`, 10000, 50);
+          const s = await frameOnScreen(app, fps, (st) => Math.abs(st.frame - frame) <= 1, `seek to ${frame}`);
           const shown = await stableCode(app);
           rows.push({ frame, t: Number(t.toFixed(4)), want, shown, state: s.frame });
         }
         // Ten steps from a seek land ten frames on.
         await app.invoke("transport", { command: { kind: "seekFrame", frame: 100 } });
-        await app.waitFor(async () => Math.abs((await state()).frame - 100) <= 1, "seek to 100", 10000, 50);
+        await frameOnScreen(app, fps, (st) => Math.abs(st.frame - 100) <= 1, "seek to 100");
         const from = await stableCode(app);
         for (let i = 0; i < 10; i++) await app.invoke("transport", { command: { kind: "step", frames: 1 } });
-        const steppedState = await app.waitFor(async () => {
-          const st = await state();
-          return Math.abs(st.frame - 110) <= 1 && !st.playing ? st : null;
-        }, "ten steps", 10000, 50);
-        await sleep(300);
+        const steppedState = await frameOnScreen(app, fps, (st) => Math.abs(st.frame - 110) <= 1 && !st.playing, "ten steps");
         const stepped = await stableCode(app);
         // A step is one frame of the file: ten steps show the frame ten after the one shown before.
         const want110 = from + 10;
@@ -2397,6 +2391,28 @@ function referenceDecode(file) {
 }
 
 /** The code of the frame in the viewer canvas, read twice 120 ms apart until both reads agree (null: no picture). */
+/**
+ * Waits until the transport state passes `ok` and the viewer shows that state's frame: the frame the viewer was
+ * last given is the transport's frame, and the page painted the newest picture the viewer published. The transport
+ * reports a seek's position at once, before its frame is decoded and shown. Returns the state.
+ */
+async function frameOnScreen(app, fps, ok, what) {
+  let last = null;
+  return app
+    .waitFor(async () => {
+      const st = await app.invoke("playback_state");
+      const v = (await app.invoke("diagnostics")).viewer;
+      const painted = Number(await app.driver.executeScript(`return document.querySelector('[data-testid="viewer-canvas"]')?.dataset.seq ?? "0"`));
+      last = { frame: st.frame, frameTime: v.frameTime, streamSeq: v.streamSeq, painted };
+      // The frame index as the engine computes it (`frame_index`: a frame start can sit up to 1 µs early).
+      const shown = v.frameTime != null && Math.floor(((Math.round(v.frameTime * 1e6) + 1) * fps) / 1e6) === st.frame;
+      return ok(st) && shown && painted >= v.streamSeq ? st : null;
+    }, what, 10000, 50)
+    .catch((e) => {
+      throw new Error(`${e.message}; last ${JSON.stringify(last)}`);
+    });
+}
+
 async function stableCode(app, timeout = 4000) {
   const read = () =>
     app.driver.executeScript(`

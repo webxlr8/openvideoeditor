@@ -113,6 +113,11 @@ pub struct ViewerStats {
     /// Frames the engine sent that a newer frame replaced before the viewer could present them (a viewer slower than
     /// playback).
     pub superseded_frames: u32,
+    /// Presentation time (seconds) of the frame on screen: the newest frame the viewer was given.
+    pub frame_time: Option<f64>,
+    /// Number of the newest picture published to the page (stream presenter); the page marks the canvas with the
+    /// number it painted (`data-seq`).
+    pub stream_seq: f64,
     pub frame_width: u32,
     pub frame_height: u32,
     pub pixel_format: Option<String>,
@@ -257,6 +262,7 @@ impl ViewerThread {
                     let mut s = relock(&self.stats);
                     s.frame_width = frame.width;
                     s.frame_height = frame.height;
+                    s.frame_time = Some(frame.pts as f64 / 1e6);
                     // An HDR frame names its transfer too ("P010 Pq"): the diagnostics overlay shows the GPU HDR path.
                     s.pixel_format = Some(match transfer {
                         ove_gpu::Transfer::Sdr => format!("{:?}", frame.format),
@@ -417,6 +423,9 @@ impl ViewerThread {
             if recovered {
                 s.device_recoveries += 1;
             }
+            if let Some((seq, _, _)) = published {
+                s.stream_seq = seq as f64;
+            }
             if info.is_some()
                 && let Some(t) = relock(&self.seek_started).take()
             {
@@ -484,11 +493,13 @@ mod tests {
         for i in 0..sent {
             tx.send(ViewerMsg::Frame(crate::media::test_pattern_frame(i, 1080, 30.0), ove_gpu::Transfer::Sdr)).unwrap();
         }
+        let last = f64::from(sent - 1) / 30.0;
         let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
         loop {
             let s = relock(&stats).clone();
-            if s.presented_frames + s.superseded_frames >= sent {
-                assert!(s.superseded_frames > 0, "{s:?}");
+            if s.frame_time.is_some_and(|t| (t - last).abs() < 1e-3) {
+                assert!(s.superseded_frames > 0 && s.superseded_frames < sent, "{s:?}");
+                assert!(s.presented_frames < sent / 2, "{s:?}");
                 break;
             }
             assert!(std::time::Instant::now() < end, "frames still waiting: {s:?}");

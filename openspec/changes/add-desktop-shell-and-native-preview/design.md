@@ -700,3 +700,31 @@ transport's `seekFrame`, which asks for the middle of frame N's interval:
 The e2e flow "transport" (step, Home/End, J/K/L at ±1× and ±2×, play button, Space, timecode entry, loop, scrub)
 passed again in the same run. The diagnostics overlay is used by the e2e flows "resilience" (its panic buttons)
 and "audio device" (its device line).
+
+### Playback memory and stale frames after a seek on a slow viewer, 2026-12-07 (batch B9e)
+
+Cause. The engine sent every presented frame to the viewer thread over an unbounded channel. A viewer slower than
+playback (the software GPU of a CI runner) queued frames: 8 MB each for the 1080-line GPU preview, so the editor grew
+by hundreds of MB a minute, and after a seek the viewer kept presenting old frames of playback for seconds. The viewer
+now handles all waiting messages at once and presents only the newest frame among them; the frames it leaves out are
+counted in the diagnostics (`supersededFrames`). The diagnostics also give the time of the frame on screen
+(`viewer.frameTime`), the number of the newest picture streamed to the page (`viewer.streamSeq`, the canvas carries
+the painted number as `data-seq`) and the name of the open media (`mediaName`); the "transport frames" flow waits for
+the frame to be on screen with them, not only for the transport position, which a seek sets at once.
+
+App e2e flow "playback memory" (debug build, 55 s of timeline playback of a 1080p clip with 6-channel PCM sound),
+editor private working set growth from 5 s to 60 s:
+
+| Configuration | Before | After |
+| --- | --- | --- |
+| Software GPU (`OVE_GPU_SOFTWARE=1`), GPU compositor | +1605.2 MB, +1800.6 MB | +6.8 MB |
+| Hardware GPU (RTX 4070) | not measured | +9.4 MB |
+| Software GPU, CPU compositor (`OVE_BACKEND=cpu`) | not measured | +5.8 MB |
+
+App e2e flow "transport frames" with the software GPU, the app limited to 2 or 4 CPU cores (`start /affinity`) to be
+as slow as a CI runner. Before: the first vfr seeks showed frames of the cfr clip played before (0 → 86, 1 → 102,
+59 → 121 on 2 cores; 0 → 53, 1 → 55, 97 → 87 on 4 cores), as on the runner. After: 20 of 20 seeks right on both
+files and ten steps 100 → 110, in 3 runs on 2 cores and 2 runs on 4 cores. One run on 4 cores before the flow waited
+for the media by name read the frame rate of the clip open before (30.000 for the vfr file), which is fixed in the
+flow. Headless test `ove-playback/tests/media_seek.rs` (player and decode worker, no app window): the flow's seeks,
+ten steps and a seek to 0 after playing, 20 rounds on each clip: 920 of 920 right.
