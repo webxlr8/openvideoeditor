@@ -16,7 +16,7 @@ cannot run there. A flow detects what is missing and calls `ctx.skip(<what>)`:
 
 | Flow | What is skipped | How the flow detects the machine |
 | --- | --- | --- |
-| export formats | An optional preset whose encoder this build or computer does not have. On a runner: HEVC 10-bit, whose hardware encoders (NVENC, Quick Sync, AMF) are in the FFmpeg build but cannot open without their GPU. | The dialog disables the preset, or the export reports that no encoder on this computer could be opened. |
+| export formats | An optional preset whose encoder this build or computer does not have. On a runner: HEVC 10-bit, whose hardware encoders (NVENC, Quick Sync, AMF) are in the FFmpeg build but cannot open without their GPU. | The dialog disables the preset: the hardware encoder probe found no encoder for it that works on this computer. The export's own error ("no encoder on this computer could be opened") stays as the fallback. |
 | export formats | The Windows player check of the sound-only WAV. Windows' player does not start without an audio output. The probe and the decode check still run. | The WAV does not play, and `playback_state.audioAvailable` is false. |
 | audio mixing | The loudness meters while playing. The meters read the mix that the app sends to the audio output. | `playback_state.audioAvailable` is false. |
 | gpu compositor | The whole flow. With no GPU, or only a software GPU, the app composites on the CPU by design. | `compositing_status` gives the CPU backend with the reason "only a software GPU" or "no GPU". |

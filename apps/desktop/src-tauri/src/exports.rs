@@ -322,7 +322,7 @@ fn summary(s: &ExportSettings) -> String {
 /// Why this computer cannot write these settings, if it cannot.
 fn unavailable(s: &ExportSettings) -> Option<String> {
     let plan = s.validate(None).ok()?;
-    encoders::choose(&plan, Inventory::current(), None).err().map(|e| sentence(&e.message))
+    encoders::choose(&plan, Inventory::usable(), None).err().map(|e| sentence(&e.message))
 }
 
 /// First letter up, full stop at the end.
@@ -340,7 +340,7 @@ fn codec_available(codec: VideoCodec, inv: &Inventory) -> bool {
 /// The dialog's choices and presets, with what this computer can write.
 pub fn options() -> ExportOptions {
     ove_media::init();
-    let inv = Inventory::current();
+    let inv = Inventory::usable();
     let presets = ove_render::export::presets()
         .iter()
         .map(|p| ExportPresetView {
@@ -419,7 +419,7 @@ pub fn check(form: &ExportForm, duration: Option<i64>, aspect: &str, timeline_fp
         Ok(p) => p,
         Err(e) => return fail(sentence(&e.message), e.fields, extension),
     };
-    if let Err(e) = encoders::choose(&plan, Inventory::current(), None) {
+    if let Err(e) = encoders::choose(&plan, Inventory::usable(), None) {
         let mut fields = e.fields;
         if fields.is_empty() {
             fields.push(if plan.video.is_some() { "video.codec".into() } else { "audio.codec".into() });

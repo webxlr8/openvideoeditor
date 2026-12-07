@@ -43,6 +43,21 @@ codec and suggests an available alternative. The job result SHALL name the encod
 - **WHEN** any video export finishes
 - **THEN** the job result names the encoder used and any fallback that happened
 
+### Requirement: Hardware encoder probe
+A hardware encoder SHALL count as present only when a short test encode with it succeeds within 2 seconds. The test
+SHALL run once per session and off the app's startup path. Presets whose encoders all fail it SHALL NOT be offered in
+the app, the CLI or MCP.
+
+#### Scenario: Hardware encoder without its graphics card
+- **WHEN** the FFmpeg build contains NVENC, Quick Sync and AMF encoders and the computer has none of those graphics
+  cards
+- **THEN** the HEVC 10-bit and AV1 presets are not offered in the export dialog, `ove export presets` or the
+  `export_video` preset list, and an export that asks for them is refused before rendering with a suggestion
+
+#### Scenario: Probe off the startup path
+- **WHEN** the app starts
+- **THEN** the probe starts after the window shows, and the time to an interactive window does not grow
+
 ### Requirement: Alpha channel export
 ProRes 4444 and VP9 exports SHALL carry the composite's alpha channel when alpha is requested; areas with no content
 SHALL be transparent. Other codecs SHALL refuse an alpha request.
