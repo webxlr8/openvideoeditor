@@ -2207,18 +2207,21 @@ export const VERIFY_FLOWS = [
           const t = (frame + 0.5) / fps;
           let want = pts.findIndex((p, i) => p <= t + 1e-9 && (i === n - 1 || pts[i + 1] > t + 1e-9));
           if (want < 0) want = n - 1;
+          const p0 = await presentedCount(app);
           await app.invoke("transport", { command: { kind: "seekFrame", frame } });
           // A variable-rate file reports the frame it shows, which can be one off the frame number asked for.
-          const s = await frameOnScreen(app, fps, (st) => Math.abs(st.frame - frame) <= 1, `seek to ${frame}`);
+          const s = await frameOnScreen(app, fps, (st) => Math.abs(st.frame - frame) <= 1, `seek to ${frame}`, p0);
           const shown = await stableCode(app);
           rows.push({ frame, t: Number(t.toFixed(4)), want, shown, state: s.frame });
         }
         // Ten steps from a seek land ten frames on.
+        const p100 = await presentedCount(app);
         await app.invoke("transport", { command: { kind: "seekFrame", frame: 100 } });
-        await frameOnScreen(app, fps, (st) => Math.abs(st.frame - 100) <= 1, "seek to 100");
+        await frameOnScreen(app, fps, (st) => Math.abs(st.frame - 100) <= 1, "seek to 100", p100);
         const from = await stableCode(app);
+        const pSteps = await presentedCount(app);
         for (let i = 0; i < 10; i++) await app.invoke("transport", { command: { kind: "step", frames: 1 } });
-        const steppedState = await frameOnScreen(app, fps, (st) => Math.abs(st.frame - 110) <= 1 && !st.playing, "ten steps");
+        const steppedState = await frameOnScreen(app, fps, (st) => Math.abs(st.frame - 110) <= 1 && !st.playing, "ten steps", pSteps);
         const stepped = await stableCode(app);
         // A step is one frame of the file: ten steps show the frame ten after the one shown before.
         const want110 = from + 10;
@@ -2391,22 +2394,29 @@ function referenceDecode(file) {
 }
 
 /** The code of the frame in the viewer canvas, read twice 120 ms apart until both reads agree (null: no picture). */
+/** The viewer's count of presented frames. */
+async function presentedCount(app) {
+  return (await app.invoke("diagnostics")).viewer.presentedFrames;
+}
+
 /**
- * Waits until the transport state passes `ok` and the viewer shows that state's frame: the frame the viewer was
- * last given is the transport's frame, and the page painted the newest picture the viewer published. The transport
- * reports a seek's position at once, before its frame is decoded and shown. Returns the state.
+ * Waits until the viewer presented a frame after `since` (its presented count before the command), the transport
+ * state passes `ok`, and the viewer shows that state's frame: the frame last presented is the transport's frame, and
+ * the page painted the newest picture the viewer published. The transport reports a seek's position at once, before
+ * its frame is decoded and shown, and the state read just after a command can still be the one before it. Returns the
+ * state.
  */
-async function frameOnScreen(app, fps, ok, what) {
+async function frameOnScreen(app, fps, ok, what, since) {
   let last = null;
   return app
     .waitFor(async () => {
       const st = await app.invoke("playback_state");
       const v = (await app.invoke("diagnostics")).viewer;
       const painted = Number(await app.driver.executeScript(`return document.querySelector('[data-testid="viewer-canvas"]')?.dataset.seq ?? "0"`));
-      last = { frame: st.frame, frameTime: v.frameTime, streamSeq: v.streamSeq, painted };
+      last = { frame: st.frame, frameTime: v.frameTime, streamSeq: v.streamSeq, painted, presented: v.presentedFrames };
       // The frame index as the engine computes it (`frame_index`: a frame start can sit up to 1 µs early).
       const shown = v.frameTime != null && Math.floor(((Math.round(v.frameTime * 1e6) + 1) * fps) / 1e6) === st.frame;
-      return ok(st) && shown && painted >= v.streamSeq ? st : null;
+      return v.presentedFrames > since && ok(st) && shown && painted >= v.streamSeq ? st : null;
     }, what, 10000, 50)
     .catch((e) => {
       throw new Error(`${e.message}; last ${JSON.stringify(last)}`);

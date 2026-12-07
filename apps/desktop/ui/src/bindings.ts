@@ -3722,7 +3722,7 @@ export type ViewerStats_Deserialize = {
 	 *  playback).
 	 */
 	supersededFrames: number,
-	/**  Presentation time (seconds) of the frame on screen: the newest frame the viewer was given. */
+	/**  Presentation time (seconds) of the frame on screen: the frame last presented (and streamed, see `stream_seq`). */
 	frameTime?: number | null,
 	/**
 	 *  Number of the newest picture published to the page (stream presenter); the page marks the canvas with the
@@ -3755,7 +3755,7 @@ export type ViewerStats_Serialize = {
 	 *  playback).
 	 */
 	supersededFrames: number,
-	/**  Presentation time (seconds) of the frame on screen: the newest frame the viewer was given. */
+	/**  Presentation time (seconds) of the frame on screen: the frame last presented (and streamed, see `stream_seq`). */
 	frameTime: number | null,
 	/**
 	 *  Number of the newest picture published to the page (stream presenter); the page marks the canvas with the

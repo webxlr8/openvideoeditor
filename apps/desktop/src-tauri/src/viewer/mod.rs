@@ -113,7 +113,7 @@ pub struct ViewerStats {
     /// Frames the engine sent that a newer frame replaced before the viewer could present them (a viewer slower than
     /// playback).
     pub superseded_frames: u32,
-    /// Presentation time (seconds) of the frame on screen: the newest frame the viewer was given.
+    /// Presentation time (seconds) of the frame on screen: the frame last presented (and streamed, see `stream_seq`).
     pub frame_time: Option<f64>,
     /// Number of the newest picture published to the page (stream presenter); the page marks the canvas with the
     /// number it painted (`data-seq`).
@@ -262,7 +262,6 @@ impl ViewerThread {
                     let mut s = relock(&self.stats);
                     s.frame_width = frame.width;
                     s.frame_height = frame.height;
-                    s.frame_time = Some(frame.pts as f64 / 1e6);
                     // An HDR frame names its transfer too ("P010 Pq"): the diagnostics overlay shows the GPU HDR path.
                     s.pixel_format = Some(match transfer {
                         ove_gpu::Transfer::Sdr => format!("{:?}", frame.format),
@@ -426,6 +425,13 @@ impl ViewerThread {
             if let Some((seq, _, _)) = published {
                 s.stream_seq = seq as f64;
             }
+            // Set with the picture's number, once the frame is presented: a check that sees this time also sees the
+            // number of the picture that shows it.
+            if (info.is_some() || published.is_some())
+                && let Some(f) = &self.last_frame
+            {
+                s.frame_time = Some(f.pts as f64 / 1e6);
+            }
             if info.is_some()
                 && let Some(t) = relock(&self.seek_started).take()
             {
@@ -486,7 +492,7 @@ mod tests {
     /// last one, and counts the rest as superseded.
     #[test]
     fn a_slow_viewer_does_not_queue_playback_frames() {
-        let (tx, _sink, stats, _frames, _errors) = start();
+        let (tx, sink, stats, _frames, _errors) = start();
         let rect = ViewerRect { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0, scale_factor: 1.0, visible: true };
         tx.send(ViewerMsg::Rect(rect)).unwrap();
         let sent = 300u32;
@@ -500,6 +506,8 @@ mod tests {
             if s.frame_time.is_some_and(|t| (t - last).abs() < 1e-3) {
                 assert!(s.superseded_frames > 0 && s.superseded_frames < sent, "{s:?}");
                 assert!(s.presented_frames < sent / 2, "{s:?}");
+                // The time of the frame on screen comes with the number of the picture streamed for it.
+                assert_eq!(sink.latest().map(|f| f.seq as f64), Some(s.stream_seq), "{s:?}");
                 break;
             }
             assert!(std::time::Instant::now() < end, "frames still waiting: {s:?}");

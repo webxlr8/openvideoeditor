@@ -728,3 +728,11 @@ files and ten steps 100 → 110, in 3 runs on 2 cores and 2 runs on 4 cores. One
 for the media by name read the frame rate of the clip open before (30.000 for the vfr file), which is fixed in the
 flow. Headless test `ove-playback/tests/media_seek.rs` (player and decode worker, no app window): the flow's seeks,
 ten steps and a seek to 0 after playing, 20 rounds on each clip: 920 of 920 right.
+
+CI run 47812108513 (b9113de) passed "playback memory" on the runner (+-20.4 MB over 55 s; 671.6 MB in run
+47783247178 before) but showed every seek one frame late in "transport frames": the viewer recorded the frame's time
+before presenting it, so a check could see the new time with the old picture's number while the software GPU was still
+rendering. The time is now recorded with the number once the frame is presented, and the flow also waits for a
+present after each command (the state read just after a command can still be the one before it; a 2-core run read
+frame 0 for the seek to 1 that way). After both: 4 of 4 local runs right (hardware GPU; software GPU on 2 cores twice
+and on 4 cores).
