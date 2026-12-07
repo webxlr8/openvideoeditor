@@ -231,7 +231,12 @@ mod tests {
         assert!((m.duration_seconds.unwrap() - 7.0).abs() < 0.1, "{:?}", m.duration_seconds);
         assert!(p.doc().registry[MEDIA_ID].owned_by_bundle);
         // A frame of it decoded with the app's own FFmpeg build.
-        assert!(m.thumbnail.as_deref().is_some_and(|t| t.len() > 200), "a thumbnail of the clip");
+        let url = m.thumbnail.as_deref().expect("a thumbnail of the clip");
+        assert!(url.contains("ove-thumb"), "{url}");
+        let name = url.rsplit('/').next().and_then(|n| n.split('?').next()).unwrap_or_default();
+        let served = crate::projects::thumb_response(p.bundle(), &format!("/{name}"));
+        assert_eq!(served.status(), 200, "{url}");
+        assert!(served.body().len() > 200, "a thumbnail of the clip");
 
         // A cut: two clips of the same file that meet on the timeline with part of the source left out.
         let clips: Vec<_> = v.items.iter().filter(|i| i.track_id == "t_main").collect();
