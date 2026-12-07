@@ -159,7 +159,7 @@ pub struct MediaView {
     pub height: Option<u32>,
     /// online, offline or changed.
     pub status: String,
-    /// `data:image/png;base64,…` thumbnail, when one could be made.
+    /// Thumbnail URL (`ove-thumb`, served from the open project's cache), when one could be made.
     pub thumbnail: Option<String>,
     /// The hover-skim sheet, once built (served at `ove-skim://localhost/<contentId>.jpg`).
     pub skim: Option<SkimView>,
@@ -382,10 +382,44 @@ pub(crate) fn thumbs_dir(bundle: &Path) -> PathBuf {
     bundle.join("cache").join("thumbs")
 }
 
-/// `cache/thumbs/<key>.png` as a data URL.
+/// `cache/thumbs/<key>.png` as a data URL (project cards on Home: the project is not open).
 fn thumbnail_data_url(bundle: &Path, key: &str) -> Option<String> {
     let bytes = std::fs::read(thumbs_dir(bundle).join(format!("{key}.png"))).ok()?;
     Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+/// The open project's thumbnail `cache/thumbs/<key>.png` as an `ove-thumb` URL ([`thumb_response`]), with the
+/// file's time so a remade thumbnail is fetched again. A URL instead of the image itself: views go out on every edit,
+/// and 200 data URLs made each view about 7 MB of text to build, copy and send (add-model-runtime R10, memory).
+fn thumbnail_url(bundle: &Path, key: &str) -> Option<String> {
+    let file = format!("{key}.png");
+    let modified = std::fs::metadata(thumbs_dir(bundle).join(&file)).ok()?.modified().ok()?;
+    let v = modified.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let base = if cfg!(windows) { "http://ove-thumb.localhost" } else { "ove-thumb://localhost" };
+    Some(format!("{base}/{file}?v={v}"))
+}
+
+/// A thumbnail file name: letters, digits, `_` and `-`, then `.png` (no path).
+fn is_thumb_name(name: &str) -> bool {
+    name.strip_suffix(".png")
+        .is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+}
+
+/// Serves the open project's thumbnails: `ove-thumb://localhost/<key>.png` (on Windows
+/// `http://ove-thumb.localhost/<key>.png`).
+pub fn thumb_response(bundle: &Path, uri_path: &str) -> tauri::http::Response<Vec<u8>> {
+    let name = uri_path.trim_start_matches('/');
+    let file = is_thumb_name(name).then(|| thumbs_dir(bundle).join(name));
+    match file.and_then(|f| std::fs::read(f).ok()) {
+        Some(bytes) => tauri::http::Response::builder()
+            .status(200)
+            .header("Content-Type", "image/png")
+            .header("Cache-Control", "max-age=31536000, immutable")
+            .header("Access-Control-Allow-Origin", "*")
+            .body(bytes)
+            .unwrap_or_default(),
+        None => tauri::http::Response::builder().status(404).body(Vec::new()).unwrap_or_default(),
+    }
 }
 
 /// What a media file's thumbnail is stored under: its content id (so a moved or relinked file keeps it), or its
@@ -401,7 +435,7 @@ pub(crate) fn thumb_key(doc: &ove_core::Document, media_id: &str) -> String {
 /// A media file's thumbnail: under its content id, else under its media id (not migrated yet, or written by a
 /// feature that names thumbnails by media id).
 fn thumbnail_for(bundle: &Path, doc: &ove_core::Document, media_id: &str) -> Option<String> {
-    thumbnail_data_url(bundle, &thumb_key(doc, media_id)).or_else(|| thumbnail_data_url(bundle, media_id))
+    thumbnail_url(bundle, &thumb_key(doc, media_id)).or_else(|| thumbnail_url(bundle, media_id))
 }
 
 /// Moves derived data from before content ids onto them: thumbnails named by media id and transcripts keyed by
@@ -1414,7 +1448,7 @@ fn queue_thumbnails(app: &AppHandle, bundle: &Path, files: Vec<(String, String, 
         let (a, b) = (app.clone(), bundle.to_path_buf());
         crate::tasks::queue_thumbnail(&state.tasks, &project, source, out, duration_us, move |made| {
             let state = a.state::<AppState>();
-            let url = if made { thumbnail_data_url(&b, &key) } else { None };
+            let url = if made { thumbnail_url(&b, &key) } else { None };
             // Every media entry with the same content shares the thumbnail (and the task: same key, one run).
             let mut ids = vec![id];
             if let Ok(g) = lock(&state.projects.open)

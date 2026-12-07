@@ -708,6 +708,15 @@ pub fn run() -> ExitCode {
         .register_uri_scheme_protocol("ove-frame", |ctx, _request| {
             ctx.app_handle().state::<Arc<viewer::stream::StreamSink>>().response()
         })
+        // Thumbnails of the open project's media, read from its cache (views carry their URLs, not the images).
+        .register_uri_scheme_protocol("ove-thumb", |ctx, request| {
+            let bundle = ctx
+                .app_handle()
+                .try_state::<AppState>()
+                .map(|s| relock(&s.projects.media).bundle().to_path_buf())
+                .unwrap_or_default();
+            projects::thumb_response(&bundle, request.uri().path())
+        })
         // Hover-skim sheets of the open project, read from its cache (no decoding, no per-frame IPC).
         .register_uri_scheme_protocol("ove-skim", |ctx, request| {
             let bundle = ctx

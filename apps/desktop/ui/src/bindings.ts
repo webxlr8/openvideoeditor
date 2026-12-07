@@ -2287,7 +2287,7 @@ export type MediaView_Deserialize = {
 	height?: number | null,
 	/**  online, offline or changed. */
 	status: string,
-	/**  `data:image/png;base64,…` thumbnail, when one could be made. */
+	/**  Thumbnail URL (`ove-thumb`, served from the open project's cache), when one could be made. */
 	thumbnail?: string | null,
 	/**  The hover-skim sheet, once built (served at `ove-skim://localhost/<contentId>.jpg`). */
 	skim?: SkimView | null,
@@ -2310,7 +2310,7 @@ export type MediaView_Serialize = {
 	height: number | null,
 	/**  online, offline or changed. */
 	status: string,
-	/**  `data:image/png;base64,…` thumbnail, when one could be made. */
+	/**  Thumbnail URL (`ove-thumb`, served from the open project's cache), when one could be made. */
 	thumbnail: string | null,
 	/**  The hover-skim sheet, once built (served at `ove-skim://localhost/<contentId>.jpg`). */
 	skim: SkimView | null,
