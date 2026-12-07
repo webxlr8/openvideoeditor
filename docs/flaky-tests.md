@@ -33,3 +33,17 @@ fix, move it back into the parallel run and remove it from this note.
   (add-agent-chat-context-and-activity task 4.3).
 - **Review date:** 2027-02-27.
 
+## App e2e: the page died during "background 200 files" (CI runner)
+
+- **What happened:** in CI run 47342615039 (2026-12-04), the WebView2 page died while the app made thumbnails, skim
+  sheets and proxies for 200 files. The driver reported "web view not found". The app logged no panic and wrote no
+  crash report, so the run could not say why.
+- **Not repeated:** run 47362737884 passed that stage in both attempts (attempt 1 and attempt 2, 2026-12-04).
+- **Logging added:** the main window now logs WebView2's ProcessFailed events (`src-tauri/src/webview_health.rs`). Each
+  event gives the kind, reason, exit code, process description, and the computer's available memory and memory load.
+  A browser or renderer exit, or a renderer that stops answering, is an ERROR, so the e2e run's log check fails on it
+  and the next occurrence shows its cause.
+- **Status:** a real bug until shown otherwise (coordinator, 2026-12-04). If it happens again, read the ProcessFailed
+  line in the app log of that run and fix the cause.
+- **Review date:** 2027-02-27.
+
