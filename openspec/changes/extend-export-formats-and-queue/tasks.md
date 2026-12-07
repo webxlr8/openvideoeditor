@@ -107,12 +107,17 @@
 
 ## 7. Hardware encoder probe (batch B9f)
 
-- [ ] 7.1 Probe each hardware encoder with a short test encode (2 s timeout each, once per session, started
+- [x] 7.1 Probe each hardware encoder with a short test encode (2 s timeout each, once per session, started
       after the app's window shows) and offer HEVC and AV1 presets only when one of their encoders passed, in the app,
       `ove export presets` and `export_video`; verify unit tests with a fake probe that passes, fails and times out.
-- [ ] 7.2a (Windows) Run the probe on the reference machines; verify NVENC passes on the Windows reference PC (RTX 4070)
+      Done: 9 encoder unit tests pass, including the fake probe (design.md Results, group 7).
+- [x] 7.2a (Windows) Run the probe on the reference machines; verify NVENC passes on the Windows reference PC (RTX 4070)
       and the presets follow the result.
+      Done (Windows): `h264_nvenc`, `hevc_nvenc` and `av1_nvenc` pass (8-bit and 10-bit), the longest case 590 ms;
+      HEVC 10-bit and AV1 offered; with the GPU hidden both are listed as not available (design.md Results).
 - [ ] 7.2b (macOS) Run the probe on the reference machines; verify VideoToolbox passes on the macOS reference machine
       and the presets follow the result.
+      Open: needs the macOS machine.
 - [ ] 7.3a (Windows) Measure cold start before and after the probe; verify it is not slower and record both in Results.
 - [ ] 7.3b (macOS) Measure cold start before and after the probe; verify it is not slower and record both in Results.
+      Open: needs the macOS machine.

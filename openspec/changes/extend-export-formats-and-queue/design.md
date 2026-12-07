@@ -373,3 +373,38 @@ Details of the toolchain and the forced-encoder runs: fix-render-and-edit-correc
   dialog writes "Title styling"). One run of the flow lost its WebView2 session right after the first export was
   queued ("session deleted as the browser has closed the connection", nothing in the app log); the two runs
   after it passed.
+
+### Group 7 (hardware encoder probe, batch B9f, 2026-12-07)
+
+Windows reference PC (Ryzen 9 5950X, RTX 4070, no Intel or AMD graphics), the FFmpeg 9.0.2 build with the export
+encoders (w5-encoders `tools/ffmpeg/out/windows-x64`), debug test builds.
+
+- 7.1: `cargo test -p ove-render --lib encoders`: 9 passed. The fake probe: H.264 and HEVC 8-bit pass, HEVC 10-bit
+  fails, Quick Sync AV1 never answers and is timed out after 300 ms (its stop flag is set and it stops), the Quick
+  Sync HEVC case after it still runs and passes, and an AMF case that panics counts as failed. After the probe, HEVC
+  10-bit is refused ("takes 10-bit"), AV1 is refused ("no AV1 hardware encoder") and both were offered by the build
+  alone.
+- First design, all 17 cases at once: `h264_nvenc` and `av1_nvenc` 8-bit timed out (no answer within 2 s) while the
+  10-bit NVENC cases passed. NVENC sessions opened together wait for each other, so the cases of one vendor API now run
+  one after the other (D2a).
+- 7.2a: `OVE_EXPECT_ENCODERS=h264_nvenc,hevc_nvenc,av1_nvenc cargo test -p ove-render --test encoder_probe`: passed,
+  17 cases in 2.18 s in all (with a release build running on the same CPU):
+
+  | Encoder | 8-bit | 10-bit |
+  |---|---|---|
+  | h264_nvenc | works, 590 ms | (not tested) |
+  | hevc_nvenc | works, 428 ms | works, 352 ms |
+  | av1_nvenc | works, 413 ms | works, 400 ms |
+  | h264_mf | works, 168 ms | (not tested) |
+  | hevc_mf | fails: "could not encode a test picture", 60 ms | (does not declare 10-bit) |
+  | h264/hevc/av1_qsv | fail to open, 0–326 ms | fail |
+  | h264/hevc/av1_amf | fail to open, 0–326 ms | fail |
+
+  HEVC 10-bit and AV1 (hardware) are offered. The longest case took 590 ms (limit 2 s).
+- No GPU, simulated with `CUDA_VISIBLE_DEVICES=-1` on the same PC and build (as on the windows-2025 runner, every
+  vendor encoder is in the build and none opens): `ove export presets` took 0.30 s and listed "HEVC 10-bit" and
+  "AV1 (hardware)" under "Not available on this computer"; `ove export Title hevc.mp4 --preset hevc-10-bit` was
+  refused before rendering with "no HEVC encoder on this computer (…); export ProRes or H.264 instead". With the GPU
+  visible, the same export wrote HEVC 10-bit through `hevc_nvenc` in 0.6 s.
+- With the older FFmpeg build that `ffenv.sh` points to (Media Foundation only), `ove export presets` lists HEVC 10-bit
+  and AV1 as not available (`hevc_mf` fails its test picture; no AV1 encoder).
