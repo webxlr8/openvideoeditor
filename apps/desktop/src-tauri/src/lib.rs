@@ -708,14 +708,19 @@ pub fn run() -> ExitCode {
         .register_uri_scheme_protocol("ove-frame", |ctx, _request| {
             ctx.app_handle().state::<Arc<viewer::stream::StreamSink>>().response()
         })
-        // Thumbnails of the open project's media, read from its cache (views carry their URLs, not the images).
-        .register_uri_scheme_protocol("ove-thumb", |ctx, request| {
-            let bundle = ctx
-                .app_handle()
-                .try_state::<AppState>()
-                .map(|s| relock(&s.projects.media).bundle().to_path_buf())
-                .unwrap_or_default();
-            projects::thumb_response(&bundle, request.uri().path())
+        // Thumbnails of the open project's media, read from its cache (views carry their URLs, not the images). Served
+        // off the main thread: a media panel asks for up to hundreds at once while derived-data tasks update the media
+        // cache under the same lock.
+        .register_asynchronous_uri_scheme_protocol("ove-thumb", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            let path = request.uri().path().to_string();
+            tauri::async_runtime::spawn_blocking(move || {
+                let bundle = app
+                    .try_state::<AppState>()
+                    .map(|s| relock(&s.projects.media).bundle().to_path_buf())
+                    .unwrap_or_default();
+                responder.respond(projects::thumb_response(&bundle, &path));
+            });
         })
         // Hover-skim sheets of the open project, read from its cache (no decoding, no per-frame IPC).
         .register_uri_scheme_protocol("ove-skim", |ctx, request| {
