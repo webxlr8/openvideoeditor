@@ -107,12 +107,12 @@ pub fn installed(store: &Store) -> std::result::Result<ModelFiles, Box<NotInstal
     })
 }
 
-/// The installed model run by `runner` (normally the shared model worker), or "model not installed". Nothing is
-/// downloaded.
+/// The installed model run by `runner`, the shared model worker (which also tokenizes), or "model not installed".
+/// Nothing is downloaded.
 pub fn installed_encoder<R: Runner + Send + 'static>(store: &Store, runner: R) -> Result<Box<dyn Encoder + Send>> {
     let files = installed(store)
         .map_err(|n| VisionError::ModelNotInstalled { message: n.message.clone(), bytes: n.download_bytes })?;
-    Ok(Box::new(SiglipEncoder::new(runner, files)?))
+    Ok(Box::new(SiglipEncoder::in_worker(runner, files)))
 }
 
 /// The provenance of indexes built by the model with these files.
@@ -125,11 +125,48 @@ pub fn provenance_of(files: &ModelFiles) -> Provenance {
     }
 }
 
+/// The prefix of the worker model that tokenizes SigLIP 2 text: `siglip-tokenizer:<tokenizer.model path>`. Input: the
+/// text's UTF-8 bytes as an i64 tensor `text`; output: `input_ids`, [`TEXT_LENGTH`] ids
+/// ([`Tokenizer::encode_for_model`]). The tokenizer (256k pieces, about 23 MB once loaded) stays in the worker.
+pub const WORKER_TOKENIZER: &str = "siglip-tokenizer:";
+
+/// The model worker's tokenizer session for a [`WORKER_TOKENIZER`] model name (see
+/// `ove_models::worker::serve_with`); `None` for other names.
+pub fn worker_model(name: &str) -> Option<std::result::Result<Box<dyn ove_models::infer::Session>, ModelError>> {
+    let path = name.strip_prefix(WORKER_TOKENIZER)?;
+    Some(
+        Tokenizer::from_file(Path::new(path))
+            .map(|t| Box::new(TokenizerSession(t)) as Box<dyn ove_models::infer::Session>)
+            .map_err(|e| ModelError::JobFailed(e.to_string())),
+    )
+}
+
+struct TokenizerSession(Tokenizer);
+
+impl ove_models::infer::Session for TokenizerSession {
+    fn run(&mut self, inputs: &[Tensor]) -> std::result::Result<Vec<Tensor>, ModelError> {
+        let bytes: Vec<u8> = match inputs.first().map(|t| &t.data) {
+            Some(ove_models::infer::TensorData::I64(v)) => v.iter().map(|b| *b as u8).collect(),
+            _ => return Err(ModelError::JobFailed("the tokenizer takes the text as an i64 tensor of bytes".into())),
+        };
+        let text = String::from_utf8(bytes).map_err(|_| ModelError::JobFailed("the text is not UTF-8".into()))?;
+        Ok(vec![Tensor::i64("input_ids", &[1, TEXT_LENGTH], self.0.encode_for_model(&text))])
+    }
+}
+
+/// Where a [`SiglipEncoder`] tokenizes text.
+enum Tokenize {
+    /// In this process (tests with an in-process runner).
+    Here(Box<Tokenizer>),
+    /// In the model worker that runs the encoders ([`WORKER_TOKENIZER`]): the editor never loads the tokenizer.
+    Worker,
+}
+
 /// The SigLIP 2 encoders run through a [`Runner`].
 pub struct SiglipEncoder<R: Runner> {
     runner: R,
     files: ModelFiles,
-    tokenizer: Tokenizer,
+    tokenize: Tokenize,
 }
 
 impl<R: Runner> std::fmt::Debug for SiglipEncoder<R> {
@@ -169,13 +206,32 @@ fn pooled(outputs: Vec<Tensor>, n: usize) -> Result<Vec<Vec<f32>>> {
 }
 
 impl<R: Runner> SiglipEncoder<R> {
+    /// An encoder that tokenizes text in this process (an in-process runner).
     pub fn new(runner: R, files: ModelFiles) -> Result<SiglipEncoder<R>> {
         let tokenizer = Tokenizer::from_file(&files.tokenizer)?;
-        Ok(SiglipEncoder { runner, files, tokenizer })
+        Ok(SiglipEncoder { runner, files, tokenize: Tokenize::Here(Box::new(tokenizer)) })
     }
 
-    pub fn tokenizer(&self) -> &Tokenizer {
-        &self.tokenizer
+    /// An encoder whose runner is the model worker: text is tokenized there too ([`WORKER_TOKENIZER`]), so nothing
+    /// of the model, not even its tokenizer, is loaded in this process.
+    pub fn in_worker(runner: R, files: ModelFiles) -> SiglipEncoder<R> {
+        SiglipEncoder { runner, files, tokenize: Tokenize::Worker }
+    }
+
+    fn ids(&self, text: &str) -> Result<Vec<i64>> {
+        match &self.tokenize {
+            Tokenize::Here(t) => Ok(t.encode_for_model(text)),
+            Tokenize::Worker => {
+                let name = format!("{WORKER_TOKENIZER}{}", self.files.tokenizer.display());
+                let bytes: Vec<i64> = text.bytes().map(i64::from).collect();
+                let input = Tensor::i64("text", &[bytes.len()], bytes);
+                let out = self.runner.run(Path::new(&name), &[input]).map_err(model_err)?;
+                match out.into_iter().next().map(|t| t.data) {
+                    Some(ove_models::infer::TensorData::I64(v)) if v.len() == TEXT_LENGTH => Ok(v),
+                    _ => Err(VisionError::Model("the tokenizer gave no ids".into())),
+                }
+            }
+        }
     }
 }
 
@@ -198,7 +254,7 @@ impl<R: Runner> Encoder for SiglipEncoder<R> {
     }
 
     fn text(&mut self, text: &str) -> Result<Vec<f32>> {
-        let ids = self.tokenizer.encode_for_model(text);
+        let ids = self.ids(text)?;
         let input = Tensor::i64("input_ids", &[1, TEXT_LENGTH], ids);
         let outputs = self.runner.run(&self.files.text, &[input]).map_err(model_err)?;
         pooled(outputs, 1)?.pop().ok_or_else(|| VisionError::Model("no text embedding".into()))

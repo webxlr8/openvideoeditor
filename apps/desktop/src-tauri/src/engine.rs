@@ -37,8 +37,12 @@ pub enum EngineMsg {
     Open(PathBuf, Sender<AppResult<MediaInfo>>),
     /// Play the composited timeline of a project (document, bundle path), replying with its info.
     OpenTimeline(Arc<Document>, PathBuf, Sender<AppResult<MediaInfo>>),
-    /// The open project changed: re-render the timeline (keeps position and play state).
+    /// The open project changed (keeps position and play state). The preview renders again only when a frame is
+    /// needed: while it plays, or when the viewer is shown and the frame at the play head changed. Otherwise the
+    /// document waits ([`Session::pending`]) and a parked preview stays parked.
     UpdateDoc(Arc<Document>, PathBuf),
+    /// The viewer was shown again: render a document change that waited while it was hidden.
+    ViewerShown,
     /// A transient document (a handle drag in the viewer): re-render the current frame with it, keeping the
     /// renderer and decoders. Nothing is saved; the next `UpdateDoc` replaces it.
     PreviewDoc(Arc<Document>, PathBuf),
@@ -246,6 +250,26 @@ struct Session {
     audio: Option<Audio>,
     /// Set in timeline mode: the bundle being played.
     timeline: Option<PathBuf>,
+    /// Timeline mode: the document the preview renders.
+    doc: Option<Arc<Document>>,
+    /// Timeline mode: a newer document that needed no frame yet (a parked preview, a hidden viewer). It is applied
+    /// before the next transport command, or when the viewer is shown and the frame changed.
+    pending: Option<Arc<Document>>,
+}
+
+/// Whether the viewer is shown (its rectangle is visible and not empty). Unknown at start: shown.
+static VIEWER_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Records whether the viewer is shown; when it is shown again, the engine renders a change that waited.
+pub fn set_viewer_shown(engine: &EngineHandle, shown: bool) {
+    let was = VIEWER_SHOWN.swap(shown, std::sync::atomic::Ordering::SeqCst);
+    if shown && !was {
+        let _ = engine.send(EngineMsg::ViewerShown);
+    }
+}
+
+fn viewer_shown() -> bool {
+    VIEWER_SHOWN.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// A decoded frame as the viewer takes it, with its transfer: HDR sources arrive as P010 with PQ or HLG
@@ -358,7 +382,33 @@ impl Session {
             audio_layout: probe.audio.as_ref().map(|a| format!("{} {} Hz {}", a.codec, a.sample_rate, a.layout)),
             placeholder: false,
         };
-        Ok(Session { player, info, fps, audio, timeline: None })
+        Ok(Session { player, info, fps, audio, timeline: None, doc: None, pending: None })
+    }
+
+    /// Applies a document that waited ([`Session::pending`]) without a new renderer when its frame size, rate and
+    /// duration are the old ones: the preview renders with it from the next seek (a parked one stays parked until
+    /// then). Returns the document when the session must be opened again for it instead.
+    fn apply_pending(&mut self) -> Option<Arc<Document>> {
+        let doc = self.pending.take()?;
+        // The renderer keeps its decoders by media: a relinked or changed media opens the session again.
+        let fits = self.doc.as_ref().is_some_and(|old| {
+            old.fps() == doc.fps()
+                && old.duration() == doc.duration()
+                && old.project.aspect_ratio == doc.project.aspect_ratio
+                && old.registry == doc.registry
+                && crate::timeline::same_media(old, &doc)
+        });
+        if !fits {
+            return Some(doc);
+        }
+        if let AnySource::Timeline(t) = self.player.source_mut() {
+            t.set_doc(doc.clone());
+        }
+        if let Some(Audio { feed: Feed::Mix(_, d), .. }) = self.audio.as_mut() {
+            *d = doc.clone();
+        }
+        self.doc = Some(doc);
+        None
     }
 
     /// The composited timeline of a project, starting at `at_us`. Reuses an audio output when one is given.
@@ -391,19 +441,8 @@ impl Session {
             eof: false,
         });
         let ring = audio.as_ref().map(|a| a.out.ring().clone());
-        let (rw, rh) = ove_render::eval::reference_size(&doc.project.aspect_ratio);
-        let info = MediaInfo {
-            path: bundle.display().to_string(),
-            name: doc.project.name.clone(),
-            duration_seconds: duration_us as f64 / 1e6,
-            width: rw,
-            height: rh,
-            frame_rate: fps,
-            total_frames: ((duration_us as f64 / 1e6) * fps).ceil().max(1.0) as u32,
-            video_codec: "timeline".into(),
-            audio_layout: Some("stereo mix".into()),
-            placeholder: false,
-        };
+        let info = timeline_info(&doc, &bundle);
+        let doc_kept = doc.clone();
         let source = AnySource::Timeline(TimelineSource::new(doc, bundle.clone()));
         let mut player = Player::new(
             source,
@@ -414,7 +453,7 @@ impl Session {
         if at_us > 0 {
             player.command(Command::Seek(at_us.min(duration_us - 1)), time.now_us());
         }
-        Session { player, info, fps, audio, timeline: Some(bundle) }
+        Session { player, info, fps, audio, timeline: Some(bundle), doc: Some(doc_kept), pending: None }
     }
 
     /// Keeps the ring filled ahead of the play head.
@@ -485,6 +524,44 @@ impl Session {
             }
             a.filled_to = t_us;
         }
+    }
+}
+
+/// Opens the timeline again with `doc` at the old session's position, play state and loop, reusing its audio output.
+fn reopen(old: Session, doc: Arc<Document>, time: &Arc<dyn TimeSource>, audio_ok: &mut bool) -> Session {
+    let at = old.player.transport().position;
+    let playing = old.player.transport().is_playing();
+    let looping = old.player.transport().looping;
+    let bundle = old.timeline.clone().unwrap_or_default();
+    let reuse = old.audio.map(|a| a.out);
+    let mut s = Session::open_timeline(doc, bundle, at, time, reuse, audio_ok);
+    let now = time.now_us();
+    if looping {
+        s.player.command(Command::SetLoop(true), now);
+    }
+    if playing {
+        s.player.command(Command::Play, now);
+    }
+    s
+}
+
+/// What the viewer reports about a project's composited timeline.
+fn timeline_info(doc: &Document, bundle: &std::path::Path) -> MediaInfo {
+    let fps = doc.fps();
+    let interval = (1_000_000.0 / fps).round() as i64;
+    let duration_us = doc.duration().max(interval);
+    let (rw, rh) = ove_render::eval::reference_size(&doc.project.aspect_ratio);
+    MediaInfo {
+        path: bundle.display().to_string(),
+        name: doc.project.name.clone(),
+        duration_seconds: duration_us as f64 / 1e6,
+        width: rw,
+        height: rh,
+        frame_rate: fps,
+        total_frames: ((duration_us as f64 / 1e6) * fps).ceil().max(1.0) as u32,
+        video_codec: "timeline".into(),
+        audio_layout: Some("stereo mix".into()),
+        placeholder: false,
     }
 }
 
@@ -683,21 +760,43 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
             }
             Ok(EngineMsg::UpdateDoc(doc, bundle)) => {
                 // Only a session playing this project's timeline follows edits.
-                if let Some(old) = session.take_if(|s| s.timeline.as_ref() == Some(&bundle)) {
-                    let at = old.player.transport().position;
-                    let playing = old.player.transport().is_playing();
-                    let looping = old.player.transport().looping;
-                    let reuse = old.audio.map(|a| a.out);
-                    let mut s = Session::open_timeline(doc, bundle, at, &time, reuse, &mut audio_available);
-                    let now = time.now_us();
-                    if looping {
-                        s.player.command(Command::SetLoop(true), now);
-                    }
-                    if playing {
-                        s.player.command(Command::Play, now);
-                    }
+                if let Some(s) = session.as_mut().filter(|s| s.timeline.as_ref() == Some(&bundle)) {
+                    let at = s.player.transport().position;
+                    let playing = s.player.transport().is_playing();
+                    // The frame on screen is the one rendered from `s.doc`.
+                    let same = s.doc.as_ref().is_some_and(|old| crate::timeline::same_frame(old, &doc, at));
+                    s.info = timeline_info(&doc, &bundle);
                     *relock(&shared.media) = Some(s.info.clone());
-                    session = Some(s);
+                    if !playing && (!viewer_shown() || same) {
+                        // No frame is needed now: the frame on screen stays right (or nobody sees it). A parked
+                        // preview stays parked; the document is applied before the next transport command.
+                        s.pending = Some(doc);
+                    } else if let Some(old) = session.take() {
+                        session = Some(reopen(old, doc, &time, &mut audio_available));
+                    }
+                }
+            }
+            Ok(EngineMsg::ViewerShown) => {
+                if let Some(s) = session.as_mut()
+                    && let Some(doc) = s.pending.clone()
+                    && !s
+                        .doc
+                        .as_ref()
+                        .is_some_and(|old| crate::timeline::same_frame(old, &doc, s.player.transport().position))
+                {
+                    // The frame changed while the viewer was hidden: show the current one.
+                    let now = time.now_us();
+                    match s.apply_pending() {
+                        None => {
+                            let at = s.player.transport().position;
+                            s.player.command(Command::Seek(at), now);
+                        }
+                        Some(doc) => {
+                            if let Some(old) = session.take() {
+                                session = Some(reopen(old, doc, &time, &mut audio_available));
+                            }
+                        }
+                    }
                 }
             }
             Ok(EngineMsg::PreviewDoc(doc, bundle)) => {
@@ -717,9 +816,31 @@ fn run(app: AppHandle, viewer: Sender<ViewerMsg>, rx: Receiver<EngineMsg>, share
                 *relock(&shared.media) = None;
             }
             Ok(EngineMsg::Transport(cmd)) => {
+                // A document that waited is applied first: a parked preview takes it as it resumes; one whose size,
+                // rate or duration changed opens again.
+                let mut reopened = false;
+                if let Some(s) = session.as_mut().filter(|s| s.pending.is_some()) {
+                    let parked = matches!(s.player.source_mut(), AnySource::Timeline(t) if t.is_parked());
+                    match s.apply_pending() {
+                        Some(doc) => {
+                            if let Some(old) = session.take() {
+                                session = Some(reopen(old, doc, &time, &mut audio_available));
+                                reopened = true;
+                            }
+                        }
+                        // A preview that is not parked rendered ahead with the old document: render from the play
+                        // head again (a parked one does so as it resumes, below).
+                        None if !parked => {
+                            let at = s.player.transport().position;
+                            s.player.command(Command::Seek(at), time.now_us());
+                        }
+                        None => {}
+                    }
+                }
                 if let Some(s) = session.as_mut() {
                     let now = time.now_us();
-                    let was_parked = unpark(s, now);
+                    // A session opened again for a waiting document resumes like a parked preview.
+                    let was_parked = unpark(s, now) || reopened;
                     if was_parked {
                         resumed = Some(Instant::now());
                     }

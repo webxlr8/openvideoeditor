@@ -55,8 +55,14 @@ async function importWithButton(ctx, files) {
   const { app } = ctx;
   fs.writeFileSync(path.join(ctx.dialogs, "open.txt"), files.join("\n"));
   const before = (await app.project()).media.length;
-  if (!(await app.exists("import"))) await app.click("rail-media");
-  await app.click("import");
+  if (/[\\/]release[\\/]/i.test(ctx.appPath)) {
+    // Release builds show the real open dialog (scripted dialogs are a debug-build feature): import through the
+    // command the dialog's answer goes to.
+    await app.invoke("import_media", { paths: files });
+  } else {
+    if (!(await app.exists("import"))) await app.click("rail-media");
+    await app.click("import");
+  }
   const view = await app.waitFor(async () => {
     const p = await app.project();
     return p.media.length >= before + files.length ? p : null;

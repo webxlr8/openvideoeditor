@@ -233,7 +233,8 @@ fn visual(
             (q, Scoring::SIMILAR)
         }
         (None, Some(text), Some(files)) => {
-            let mut enc = SiglipEncoder::new(shared_worker(), files).map_err(vision_fail)?;
+            // Tokenized in the worker too: the editor never loads the tokenizer (add-model-runtime R10).
+            let mut enc = SiglipEncoder::in_worker(shared_worker(), files);
             (ove_vision::query::embed(bundle, &mut enc, text).map_err(vision_fail)?, Scoring::TEXT)
         }
         _ => return Ok((Vec::new(), health)),

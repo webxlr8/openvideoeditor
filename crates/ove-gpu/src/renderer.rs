@@ -104,6 +104,15 @@ fn select_adapter(
             ..Default::default()
         }))
     };
+    // `OVE_GPU_SOFTWARE=1`: the software adapter only (WARP on Windows), as on a machine without a GPU (CI runners);
+    // for diagnostics such as memory checks.
+    if std::env::var("OVE_GPU_SOFTWARE").is_ok_and(|v| v == "1") {
+        return if options.allow_software {
+            request(true).map_err(|e| GpuError::NoAdapter(e.to_string()))
+        } else {
+            Err(GpuError::NoAdapter("only a software adapter is allowed (OVE_GPU_SOFTWARE=1)".into()))
+        };
+    }
     match request(false) {
         Ok(a) => Ok(a),
         Err(e) if options.allow_software => request(true).map_err(|e2| GpuError::NoAdapter(format!("{e}; {e2}"))),

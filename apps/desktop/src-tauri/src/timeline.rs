@@ -174,7 +174,11 @@ fn render_loop(
                     gen_now = g;
                     next = Some(frame_at(t, fps));
                 }
-                Ok(Ctl::Doc(d)) => doc = d,
+                Ok(Ctl::Doc(d)) => {
+                    // A changed project setting (proxies) applies to the new document too.
+                    renderer.set_use_proxies(ove_render::proxy::enabled(&d));
+                    doc = d;
+                }
                 Ok(Ctl::Park) => {
                     next = None;
                     renderer.release_media();
@@ -189,7 +193,11 @@ fn render_loop(
                     gen_now = g;
                     next = Some(frame_at(t, fps));
                 }
-                Ok(Ctl::Doc(d)) => doc = d,
+                Ok(Ctl::Doc(d)) => {
+                    // A changed project setting (proxies) applies to the new document too.
+                    renderer.set_use_proxies(ove_render::proxy::enabled(&d));
+                    doc = d;
+                }
                 Ok(Ctl::Park) => renderer.release_media(),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                 Err(_) => return,
@@ -266,6 +274,60 @@ impl FrameSource for TimelineSource {
     }
 }
 
+/// Media fields that never change a frame: the speaker map (add-speakers-and-caption-tools) and the display name.
+const NON_VISUAL_MEDIA_FIELDS: &[&str] = &["speakerMap", "name"];
+/// Project fields that never change a frame: the speaker list.
+const NON_VISUAL_PROJECT_FIELDS: &[&str] = &["speakers"];
+
+fn visual(fields: &ove_core::model::Fields, skip: &[&str]) -> Vec<(String, serde_json::Value)> {
+    fields.iter().filter(|(k, _)| !skip.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
+/// True when every media item has the same drawn fields in both documents (speaker maps and names aside).
+pub fn same_media(old: &Document, new: &Document) -> bool {
+    old.project.media.len() == new.project.media.len()
+        && old.project.media.iter().all(|(id, m)| {
+            new.project.media.get(id).is_some_and(|n| {
+                visual(&m.fields, NON_VISUAL_MEDIA_FIELDS) == visual(&n.fields, NON_VISUAL_MEDIA_FIELDS)
+            })
+        })
+}
+
+/// True when `new` draws the same frame as `old` at `t_us` on the main timeline, so a revision need not render the
+/// preview again (a speaker rename, a marker, an edit elsewhere on the timeline). Conservative: anything it cannot
+/// prove unchanged (frame size or rate, duration, tracks, project settings, a nested timeline, the media drawn) counts
+/// as a change.
+pub fn same_frame(old: &Document, new: &Document, t_us: i64) -> bool {
+    use ove_render::eval::{LayerKind, layers_at};
+    if old.project.aspect_ratio != new.project.aspect_ratio
+        || old.fps() != new.fps()
+        || old.duration() != new.duration()
+        || old.extra != new.extra
+        || old.project.tracks != new.project.tracks
+        || old.project.timelines != new.project.timelines
+        || visual(&old.project.extra, NON_VISUAL_PROJECT_FIELDS)
+            != visual(&new.project.extra, NON_VISUAL_PROJECT_FIELDS)
+    {
+        return false;
+    }
+    let layers = layers_at(old, t_us);
+    if layers != layers_at(new, t_us) {
+        return false;
+    }
+    layers.iter().all(|l| {
+        let media = match &l.kind {
+            LayerKind::Video { media_id, .. } | LayerKind::Image { media_id } | LayerKind::Lottie { media_id } => {
+                media_id
+            }
+            // A nested timeline draws other items: unchanged only when no item changed at all.
+            LayerKind::Nest { .. } => return old.project.items == new.project.items,
+            _ => return true,
+        };
+        let fields = |d: &Document| d.project.media.get(media).map(|m| visual(&m.fields, NON_VISUAL_MEDIA_FIELDS));
+        fields(old) == fields(new) && old.registry.get(media) == new.registry.get(media)
+    })
+}
+
 /// Converts a composited frame for the viewer (the frame being presented).
 pub fn to_viewer(f: &TimelineFrame) -> ove_gpu::VideoFrame {
     // The colour panel's scopes show the frame the viewer shows.
@@ -333,6 +395,68 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(src.is_ahead(), "ahead again once its queue is full: a deferred play may start");
+    }
+
+    /// `doc` with `ops` applied.
+    fn edited(doc: &Document, ops: serde_json::Value) -> Document {
+        let ops: Vec<ove_core::ops::Op> = serde_json::from_value(ops).unwrap();
+        ove_core::ops::apply_batch(doc, &ops).unwrap().doc
+    }
+
+    /// A clip of media `m` from 0 to 4 s, a title from 0 to 2 s and another from 2 to 4 s.
+    fn clip_doc() -> Document {
+        use serde_json::json;
+        edited(
+            &text_doc(),
+            json!([
+                {"op": "addMedia", "media": {"id": "m", "data": {"type": "video", "fileName": "a.mp4", "duration": 4}},
+                 "entry": {"mediaId": "m", "nativePath": "a.mp4", "ownedByBundle": false}},
+                {"op": "addTrack", "track": {"id": "v", "name": "V", "order": 1, "type": "video"}},
+                {"op": "addItem", "item": {"id": "c", "trackId": "v", "type": "video", "startTime": 0, "endTime": 4, "mediaItemId": "m"}},
+                {"op": "addItem", "item": {"id": "y", "trackId": "t", "type": "text", "startTime": 4, "endTime": 6, "textContent": "LATER"}}
+            ]),
+        )
+    }
+
+    /// add-model-runtime R10: a revision renders the preview again only when the frame at the play head changes.
+    #[test]
+    fn the_frame_counts_as_unchanged_only_for_edits_that_cannot_change_it() {
+        use serde_json::json;
+        let old = clip_doc();
+        let at = 1_000_000;
+        assert!(same_frame(&old, &old, at));
+        // Speakers, a marker, a project speaker list, a media display name: never drawn.
+        let speakers = edited(
+            &old,
+            json!([{"op": "updateMedia", "id": "m", "set": {"speakerMap": {"c0": "S1"}, "name": "Talk"}}]),
+        );
+        assert!(same_frame(&old, &speakers, at));
+        let marker = edited(&old, json!([{"op": "addMarker", "marker": {"id": "k", "at": 1}}]));
+        assert!(same_frame(&old, &marker, at));
+        let list = edited(&old, json!([{"op": "updateProject", "set": {"speakers": [{"id": "S1", "name": "Host"}]}}]));
+        assert!(same_frame(&old, &list, at));
+        // An item that is not on screen at the play head (the title from 4 s), keeping the duration.
+        let later = edited(&old, json!([{"op": "updateItem", "id": "y", "set": {"textContent": "CHANGED"}}]));
+        assert!(same_frame(&old, &later, at));
+        assert!(!same_frame(&old, &later, 5_000_000), "but it is at 5 s");
+        // Anything drawn at the play head, the media it reads, the frame size, rate or duration: changed.
+        let title = edited(&old, json!([{"op": "updateItem", "id": "x", "set": {"textContent": "NEW"}}]));
+        assert!(!same_frame(&old, &title, at));
+        let added = edited(
+            &old,
+            json!([{"op": "addItem", "item": {"id": "z", "trackId": "t", "type": "text", "startTime": 0, "endTime": 2, "textContent": "Z"}}]),
+        );
+        assert!(!same_frame(&old, &added, at));
+        let relinked = edited(&old, json!([{"op": "updateMedia", "id": "m", "entrySet": {"nativePath": "b.mp4"}}]));
+        assert!(!same_frame(&old, &relinked, at));
+        let colour = edited(&old, json!([{"op": "updateMedia", "id": "m", "set": {"colorSpace": "rec2020"}}]));
+        assert!(!same_frame(&old, &colour, at));
+        let aspect = edited(&old, json!([{"op": "setAspectRatio", "aspectRatio": "9:16"}]));
+        assert!(!same_frame(&old, &aspect, at));
+        let longer = edited(&old, json!([{"op": "updateItem", "id": "y", "set": {"endTime": 8}}]));
+        assert!(!same_frame(&old, &longer, at), "the duration changed");
+        let proxies = edited(&old, json!([{"op": "updateProject", "set": {"useProxies": true}}]));
+        assert!(!same_frame(&old, &proxies, at), "a project setting");
     }
 
     #[test]

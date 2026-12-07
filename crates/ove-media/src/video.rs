@@ -268,8 +268,10 @@ impl FfmpegVideoDecoder {
             }
             return Ok(false);
         }
-        let mut packet = Packet::empty();
         loop {
+            // A new packet per read: `av_read_frame` overwrites the packet it is given without releasing it, so a
+            // reused one leaked every skipped packet (the audio stream's, and damaged video packets).
+            let mut packet = Packet::empty();
             self.reads_since_check += 1;
             if self.reads_since_check >= 32 {
                 self.reads_since_check = 0;

@@ -612,6 +612,43 @@ function hasRuntime(pid) {
 
 export const VERIFY_FLOWS = [
   {
+    // add-model-runtime R10: the video decoder released none of the packets it skipped (a file's sound), so playing a
+    // clip with camera PCM sound grew the editor by the sound's size.
+    name: "playback memory: a clip with 6-channel PCM sound plays 60 s on the timeline and the editor's memory stays flat",
+    timeoutMs: 20 * 60 * 1000,
+    async run(ctx) {
+      const { app } = ctx;
+      const clip = made("pcm6-1080p-70s.mov", [
+        "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=70",
+        "-f", "lavfi", "-i", "sine=frequency=500:sample_rate=48000:duration=70",
+        "-filter_complex", "[1:a]pan=5.1|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0[a]",
+        "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+        "-c:a", "pcm_s24le",
+      ]);
+      await newProject(app, "Playback memory");
+      await importWithButton(ctx, [clip]);
+      await queueEmpty(app, "import work");
+      const appPid = appPids(ctx.appPath)[0];
+      await app.invoke("transport", { command: { kind: "goToStart" } });
+      await sleep(1500);
+      await app.invoke("transport", { command: { kind: "play" } });
+      await sleep(5000);
+      const at5 = privateMb(appPid);
+      const samples = [];
+      for (let i = 0; i < 11; i++) {
+        await sleep(5000);
+        samples.push(privateMb(appPid));
+      }
+      const s = await app.invoke("playback_state");
+      await app.invoke("transport", { command: { kind: "pause" } });
+      const grew = samples[samples.length - 1] - at5;
+      ctx.log(`    editor private MB at 5 s ${at5}, then every 5 s ${JSON.stringify(samples)}; +${grew.toFixed(1)} MB over 55 s; frame ${s.frame}`);
+      ctx.measure("playback-memory", { at5, samples, grew });
+      assert.ok(s.frame > 30 * 50, `played to frame ${s.frame}`);
+      assert.ok(grew < 20, `the editor grew ${grew.toFixed(1)} MB in 55 s of playback`);
+    },
+  },
+  {
     // add-model-runtime 5.2a (Windows), design.md R10: voice activity runs in the model worker, so Find speakers and
     // dead-air detection leave the editor near its memory before the job and load no ONNX Runtime in it.
     name: "vad memory: speakers and dead air run voice activity in the model worker; the editor keeps its memory",

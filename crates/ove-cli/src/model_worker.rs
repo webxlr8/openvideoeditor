@@ -24,8 +24,15 @@ pub fn main(idle_secs: u64) -> ExitCode {
         }
         None => None,
     };
-    match ove_models::worker::serve(std::io::stdin(), std::io::stdout().lock(), Duration::from_secs(idle_secs), backend)
-    {
+    // Tokenizers are loaded by name (`siglip-tokenizer:<path>`), so the editor never loads them.
+    let custom = |name: &str| ove_vision::model::worker_model(name);
+    match ove_models::worker::serve_with(
+        std::io::stdin(),
+        std::io::stdout().lock(),
+        Duration::from_secs(idle_secs),
+        backend,
+        &custom,
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("model worker: {e}");
