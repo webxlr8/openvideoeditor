@@ -216,16 +216,11 @@ pub fn diagnostics(state: State<'_, AppState>) -> AppResult<Diagnostics> {
     })
 }
 
-/// Diagnostics hook: compacts the native heaps now ([`crate::heap::trim`]), and with `working_set` also releases the
-/// resident pages ([`crate::heap::release_working_set`]); returns how many heaps there are.
+/// Diagnostics hook: this process's committed memory by kind of region ([`crate::memory_map::breakdown`]), as JSON.
 #[tauri::command]
 #[specta::specta]
-pub fn debug_trim_memory(working_set: bool) -> AppResult<u32> {
-    let n = crate::heap::trim() as u32;
-    if working_set {
-        crate::heap::release_working_set();
-    }
-    Ok(n)
+pub fn debug_memory_regions() -> AppResult<String> {
+    Ok(crate::memory_map::breakdown().to_string())
 }
 
 /// Diagnostics hook: destroys the GPU device; the viewer must recover on its own.

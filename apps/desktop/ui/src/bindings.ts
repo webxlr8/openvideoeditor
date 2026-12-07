@@ -38,11 +38,8 @@ export const commands = {
 	setVolume: (volume: number | null, muted: boolean) => typedError<PlaybackState, AppError>(__TAURI_INVOKE("set_volume", { volume, muted })),
 	playbackState: () => typedError<PlaybackState, AppError>(__TAURI_INVOKE("playback_state")),
 	diagnostics: () => typedError<Diagnostics_Serialize, AppError>(__TAURI_INVOKE("diagnostics")),
-	/**
-	 *  Diagnostics hook: compacts the native heaps now ([`crate::heap::trim`]), and with `working_set` also releases the
-	 *  resident pages ([`crate::heap::release_working_set`]); returns how many heaps there are.
-	 */
-	debugTrimMemory: (workingSet: boolean) => typedError<number, AppError>(__TAURI_INVOKE("debug_trim_memory", { workingSet })),
+	/**  Diagnostics hook: this process's committed memory by kind of region ([`crate::memory_map::breakdown`]), as JSON. */
+	debugMemoryRegions: () => typedError<string, AppError>(__TAURI_INVOKE("debug_memory_regions")),
 	/**  Diagnostics hook: destroys the GPU device; the viewer must recover on its own. */
 	simulateDeviceLoss: () => typedError<null, AppError>(__TAURI_INVOKE("simulate_device_loss")),
 	/**  Diagnostics hook: panics inside a background worker and returns the contained error. */

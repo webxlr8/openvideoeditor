@@ -62,41 +62,8 @@ pub fn live_bytes() -> Option<usize> {
     COUNTING.load(Ordering::Relaxed).then(|| LIVE.load(Ordering::Relaxed))
 }
 
-/// Gives memory the process freed back to the system: every native heap (where FFmpeg, the GPU driver and WebView2's
-/// host side allocate) coalesces its free blocks and decommits the large ones. Freed memory otherwise stays
-/// committed, and resident until the system trims it. Returns how many heaps were compacted. Windows only.
-pub fn trim() -> usize {
-    #[cfg(windows)]
-    {
-        use windows::Win32::Foundation::HANDLE;
-        use windows::Win32::System::Memory::{GetProcessHeaps, HEAP_FLAGS, HeapCompact};
-        // SAFETY: the first call only counts the heaps (an empty slice); the second fills a buffer of that size (a
-        // heap created in between is left out, which is harmless). `HeapCompact` takes a heap handle the system just
-        // returned for this process and no flags; it only coalesces and decommits free blocks.
-        unsafe {
-            let n = GetProcessHeaps(&mut []) as usize;
-            let mut heaps = vec![HANDLE::default(); n];
-            let got = (GetProcessHeaps(&mut heaps) as usize).min(n);
-            for h in &heaps[..got] {
-                HeapCompact(*h, HEAP_FLAGS(0));
-            }
-            got
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        0
-    }
-}
-
-/// Asks the system to move this process's resident pages to the standby list (they come back on first touch, from
-/// memory, without disk reads): what Windows does by itself under memory pressure. Windows only.
-pub fn release_working_set() {
-    #[cfg(windows)]
-    {
-        use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
-        // SAFETY: the pseudo-handle of the current process needs no closing; (usize::MAX, usize::MAX) is the documented
-        // request to remove as many pages as possible from the working set.
-        let _ = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
-    }
+/// True when `addr` lies in memory mimalloc manages (its arenas and segments).
+pub fn owns(addr: usize) -> bool {
+    // SAFETY: mimalloc only compares the address with its own region table; the pointer is never dereferenced.
+    unsafe { libmimalloc_sys::mi_is_in_heap_region(addr as *const std::ffi::c_void) }
 }

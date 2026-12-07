@@ -34,6 +34,7 @@ pub mod local_agent;
 pub mod logging;
 pub mod markers;
 pub mod media;
+pub mod memory_map;
 pub mod meters;
 pub mod models;
 pub mod motion;
@@ -159,7 +160,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::set_volume,
             commands::playback_state,
             commands::diagnostics,
-            commands::debug_trim_memory,
+            commands::debug_memory_regions,
             commands::simulate_device_loss,
             commands::debug_panic_worker,
             commands::debug_panic_viewer,
