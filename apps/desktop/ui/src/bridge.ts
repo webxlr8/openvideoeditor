@@ -1965,7 +1965,7 @@ function createMock(): {
         audioDeviceChanges: 0,
       }),
     simulateDeviceLoss: () => ok(null),
-    debugMemoryRegions: () => ok("{}"),
+    debugMemoryRegions: (_collect: boolean) => ok("{}"),
     debugPanicWorker: () =>
       fail(
         "worker_panic",

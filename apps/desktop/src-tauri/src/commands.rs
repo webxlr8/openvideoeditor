@@ -216,10 +216,14 @@ pub fn diagnostics(state: State<'_, AppState>) -> AppResult<Diagnostics> {
     })
 }
 
-/// Diagnostics hook: this process's committed memory by kind of region ([`crate::memory_map::breakdown`]), as JSON.
+/// Diagnostics hook: this process's committed memory by kind of region ([`crate::memory_map::breakdown`]), as JSON;
+/// with `collect`, after mimalloc returned its free pages ([`crate::heap::collect`]).
 #[tauri::command]
 #[specta::specta]
-pub fn debug_memory_regions() -> AppResult<String> {
+pub fn debug_memory_regions(collect: bool) -> AppResult<String> {
+    if collect {
+        crate::heap::collect();
+    }
     Ok(crate::memory_map::breakdown().to_string())
 }
 

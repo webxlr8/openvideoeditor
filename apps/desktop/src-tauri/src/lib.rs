@@ -686,6 +686,7 @@ fn attach_native_layer(app: &tauri::AppHandle, window: &tauri::WebviewWindow, ba
 /// Builds and runs the app.
 pub fn run() -> ExitCode {
     let started = Instant::now();
+    heap::start_collector();
     let builder = specta_builder();
     let start_in_background = std::env::args().skip(1).any(|a| a == keep_running::BACKGROUND_ARG);
     let startup_paths =

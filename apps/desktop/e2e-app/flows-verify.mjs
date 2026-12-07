@@ -1685,8 +1685,13 @@ export const VERIFY_FLOWS = [
       const mbOf = (b) => (b == null ? null : Math.round((b / 1048576) * 10) / 10);
       const ram = { appPrivateMb: app0, appPrivateBytesMb: mbOf(dg.processPrivateBytes), rustHeapMb: mbOf(dg.heapBytes), webviewPrivateMb: Math.round(wvMb), webviewProcesses: webview.length, queue: (await openTasks(ctx.app)).length };
       ctx.log(`    idle RAM, empty queue: ${JSON.stringify(ram)}`);
-      const regions = JSON.parse(await ctx.app.invoke("debug_memory_regions"));
+      const regions = JSON.parse(await ctx.app.invoke("debug_memory_regions", { collect: false }));
       ctx.log(`    committed memory by region: ${JSON.stringify(regions)}`);
+      if (process.env.OVE_E2E_COLLECT_PROBE) {
+        const after = JSON.parse(await ctx.app.invoke("debug_memory_regions", { collect: true }));
+        const dgc = await ctx.app.invoke("diagnostics");
+        ctx.log(`    after mimalloc collect: private bytes ${mbOf(dgc.processPrivateBytes)} MB; ${JSON.stringify(after.committedMb)}`);
+      }
       ctx.measure("bulk200", { importSeconds, derivedSeconds, counts: counts(d1), withSkim, skim: skimRow, offline, relinkSeconds, reusedAfterRelink, reusedAfterReopen, ram, regions });
       assert.equal(withSkim, 200, "every file has a skim sheet");
       assert.ok(reusedAfterRelink, "relinking rebuilt nothing");

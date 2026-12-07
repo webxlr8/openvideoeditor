@@ -38,8 +38,11 @@ export const commands = {
 	setVolume: (volume: number | null, muted: boolean) => typedError<PlaybackState, AppError>(__TAURI_INVOKE("set_volume", { volume, muted })),
 	playbackState: () => typedError<PlaybackState, AppError>(__TAURI_INVOKE("playback_state")),
 	diagnostics: () => typedError<Diagnostics_Serialize, AppError>(__TAURI_INVOKE("diagnostics")),
-	/**  Diagnostics hook: this process's committed memory by kind of region ([`crate::memory_map::breakdown`]), as JSON. */
-	debugMemoryRegions: () => typedError<string, AppError>(__TAURI_INVOKE("debug_memory_regions")),
+	/**
+	 *  Diagnostics hook: this process's committed memory by kind of region ([`crate::memory_map::breakdown`]), as JSON;
+	 *  with `collect`, after mimalloc returned its free pages ([`crate::heap::collect`]).
+	 */
+	debugMemoryRegions: (collect: boolean) => typedError<string, AppError>(__TAURI_INVOKE("debug_memory_regions", { collect })),
 	/**  Diagnostics hook: destroys the GPU device; the viewer must recover on its own. */
 	simulateDeviceLoss: () => typedError<null, AppError>(__TAURI_INVOKE("simulate_device_loss")),
 	/**  Diagnostics hook: panics inside a background worker and returns the contained error. */

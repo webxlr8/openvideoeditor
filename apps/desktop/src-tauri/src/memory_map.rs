@@ -89,6 +89,7 @@ mod imp {
         committed: usize,
         reserved: usize,
         guard: bool,
+        mimalloc: bool,
         kind: u32,
     }
 
@@ -110,6 +111,9 @@ mod imp {
                     }
                     if m.Protect.0 & PAGE_GUARD.0 != 0 {
                         a.guard = true;
+                    }
+                    if m.Type == MEM_PRIVATE && !a.mimalloc && crate::heap::owns(m.BaseAddress as usize) {
+                        a.mimalloc = true;
                     }
                 }
             }
@@ -135,7 +139,7 @@ mod imp {
                 "native heaps (C runtime, FFmpeg, WebView2 host)"
             } else if a.guard {
                 "thread stacks"
-            } else if crate::heap::owns(base) {
+            } else if a.mimalloc {
                 "mimalloc (Rust heap and its free pages)"
             } else {
                 other.push((a.committed, a.reserved, base));
