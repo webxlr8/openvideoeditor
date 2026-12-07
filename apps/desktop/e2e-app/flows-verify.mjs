@@ -648,6 +648,10 @@ export const VERIFY_FLOWS = [
       const s = await app.invoke("playback_state");
       await app.invoke("transport", { command: { kind: "pause" } });
       const grew = samples[samples.length - 1] - at5;
+      // Where the memory is (debug builds count the Rust heap): for a growth, which holder grew.
+      const dgp = await app.invoke("diagnostics");
+      const regionsP = JSON.parse(await app.invoke("debug_memory_regions", { collect: false }));
+      ctx.log(`    after playback: Rust heap ${dgp.heapBytes == null ? "?" : (dgp.heapBytes / 1048576).toFixed(1)} MB; committed by region ${JSON.stringify(regionsP.committedMb)}; largest other ${JSON.stringify(regionsP.largestOther.slice(0, 4))}`);
       ctx.log(`    editor private MB at 5 s ${at5}, then every 5 s ${JSON.stringify(samples)}; +${grew.toFixed(1)} MB over 55 s; frame ${s.frame}`);
       ctx.measure("playback-memory", { at5, samples, grew });
       assert.ok(s.frame > 30 * 50, `played to frame ${s.frame}`);
