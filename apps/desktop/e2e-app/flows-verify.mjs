@@ -1439,6 +1439,13 @@ export const VERIFY_FLOWS = [
     timeoutMs: 30 * 60 * 1000,
     async run(ctx) {
       const { app } = ctx;
+      // The flow is the measurement: dropped frames of 4K playback with indexing against a quiet run, a budget for a
+      // computer with a GPU (the CPU compositor of a runner drops most frames even in the quiet run).
+      const hw = await hardwareGpu(app);
+      if (!hw.gpu) {
+        ctx.skip(`the whole flow, a performance budget (${hw.reason})`);
+        return;
+      }
       // P3 work: footage indexing (the visual search model in the shared model worker) over 200 small files and the
       // 4K clip. The person's pause holds it for the quiet run; playback pauses it in the default run; "run anyway"
       // keeps it running during playback.

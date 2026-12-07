@@ -23,6 +23,8 @@ cannot run there. A flow detects what is missing and calls `ctx.skip(<what>)`:
 | idle park resume | The no-drop and 30 frames a second budget after a resume. Every resume must still present frames. | `hardwareGpu` in `lib/support.mjs` (the compositor's status, as above). |
 | viewer title | The Lottie frame-rate check (more than 5 frames in 1.5 s). The Lottie item must still advance. | `hardwareGpu`. |
 | background 200 files | The first-tile budget (p95 at most 16.7 ms). The import, derived data, relink, reopen and idle RAM checks still run. | `hardwareGpu`. |
+| edit verbs | The 100 ms budget from a slip, slide or roll pointer move to both two-up frames on screen. The edits, their single revisions and their undos still run. | `hardwareGpu`. |
+| background 4K | The whole flow. It measures dropped frames of 4K playback while indexing runs, against a quiet run. | `hardwareGpu`. |
 | background export | The whole flow. It measures one budget: an export starts within 1 s under a load of 4K proxies and captions. | `hardwareGpu`. |
 | vad memory | The whole flow. It needs the speaker fixtures, including the 10-minute two-voice file. | As for speakers. |
 | chat with installed claude (both), claude code | The whole flow. | No `claude` on PATH and `OVE_E2E_CLAUDE` is not set. A computer with Claude Code must run these flows with `OVE_E2E_REAL_AGENTS=1`. |
