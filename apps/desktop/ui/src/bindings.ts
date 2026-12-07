@@ -3713,6 +3713,11 @@ export type ViewerStats_Deserialize = {
 	backend?: ViewerBackend | null,
 	gpuAdapter?: string | null,
 	presentedFrames: number,
+	/**
+	 *  Frames the engine sent that a newer frame replaced before the viewer could present them (a viewer slower than
+	 *  playback).
+	 */
+	supersededFrames: number,
 	frameWidth: number,
 	frameHeight: number,
 	pixelFormat?: string | null,
@@ -3734,6 +3739,11 @@ export type ViewerStats_Serialize = {
 	backend: ViewerBackend | null,
 	gpuAdapter: string | null,
 	presentedFrames: number,
+	/**
+	 *  Frames the engine sent that a newer frame replaced before the viewer could present them (a viewer slower than
+	 *  playback).
+	 */
+	supersededFrames: number,
 	frameWidth: number,
 	frameHeight: number,
 	pixelFormat: string | null,

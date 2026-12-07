@@ -1941,6 +1941,7 @@ function createMock(): {
           backend,
           gpuAdapter: null,
           presentedFrames: 0,
+          supersededFrames: 0,
           frameWidth: 0,
           frameHeight: 0,
           pixelFormat: null,
