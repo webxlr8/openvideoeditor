@@ -45,6 +45,30 @@ Each codec has an ordered candidate list, filtered by what the FFmpeg build repo
 The chosen encoder and any fallback are reported in the job result. Alternatives: always software encoders (needs GPL
 x264/x265 or nonfree, violates the licence rule); always hardware (fails on machines without a given encoder).
 
+### D2a. Hardware encoder probe (batch B9f, 2026-12-07)
+A build can contain a vendor encoder whose graphics card is not in the computer: the windows-2025 CI runner has
+NVENC, Quick Sync and AMF in its FFmpeg build and no GPU, so HEVC 10-bit and AV1 were offered and the export then
+failed. The inventory now also test-encodes:
+- Cases: each platform hardware encoder of the build (`is_hardware_encoder`: NVENC, Quick Sync, AMF, Media
+  Foundation, VideoToolbox) at 8-bit 4:2:0, plus 10-bit 4:2:0 for HEVC and AV1 encoders that declare it.
+- Test: three 256×144 frames through the normal export path with the encoder forced, into a temporary file that is
+  deleted. The vendor APIs (NVENC, Quick Sync, AMF, Media Foundation, VideoToolbox) are tested at the same time, the
+  cases of one API one after the other: with all 17 cases started at once, NVENC's 8-bit cases did not answer within
+  2 s. Each case runs on a thread of its own; one without an answer 2 s after its own start counts as failed (its
+  cancel flag is set, its thread finishes on its own, and the API's next case starts). Test files that a timed-out
+  case left behind in an exited process are removed by a later probe.
+- Result: once per session (`hardware_probe()`, `Inventory::usable()`). An encoder whose 8-bit test fails is left out;
+  one whose 10-bit test fails no longer takes 10-bit 4:2:0 pictures.
+- Start: the app starts the probe in the background on its first `ui ready`, so cold start does not include it. A
+  caller that needs the result before it is ready waits for it (at most 2 s per case of the largest vendor API).
+- Users: the export dialog (presets, codecs, the form check), `ove export presets` (unavailable presets listed apart
+  with the reason), the preset list in `export_video`'s unknown-preset error, and the pre-render check of exports whose
+  codec has only hardware encoders (HEVC, AV1). Other codecs do not wait for the probe: an encoder that does not open
+  is still skipped during the export, and the export's error stays the fallback.
+Alternatives: a static GPU vendor check (misses driver and card-generation limits, such as AV1 on older NVIDIA cards);
+all cases at once (NVENC sessions wait for each other and time out); all cases in one sequence (the vendors' failures
+would add up before the working encoders are tested).
+
 ### D3. Alpha
 ProRes 4444 with alpha and VP9 with alpha (WebM) carry the composite's alpha channel. The compositor already produces
 straight-alpha RGBA; the export path premultiplies only where the codec expects it. The canvas background is
@@ -349,3 +373,55 @@ Details of the toolchain and the forced-encoder runs: fix-render-and-edit-correc
   dialog writes "Title styling"). One run of the flow lost its WebView2 session right after the first export was
   queued ("session deleted as the browser has closed the connection", nothing in the app log); the two runs
   after it passed.
+
+### Group 7 (hardware encoder probe, batch B9f, 2026-12-07)
+
+Windows reference PC (Ryzen 9 5950X, RTX 4070, no Intel or AMD graphics), the FFmpeg 9.0.2 build with the export
+encoders (w5-encoders `tools/ffmpeg/out/windows-x64`), debug test builds.
+
+- 7.1: `cargo test -p ove-render --lib encoders`: 9 passed. The fake probe: H.264 and HEVC 8-bit pass, HEVC 10-bit
+  fails, Quick Sync AV1 never answers and is timed out after 300 ms (its stop flag is set and it stops), the Quick
+  Sync HEVC case after it still runs and passes, and an AMF case that panics counts as failed. After the probe, HEVC
+  10-bit is refused ("takes 10-bit"), AV1 is refused ("no AV1 hardware encoder") and both were offered by the build
+  alone.
+- First design, all 17 cases at once: `h264_nvenc` and `av1_nvenc` 8-bit timed out (no answer within 2 s) while the
+  10-bit NVENC cases passed. NVENC sessions opened together wait for each other, so the cases of one vendor API now run
+  one after the other (D2a).
+- 7.2a: `OVE_EXPECT_ENCODERS=h264_nvenc,hevc_nvenc,av1_nvenc cargo test -p ove-render --test encoder_probe`: passed,
+  17 cases in 2.18 s in all (with a release build running on the same CPU):
+
+  | Encoder | 8-bit | 10-bit |
+  |---|---|---|
+  | h264_nvenc | works, 590 ms | (not tested) |
+  | hevc_nvenc | works, 428 ms | works, 352 ms |
+  | av1_nvenc | works, 413 ms | works, 400 ms |
+  | h264_mf | works, 168 ms | (not tested) |
+  | hevc_mf | fails: "could not encode a test picture", 60 ms | (does not declare 10-bit) |
+  | h264/hevc/av1_qsv | fail to open, 0–326 ms | fail |
+  | h264/hevc/av1_amf | fail to open, 0–326 ms | fail |
+
+  HEVC 10-bit and AV1 (hardware) are offered. The longest case took 590 ms (limit 2 s).
+- No GPU, simulated with `CUDA_VISIBLE_DEVICES=-1` on the same PC and build (as on the windows-2025 runner, every
+  vendor encoder is in the build and none opens): `ove export presets` took 0.30 s and listed "HEVC 10-bit" and
+  "AV1 (hardware)" under "Not available on this computer"; `ove export Title hevc.mp4 --preset hevc-10-bit` was
+  refused before rendering with "no HEVC encoder on this computer (…); export ProRes or H.264 instead". With the GPU
+  visible, the same export wrote HEVC 10-bit through `hevc_nvenc` in 0.6 s.
+- With the older FFmpeg build that `ffenv.sh` points to (Media Foundation only), `ove export presets` lists HEVC 10-bit
+  and AV1 as not available (`hevc_mf` fails its test picture; no AV1 encoder).
+- 7.3a: cold start, process start to the app's "ui ready" log line, release builds
+  (`cargo build -p ove-desktop --release --features tauri/custom-protocol`, the same UI bundle) of dev 72efe44
+  ("before") and of this change at 941edad ("after"), the export FFmpeg build, warm file cache, no other app instance,
+  runs interleaved:
+
+  | Set | Before (ms) | After (ms) | After, without the probe start (ms) |
+  |---|---|---|---|
+  | 1 (before first) | 453, 367, 376, 374, 396, 384, 367; median 376 | 401, 427, 384, 377, 390, 443, 377; median 390 | |
+  | 2 (after first) | 372, 391, 371, 372, 364, 389, 384; median 372 | 395, 396, 398, 393, 388, 386, 377; median 393 | |
+  | 3 (three-way) | 425, 412, 420, 415, 397, 401, 426; median 415 | 488, 412, 397, 416, 419, 414, 389; median 414 | 443, 397, 395, 429, 446, 394, 404; median 404 |
+
+  Over all 21 runs each: before median 389 ms, after median 396 ms (budget 1.5 s). Sets 1 and 2 showed the after
+  build 14–21 ms slower; the log placed that difference before "window shown" (median 287 ms before, 295 ms after),
+  which runs no changed code: the probe starts only in the "ui ready" handler, after the line that is measured. Set 3
+  added a control build of the after code without the probe start; it was not faster than the after build, and before
+  and after were equal there. The differences are within the run-to-run spread (set medians moved by 40 ms). In the
+  after build the probe finished 1.45–1.60 s after "ui ready" (17 cases).

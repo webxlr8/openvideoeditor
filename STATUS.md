@@ -63,7 +63,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **525 done**, **158 open**.
+Tasks across all changes: **528 done**, **160 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -97,7 +97,7 @@ Tasks across all changes: **525 done**, **158 open**.
 | 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 17 | 6 |
 | 🟡 | Workspace modes and background access | `add-workspace-modes-and-background-access` | 23 | 9 |
 | 🟡 | Extend AI generation actions | `extend-ai-generation-actions` | 18 | 3 |
-| 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 21 | 6 |
+| 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 24 | 8 |
 | 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 15 | 5 |
 | 🟡 | Harden for alpha | `harden-for-alpha` | 30 | 2 |
 | 🟡 | Improve interchange and packaging | `improve-interchange-and-packaging` | 12 | 5 |
@@ -331,6 +331,8 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 6.1b (macOS) In the built app on macOS and Windows: export ProRes 422 HQ, DNxHR HQ, HEVC 10-bit (where an encoder exists), VP9 WebM, ProRes 4444 with alpha and 24-bit WAV from the sample project; …
 - [ ] 6.2b (macOS) In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record encode speed (× realtime) per codec at 1080p in design.md Results. Open: macOS not …
 - [ ] 6.3b (macOS) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on both OSes. Open: macOS not available here.
+- [ ] 7.2b (macOS) Run the probe on the reference machines; verify VideoToolbox passes on the macOS reference machine and the presets follow the result. Open: needs the macOS machine.
+- [ ] 7.3b (macOS) Measure cold start before and after the probe; verify it is not slower and record both in Results. Open: needs the macOS machine.
 
 #### Fix render and edit correctness (`fix-render-and-edit-correctness`)
 

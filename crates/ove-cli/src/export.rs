@@ -33,7 +33,7 @@ pub enum ExportSub {
     },
     /// Cancel a queued or running job (a finished job's file is kept).
     Cancel { id: String },
-    /// The export presets.
+    /// The export presets this computer can write, then the others with the reason.
     Presets,
 }
 
@@ -216,11 +216,32 @@ pub fn worker() -> Out {
     Ok((json!({"ran": ran}), format!("ran {ran} export job{}", if ran == 1 { "" } else { "s" })))
 }
 
+/// The presets this computer can write (`presets`), and the others with the reason (`unavailable`): a preset whose
+/// hardware encoders all failed their test encode is not offered.
 #[cfg(feature = "media")]
 fn presets() -> Out {
-    let all = ove_render::export::presets();
-    let text = all.iter().map(|p| format!("{:28} {}", p.name, p.about)).collect::<Vec<_>>().join("\n");
-    Ok((json!({"presets": all}), text))
+    let mut offered = Vec::new();
+    let mut unavailable = Vec::new();
+    let mut text: Vec<String> = Vec::new();
+    for p in ove_render::export::presets() {
+        match ove_render::export::preset_unavailable(p) {
+            None => {
+                text.push(format!("{:28} {}", p.name, p.about));
+                offered.push(p);
+            }
+            Some(reason) => unavailable.push(json!({"name": p.name, "about": p.about, "reason": reason})),
+        }
+    }
+    if !unavailable.is_empty() {
+        text.push(String::new());
+        text.push("Not available on this computer:".into());
+        text.extend(
+            unavailable
+                .iter()
+                .map(|u| format!("{:28} {}", u["name"].as_str().unwrap_or(""), u["reason"].as_str().unwrap_or(""))),
+        );
+    }
+    Ok((json!({"presets": offered, "unavailable": unavailable}), text.join("\n")))
 }
 
 #[cfg(not(feature = "media"))]
