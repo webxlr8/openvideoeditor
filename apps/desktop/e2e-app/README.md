@@ -58,7 +58,8 @@ runner.
   question.
 - It asserts the live Rust heap (debug builds count it; `ove_desktop_lib::heap`) and the committed private bytes,
   against limits at the top of `flows-verify.mjs`: the Rust heap at most 32 MB, and the private bytes at most the
-  highest value measured on the CI runner plus 15 percent. The diagnostics command reports both.
+  highest value measured on the CI runner plus 15 percent (782.6 MB in run 47848916182, so 900 MB). The diagnostics
+  command reports both; `debug_memory_regions` breaks the commit down by region, and the flow logs it.
 - The private working set (Task Manager's Memory) is logged only. It follows the system's trimming: on a CI runner the
   same app read under 10 MB after idle in one flow and over 300 MB in another, while it touches about 11 MB when idle.
 - Set `OVE_GPU_SOFTWARE=1` to run on the software GPU adapter only (WARP), as on a runner without a GPU, and

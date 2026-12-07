@@ -611,10 +611,11 @@ function hasRuntime(pid) {
 }
 
 /** Regression limits of the 200-files flow's idle memory (debug build; see the flow). The live Rust heap measured
- * 14.2 MB on the development PC. */
+ * 14.2 MB on the development PC, 13.4 and 14.9 MB on the CI runner. */
 const RUST_HEAP_LIMIT_MB = 32;
-/** The committed private bytes: the highest value measured on the CI runner plus 15 percent (null: logged only). */
-const COMMIT_LIMIT_MB = null;
+/** The committed private bytes: the highest value measured on the CI runner (windows-2025, debug build, software GPU)
+ * plus 15 percent: 782.6 MB in run 47848916182 (700.5 MB in run 47801199942), so 900 MB. */
+const COMMIT_LIMIT_MB = 900;
 
 export const VERIFY_FLOWS = [
   {

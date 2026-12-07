@@ -63,7 +63,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **528 done**, **160 open**.
+Tasks across all changes: **528 done**, **162 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -76,7 +76,7 @@ Tasks across all changes: **528 done**, **160 open**.
 | 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 20 | 4 |
 | ✅ | Captions | `add-captions` | 5 | 0 |
 | ⬜ | Color management and subject mattes | `add-color-management-and-subject-mattes` | 0 | 19 |
-| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 21 | 17 |
+| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 21 | 19 |
 | 🟡 | Distribution | `add-distribution` | 3 | 2 |
 | 🟡 | Edit planners and links | `add-edit-planners-and-links` | 23 | 2 |
 | ✅ | Effects and color | `add-effects-and-color` | 5 | 0 |
@@ -191,6 +191,8 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
 - [ ] 6.3a (Windows) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start. Awaiting owner sign-off …
 - [ ] 6.3b (macOS) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start.
+- [ ] 6.4 Memory follow-up (2026-12-07, from the region breakdown in design.md "Committed memory by region after the 200-files flow"): on the CI runner mimalloc keeps 464 MB committed for 13 MB of live …
+- [ ] 6.5 Memory follow-up (2026-12-07): on the CI runner the native heaps hold 187 to 195 MB after the 200-files flow (about 21 MB here). Attribute them (FFmpeg decoders of the derived-data tasks, …
 
 #### Distribution (`add-distribution`)
 

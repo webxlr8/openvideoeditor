@@ -176,3 +176,12 @@
       task stays open until they do.
 - [ ] 6.3b (macOS) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the
       owner for sign-off before changes 5–7 start.
+- [ ] 6.4 Memory follow-up (2026-12-07, from the region breakdown in design.md "Committed memory by region after the
+      200-files flow"): on the CI runner mimalloc keeps 464 MB committed for 13 MB of live Rust heap after the
+      200-files flow (117 MB here). Find which threads leave freed pages behind (344 thread stacks on the runner) and
+      reduce it (for example fewer short-lived threads in the derived-data and protocol paths, or mimalloc v3's
+      purging); verify with `debug_memory_regions` on the runner.
+- [ ] 6.5 Memory follow-up (2026-12-07): on the CI runner the native heaps hold 187 to 195 MB after the 200-files flow
+      (about 21 MB here). Attribute them (FFmpeg decoders of the derived-data tasks, WebView2's host side) and reduce
+      what is retained; verify with `debug_memory_regions` on the runner.
+

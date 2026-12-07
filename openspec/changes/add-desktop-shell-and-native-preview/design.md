@@ -736,3 +736,54 @@ rendering. The time is now recorded with the number once the frame is presented,
 present after each command (the state read just after a command can still be the one before it; a 2-core run read
 frame 0 for the seek to 1 that way). After both: 4 of 4 local runs right (hardware GPU; software GPU on 2 cores twice
 and on 4 cores).
+
+### Committed memory by region after the 200-files flow (batch B9a part 3, 2026-12-07)
+
+Why: the app e2e flow "background 200 files" read the editor's private working set at 189.7, 251.5 and 327.8 MB on
+the CI runner (limit 250 MB) and 150 to 185 MB on the development PC. Decision (CTO and CEO, 2026-12-07): no
+working-set trimming; the flow asserts the live Rust heap (at most 32 MB) and the committed private bytes (the highest
+CI value plus 15 percent, 900 MB) as a regression check, not the product budget, and logs the working set only.
+
+Why the working set is not a usable check: on the runner the same app read 7.6 MB after idle in one flow (the system
+had trimmed it) and over 300 MB in another. On this PC, after the flow, asking Windows to release the working set took
+the editor from 184 MB to 1.8 MB, and it touched only 10.8 MB again in the next 20 s: most of what the working set
+shows is committed memory the idle editor does not use.
+
+Tools (branch w9-vad): debug builds count the live Rust heap (`ove_desktop_lib::heap`, a counting wrapper around
+mimalloc); `diagnostics` reports it and the committed private bytes; `debug_memory_regions` walks the address space
+with VirtualQuery and sums committed memory by kind (writable image pages per module, mapped sections, the native heaps
+from HeapWalk, mimalloc by `mi_is_in_heap_region`, thread stacks by their guard pages, and other private memory with
+its largest allocations); `OVE_GPU_SOFTWARE=1` opens only the software adapter (WARP), as on a runner without a GPU.
+
+Committed private memory in MB, idle with an empty queue after the reopen (debug build):
+
+| Region | CI runner, WARP, run 47801199942 | CI runner, WARP, run 47848916182 | This PC, WARP | This PC, hardware GPU (RTX 4070) |
+| --- | --- | --- | --- | --- |
+| Rust heap, live (counted) | 14.9 | 13.4 | 12.6 to 14.2 | 26.6 |
+| mimalloc arena (the Rust heap plus free pages it keeps) | 395.7 | 463.9 | 116.8 to 133.8 | about 155 (counted as other before the classification fix) |
+| Native heaps (C runtime, so FFmpeg; WebView2's host side) | 186.6 | 194.8 | 20.2 to 21.8 | 30.5 |
+| Other private (GPU driver or WARP, direct page allocations) | 94.8 | 95.6 | 91.9 to 93.1 | 348.8 (with the mimalloc arena) |
+| Mapped sections | 8.5 | 8.5 | 0.7 | 257.3 (driver shared memory) |
+| Writable image pages | 5.6 | 5.7 | 9.4 | 36.3 (24.6 in the NVIDIA user-mode driver) |
+| Thread stacks (allocations) | 13.2 (259) | 17.2 (344) | 6.0 to 7.2 (103 to 137) | 9.2 (114) |
+| Total committed / private bytes | 704.3 / 700.5 | 785.8 / 782.6 | 246.8 to 303 | 682.2 / 429.5 |
+| Private working set (logged only) | 374.8 | 388.8 | 145 to 184 | 136.3 |
+
+Findings:
+- The live Rust heap is small everywhere (12 to 27 MB). The largest item on the runner is mimalloc keeping freed
+  pages committed: 464 MB committed for 13 MB live. A forced `mi_collect` returned 24 MB on this PC; eager commit off
+  changed nothing; immediate purge changed nothing. What stays is free space in pages that still hold live blocks, and
+  blocks freed by other threads that wait until their owning thread runs again. The runner has many more threads (344
+  stacks against about 116 here): a thread that allocated and then sleeps or exits keeps its pages. Not a small fix.
+- The second item on the runner is the native heap (187 to 195 MB against about 21 MB here): C runtime allocations,
+  so FFmpeg's decoders and WebView2's host side; compacting the heaps (HeapCompact) returned nothing. Not attributed
+  further in the time box.
+- WARP holds about 61 MB in one allocation plus about 30 MB in smaller ones; on the hardware GPU the driver holds about
+  350 MB private and 257 MB mapped. That is the driver's, and it is the same before and after the flow.
+- Small wins made: a thread returns mimalloc's free pages every 30 s (`heap::start_collector`, 24 MB here); media
+  thumbnails reach the web view as `ove-thumb` URLs instead of base64 in every project view (each view of 200 media
+  was about 7 MB of text, built, copied and sent on every edit; here 17 MB less committed memory, on the runner no
+  measurable drop). The packet leak fixes of part 2 (audio and video decoders) are in too.
+- Follow-ups (open tasks 6.4 and 6.5 in tasks.md): the mimalloc retention on many-thread machines, and the native heap
+  on the runner.
+
