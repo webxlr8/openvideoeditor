@@ -24,9 +24,11 @@ fn ink(u: f32, v: f32, mode: i32) -> f32 {
 fn screen(u: f32, v: f32, freq: f32, n: u32, mode: i32) -> f32 {
     let s = prm[EXTRA + n * 2u];
     let c = prm[EXTRA + n * 2u + 1u];
-    let p = rot_sc((u - 0.5) * info.aspect, v - 0.5, s, c);
-    let gx = p.x * freq;
-    let gy = p.y * freq;
+    // Each step rounded as Rust rounds it: a pixel centre can sit exactly on a cell edge, and `floor` then picks
+    // the cell (a misprinted screen adds its offset to u or v first).
+    let p = rot_sc(rd(rd(u) - 0.5) * info.aspect, rd(v) - 0.5, s, c);
+    let gx = rd(p.x) * freq;
+    let gy = rd(p.y) * freq;
     let cx = floor(gx) + 0.5;
     let cy = floor(gy) + 0.5;
     let b = rot_sc(cdiv(cx, freq), cdiv(cy, freq), -s, c);

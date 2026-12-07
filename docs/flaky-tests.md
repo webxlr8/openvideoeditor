@@ -20,6 +20,7 @@ fix, move it back into the parallel run and remove it from this note.
 | `ove-tasks` `tests/scheduler.rs` `wait_times_out_with_the_remaining_count` | After the wait for the `p1` tasks, the test checked that no task at all was left to cancel. The `p2` task is not in that wait, so under load it was often still queued or running. | Fixed in `add-background-tasks-and-media-derivatives`: the test waits for all tasks before that check. The time-out checks are unchanged. |
 | `ove-desktop` `src/scrub.rs` `scrub::tests::scrub_latency_and_edits` | It measures wall-clock time from a scrub event to a ready audio grain against the latency budget (cold p95 at most 120 ms, cached p95 at most 40 ms). A cold grain decodes and mixes audio on the CPU, so other tests on the same CPU make it slower. In a parallel run the cold p95 was 140 ms. Alone it passes. | Not changed. The limit is a product budget for latency that the person feels, so the test keeps wall-clock time and the same limits. CPU time would hide disk and scheduling delays. The serial step runs it with no other tests, which is the condition the budget is for. |
 | `ove-analyze` `tests/sync.rs` `two_hour_reference_against_ten_targets_timing` | It checks the sync budget (a 2 h reference against 10 targets in under 10 s) in wall-clock time. In a parallel run on a machine shared with other build agents it measured 9–35 s; alone it measured 4.1 s. | The synthetic recordings' rendering time is measured and left out, so the test times the sync itself. The limit is a product budget, so it stays; the serial step runs the test alone. |
+| `ove-vision` `tests/latency.rs` `query_latency_at_10k_and_100k_rows` | It measures the median wall-clock time of a search over 100,000 index rows against the 50 ms budget. In the parallel workspace run on the macOS runner the median was 65.6 ms (CI run 47342615039, 2026-12-04): other tests held the CPU. | Not changed. The budget is the search latency the person feels, so the test keeps wall-clock time and its limit. The serial step runs it with no other tests. |
 | Desktop UI test for the skim thumbnail (`SkimThumb`) | It depended on frame timing in the test web view. | Another worker moves it to the built-app check (app e2e). It is not in the serial step. |
 
 ## Activity flood frame time (ui/src/activity/Activity.test.tsx)
@@ -30,5 +31,19 @@ fix, move it back into the parallel run and remove it from this note.
 - **Fix:** same rule as SkimThumb. The unit test keeps the batching (fewer than 1,000/3 draws) and the 200-outline cap,
   and logs draw times without asserting them. The 16 ms frame budget moves to the built-app check
   (add-agent-chat-context-and-activity task 4.3).
+- **Review date:** 2027-02-27.
+
+## App e2e: the page died during "background 200 files" (CI runner)
+
+- **What happened:** in CI run 47342615039 (2026-12-04), the WebView2 page died while the app made thumbnails, skim
+  sheets and proxies for 200 files. The driver reported "web view not found". The app logged no panic and wrote no
+  crash report, so the run could not say why.
+- **Not repeated:** run 47362737884 passed that stage in both attempts (attempt 1 and attempt 2, 2026-12-04).
+- **Logging added:** the main window now logs WebView2's ProcessFailed events (`src-tauri/src/webview_health.rs`). Each
+  event gives the kind, reason, exit code, process description, and the computer's available memory and memory load.
+  A browser or renderer exit, or a renderer that stops answering, is an ERROR, so the e2e run's log check fails on it
+  and the next occurrence shows its cause.
+- **Status:** a real bug until shown otherwise (coordinator, 2026-12-04). If it happens again, read the ProcessFailed
+  line in the app log of that run and fix the cause.
 - **Review date:** 2027-02-27.
 

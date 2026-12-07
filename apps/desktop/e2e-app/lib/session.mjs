@@ -146,8 +146,24 @@ export class AppSession {
     const el = typeof id === "string" ? await this.find(id, timeout) : id;
     await this.driver.wait(until.elementIsEnabled(el), timeout ?? 15000, `waiting for ${id} to be enabled`);
     await this.scrollIntoView(el);
-    await el.click();
+    try {
+      await el.click();
+    } catch (e) {
+      // An info toast (shown for 6 s, for example after a launch that follows a crash) can sit over a control in a
+      // small window. A person dismisses it and clicks again; so does the flow. Any other obstruction still fails.
+      if (e?.name !== "ElementClickInterceptedError" || !/data-testid="toast"/.test(e.message)) throw e;
+      await this.dismissToasts();
+      await el.click();
+    }
     return el;
+  }
+
+  /** Closes every toast on the page with its Dismiss button. */
+  async dismissToasts() {
+    for (const b of await this.driver.findElements(By.css(`${tid("toast")} button[aria-label="Dismiss"]`))) {
+      await b.click().catch(() => {});
+    }
+    await this.driver.wait(async () => (await this.count("toast")) === 0, 7000, "waiting for the toasts to close");
   }
 
   /** Clicks the button inside `scope` whose text is `text`. */

@@ -19,7 +19,6 @@
     reason = "test code: a failure here is a failed test; clippy.toml only covers #[test] functions, not helpers"
 )]
 
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ove_models::worker::{SharedWorkerSession, WorkerClient};
@@ -46,6 +45,7 @@ fn a_worker_without_the_runtime_reports_runtime_missing() {
 
 #[cfg(feature = "media")]
 mod real {
+    use std::path::{Path, PathBuf};
     use std::time::Instant;
 
     use ove_models::infer::Backend;

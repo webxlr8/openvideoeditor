@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { RATE, add, clickTrack, levelDb, musicBed, noise, readWav, resampled, speechLike, writeWav } from "./lib/audio.mjs";
 import { By, Key, sleep } from "./lib/session.mjs";
-import { WINDOWS, bundleItems, captureScreen, ffprobe, logRecords, makeSpeech, revisionFiles, ssim, which } from "./lib/support.mjs";
+import { WINDOWS, bundleItems, captureScreen, ensureModels, ffprobe, hardwareGpu, logRecords, makeSpeech, revisionFiles, ssim, which } from "./lib/support.mjs";
 
 /** axe-core for the browser (a test-only dependency, MPL-2.0). */
 const AXE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "node_modules", "axe-core", "axe.min.js");
@@ -984,7 +984,7 @@ export const FLOWS = [
         await app.waitFor(async () => !(await app.exists("two-up")), "the normal view after release");
         return { latencies, items, core };
       };
-      const report = (what, l, core) => {
+      const report = async (what, l, core) => {
         const s = [...l].sort((a, b) => a - b);
         const med = s[Math.floor(s.length / 2)];
         const c = [...core].sort((a, b) => a - b);
@@ -992,7 +992,10 @@ export const FLOWS = [
           `    ${what}: ${l.length} moves; pointer move to both frames on screen: median ${med.toFixed(1)} ms, max ${s[s.length - 1].toFixed(1)} ms; core: median ${c[Math.floor(c.length / 2)].toFixed(1)} ms`,
         );
         ctx.twoUp = { ...(ctx.twoUp ?? {}), [what]: l };
-        assert.ok(s[s.length - 1] <= 100, `${what}: both frames within 100 ms (${l.map((x) => x.toFixed(0)).join(", ")})`);
+        // The 100 ms budget is for a computer with a GPU; without one the frames are composited on the CPU.
+        const hw = await hardwareGpu(app);
+        if (hw.gpu) assert.ok(s[s.length - 1] <= 100, `${what}: both frames within 100 ms (${l.map((x) => x.toFixed(0)).join(", ")})`);
+        else ctx.skip(`${what}: the 100 ms two-up budget (max ${s[s.length - 1].toFixed(1)} ms here; ${hw.reason})`);
       };
       const clipEl = (id) => app.find(`[data-testid="clip"][data-id="${id}"]`);
 
@@ -1015,18 +1018,18 @@ export const FLOWS = [
       // Slip the middle piece: its new first and last frames.
       const slip = await oneStep("slip", () => held(clipEl(mid.id), -12, 8, false));
       assert.deepEqual(slip.items, [mid.id, mid.id], "a slip shows the item's own first and last frames");
-      report("slip", slip.latencies, slip.core);
+      await report("slip", slip.latencies, slip.core);
       // Slide it (Alt): the neighbours' frames at its new edges.
       const slide = await oneStep("slide", () => held(clipEl(mid.id), 6, 8, true));
       ctx.log(`    slide shows ${slide.items.join(" | ")}`);
-      report("slide", slide.latencies, slide.core);
+      await report("slide", slide.latencies, slide.core);
       // Roll the edit point between the middle and the right piece.
       await clickClip(app, mid.id, 0.5);
       const roll = await oneStep("roll", async () =>
         held(await app.find(`[data-testid="clip"][data-id="${mid.id}"] [data-testid="trim-end"]`), 6, 8, false),
       );
       assert.deepEqual(roll.items, [mid.id, right.id], "a roll shows the frames either side of the edit point");
-      report("roll", roll.latencies, roll.core);
+      await report("roll", roll.latencies, roll.core);
 
       // Back to the select tool for the other verbs.
       await app.keys("v");
@@ -1195,6 +1198,9 @@ export const FLOWS = [
       let view = await importWithButton(ctx, [file]);
       const before = view.rev;
       const length = Math.max(...view.items.map((i) => i.end));
+      // remove_silence finds dead air with the voice activity model, which runs on the ONNX runtime: a download
+      // the person agrees to in Settings > Storage. A fresh machine (a CI runner) does not have it yet.
+      await ensureModels(app, ["onnxruntime"]);
       const mcp = startMcp(ctx, []);
       try {
         await mcp.request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e-transcript-agent", version: "1.0" } });
@@ -1572,11 +1578,24 @@ export const FLOWS = [
           await app.clickText("Close", "export-dialog");
           await app.waitGone("export-dialog");
           if (!enabled) {
-            ctx.log(`    ${c.preset}: skipped (no encoder for it in this build or on this computer)`);
+            ctx.skip(`export ${c.preset} (no encoder for it in this build or on this computer)`);
             continue;
           }
         }
-        const r = await exportWithPreset(ctx, project, c.preset, c.ext, `formats-${c.preset}.${c.ext}`);
+        let r;
+        try {
+          r = await exportWithPreset(ctx, project, c.preset, c.ext, `formats-${c.preset}.${c.ext}`);
+        } catch (e) {
+          // The dialog lists an optional preset when this FFmpeg build has an encoder for it. A hardware encoder
+          // (NVENC, Quick Sync, AMF) also needs its GPU; the export then says no encoder on this computer could be
+          // opened, which is the answer for a computer without that GPU (a CI runner).
+          const why = /could be opened|could not encode a test picture/.test(String(e?.message)) ? String(e.message) : null;
+          if (!c.optional || !why) throw e;
+          await app.clickText("Close", "export-dialog");
+          await app.waitGone("export-dialog");
+          ctx.skip(`export ${c.preset} (${why.replace(/^export \S+ failed: /, "")})`);
+          continue;
+        }
         const p = probeFile(r.file);
         assert.ok(p, "ffprobe is needed for this flow");
         const v = p.video ? `${p.video.codec_name} ${p.video.profile ?? ""} ${p.video.pix_fmt} ${p.video.width}x${p.video.height}` : "no video";
@@ -1594,7 +1613,12 @@ export const FLOWS = [
         const os = osPlay(r.file);
         if (os !== null) {
           ctx.log(`    OS player: ${os}`);
-          if (c.ext === "wav" || p.video?.codec_name === "h264") assert.match(os, /: PLAYS/, `${c.preset} plays in Windows`);
+          // A sound-only file cannot play without an audio output device: Windows' player does not start. A CI
+          // runner has none (the open project's playback reports the same lack); there only the probe and the
+          // decode above check the WAV.
+          const noOutput = !p.video && !/: PLAYS/.test(os) && (await app.invoke("playback_state")).audioAvailable === false;
+          if (noOutput) ctx.skip(`Windows player check of ${c.preset} (no audio output device on this computer)`);
+          else if (c.ext === "wav" || p.video?.codec_name === "h264") assert.match(os, /: PLAYS/, `${c.preset} plays in Windows`);
         }
       }
       fs.writeFileSync(path.join(ctx.out, "export-speeds.json"), JSON.stringify(speeds, null, 2));
@@ -3606,20 +3630,25 @@ export const FLOWS = [
       await app.drag(ruler, 240, 0, { x: -200, y: 0 });
       ctx.log(`    scrub: a 240 px ruler drag in ${Date.now() - tScrub} ms; playhead now at frame ${(await app.invoke("playback_state")).frame}`);
 
-      // Meters: play the interview and read the loudness readout.
+      // Meters: play the interview and read the loudness readout. The meters measure the mix sent to the audio
+      // output, so a computer with no output device (a CI runner) has nothing to meter: that part is skipped there.
       await app.invoke("transport", { command: { kind: "goToStart" } });
       await app.click("play");
-      const momentary = await app.waitFor(
-        async () => {
-          const m = await app.text("meter-m");
-          return /-?\d/.test(m) ? m : null;
-        },
-        "the meters to read",
-        20000,
-        100,
-      );
-      await sleep(1500);
-      ctx.log(`    meters while playing: ${momentary}, then ${await app.text("meter-m")}, true peak ${await app.text("meter-tp")}`);
+      if ((await app.invoke("playback_state")).audioAvailable === false) {
+        ctx.skip("the meters while playing (no audio output device on this computer; the meters read the mix sent to it)");
+      } else {
+        const momentary = await app.waitFor(
+          async () => {
+            const m = await app.text("meter-m");
+            return /-?\d/.test(m) ? m : null;
+          },
+          "the meters to read",
+          20000,
+          100,
+        );
+        await sleep(1500);
+        ctx.log(`    meters while playing: ${momentary}, then ${await app.text("meter-m")}, true peak ${await app.text("meter-tp")}`);
+      }
       await app.invoke("transport", { command: { kind: "pause" } });
 
       // Ducking: the music bed on the Audio track goes down under the interview on Main.
@@ -3633,7 +3662,9 @@ export const FLOWS = [
           await app.select("duck-music", bed.trackId);
           await app.select("duck-under", talk.trackId);
           await app.click("duck-apply");
-          await app.waitGone("duck-popover", 120000);
+          // No time budget for ducking: this waits for the level analysis of the 10-minute dialogue, which the
+          // unoptimised debug build runs in about 110 s on the dev PC and more on a CI runner.
+          await app.waitGone("duck-popover", 6 * 60 * 1000);
         },
         async () => (await points()) > 0,
         async () => (await points()) === 0,
@@ -3698,8 +3729,16 @@ export const FLOWS = [
       await app.invoke("set_gpu_compositing", { enabled: true });
       const status = await app.waitFor(async () => {
         const s = await app.invoke("compositing_status");
-        return s.backend === "gpu" ? s : null;
+        // The app composites on the CPU when the computer has no GPU or only a software one (a CI runner's WARP):
+        // there is no GPU compositor to check.
+        const noGpu = s.backend === "cpu" && /only a software GPU|no GPU/.test(s.reason);
+        return s.backend === "gpu" || noGpu ? s : null;
       }, "the GPU compositor to pass its self-test", 60000);
+      if (status.backend !== "gpu") {
+        ctx.skip(`the whole flow: ${status.reason}`);
+        if (!was.gpuEnabled) await app.invoke("set_gpu_compositing", { enabled: false });
+        return;
+      }
       ctx.log(`    compositor: ${status.backend} (${status.adapter ?? "?"}): ${status.reason}`);
       try {
         let view = await importWithButton(ctx, [base, left, right, plate]);
@@ -3732,7 +3771,8 @@ export const FLOWS = [
         await app.waitFor(async () => ((await detail(app, k.id)).effects ?? []).some((e) => e.type === "chroma-key"), "the chroma key on the plate");
         await clickClip(app, k.id, 0.1);
         await app.click("insp-tab-effects");
-        const revBefore = (await app.project()).rev;
+        // History entries, not `rev` (a time stamp).
+        const revBefore = (await app.invoke("project_history")).length;
         await app.click("fx-key-sample");
         const sampler = await app.find("key-sampler");
         const sr = await app.rect(sampler);
@@ -3844,6 +3884,14 @@ export const FLOWS = [
       }
       const resumes = logRecords(app.info.logDir).filter((r) => /resumed: (first frame|playing)/.test(r));
       for (const r of resumes.slice(-6)) ctx.log(`    ${r.replace(/^.*?(timeline preview resumed)/, "$1").slice(0, 120)}`);
+      // Every round resumed and presented frames; the no-drop budget is for a computer with a GPU (4K on the CPU
+      // compositor of a CI runner cannot keep 30 frames a second).
+      assert.ok(rounds.every((r) => r.shown > 0), `frames presented after each resume: ${JSON.stringify(rounds)}`);
+      const hw = await hardwareGpu(app);
+      if (!hw.gpu) {
+        ctx.skip(`the no-drop and 30 frames a second budget after a resume (${hw.reason})`);
+        return;
+      }
       assert.deepEqual(rounds.filter((r) => r.after !== 0), [], "no frame dropped from 1 s after a resume");
       assert.ok(rounds.every((r) => r.shown >= 170), `about 30 frames a second presented: ${JSON.stringify(rounds)}`);
     },

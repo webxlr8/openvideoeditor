@@ -215,6 +215,19 @@ const ctx = {
   measure(name, value) {
     ctx.measurements[name] = value;
   },
+  /** The flow running now (for skips). */
+  flow: null,
+  /** Checks skipped because this machine lacks what they need; printed at the end and kept in summary.json. */
+  skips: [],
+  /**
+   * Skips one check (or, followed by `return`, the rest of a flow) because this computer lacks what it needs (an
+   * installed agent, a voice, a hardware GPU, an audio device). Logged on its own line and listed at the end, so a
+   * skip is never silent. On a machine that has it, a flow never calls this.
+   */
+  skip(what) {
+    log(`    skipped: ${what}`);
+    ctx.skips.push({ flow: ctx.flow, what });
+  },
   /** Closes the app, then launches it with the welcome left up, noting the launch time (`launchedAt`). */
   async restartTimed() {
     await closeApp();
@@ -257,6 +270,7 @@ try {
     const id = String(i + 1).padStart(2, "0");
     const t0 = Date.now();
     log(`▶ ${id} ${flow.name}`);
+    ctx.flow = flow.name;
     if (launchFailures >= 2) {
       log(`✗ ${id} NOT RUN: the driver could not start the app`);
       results.push({ flow: flow.name, ok: false, seconds: 0, error: "not run: the driver could not start the app" });
@@ -337,7 +351,7 @@ try {
   pexels.close();
   if (appRunning(APP)) killApp(APP);
   copyAppLog(OUT);
-  fs.writeFileSync(path.join(OUT, "summary.json"), JSON.stringify({ app: APP, results, measurements: ctx.measurements, allowedLogErrors: ALLOWED_ERRORS.map((a) => a.why) }, null, 2));
+  fs.writeFileSync(path.join(OUT, "summary.json"), JSON.stringify({ app: APP, results, skips: ctx.skips, measurements: ctx.measurements, allowedLogErrors: ALLOWED_ERRORS.map((a) => a.why) }, null, 2));
   if (!keep) fs.rmSync(work, { recursive: true, force: true });
 }
 
@@ -358,4 +372,8 @@ function assertLog() {
 const failed = results.filter((r) => !r.ok);
 log(`\n${results.length - failed.length}/${results.length} passed`);
 for (const r of results) log(`${r.ok ? "  ok  " : "  FAIL"} ${r.flow}`);
+if (ctx.skips.length) {
+  log(`\nskipped on this computer (${ctx.skips.length}):`);
+  for (const k of ctx.skips) log(`  skip ${k.flow}: ${k.what}`);
+}
 process.exit(failed.length ? 1 : 0);

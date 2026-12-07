@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc e7151429970b99c817c49c3e5c01f6660598956e6d0decd3cd2254f4ab428677 # an editor replaces a timeline track with a main-timeline track of the same id while the file adds a clip to it
+cc 1566a5bfcfe7e27535ba9527860ff94b699fa58c70745bcec3f16f3a9e1107c3 # the same class on tl_b (found on dev at full counts, B9a): the editor replaces t0 with a main-timeline t0 while the file adds a clip to it

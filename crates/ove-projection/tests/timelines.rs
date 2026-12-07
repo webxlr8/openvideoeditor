@@ -119,6 +119,30 @@ fn a_scoped_file_cannot_take_items_of_another_timeline() {
 }
 
 #[test]
+fn a_new_item_on_a_track_the_editor_gave_to_another_timeline_stays_out_of_it() {
+    let base = load();
+    // The file adds a clip to tl_intro's track. Meanwhile the editor removed that track and added a main-timeline
+    // track with the same id (the property test's shrunk case, seed in timelines.proptest-regressions).
+    let text = print_timeline(&base, "tl_intro", &Default::default())
+        .replace("    </track>", "      <text id=\"i_new\" start={5} end={6} textContent=\"x\" />\n    </track>");
+    let current = apply_batch(
+        &base,
+        &[
+            Op::RemoveTrack { id: "t_intro".into() },
+            Op::AddTrack { track: json!({"id": "t_intro", "name": "New", "order": 0, "type": "video"}) },
+        ],
+    )
+    .unwrap()
+    .doc;
+    for prefer in [Prefer::File, Prefer::Editor] {
+        let (p, after) = apply(&text, &base, &current, prefer).unwrap();
+        assert_eq!(content(&after, MAIN_TIMELINE), content(&current, MAIN_TIMELINE), "{prefer:?}");
+        assert!(after.item("i_new").is_none(), "{prefer:?}: the clip has no track of tl_intro to go on");
+        assert!(p.conflicts.iter().any(|c| c.id == "t_intro"), "{prefer:?}: {:?}", p.conflicts);
+    }
+}
+
+#[test]
 fn markers_belong_to_the_main_file_and_unknown_timelines_are_refused() {
     let doc = load();
     let text = print_timeline(&doc, "tl_intro", &Default::default())

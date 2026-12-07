@@ -382,21 +382,57 @@ impl Queue {
     }
 
     /// Takes the worker lock; `None` when another live worker holds it.
+    ///
+    /// Two workers can start at the same instant (two commands each found a queued job and no worker). The lock
+    /// appears with its process id already in it (a hard link of a written file), so no worker ever reads an empty
+    /// lock and takes it for a dead one. A dead worker's lock is moved aside atomically before it is replaced, and
+    /// given back when what was moved is another live worker's: only one worker runs the queue, so a job is never
+    /// run twice into the same partial file.
     pub fn lock_worker(&self) -> std::io::Result<Option<WorkerLock>> {
         std::fs::create_dir_all(&self.dir)?;
-        for _ in 0..2 {
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(self.worker_lock()) {
-                Ok(mut f) => {
-                    use std::io::Write;
-                    write!(f, "{}", std::process::id())?;
-                    return Ok(Some(WorkerLock { path: self.worker_lock() }));
-                }
+        let me = std::process::id();
+        let mine = self.dir.join(format!("worker.lock.{me}.tmp"));
+        std::fs::write(&mine, me.to_string())?;
+        let taken = self.take_lock(&mine, me);
+        let _ = std::fs::remove_file(&mine);
+        taken
+    }
+
+    fn take_lock(&self, mine: &Path, me: u32) -> std::io::Result<Option<WorkerLock>> {
+        let lock = self.worker_lock();
+        let pid_in = |p: &Path| std::fs::read_to_string(p).ok().and_then(|s| s.trim().parse::<u32>().ok());
+        for _ in 0..3 {
+            match std::fs::hard_link(mine, &lock) {
+                Ok(()) => return Ok(Some(WorkerLock { path: lock })),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if self.live_worker().is_some() {
+                    let holder = pid_in(&lock);
+                    if holder.is_some_and(|p| p == me || process_alive(p)) {
                         return Ok(None);
                     }
-                    // A dead worker's lock.
-                    let _ = std::fs::remove_file(self.worker_lock());
+                    // A dead worker's lock (or an unreadable one): move it aside, then check what was moved.
+                    let aside = self.dir.join(format!("worker.lock.{me}.dead"));
+                    if std::fs::rename(&lock, &aside).is_ok() {
+                        let moved = pid_in(&aside);
+                        if moved != holder && moved.is_some_and(process_alive) {
+                            // Another worker took the lock in between: give it back.
+                            let _ = std::fs::hard_link(&aside, &lock);
+                            let _ = std::fs::remove_file(&aside);
+                            return Ok(None);
+                        }
+                        let _ = std::fs::remove_file(&aside);
+                    }
+                }
+                // A file system without hard links: create the lock directly.
+                Err(e) if e.kind() == std::io::ErrorKind::Unsupported => {
+                    return match std::fs::OpenOptions::new().write(true).create_new(true).open(&lock) {
+                        Ok(mut f) => {
+                            use std::io::Write;
+                            write!(f, "{me}")?;
+                            Ok(Some(WorkerLock { path: lock }))
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(None),
+                        Err(e) => Err(e),
+                    };
                 }
                 Err(e) => return Err(e),
             }
@@ -851,6 +887,40 @@ mod tests {
         // A lock left by a dead process is taken over.
         std::fs::write(q.dir().join("worker.lock"), dead_pid().to_string()).unwrap();
         assert!(q.lock_worker().unwrap().is_some());
+    }
+
+    #[test]
+    fn another_live_workers_lock_is_kept_and_no_lock_file_is_left_over() {
+        let (_d, q) = job_queue();
+        // A live process other than this one holds the lock.
+        let mut other = if cfg!(windows) {
+            std::process::Command::new("ping")
+                .args(["-n", "30", "127.0.0.1"])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+        } else {
+            std::process::Command::new("sleep").arg("30").spawn()
+        }
+        .unwrap();
+        let lock = q.dir().join("worker.lock");
+        std::fs::create_dir_all(q.dir()).unwrap();
+        std::fs::write(&lock, other.id().to_string()).unwrap();
+        assert!(q.lock_worker().unwrap().is_none());
+        assert_eq!(std::fs::read_to_string(&lock).unwrap(), other.id().to_string());
+        other.kill().unwrap();
+        let _ = other.wait();
+        // Its process is gone: the lock is taken over, and only the lock itself remains in the queue folder.
+        let mine = q.lock_worker().unwrap().unwrap();
+        assert_eq!(std::fs::read_to_string(&lock).unwrap(), std::process::id().to_string());
+        let names: Vec<String> = std::fs::read_dir(q.dir())
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("worker.lock"))
+            .collect();
+        assert_eq!(names, ["worker.lock"]);
+        drop(mine);
+        assert!(!lock.exists());
     }
 
     fn spec(dest: &Path) -> PackageSpec {
