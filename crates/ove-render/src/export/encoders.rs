@@ -291,10 +291,8 @@ pub fn run_probes(cases: &[ProbeCase], probe: Arc<ProbeFn>, timeout: Duration) -
     for (queue, running) in queues.values_mut() {
         *running = start_next(queue, &mut results);
     }
-    loop {
-        let Some(deadline) = queues.values().filter_map(|(_, r)| r.as_ref()).map(|r| r.started + timeout).min() else {
-            break;
-        };
+    // Until no API has a test encode running: wait for an answer or the earliest deadline.
+    while let Some(deadline) = queues.values().filter_map(|(_, r)| r.as_ref()).map(|r| r.started + timeout).min() {
         let answer = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).ok();
         for (queue, running) in queues.values_mut() {
             let Some(r) = running.as_ref() else { continue };
