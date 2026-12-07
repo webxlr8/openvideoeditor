@@ -38,6 +38,8 @@ pub struct AppInfo {
 #[serde(rename_all = "camelCase")]
 pub struct Diagnostics {
     pub decode_path: String,
+    /// The file name, or the project name for a timeline, that the viewer plays (none when nothing is open).
+    pub media_name: Option<String>,
     pub viewer: ViewerStats,
     pub dropped_frames: u32,
     /// Audio/video offset in milliseconds; None while there is no audio clock.
@@ -201,11 +203,13 @@ pub fn playback_state(state: State<'_, AppState>) -> AppResult<PlaybackState> {
 #[specta::specta]
 pub fn diagnostics(state: State<'_, AppState>) -> AppResult<Diagnostics> {
     let viewer = relock(&state.viewer_stats).clone();
-    let has_media = relock(&state.engine.shared.media).is_some();
+    let media_name = relock(&state.engine.shared.media).as_ref().map(|m| m.name.clone());
+    let has_media = media_name.is_some();
     let audio_available = relock(&state.engine.shared.state).audio_available;
     let d = relock(&state.engine.shared.diag).clone();
     Ok(Diagnostics {
         decode_path: if has_media { d.decode_path } else { "none".into() },
+        media_name,
         viewer,
         dropped_frames: d.dropped_frames.min(u32::MAX as u64) as u32,
         av_offset_ms: d.av_offset_ms,

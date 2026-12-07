@@ -178,6 +178,8 @@ export function Viewer({
             if (canvas.width !== w) canvas.width = w;
             if (canvas.height !== h) canvas.height = h;
             canvas.getContext("2d")?.putImageData(new ImageData(buf, w, h), 0, 0);
+            // The number of the picture painted, for checks that must read the frame on screen.
+            canvas.dataset.seq = res.headers.get("X-Frame-Seq") ?? "";
           }
         } while (again);
       } catch {

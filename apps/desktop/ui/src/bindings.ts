@@ -1357,6 +1357,8 @@ export type Diagnostics = Diagnostics_Serialize | Diagnostics_Deserialize;
 /**  Everything the diagnostics overlay shows. */
 export type Diagnostics_Deserialize = {
 	decodePath: string,
+	/**  The file name, or the project name for a timeline, that the viewer plays (none when nothing is open). */
+	mediaName?: string | null,
 	viewer: ViewerStats_Deserialize,
 	droppedFrames: number,
 	/**  Audio/video offset in milliseconds; None while there is no audio clock. */
@@ -1379,6 +1381,8 @@ export type Diagnostics_Deserialize = {
 /**  Everything the diagnostics overlay shows. */
 export type Diagnostics_Serialize = {
 	decodePath: string,
+	/**  The file name, or the project name for a timeline, that the viewer plays (none when nothing is open). */
+	mediaName: string | null,
 	viewer: ViewerStats_Serialize,
 	droppedFrames: number,
 	/**  Audio/video offset in milliseconds; None while there is no audio clock. */
@@ -3733,6 +3737,18 @@ export type ViewerStats_Deserialize = {
 	backend?: ViewerBackend | null,
 	gpuAdapter?: string | null,
 	presentedFrames: number,
+	/**
+	 *  Frames the engine sent that a newer frame replaced before the viewer could present them (a viewer slower than
+	 *  playback).
+	 */
+	supersededFrames: number,
+	/**  Presentation time (seconds) of the frame on screen: the frame last presented (and streamed, see `stream_seq`). */
+	frameTime?: number | null,
+	/**
+	 *  Number of the newest picture published to the page (stream presenter); the page marks the canvas with the
+	 *  number it painted (`data-seq`).
+	 */
+	streamSeq: number | null,
 	frameWidth: number,
 	frameHeight: number,
 	pixelFormat?: string | null,
@@ -3754,6 +3770,18 @@ export type ViewerStats_Serialize = {
 	backend: ViewerBackend | null,
 	gpuAdapter: string | null,
 	presentedFrames: number,
+	/**
+	 *  Frames the engine sent that a newer frame replaced before the viewer could present them (a viewer slower than
+	 *  playback).
+	 */
+	supersededFrames: number,
+	/**  Presentation time (seconds) of the frame on screen: the frame last presented (and streamed, see `stream_seq`). */
+	frameTime: number | null,
+	/**
+	 *  Number of the newest picture published to the page (stream presenter); the page marks the canvas with the
+	 *  number it painted (`data-seq`).
+	 */
+	streamSeq: number | null,
 	frameWidth: number,
 	frameHeight: number,
 	pixelFormat: string | null,
