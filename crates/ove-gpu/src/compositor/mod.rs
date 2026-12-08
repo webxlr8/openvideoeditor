@@ -237,7 +237,7 @@ impl GpuBackend {
     /// Waits until the GPU has finished all submitted work (timings).
     pub fn finish(&mut self) {
         self.submit();
-        let _ = self.ctx.device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = self.ctx.wait(None, "the compositor's work");
     }
 
     /// The command encoder of the current batch.
@@ -405,8 +405,8 @@ impl GpuBackend {
         slice.map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-        self.ctx.device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
-        rx.recv().ok()?.ok()?;
+        self.ctx.wait(None, "a scope").ok()?;
+        crate::renderer::wait_for_mapping(&rx, &self.ctx.lost_flag(), "a scope's readback").ok()?;
         let mapped = slice.get_mapped_range().ok()?;
         let out = mapped.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
         drop(mapped);
@@ -560,6 +560,7 @@ impl GpuBackend {
         self.counters.readback_bytes.fetch_add(size, Ordering::Relaxed);
         Some(Box::new(GpuRead {
             device: self.ctx.device.clone(),
+            lost: self.ctx.lost_flag(),
             buffer: Some(buffer),
             index,
             mapped: rx,
@@ -618,6 +619,7 @@ impl GpuBackend {
         self.counters.readback_bytes.fetch_add(u64::from(row) * u64::from(h), Ordering::Relaxed);
         Box::new(GpuRead {
             device: self.ctx.device.clone(),
+            lost: self.ctx.lost_flag(),
             buffer: Some(buffer),
             index,
             mapped: rx,
@@ -655,8 +657,8 @@ impl GpuBackend {
         slice.map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-        self.ctx.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| GpuError::Readback(e.to_string()))?;
-        rx.recv().map_err(|e| GpuError::Readback(e.to_string()))?.map_err(|e| GpuError::Readback(e.to_string()))?;
+        self.ctx.wait(None, "a frame's readback")?;
+        crate::renderer::wait_for_mapping(&rx, &self.ctx.lost_flag(), "a frame's readback")?;
         let mapped = slice.get_mapped_range().map_err(|e| GpuError::Readback(e.to_string()))?;
         let data = if padded == row {
             mapped[..(row * h) as usize].to_vec()
@@ -807,6 +809,8 @@ const READ_POOL: usize = 4;
 /// that waits for frame N does not wait for the work of frame N + 1 submitted since.
 struct GpuRead {
     device: wgpu::Device,
+    /// The device's lost flag: set when the read does not finish within [`crate::renderer::GPU_WAIT`].
+    lost: Arc<std::sync::atomic::AtomicBool>,
     buffer: Option<wgpu::Buffer>,
     index: wgpu::SubmissionIndex,
     mapped: std::sync::mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>,
@@ -829,8 +833,10 @@ impl PendingRead for GpuRead {
     fn with_pixels(mut self: Box<Self>, f: &mut dyn FnMut(&[u8], usize)) {
         let Some(buffer) = self.buffer.take() else { return };
         let waiting = std::time::Instant::now();
-        let poll = self.device.poll(wgpu::PollType::Wait { submission_index: Some(self.index.clone()), timeout: None });
-        let ok = poll.is_ok() && matches!(self.mapped.recv(), Ok(Ok(())));
+        let ok =
+            crate::renderer::wait_for_gpu(&self.device, &self.lost, Some(self.index.clone()), "a frame's readback")
+                .and_then(|()| crate::renderer::wait_for_mapping(&self.mapped, &self.lost, "a frame's readback"))
+                .is_ok();
         ove_render::stages::record(ove_render::stages::Stage::Readback, waiting.elapsed().as_secs_f64() * 1e3);
         let rows = if self.layout == ReadLayout::Nv12 { self.h as usize * 3 / 2 } else { self.h as usize };
         if !ok {

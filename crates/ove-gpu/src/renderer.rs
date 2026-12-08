@@ -240,6 +240,25 @@ impl GpuContext {
         self.lost.load(Ordering::SeqCst)
     }
 
+    /// Waits until the GPU has finished submission `index` (all submitted work when `None`), at most [`GPU_WAIT`].
+    /// When it does not finish in time the device counts as lost (see [`wait_for_gpu`]).
+    pub fn wait(&self, index: Option<wgpu::SubmissionIndex>, what: &str) -> Result<(), GpuError> {
+        let r = wait_for_gpu(&self.device, &self.lost, index, what);
+        if let Err(e) = &r
+            && self.is_lost()
+            && let Ok(mut reason) = self.lost_reason.lock()
+            && reason.is_empty()
+        {
+            *reason = e.to_string();
+        }
+        r
+    }
+
+    /// The device-lost flag, for work that outlives a borrow of this context (pending readbacks).
+    pub(crate) fn lost_flag(&self) -> Arc<AtomicBool> {
+        self.lost.clone()
+    }
+
     pub fn lost_reason(&self) -> String {
         self.lost_reason.lock().map(|r| r.clone()).unwrap_or_default()
     }
@@ -278,6 +297,54 @@ impl GpuContext {
     fn recreate_unshared(&self, surface: Option<&wgpu::Surface<'_>>) -> Result<GpuContext, GpuError> {
         GpuContext::with_instance(self.instance.clone(), surface, self.options.clone(), self.generation + 1)
     }
+}
+
+/// How long one wait for the GPU may take. wgpu's own waits have no limit, so a device that stops answering (a driver
+/// fault, the software adapter starved on a loaded machine) would hold an export or a preview forever. A 2160-line
+/// frame takes well under a second even on the software adapter of a 4-core CI runner; a minute means the device has
+/// stopped.
+pub const GPU_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Waits until the GPU has finished submission `index` (all submitted work when `None`), at most [`GPU_WAIT`]. When
+/// it does not finish, `lost` is set: renders on this device move to the CPU (design D9) and the next shared context
+/// replaces the device. The error names what was waited for.
+pub fn wait_for_gpu(
+    device: &wgpu::Device,
+    lost: &AtomicBool,
+    index: Option<wgpu::SubmissionIndex>,
+    what: &str,
+) -> Result<(), GpuError> {
+    match device.poll(wgpu::PollType::Wait { submission_index: index, timeout: Some(GPU_WAIT) }) {
+        Ok(_) => Ok(()),
+        Err(wgpu::PollError::Timeout) => Err(gave_up(lost, what)),
+        Err(e) => Err(GpuError::Readback(format!("{what}: {e}"))),
+    }
+}
+
+/// Waits for a buffer mapping's callback (called by a poll on any thread), at most [`GPU_WAIT`]; past that the device
+/// counts as lost, as in [`wait_for_gpu`].
+pub fn wait_for_mapping(
+    mapped: &std::sync::mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>,
+    lost: &AtomicBool,
+    what: &str,
+) -> Result<(), GpuError> {
+    use std::sync::mpsc::RecvTimeoutError;
+    match mapped.recv_timeout(GPU_WAIT) {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(e)) => Err(GpuError::Readback(format!("{what}: {e}"))),
+        Err(RecvTimeoutError::Timeout) => Err(gave_up(lost, what)),
+        Err(RecvTimeoutError::Disconnected) => Err(GpuError::Readback(format!("{what}: the mapping was dropped"))),
+    }
+}
+
+fn gave_up(lost: &AtomicBool, what: &str) -> GpuError {
+    lost.store(true, Ordering::SeqCst);
+    let message = format!(
+        "the GPU did not finish {what} within {} s; the device is treated as lost and rendering moves to the CPU",
+        GPU_WAIT.as_secs()
+    );
+    tracing::error!(%message, "GPU wait timed out");
+    GpuError::Readback(message)
 }
 
 /// Simulates a device loss on a context held elsewhere (tests and the diagnostics menu).
@@ -751,8 +818,8 @@ impl ViewerRenderer {
         slice.map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-        self.ctx.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| GpuError::Readback(e.to_string()))?;
-        rx.recv().map_err(|e| GpuError::Readback(e.to_string()))?.map_err(|e| GpuError::Readback(e.to_string()))?;
+        self.ctx.wait(None, "a frame's readback")?;
+        wait_for_mapping(&rx, &self.ctx.lost, "a frame's readback")?;
         let mapped = slice.get_mapped_range().map_err(|e| GpuError::Readback(e.to_string()))?;
         let mut out = Vec::with_capacity((row * height) as usize);
         for r in 0..height as usize {

@@ -123,3 +123,16 @@
       probe start was not faster, and the probe starts after the measured "ui ready" line (design.md Results).
 - [ ] 7.3b (macOS) Measure cold start before and after the probe; verify it is not slower and record both in Results.
       Open: needs the macOS machine.
+
+## 8. Bounded encoder calls (batch B9g)
+
+- [x] 8.1 Run the export's file writer on a thread of its own and bound every call (stall limit 120 s); a stuck call
+      fails the export with a message naming the encoder and the step, and leaves no output file; verify with unit
+      tests of the writer thread and an export whose limit is too short to open the encoders.
+      Done: 3 writer-thread unit tests and `export_stall` pass (design.md Results, group 8).
+- [x] 8.2 Bound the GPU waits (60 s); a wait past the limit marks the device lost; verify the GPU tests and CPU/GPU
+      parity on the software adapter still pass.
+      Done: ove-gpu tests and parity on WARP pass (design.md Results, group 8).
+- [x] 8.3 Make a stuck Windows CI test fail within minutes with its name: a per-binary watchdog with thread stacks and
+      a dump, crash dumps for any crashed program, and a job time limit; verify on CI.
+      Done: three CI runs (design.md Results, group 8).

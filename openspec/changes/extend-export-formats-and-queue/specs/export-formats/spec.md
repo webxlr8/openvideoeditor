@@ -58,6 +58,22 @@ the app, the CLI or MCP.
 - **WHEN** the app starts
 - **THEN** the probe starts after the window shows, and the time to an interactive window does not grow
 
+### Requirement: Bounded encoder calls
+An export SHALL NOT wait without a limit for an encoder or for the GPU. Each call into the file writer (opening the
+encoders, one frame, a block of sound, the flush and trailer) SHALL answer within the encoder stall limit (120 seconds
+by default), and each GPU wait within 60 seconds. Past the limit the export SHALL fail with a message that names the
+encoder and the step, and SHALL leave no output file.
+
+#### Scenario: An encoder stops answering
+- **WHEN** an encoder does not finish opening or encoding a frame within the stall limit
+- **THEN** the export fails with a message such as "the encoder (h264_mf) stopped responding: frame 12 of 300 did not
+  finish within 120 s", the destination file is not created, and the partial file is removed once the encoder
+  returns
+
+#### Scenario: The GPU stops answering
+- **WHEN** a frame's readback does not finish within 60 seconds
+- **THEN** the device counts as lost and the rest of the frames are composited on the CPU
+
 ### Requirement: Alpha channel export
 ProRes 4444 and VP9 exports SHALL carry the composite's alpha channel when alpha is requested; areas with no content
 SHALL be transparent. Other codecs SHALL refuse an alpha request.

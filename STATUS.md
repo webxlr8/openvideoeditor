@@ -63,7 +63,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **528 done**, **162 open**.
+Tasks across all changes: **531 done**, **162 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -97,7 +97,7 @@ Tasks across all changes: **528 done**, **162 open**.
 | 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 17 | 6 |
 | 🟡 | Workspace modes and background access | `add-workspace-modes-and-background-access` | 23 | 9 |
 | 🟡 | Extend AI generation actions | `extend-ai-generation-actions` | 18 | 3 |
-| 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 24 | 8 |
+| 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 27 | 8 |
 | 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 15 | 5 |
 | 🟡 | Harden for alpha | `harden-for-alpha` | 30 | 2 |
 | 🟡 | Improve interchange and packaging | `improve-interchange-and-packaging` | 12 | 5 |

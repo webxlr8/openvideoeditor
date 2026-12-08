@@ -12,6 +12,7 @@
 //! export of the same name. Export is refused while placeholders are pending or media files are offline, and for
 //! settings this computer cannot write, before anything renders.
 
+pub mod encoder_thread;
 pub mod encoders;
 pub mod pcm;
 pub mod settings;
@@ -37,6 +38,7 @@ pub use settings::{
 use crate::audio::{CHANNELS, Mixer, RATE, frames_for};
 use crate::eval::{canvas_size, reference_size};
 use crate::render::Renderer;
+use encoder_thread::EncoderThread;
 use encoders::{AudioWriter, FileWriter};
 use settings::{AudioPlan, Profile, VideoPlan};
 
@@ -625,22 +627,26 @@ fn run(
         let _ = std::fs::create_dir_all(parent);
     }
     let mut partial = PartialFile { path: partial_path(out), keep: false };
-    let mut sink = Sink::open(&partial.path, p)?;
-    let encoder = sink.encoder_name();
+    // The muxer and its encoders run on a thread of their own, and every call into them is bounded (a stuck encoder
+    // fails the export with a message instead of holding it forever).
+    let writer = Writer::open(&partial.path, p)?;
+    let encoder = writer.call("reading the encoder's name", |s| s.encoder_name())?;
     let total = p.total_frames();
     let total_samples = frames_for(p.end - p.start) as i64;
     let result = (|| -> Result<(), ExportError> {
-        let a_n = sink.audio_frame_samples() as i64;
+        let a_n = writer.call("reading the sound frame size", |s| s.audio_frame_samples())? as i64;
         let mut audio_pts: i64 = 0;
         // Writes sound up to sample `until` (whole encoder frames, and the short last one at the very end).
-        let mut audio_until = |sink: &mut Sink, until: i64, last: bool| -> Result<(), ExportError> {
+        let mut audio_until = |writer: &Writer, until: i64, last: bool| -> Result<(), ExportError> {
             if a_n == 0 {
                 return Ok(());
             }
             while audio_pts < until && (last || audio_pts + a_n <= until) {
                 let n = a_n.min(until - audio_pts) as usize;
                 let samples = sound(p.start + audio_pts * 1_000_000 / RATE as i64, n);
-                sink.audio(&samples, n, audio_pts)?;
+                let pts = audio_pts;
+                let what = format!("the sound at {:.2} s", pts as f64 / RATE as f64);
+                writer.call(what, move |s| s.audio(&samples, n, pts))??;
                 audio_pts += n as i64;
             }
             Ok(())
@@ -648,8 +654,8 @@ fn run(
         match frame.as_mut() {
             Some(frame) => {
                 // Pictures are converted to the encoder's format on a thread of their own, one frame ahead of the
-                // encoder on this one (at 2160 lines the two took 8 and 15 ms a frame).
-                let converter = sink.converter();
+                // encoder (at 2160 lines the two took 8 and 15 ms a frame).
+                let converter = writer.call("making the picture converter", |s| s.converter())?;
                 std::thread::scope(|scope| -> Result<(), ExportError> {
                     let (pic_tx, pic_rx) = std::sync::mpsc::sync_channel::<Picture>(1);
                     let (out_tx, out_rx) = std::sync::mpsc::sync_channel::<Result<Frame, ExportError>>(1);
@@ -680,11 +686,17 @@ fn run(
                         }
                         if let Ok(f) = out_rx.recv() {
                             let f = f?;
-                            sink.encode_video(&f, i as i64)?;
+                            let pts = i as i64;
+                            let what = format!("frame {} of {total}", i + 1);
+                            let (f, r) = writer.call(what, move |s| {
+                                let r = s.encode_video(&f, pts);
+                                (f, r)
+                            })?;
+                            r?;
                             let _ = spare_tx.send(f);
                         }
                         let video_end = ((i + 1) as i128 * RATE as i128 / p.fps as i128) as i64;
-                        audio_until(&mut sink, video_end.min(total_samples), false)?;
+                        audio_until(&writer, video_end.min(total_samples), false)?;
                         progress(Progress {
                             frame: i + 1,
                             total_frames: total,
@@ -694,7 +706,7 @@ fn run(
                     }
                     Ok(())
                 })?;
-                audio_until(&mut sink, total_samples, true)?;
+                audio_until(&writer, total_samples, true)?;
             }
             None => {
                 // Audio only: progress per tenth of a second of sound.
@@ -705,7 +717,7 @@ fn run(
                         return Err(ExportError::Cancelled);
                     }
                     done = (done + step).min(total_samples);
-                    audio_until(&mut sink, done, done == total_samples)?;
+                    audio_until(&writer, done, done == total_samples)?;
                     progress(Progress {
                         frame: done as u64,
                         total_frames: total_samples as u64,
@@ -715,11 +727,15 @@ fn run(
                 }
             }
         }
-        sink.finish()
+        writer.call("flushing the encoders and writing the end of the file", |s| s.finish())?
     })();
-    let (video_encoder, audio_encoder, fallbacks) = sink.names();
+    if writer.stalled() {
+        // The stuck call holds the file; the writer's thread removes it if the call ever returns.
+        return result.and(Err(ExportError::Ffmpeg("the file writer stopped responding".into())));
+    }
+    let (video_encoder, audio_encoder, fallbacks) = writer.call("reading the encoder names", |s| s.names())?;
     // Closes the file before it is flushed, renamed or removed.
-    drop(sink);
+    writer.close()?;
     result?;
     finish_file(&partial.path, out)
         .map_err(|e| ExportError::Ffmpeg(format!("could not save the finished file as {}: {e}", out.display())))?;
@@ -749,6 +765,73 @@ fn run(
         backend: None,
         unprocessed: Vec::new(),
     })
+}
+
+/// The export's [`Sink`] on a thread of its own ([`encoder_thread`]): it is opened, used and closed there, and every
+/// call waits at most [`encoder_thread::stall_limit`].
+struct Writer {
+    thread: EncoderThread<Sink>,
+    /// The encoders being opened or in use, for messages.
+    encoders: String,
+}
+
+impl Writer {
+    /// Opens the muxer and its encoders at `path` (an encoder that fails to open is skipped, as before).
+    fn open(path: &Path, p: &Prepared) -> Result<Writer, ExportError> {
+        let thread = EncoderThread::start(encoder_thread::stall_limit(), Some(path.to_path_buf()))
+            .map_err(|e| ExportError::Ffmpeg(format!("could not start the file writer: {e}")))?;
+        let encoders = match p.plan.video.is_some() {
+            true => p.choice.video.join(", "),
+            false => String::new(),
+        };
+        let w = Writer { thread, encoders };
+        let (path, p) = (path.to_path_buf(), p.clone());
+        w.thread
+            .call("opening the encoders", move |s| Sink::open(&path, &p).map(|sink| *s = Some(sink)))
+            .map_err(|e| w.failed(e))??;
+        Ok(w)
+    }
+
+    /// Runs `f` on the writer's thread; an error when it does not answer within the limit.
+    fn call<R: Send + 'static>(
+        &self,
+        what: impl Into<String>,
+        f: impl FnOnce(&mut Sink) -> R + Send + 'static,
+    ) -> Result<R, ExportError> {
+        let what = what.into();
+        match self.thread.call(what.clone(), move |s| s.as_mut().map(f)) {
+            Ok(Some(r)) => Ok(r),
+            Ok(None) => Err(ExportError::Ffmpeg(format!("the file was already closed while {what}"))),
+            Err(e) => Err(self.failed(e)),
+        }
+    }
+
+    /// Closes the file (on the writer's thread).
+    fn close(&self) -> Result<(), ExportError> {
+        self.thread.call("closing the file", |s| drop(s.take())).map_err(|e| self.failed(e))
+    }
+
+    fn stalled(&self) -> bool {
+        self.thread.stalled()
+    }
+
+    fn failed(&self, e: encoder_thread::CallError) -> ExportError {
+        let encoder = match self.encoders.as_str() {
+            "" => "file writer".to_string(),
+            names => format!("encoder ({names})"),
+        };
+        let message = match e {
+            encoder_thread::CallError::Stalled { what, limit } => format!(
+                "the {encoder} stopped responding: {what} did not finish within {}, so the export was stopped",
+                encoder_thread::describe(limit)
+            ),
+            encoder_thread::CallError::Stopped { what } => {
+                format!("the {encoder} stopped with an internal error while {what}")
+            }
+        };
+        tracing::error!(%message, "export writer failed");
+        ExportError::Ffmpeg(message)
+    }
 }
 
 /// Where the export goes: an FFmpeg muxer, or a WAV file written here.

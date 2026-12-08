@@ -107,6 +107,26 @@ information (ProRes 4444 all-plane 0.9898). Alternatives: one 0.99 bar for all (
 all-plane SSIM (penalises 4:2:2 chroma against a 4:2:0 reference). The macOS `prores_videotoolbox` re-measure is in
 docs/owner-checklist.md.
 
+### D2b. Bounded encoder calls (batch B9g, 2026-12-08)
+The Windows CI job hung for more than 2 hours in video-encode tests in one run (47874349349, both attempts): five
+ove-desktop tests that each make an H.264 file stopped at once, and in the rerun `codec_matrix` stopped. The e2e app
+twice died in the flow that makes 200 proxies. No stack was recorded, and the fault did not come back in later runs,
+so its place is not known; every encoder on the runner is native code (Media Foundation after NVENC, Quick Sync and
+AMF fail to open).
+- The export's file writer (`Sink`: the muxer and encoders) runs on a thread of its own (`export/encoder_thread.rs`).
+  The export sends each step to it (open, one frame, a block of sound, flush, close) and waits at most the stall limit
+  (120 s; `OVE_ENCODER_STALL_SECS` overrides it). The writer is made, used and freed on that thread, as Media
+  Foundation's COM set-up needs.
+- Past the limit the export fails ("the encoder (…) stopped responding: frame 12 of 300 did not finish within 120 s")
+  and the writer's thread is left to finish on its own, as the probe leaves a timed-out test encode (D2a); when it
+  does, it closes the file and removes the partial file. A native call cannot be interrupted, so the thread and its
+  memory stay until then.
+- GPU waits (`device.poll`, buffer mappings) wait at most 60 s; past that the device counts as lost, and an export
+  composites its remaining frames on the CPU (design D9 of add-gpu-compositor-and-scopes).
+- CI: `tools/ci/hang-watchdog.ps1` stops a Windows test binary that runs more than 12 minutes, prints its thread stacks
+  (libtest names each test thread after its test) and saves a dump; `tools/ci/crash-dumps.ps1` keeps a dump of any
+  program that crashes; the workspace job has a 180-minute limit.
+
 ### D7. Restart recovery
 On start, the app and the CLI scan job files. A job in `running` whose `worker_pid` is not alive and whose file has
 not changed for 30 seconds goes back to `queued` with `attempt += 1` and its partial output deleted. After 3 attempts
@@ -425,3 +445,49 @@ encoders (w5-encoders `tools/ffmpeg/out/windows-x64`), debug test builds.
   added a control build of the after code without the probe start; it was not faster than the after build, and before
   and after were equal there. The differences are within the run-to-run spread (set medians moved by 40 ms). In the
   after build the probe finished 1.45–1.60 s after "ui ready" (17 cases).
+
+### Group 8 (bounded encoder calls, batch B9g, 2026-12-08)
+
+The hang (D2b). CI run 47874349349 (commit ae91184), job "workspace + desktop (windows)", windows-2025 without a GPU:
+- Attempt 1: in the ove-desktop unit tests, `exporting::tests::export_runs_as_a_p0_task_with_progress_and_result`
+  failed after its 60 s wait, and `projects::tests::large_import_lists_every_file_at_once_and_thumbnails_follow`,
+  `projects::tests::upgrade_keeps_derived_data_and_relink_reuses_it`, `proxies::tests::a_cancelled_proxy_task_leaves_no_file`
+  and `proxies::tests::a_file_that_plays_well_gets_no_proxy_and_the_check_is_kept` never finished (cancelled after
+  6 h). Each of the five starts with an H.264 export; four of them have bounded waits of 10–60 s after it, so they
+  stopped inside the export.
+- Attempt 2: ove-render `export_formats` `codec_matrix_probes_as_expected_and_matches_the_h264_export` never finished
+  (60 s in passing runs).
+- On the runner every H.264 export goes through `h264_mf` after `h264_nvenc` ("Operation not permitted": no
+  nvcuda.dll), `h264_qsv` and `h264_amf` ("Unknown error occurred") fail to open (app log, run 48075746751).
+- e2e flow 70 (200 files: proxies two at a time through `h264_mf`) lost the app mid-log in runs 47823121095 and
+  48075746751 ("invalid session id", no panic in the log).
+
+Reproduction on the Windows reference PC (export FFmpeg build, `CUDA_VISIBLE_DEVICES=-1`, `OVE_GPU_SOFTWARE=1`, so the
+encoder chain is the runner's: NVENC, Quick Sync and AMF fail to open, `h264_mf` writes):
+
+| Loop | Runs | Hangs |
+|---|---|---|
+| `export_formats`, first loop (a release build compiling at the same time) | 1 | 1 (`codec_matrix`, > 600 s; the dump caught the shell, not the test) |
+| `export_formats`, alone, 4 CPUs, 30 CPU-bound processes, or 4 copies at once | 166 passed (1 more stopped by the watchdog test) | 0 |
+| `export_formats`, a fresh copy of the binary each run | 30 | 0 |
+| ove-desktop unit tests (30 CPU-bound processes for part of the loop) | 40 | 0 (10 timing failures under that load) |
+| Stress: 8 threads × 100 `h264_mf` exports at once | 5 | 0 |
+| Stress: 8 threads × 60 exports with the export's own encoder list | 20 | 0 |
+
+The same stress on the runner (run 48100452197): the encoder list (falls back to `h264_mf`), `h264_mf`, `h264_qsv`,
+`h264_nvenc` and `h264_amf` forced, 8 threads × 40 each: 320 written (11.6 s, 4.0 s) and 320 refused at open (13.9 s,
+0.1 s, 0.1 s), no hang, no crash dump; six further runs of `export_formats` and of the ove-desktop unit tests all
+passed. The fault was not caught with a stack, so its place is still unknown.
+
+- 8.1: `cargo test -p ove-render --lib encoder_thread`: 3 passed (calls run in order on one thread; a call stuck past
+  a 200 ms limit fails in 200 ms, later calls fail at once, the partial file goes when the stuck call returns; a panic
+  in the writer is an error). `cargo test -p ove-render --test export_stall` (limit 1 ns, standing in for a stuck
+  encoder), 5 runs: passed in 1.3 s each; the export fails after 0.7 ms with "the encoder (h264_nvenc, h264_qsv,
+  h264_amf, h264_mf, mpeg4) stopped responding: opening the encoders did not finish within 0 ms, so the export was
+  stopped", no output file, and the folder is empty once the writer's thread ends. `export_formats` took 42.0 s (40 s
+  before).
+- 8.2: `cargo test -p ove-gpu`: all pass; `OVE_GPU_SOFTWARE=1 OVE_REQUIRE_GPU=1 cargo test -p ove-gpu --test parity
+  --test render_parity`: 3 + 1 passed on WARP.
+- 8.3: the watchdog stopped a running test binary on this PC after its 0.3-minute limit, printed its thread stacks
+  with cdb and wrote a 180 MB dump with the binary and its .pdb. On CI it is armed in the test steps; the runner has
+  cdb (`C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe`).
