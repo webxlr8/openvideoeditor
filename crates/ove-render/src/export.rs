@@ -821,9 +821,10 @@ impl Writer {
             names => format!("encoder ({names})"),
         };
         let message = match e {
-            encoder_thread::CallError::Stalled { what, limit } => format!(
-                "the {encoder} stopped responding: {what} did not finish within {}, so the export was stopped",
-                encoder_thread::describe(limit)
+            encoder_thread::CallError::Stalled { what, step, limit } => format!(
+                "the {encoder} stopped responding: {what} did not finish within {}{}, so the export was stopped",
+                encoder_thread::describe(limit),
+                if step.is_empty() { String::new() } else { format!(" (stuck in {step})") }
             ),
             encoder_thread::CallError::Stopped { what } => {
                 format!("the {encoder} stopped with an internal error while {what}")
@@ -1400,13 +1401,16 @@ impl Muxer {
                 m.open_video(v, p, global)?;
             }
             if let (Some(a), Some(w)) = (&p.plan.audio, p.choice.audio) {
+                encoder_thread::note(|| "opening the sound encoder".into());
                 m.open_audio(a, w, global)?;
             }
+            encoder_thread::note(|| "opening the output file".into());
             #[allow(clippy::unnecessary_cast)]
             let r = ffi::avio_open(&mut (*m.oc).pb, cpath.as_ptr(), ffi::AVIO_FLAG_WRITE as i32);
             if r < 0 {
                 return Err(err("open output file", r));
             }
+            encoder_thread::note(|| "writing the file header".into());
             let r = ffi::avformat_write_header(m.oc, ptr::null_mut());
             if r < 0 {
                 return Err(err("write header", r));
@@ -1513,6 +1517,7 @@ impl Muxer {
                     }
                     Ok(c)
                 };
+                encoder_thread::note(|| format!("opening {name}"));
                 let mut c = match configure() {
                     Ok(c) => c,
                     Err(reason) => {
@@ -1524,13 +1529,16 @@ impl Muxer {
                 // A hardware encoder can open and still refuse every picture (no device behind the API, a driver
                 // without this format): encode a test picture first, on a context of its own.
                 if is_hardware_encoder(name) {
+                    encoder_thread::note(|| format!("a test picture through {name}"));
                     let trial = trial_encode(c);
+                    encoder_thread::note(|| format!("closing {name} after its test picture"));
                     ffi::avcodec_free_context(&mut c);
                     if let Err(reason) = trial {
                         tracing::info!(encoder = %name, %reason, "encoder failed a test picture, trying the next");
                         self.fallbacks.push(format!("{name}: could not encode a test picture ({reason})"));
                         continue;
                     }
+                    encoder_thread::note(|| format!("opening {name} again after its test picture"));
                     c = match configure() {
                         Ok(c) => c,
                         Err(reason) => {

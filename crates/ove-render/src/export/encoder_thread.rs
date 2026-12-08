@@ -11,7 +11,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 /// How long one call into the writer (open the encoders, encode one frame, flush) may take before the export counts
@@ -37,11 +37,28 @@ pub fn describe(limit: Duration) -> String {
     }
 }
 
+thread_local! {
+    /// The step the writer's thread is in (see [`note`]); set only on writer threads.
+    static STEP: std::cell::RefCell<Option<Arc<Mutex<String>>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Notes the step the writer is in now (opening one encoder, its test picture, the file header), so that a call that
+/// stalls names it. Does nothing off a writer's thread.
+pub fn note(step: impl FnOnce() -> String) {
+    STEP.with(|s| {
+        if let Some(shared) = s.borrow().as_ref()
+            && let Ok(mut current) = shared.lock()
+        {
+            *current = step();
+        }
+    });
+}
+
 /// A call into the writer did not answer within the limit, or the writer's thread stopped.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CallError {
-    /// No answer within the limit: what was asked, and the limit.
-    Stalled { what: String, limit: Duration },
+    /// No answer within the limit: what was asked, the last step noted during it (empty when none), and the limit.
+    Stalled { what: String, step: String, limit: Duration },
     /// The writer's thread ended (a panic in the writer), or an earlier call stalled.
     Stopped { what: String },
 }
@@ -53,6 +70,8 @@ pub struct EncoderThread<S: 'static> {
     jobs: Option<Sender<Job<S>>>,
     limit: Duration,
     abandoned: Arc<AtomicBool>,
+    /// The step noted by the call in progress ([`note`]).
+    step: Arc<Mutex<String>>,
 }
 
 impl<S: 'static> EncoderThread<S> {
@@ -61,9 +80,15 @@ impl<S: 'static> EncoderThread<S> {
         let (tx, rx) = mpsc::channel::<Job<S>>();
         let abandoned = Arc::new(AtomicBool::new(false));
         let gave_up = abandoned.clone();
+        let step = Arc::new(Mutex::new(String::new()));
+        let noted = step.clone();
         std::thread::Builder::new().name("export-writer".into()).spawn(move || {
+            STEP.with(|s| *s.borrow_mut() = Some(noted.clone()));
             let mut state: Option<S> = None;
             for job in rx {
+                if let Ok(mut s) = noted.lock() {
+                    s.clear();
+                }
                 job(&mut state);
             }
             // Closes the file (and frees the encoders) here, on the thread that opened them.
@@ -74,7 +99,7 @@ impl<S: 'static> EncoderThread<S> {
                 let _ = std::fs::remove_file(p);
             }
         })?;
-        Ok(EncoderThread { jobs: Some(tx), limit, abandoned })
+        Ok(EncoderThread { jobs: Some(tx), limit, abandoned, step })
     }
 
     /// Runs `f` on the writer's thread and returns its result, or an error when it does not answer within the limit.
@@ -100,7 +125,8 @@ impl<S: 'static> EncoderThread<S> {
             Ok(r) => Ok(r),
             Err(RecvTimeoutError::Timeout) => {
                 self.abandoned.store(true, Ordering::SeqCst);
-                Err(CallError::Stalled { what, limit: self.limit })
+                let step = self.step.lock().map(|s| s.clone()).unwrap_or_default();
+                Err(CallError::Stalled { what, step, limit: self.limit })
             }
             Err(RecvTimeoutError::Disconnected) => Err(CallError::Stopped { what }),
         }
@@ -149,10 +175,18 @@ mod tests {
         let (release_tx, release_rx) = mpsc::channel::<()>();
         let asked = Instant::now();
         let r = t.call("frame 12 of 300", move |_| {
+            note(|| "a test picture through h264_mf".into());
             let _ = release_rx.recv();
         });
         let waited = asked.elapsed();
-        assert_eq!(r, Err(CallError::Stalled { what: "frame 12 of 300".into(), limit: Duration::from_millis(200) }));
+        assert_eq!(
+            r,
+            Err(CallError::Stalled {
+                what: "frame 12 of 300".into(),
+                step: "a test picture through h264_mf".into(),
+                limit: Duration::from_millis(200)
+            })
+        );
         assert!(waited >= Duration::from_millis(200) && waited < Duration::from_secs(5), "{waited:?}");
         assert!(t.stalled());
         assert_eq!(t.call("flush", |_| ()), Err(CallError::Stopped { what: "flush".into() }));
