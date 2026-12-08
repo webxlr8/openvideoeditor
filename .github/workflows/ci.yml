@@ -189,25 +189,6 @@ jobs:
             --skip scrub_latency_and_edits \
             --skip two_hour_reference_against_ten_targets_timing \
             --skip query_latency_at_10k_and_100k_rows
-      # TEMPORARY (B9g): the two binaries that hung, six more times each, to catch a hang with its stacks.
-      - name: hang hunt (temporary)
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
-        continue-on-error: true
-        run: |
-          source tools/ffmpeg/env.sh
-          # Concurrent H.264 exports, 8 threads: the export's own encoder list, then each encoder on its own.
-          for enc in auto h264_mf h264_qsv h264_nvenc h264_amf; do
-            echo "::group::stress $enc"
-            STRESS_ENCODER=$enc STRESS_THREADS=8 STRESS_ITERS=40 tools/ci/with-hang-watchdog.sh 5 \
-              cargo test -p ove-render --all-features --test zz_mf_stress -- --ignored --nocapture || echo "::error::stress $enc failed (exit $?)"
-            echo "::endgroup::"
-          done
-          for i in 1 2 3 4 5 6; do
-            echo "::group::round $i"
-            tools/ci/with-hang-watchdog.sh 8 cargo test -p ove-render --all-features --test export_formats || true
-            tools/ci/with-hang-watchdog.sh 8 cargo test -p ove-desktop --all-features --lib -- --skip scrub_latency_and_edits || true
-            echo "::endgroup::"
-          done
       # Serial lane: the timing-sensitive tests (docs/flaky-tests.md), one at a time, after the parallel run, so other
       # tests do not load the machine while they measure. They still gate the build. Keep this list and the skips
       # above in step with that note.

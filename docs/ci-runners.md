@@ -18,6 +18,20 @@ approval for workflow runs from outside contributors (Settings → Actions → G
 Linux runners remain build hosts only: they cross-build the Windows installer, run the Windows cross clippy, the licence
 check, nightly fuzzing and the release's publish step.
 
+## Stuck and crashed tests (Windows)
+
+- `tools/ci/with-hang-watchdog.sh <minutes> <command>` runs the test steps of the workspace job with
+  `tools/ci/hang-watchdog.ps1` watching them. A test binary that runs longer than the limit (12 minutes; the slowest
+  takes about 3 on `windows-2025`) is stopped: the log gets an `::error::` line with its name and the stack of every
+  thread (libtest names each test thread after its test), and the `hang-dumps-windows` artifact gets a dump, the
+  binary and its `.pdb`.
+- `tools/ci/crash-dumps.ps1 -Enable` makes Windows keep a dump of any program that crashes (a test binary, or the app
+  in the e2e job); `-Collect` at the end of the job names each one, prints its stack and adds the program and its
+  `.pdb` to the artifact (`hang-dumps-windows`, or `crash-dumps-e2e-windows-2025`).
+- The workspace job stops after 180 minutes.
+
+Open a dump with WinDbg (`File → Open dump file`), with the artifact's folder on the symbol path.
+
 ## Self-hosted runners (optional, private use only)
 
 - **Mac** (needed for the `.dmg`): on any Apple-silicon Mac with macOS 14+, run
