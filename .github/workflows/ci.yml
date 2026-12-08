@@ -56,6 +56,9 @@ jobs:
 
   media:
     name: workspace + desktop (${{ matrix.os }})
+    # A passing run takes about 85 minutes on either OS; the per-binary hang watchdog (Windows) fails a stuck test far
+    # sooner, and this limit stops anything else that hangs before the 6-hour default.
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -167,11 +170,14 @@ jobs:
           cargo clippy --workspace --all-targets --all-features -- -D warnings
       # Every test runs even when one fails, so one run shows everything that is wrong on a platform.
       # The timing-sensitive tests listed in docs/flaky-tests.md are skipped here and run in the serial step below.
+      # On Windows a test binary that runs more than 12 minutes (the slowest takes about 3) is stopped by
+      # tools/ci/hang-watchdog.ps1, which prints its thread stacks (test threads carry the test names) and saves a dump
+      # for the hang-dumps artifact, so a stuck test fails the step instead of holding the job for hours.
       - name: test (whole workspace, every crate)
         if: ${{ !cancelled() }}
         run: |
           source tools/ffmpeg/env.sh
-          cargo test --workspace --all-features --no-fail-fast -- \
+          tools/ci/with-hang-watchdog.sh 12 cargo test --workspace --all-features --no-fail-fast -- \
             --skip two_sessions_are_told_apart_and_each_undoes_only_its_own_change \
             --skip stop_cancels_mid_stream_and_keeps_history_valid \
             --skip wait_times_out_with_the_remaining_count \
@@ -189,7 +195,7 @@ jobs:
           # matches exactly one test (a renamed test must not drop out of CI without notice).
           status=0
           serial() { # package, target (--test <file> or --lib), full test name
-            out="$(cargo test -p "$1" --all-features $2 -- --test-threads=1 --exact "$3" 2>&1)" || status=1
+            out="$(tools/ci/with-hang-watchdog.sh 12 cargo test -p "$1" --all-features $2 -- --test-threads=1 --exact "$3" 2>&1)" || status=1
             echo "$out"
             grep -q "test result: ok. 1 passed" <<< "$out" || { echo "::error::$1 $2 $3 did not pass exactly once"; status=1; }
           }
@@ -207,7 +213,18 @@ jobs:
         run: |
           source tools/ffmpeg/env.sh
           if [ "$RUNNER_OS" != "macOS" ]; then export OVE_GPU_SOFTWARE=1; fi
-          OVE_REQUIRE_GPU=1 OVE_PARITY_HEIGHT=540 cargo test -p ove-gpu --test parity --test render_parity -- --nocapture
+          OVE_REQUIRE_GPU=1 OVE_PARITY_HEIGHT=540 tools/ci/with-hang-watchdog.sh 12 cargo test -p ove-gpu --test parity --test render_parity -- --nocapture
+      # Dumps of test binaries the hang watchdog stopped, with the binary and its symbols (open with WinDbg).
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        with:
+          name: hang-dumps-${{ matrix.os }}
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            hang-dumps/*.dmp
+            hang-dumps/*.pdb
+            hang-dumps/*.exe
       - name: bindings drift
         if: ${{ !cancelled() }}
         run: |
