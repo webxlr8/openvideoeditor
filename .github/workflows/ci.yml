@@ -114,6 +114,11 @@ jobs:
           "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$link" >> $env:GITHUB_ENV
           # bindgen (FFmpeg, whisper.cpp): the runner's LLVM, not whichever libclang.dll PATH finds first.
           "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
+      # A test binary that crashes in native code leaves a dump for the crash-dumps artifact.
+      - name: crash dumps on (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: tools/ci/crash-dumps.ps1 -Enable -Out crash-dumps
       - uses: actions/cache/restore@v4
         id: ffmpeg-cache
         with:
@@ -184,6 +189,25 @@ jobs:
             --skip scrub_latency_and_edits \
             --skip two_hour_reference_against_ten_targets_timing \
             --skip query_latency_at_10k_and_100k_rows
+      # TEMPORARY (B9g): the two binaries that hung, six more times each, to catch a hang with its stacks.
+      - name: hang hunt (temporary)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        continue-on-error: true
+        run: |
+          source tools/ffmpeg/env.sh
+          # Concurrent H.264 exports, 8 threads: the export's own encoder list, then each encoder on its own.
+          for enc in auto h264_mf h264_qsv h264_nvenc h264_amf; do
+            echo "::group::stress $enc"
+            STRESS_ENCODER=$enc STRESS_THREADS=8 STRESS_ITERS=40 tools/ci/with-hang-watchdog.sh 5 \
+              cargo test -p ove-render --all-features --test zz_mf_stress -- --ignored --nocapture || echo "::error::stress $enc failed (exit $?)"
+            echo "::endgroup::"
+          done
+          for i in 1 2 3 4 5 6; do
+            echo "::group::round $i"
+            tools/ci/with-hang-watchdog.sh 8 cargo test -p ove-render --all-features --test export_formats || true
+            tools/ci/with-hang-watchdog.sh 8 cargo test -p ove-desktop --all-features --lib -- --skip scrub_latency_and_edits || true
+            echo "::endgroup::"
+          done
       # Serial lane: the timing-sensitive tests (docs/flaky-tests.md), one at a time, after the parallel run, so other
       # tests do not load the machine while they measure. They still gate the build. Keep this list and the skips
       # above in step with that note.
@@ -206,18 +230,6 @@ jobs:
           serial ove-analyze "--test sync" two_hour_reference_against_ten_targets_timing
           serial ove-vision "--test latency" query_latency_at_10k_and_100k_rows
           exit "$status"
-      # TEMPORARY (B9g): the two binaries that hung, six more times each, to catch a hang with its stacks.
-      - name: hang hunt (temporary)
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
-        continue-on-error: true
-        run: |
-          source tools/ffmpeg/env.sh
-          for i in 1 2 3 4 5 6; do
-            echo "::group::round $i"
-            tools/ci/with-hang-watchdog.sh 8 cargo test -p ove-render --all-features --test export_formats || true
-            tools/ci/with-hang-watchdog.sh 8 cargo test -p ove-desktop --all-features --lib -- --skip scrub_latency_and_edits || true
-            echo "::endgroup::"
-          done
       # add-gpu-compositor-and-scopes 2.3: CPU/GPU parity on the software adapter (WARP on Windows; macOS runners
       # have a Metal device). Fails, naming the case, when a shader leaves the tolerance.
       - name: GPU parity (software adapter)
@@ -226,7 +238,11 @@ jobs:
           source tools/ffmpeg/env.sh
           if [ "$RUNNER_OS" != "macOS" ]; then export OVE_GPU_SOFTWARE=1; fi
           OVE_REQUIRE_GPU=1 OVE_PARITY_HEIGHT=540 tools/ci/with-hang-watchdog.sh 12 cargo test -p ove-gpu --test parity --test render_parity -- --nocapture
-      # Dumps of test binaries the hang watchdog stopped, with the binary and its symbols (open with WinDbg).
+      # Dumps of test binaries the hang watchdog stopped or that crashed, with the binary and its symbols (WinDbg).
+      - name: crash dumps (Windows)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: pwsh
+        run: tools/ci/crash-dumps.ps1 -Collect -Out crash-dumps
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         with:
@@ -237,6 +253,9 @@ jobs:
             hang-dumps/*.dmp
             hang-dumps/*.pdb
             hang-dumps/*.exe
+            crash-dumps/*.dmp
+            crash-dumps/*.pdb
+            crash-dumps/*.exe
       - name: bindings drift
         if: ${{ !cancelled() }}
         run: |
@@ -297,6 +316,11 @@ jobs:
         run: |
           choco install -y ffmpeg-full nasm llvm
           vcpkg install dav1d libvpx opus --triplet x64-windows
+      # A program that crashes (the app dying in a flow without a log) leaves a dump for the crash-dumps artifact.
+      - name: crash dumps on (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: tools/ci/crash-dumps.ps1 -Enable -Out crash-dumps
       - name: display resolution (Windows; the runner's default 1024×768 is smaller than the app's window)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -412,12 +436,26 @@ jobs:
           }
           $log = Join-Path $env:RUNNER_TEMP 'msedgedriver.log'
           if (Test-Path $log) { Copy-Item $log apps/desktop/e2e-app/artefacts/ ; Get-Content $log -Tail 80 }
+      - name: crash dumps (Windows)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: pwsh
+        run: tools/ci/crash-dumps.ps1 -Collect -Out crash-dumps
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: app-e2e-${{ matrix.os }}
           path: apps/desktop/e2e-app/artefacts
           if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        with:
+          name: crash-dumps-e2e-${{ matrix.os }}
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            crash-dumps/*.dmp
+            crash-dumps/*.pdb
+            crash-dumps/*.exe
 
   windows-cross:
     # The Windows code (cfg(windows), the Windows viewer, keyring, FFmpeg and whisper.cpp bindings) checked from a
