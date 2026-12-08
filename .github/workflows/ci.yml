@@ -206,6 +206,18 @@ jobs:
           serial ove-analyze "--test sync" two_hour_reference_against_ten_targets_timing
           serial ove-vision "--test latency" query_latency_at_10k_and_100k_rows
           exit "$status"
+      # TEMPORARY (B9g): the two binaries that hung, six more times each, to catch a hang with its stacks.
+      - name: hang hunt (temporary)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        continue-on-error: true
+        run: |
+          source tools/ffmpeg/env.sh
+          for i in 1 2 3 4 5 6; do
+            echo "::group::round $i"
+            tools/ci/with-hang-watchdog.sh 8 cargo test -p ove-render --all-features --test export_formats || true
+            tools/ci/with-hang-watchdog.sh 8 cargo test -p ove-desktop --all-features --lib -- --skip scrub_latency_and_edits || true
+            echo "::endgroup::"
+          done
       # add-gpu-compositor-and-scopes 2.3: CPU/GPU parity on the software adapter (WARP on Windows; macOS runners
       # have a Metal device). Fails, naming the case, when a shader leaves the tolerance.
       - name: GPU parity (software adapter)

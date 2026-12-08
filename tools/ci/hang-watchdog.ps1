@@ -26,7 +26,8 @@ param(
 $ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
-$depsDirs = @('debug', 'release') | ForEach-Object { Join-Path (Resolve-Path $Target -ErrorAction SilentlyContinue) "$_\deps" }
+$root = if ([IO.Path]::IsPathRooted($Target)) { $Target } else { Join-Path (Get-Location) $Target }
+$depsDirs = @('debug', 'release') | ForEach-Object { Join-Path $root "$_\deps" }
 
 function Find-Cdb {
     $candidates = @(
@@ -87,9 +88,14 @@ function Stop-Stuck([System.Diagnostics.Process]$p) {
 Write-Host "hang-watchdog: test binaries running longer than $Minutes minutes are stopped (dumps to $Out)"
 while ($true) {
     Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        # Path and StartTime are empty for processes this account cannot open, and for one that has just exited.
         $path = $_.Path
-        $path -and ($depsDirs | Where-Object { $path.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) -and
-            ((Get-Date) - $_.StartTime).TotalMinutes -ge $Minutes
-    } | ForEach-Object { Stop-Stuck $_ }
+        $started = $_.StartTime
+        $path -and $started -and
+            ($depsDirs | Where-Object { $path.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) -and
+            ((Get-Date) - $started).TotalMinutes -ge $Minutes
+    } | ForEach-Object {
+        try { Stop-Stuck $_ } catch { Write-Host "hang-watchdog: $_" }
+    }
     Start-Sleep -Seconds 15
 }
