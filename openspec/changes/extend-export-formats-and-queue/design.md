@@ -491,3 +491,18 @@ passed. The fault was not caught with a stack, so its place is still unknown.
 - 8.3: the watchdog stopped a running test binary on this PC after its 0.3-minute limit, printed its thread stacks
   with cdb and wrote a 180 MB dump with the binary and its .pdb. On CI it is armed in the test steps; the runner has
   cdb (`C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe`).
+
+CI runs of this branch (`claude/integrate-dev`), job "workspace + desktop (windows)":
+
+| Run | Commit | Result | Note |
+|---|---|---|---|
+| 48062785397 | 571a094 | failure | No stall. `viewer::tests::a_slow_viewer_does_not_queue_playback_frames` failed (last frame not shown in 60 s on WARP); the watchdog script threw on processes without a start time (fixed in 10c7d9f). |
+| 48075746751 | 10c7d9f | failure | Tests passed, no stall; the runner lost contact with GitHub during the serial step (no log). e2e flow 70 lost the app mid-proxies. |
+| 48100452197 | 83fd3d4 | success | Encoder stress on the runner (5 paths × 320 exports) and six more runs of both binaries: no stall, no crash. e2e passed. |
+| 48120305369 | 2ed0df0 | failure | **The stall came back** and the limit caught it: `codec_matrix` failed after 120.7 s with "the encoder (h264_nvenc, h264_qsv, h264_amf, h264_mf, mpeg4) stopped responding: opening the encoders did not finish within 120 s", where it used to hang for hours. The job went on to the end; e2e passed. |
+| 48139493453 | 190afe8 | success | With step notes (1dbd511) and eight more runs of both binaries at a 900 s limit (so a stall would keep the process for the watchdog's stacks): no stall. `a_slow_viewer_does_not_queue_playback_frames` failed in 3 of those 8 runs. e2e passed. |
+
+So the stall is in opening the H.264 encoder list on the GPU-less runner (NVENC, Quick Sync and AMF fail to open there,
+then Media Foundation), not in encoding frames. It came up in 3 of 9 Windows jobs since 2026-12-07 (both attempts of
+47874349349, and 48120305369). Which encoder's open stops is not known yet: the next stall's message names the step
+("stuck in opening h264_qsv", "a test picture through h264_mf", …).

@@ -135,4 +135,6 @@
       Done: ove-gpu tests and parity on WARP pass (design.md Results, group 8).
 - [x] 8.3 Make a stuck Windows CI test fail within minutes with its name: a per-binary watchdog with thread stacks and
       a dump, crash dumps for any crashed program, and a job time limit; verify on CI.
-      Done: three CI runs (design.md Results, group 8).
+      Done: five CI runs; in 48120305369 the stall came back and failed `codec_matrix` after 120 s with the message
+      instead of hanging (design.md Results, group 8). The watchdog itself has not fired on CI yet (no binary stayed
+      stuck); it was checked on the Windows reference PC.
