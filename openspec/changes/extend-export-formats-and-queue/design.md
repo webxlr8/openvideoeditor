@@ -127,6 +127,24 @@ AMF fail to open).
   (libtest names each test thread after its test) and saves a dump; `tools/ci/crash-dumps.ps1` keeps a dump of any
   program that crashes; the workspace job has a 180-minute limit.
 
+### D2c. The H.264 encoder list follows the probe (batch B9h, 2026-12-09)
+The stall of D2b is in opening the H.264 encoder list on the GPU-less runner, and every H.264 export opened NVENC,
+Quick Sync and AMF there before Media Foundation: H.264 has a software fallback, so its export check used the build's
+inventory, not the probe's.
+- An export now picks its encoders from `Inventory::for_export`. After the probe it is `Inventory::usable()`, so only
+  the hardware encoders that passed a test encode are tried. Before the probe has finished (read with
+  `OnceLock::get()`, never waiting), the graphics vendors' encoders (`is_vendor_encoder`: NVENC, Quick Sync, AMF) are
+  left out, so Media Foundation (Windows) or VideoToolbox (macOS) comes first, then the software encoders. Codecs
+  written only by hardware encoders (HEVC, AV1) still wait for the probe (D2a). A forced encoder is tried as it is.
+- The export log names the chosen encoder, the list, the encoders skipped and whether the probe had finished
+  ("export video encoder chosen"); the result keeps `videoEncoder` and `encoderFallbacks`.
+- What it changes: in the app (the probe starts at `ui ready`) and in tests, an H.264 export no longer opens a vendor
+  encoder that has not passed the probe. A process that never runs the probe (`ove export`, `ove mcp`) writes H.264
+  with Media Foundation or VideoToolbox instead of NVENC, Quick Sync or AMF.
+- What it does not prove: which encoder stalls is still unknown, and it may be Media Foundation itself, which is still
+  opened. The forced-encoder test (`forced_encoders`) still opens each encoder of the build on CI under the 120 s
+  bound, so a stall in any of them still shows with its name.
+
 ### D7. Restart recovery
 On start, the app and the CLI scan job files. A job in `running` whose `worker_pid` is not alive and whose file has
 not changed for 30 seconds goes back to `queued` with `attempt += 1` and its partial output deleted. After 3 attempts
@@ -506,3 +524,16 @@ So the stall is in opening the H.264 encoder list on the GPU-less runner (NVENC,
 then Media Foundation), not in encoding frames. It came up in 3 of 9 Windows jobs since 2026-12-07 (both attempts of
 47874349349, and 48120305369). Which encoder's open stops is not known yet: the next stall's message names the step
 ("stuck in opening h264_qsv", "a test picture through h264_mf", …).
+
+### Group 9 (encoder list after the probe, batch B9h, 2026-12-09)
+
+- 9.1 (D2c), on the Windows reference PC (NVIDIA card; the build has NVENC, Quick Sync, AMF and Media Foundation):
+  - `cargo test -p ove-render --lib encoders`: 10 passed, including the new list test (before the probe:
+    `h264_mf, mpeg4`; after a probe where Quick Sync and AMF failed: `h264_nvenc, h264_mf, mpeg4`; an encoder that
+    stalled earlier is left out).
+  - `forced_encoders` (no probe in that binary): the H.264 export before the probe was written by `h264_mf` with no
+    encoder skipped, in 0.25 s (before B9h it tried NVENC first and, on the runner, NVENC, Quick Sync and AMF). Each
+    forced encoder still opens or is refused by name (h264_nvenc 0.31 s, h264_mf 0.17 s, hevc_nvenc, av1_nvenc;
+    Quick Sync and AMF refused).
+  - `encoder_probe`: after the probe the H.264 export was written by `h264_nvenc` (it passed the probe), with nothing
+    tried that had not passed.

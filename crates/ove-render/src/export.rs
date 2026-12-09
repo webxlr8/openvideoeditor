@@ -291,15 +291,20 @@ pub fn frame_size(aspect: &str, size: Size) -> (u32, u32) {
 /// Checks the settings against what this build and computer can write (no document needed).
 fn check_settings(settings: &ExportSettings, duration: Micros) -> Result<(Plan, Choice), ExportError> {
     let plan = settings.validate(Some(duration)).map_err(ExportError::Invalid)?;
-    // A codec written only by hardware encoders (HEVC, AV1) is refused before rendering when none passed the hardware
-    // probe. Other codecs keep their software encoders, and an encoder that fails to open is skipped while exporting,
-    // so they do not wait for the probe. A forced encoder (tests, and the probe's own test encodes) does not either.
+    // A forced encoder (tests, and the probe's own test encodes) is tried as it is: no inventory, no probe.
+    if let Some(forced) = settings.encoder.as_deref() {
+        let choice = encoders::choose(&plan, Inventory::current(), Some(forced)).map_err(ExportError::Invalid)?;
+        return Ok((plan, choice));
+    }
+    // A codec written only by hardware encoders (HEVC, AV1) waits for the hardware probe and is refused before
+    // rendering when none passed it. Other codecs (H.264) do not wait: they use the probe's result when it is there,
+    // and until then leave out the graphics vendors' encoders, which have not passed a test encode yet.
     let hardware_only = plan.video.as_ref().is_some_and(|v| {
         let candidates = encoders::video_candidates(v.codec, v.alpha);
         !candidates.is_empty() && candidates.iter().all(|n| is_hardware_encoder(n))
     });
-    let inv = if hardware_only && settings.encoder.is_none() { Inventory::usable() } else { Inventory::current() };
-    let choice = encoders::choose(&plan, inv, settings.encoder.as_deref()).map_err(ExportError::Invalid)?;
+    let inv = Inventory::for_export(hardware_only);
+    let choice = encoders::choose(&plan, &inv, None).map_err(ExportError::Invalid)?;
     Ok((plan, choice))
 }
 
@@ -631,6 +636,16 @@ fn run(
     // fails the export with a message instead of holding it forever).
     let writer = Writer::open(&partial.path, p)?;
     let encoder = writer.call("reading the encoder's name", |s| s.encoder_name())?;
+    if p.plan.video.is_some() {
+        let skipped = writer.call("reading the encoders skipped", |s| s.names().2)?;
+        tracing::info!(
+            encoder = %encoder,
+            list = %p.choice.video.join(", "),
+            ?skipped,
+            probe = if encoders::finished_probe().is_some() { "finished" } else { "not finished" },
+            "export video encoder chosen"
+        );
+    }
     let total = p.total_frames();
     let total_samples = frames_for(p.end - p.start) as i64;
     let result = (|| -> Result<(), ExportError> {

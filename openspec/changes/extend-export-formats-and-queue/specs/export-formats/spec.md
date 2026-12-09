@@ -70,6 +70,12 @@ encoder and the step, and SHALL leave no output file.
   finish within 120 s", the destination file is not created, and the partial file is removed once the encoder
   returns
 
+#### Scenario: H.264 opens only encoders that passed the probe
+- **WHEN** an H.264 export starts on a computer whose hardware probe has not finished, or found no working graphics
+  vendor encoder
+- **THEN** the export does not open NVENC, Quick Sync or AMF, the operating system's encoder or a software encoder
+  writes the file, and the result and the log name the encoder that wrote it
+
 #### Scenario: The GPU stops answering
 - **WHEN** a frame's readback does not finish within 60 seconds
 - **THEN** the device counts as lost and the rest of the frames are composited on the CPU

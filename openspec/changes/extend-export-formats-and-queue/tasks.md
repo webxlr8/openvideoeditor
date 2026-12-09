@@ -138,3 +138,18 @@
       Done: five CI runs; in 48120305369 the stall came back and failed `codec_matrix` after 120 s with the message
       instead of hanging (design.md Results, group 8). The watchdog itself has not fired on CI yet (no binary stayed
       stuck); it was checked on the Windows reference PC.
+
+## 9. Encoder list after the probe, stalls, flaky timing tests (batch B9h)
+
+- [x] 9.1 Pick the H.264 encoder list from the probe without waiting for it: after the probe only the hardware encoders
+      that passed, before it no graphics vendor encoder (Media Foundation or a software encoder first); name the chosen
+      encoder in the result and the log; verify with a unit test of the list, an export before the probe and one after.
+      Done: `an_h264_export_opens_only_encoders_that_passed_the_probe`, `forced_encoders` and `encoder_probe` pass
+      (design.md Results, group 9).
+- [ ] 9.2 After a stalled export, check that a second export works while the stuck thread is still there; when an
+      earlier writer is still stuck, the message tells the person to restart the app; verify with a fake stalling
+      encoder.
+- [ ] 9.3 Find the cause of the flaky timing tests (viewer `a_slow_viewer_does_not_queue_playback_frames`, exporting
+      `cancelling_a_queued_export_reports_a_cancel`, ove-tasks `tests/remote.rs` cancel) and fix them, or record them
+      in docs/flaky-tests.md with their time limit and the evidence that only load causes them.
+- [ ] 9.4 Run CI at least three times on the final head and record each run.

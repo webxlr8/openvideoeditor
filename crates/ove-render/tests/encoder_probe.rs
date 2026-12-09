@@ -70,3 +70,44 @@ fn the_probe_keeps_the_hardware_encoders_that_work_here() {
     assert_eq!(av1_preset.is_none(), av1, "{av1_preset:?}");
     assert!(preset_unavailable(preset("ProRes 422 HQ master").unwrap()).is_none());
 }
+
+/// B9h: once the probe has finished, an H.264 export tries only the encoders that passed it (plus the software ones,
+/// which are never probed), in their order; the one that wrote the file is one of them.
+#[test]
+fn after_the_probe_an_h264_export_tries_only_encoders_that_passed() {
+    use ove_render::export::encoders::{finished_probe, is_vendor_encoder};
+    use ove_render::export::{
+        Container, ExportSettings, Picture, SourceSpec, VideoCodec, VideoSettings, export_frames,
+    };
+    let probe = hardware_probe();
+    assert!(finished_probe().is_some());
+    let settings = ExportSettings {
+        container: Container::Mp4,
+        video: Some(VideoSettings { codec: VideoCodec::H264, ..VideoSettings::default() }),
+        audio: None,
+        ..ExportSettings::default()
+    };
+    let d = tempfile::tempdir().unwrap();
+    let out = d.path().join("after-probe.mp4");
+    let spec = SourceSpec { width: 256, height: 144, fps: 30, duration: 200_000, hdr: false };
+    let r = export_frames(
+        spec,
+        &settings,
+        &out,
+        |_| Picture::Rgba8(ove_render::Rgba::filled(256, 144, [40, 90, 160, 255])),
+        |_, n| vec![0.0; n * 2],
+        &std::sync::atomic::AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap();
+    let used = r.video_encoder.clone().unwrap();
+    let passed = |n: &str| {
+        probe.results.iter().any(|p| p.case.encoder == n && !p.case.ten_bit && p.outcome == ProbeOutcome::Works)
+    };
+    let tried: Vec<&str> =
+        r.encoder_fallbacks.iter().filter_map(|f| f.split(':').next()).chain([used.as_str()]).collect();
+    for name in &tried {
+        assert!(!is_vendor_encoder(name) || passed(name), "{name} was tried without passing the probe: {tried:?}");
+    }
+    eprintln!("RESULT after the probe: {used} (tried {tried:?})");
+}
