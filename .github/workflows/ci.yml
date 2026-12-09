@@ -189,21 +189,6 @@ jobs:
             --skip scrub_latency_and_edits \
             --skip two_hour_reference_against_ten_targets_timing \
             --skip query_latency_at_10k_and_100k_rows
-      # TEMPORARY (B9g): the binaries whose encoder open stalls, eight more times each, with the encoder stall limit
-      # above the watchdog's, so a stall keeps the process stuck and the watchdog prints the stuck writer's stack.
-      - name: hang hunt (temporary)
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
-        continue-on-error: true
-        env:
-          OVE_ENCODER_STALL_SECS: "900"
-        run: |
-          source tools/ffmpeg/env.sh
-          for i in 1 2 3 4 5 6 7 8; do
-            echo "::group::round $i"
-            tools/ci/with-hang-watchdog.sh 6 cargo test -p ove-render --all-features --test export_formats || true
-            tools/ci/with-hang-watchdog.sh 6 cargo test -p ove-desktop --all-features --lib -- --skip scrub_latency_and_edits || true
-            echo "::endgroup::"
-          done
       # Serial lane: the timing-sensitive tests (docs/flaky-tests.md), one at a time, after the parallel run, so other
       # tests do not load the machine while they measure. They still gate the build. Keep this list and the skips
       # above in step with that note.
