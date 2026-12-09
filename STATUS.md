@@ -63,7 +63,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **531 done**, **162 open**.
+Tasks across all changes: **534 done**, **163 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -97,7 +97,7 @@ Tasks across all changes: **531 done**, **162 open**.
 | 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 17 | 6 |
 | 🟡 | Workspace modes and background access | `add-workspace-modes-and-background-access` | 23 | 9 |
 | 🟡 | Extend AI generation actions | `extend-ai-generation-actions` | 18 | 3 |
-| 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 27 | 8 |
+| 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 30 | 9 |
 | 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 15 | 5 |
 | 🟡 | Harden for alpha | `harden-for-alpha` | 30 | 2 |
 | 🟡 | Improve interchange and packaging | `improve-interchange-and-packaging` | 12 | 5 |
@@ -335,6 +335,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 6.3b (macOS) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on both OSes. Open: macOS not available here.
 - [ ] 7.2b (macOS) Run the probe on the reference machines; verify VideoToolbox passes on the macOS reference machine and the presets follow the result. Open: needs the macOS machine.
 - [ ] 7.3b (macOS) Measure cold start before and after the probe; verify it is not slower and record both in Results. Open: needs the macOS machine.
+- [ ] 9.4 Run CI at least three times on the final head and record each run.
 
 #### Fix render and edit correctness (`fix-render-and-edit-correctness`)
 
