@@ -76,6 +76,11 @@ encoder and the step, and SHALL leave no output file.
 - **THEN** the export does not open NVENC, Quick Sync or AMF, the operating system's encoder or a software encoder
   writes the file, and the result and the log name the encoder that wrote it
 
+#### Scenario: Exporting again after a stall
+- **WHEN** an export stopped because an encoder did not finish opening, and its call is still stuck
+- **THEN** a second export runs without that encoder and writes its file; when a second export also stops while the
+  first is still stuck, its message tells the person to restart the app
+
 #### Scenario: The GPU stops answering
 - **WHEN** a frame's readback does not finish within 60 seconds
 - **THEN** the device counts as lost and the rest of the frames are composited on the CPU

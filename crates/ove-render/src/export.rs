@@ -836,11 +836,31 @@ impl Writer {
             names => format!("encoder ({names})"),
         };
         let message = match e {
-            encoder_thread::CallError::Stalled { what, step, limit } => format!(
-                "the {encoder} stopped responding: {what} did not finish within {}{}, so the export was stopped",
-                encoder_thread::describe(limit),
-                if step.is_empty() { String::new() } else { format!(" (stuck in {step})") }
-            ),
+            encoder_thread::CallError::Stalled { what, step, encoder: stuck, limit } => {
+                // The encoder whose open stopped is left out of later exports of this session.
+                let skipped = match stuck.as_str() {
+                    "" => String::new(),
+                    name => {
+                        encoders::mark_stalled(name);
+                        format!("; later exports skip {name} until the app restarts")
+                    }
+                };
+                // The stuck thread holds whatever the native call holds. One stuck writer leaves later exports
+                // working (tested with a stalling encoder); a second one while the first is still stuck means the
+                // process is unlikely to recover.
+                let next = match encoder_thread::stuck_writers() {
+                    0 | 1 => "; if the next export stops too, restart the app",
+                    _ => {
+                        "; an earlier export's encoder is still stuck as well, so restart the app before exporting again"
+                    }
+                };
+                format!(
+                    "the {encoder} stopped responding: {what} did not finish within {}{}, so the export was \
+                     stopped{skipped}{next}",
+                    encoder_thread::describe(limit),
+                    if step.is_empty() { String::new() } else { format!(" (stuck in {step})") }
+                )
+            }
             encoder_thread::CallError::Stopped { what } => {
                 format!("the {encoder} stopped with an internal error while {what}")
             }
@@ -1533,6 +1553,8 @@ impl Muxer {
                     Ok(c)
                 };
                 encoder_thread::note(|| format!("opening {name}"));
+                encoder_thread::note_encoder(name);
+                encoder_thread::open_hook(name);
                 let mut c = match configure() {
                     Ok(c) => c,
                     Err(reason) => {
@@ -1565,6 +1587,7 @@ impl Muxer {
                 opened = Some((c, name.clone()));
                 break;
             }
+            encoder_thread::note_encoder("");
             let Some((ctx, encoder)) = opened else {
                 let tried = self.fallbacks.join("; ");
                 return Err(ExportError::Refused(match v.codec {

@@ -144,6 +144,13 @@ inventory, not the probe's.
 - What it does not prove: which encoder stalls is still unknown, and it may be Media Foundation itself, which is still
   opened. The forced-encoder test (`forced_encoders`) still opens each encoder of the build on CI under the 120 s
   bound, so a stall in any of them still shows with its name.
+- After a stall: the stuck writer thread is counted (`encoder_thread::stuck_writers`) until it ends, and the encoder
+  whose open stopped (`note_encoder`) is left out of later exports of the session (`encoders::mark_stalled`). A test
+  that holds an encoder's open (a test hook stands in for the stalling encoder) shows that a second export works while
+  the first writer is still stuck. That fake stall holds nothing that FFmpeg or Windows shares between threads; a real
+  one might (a driver lock, the DLL loader lock). So the message says "if the next export stops too, restart the app",
+  and a stall while an earlier writer is still stuck says "an earlier export's encoder is still stuck as well, so
+  restart the app before exporting again".
 
 ### D7. Restart recovery
 On start, the app and the CLI scan job files. A job in `running` whose `worker_pid` is not alive and whose file has
@@ -537,3 +544,11 @@ then Media Foundation), not in encoding frames. It came up in 3 of 9 Windows job
     Quick Sync and AMF refused).
   - `encoder_probe`: after the probe the H.264 export was written by `h264_nvenc` (it passed the probe), with nothing
     tried that had not passed.
+- 9.2 (D2c, after a stall), `cargo test -p ove-render --test export_stall_recovery` (stall limit 3 s, a test hook
+  holds the first encoder open): the first export stopped after 3.01 s with "the encoder (h264_mf, mpeg4) stopped
+  responding: opening the encoders did not finish within 3 s (stuck in opening h264_mf), so the export was stopped;
+  later exports skip h264_mf until the app restarts; if the next export stops too, restart the app". With that thread
+  still held, the second export wrote its file in 14 ms with `mpeg4` (no H.264 encoder left in this build without
+  Media Foundation and OpenH264). A third export held again stopped with "... an earlier export's encoder is still
+  stuck as well, so restart the app before exporting again". Released, both stuck threads ended (count 0).
+  `export_stall` and the 3 writer-thread unit tests still pass.

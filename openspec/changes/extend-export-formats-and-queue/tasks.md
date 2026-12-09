@@ -146,9 +146,11 @@
       encoder in the result and the log; verify with a unit test of the list, an export before the probe and one after.
       Done: `an_h264_export_opens_only_encoders_that_passed_the_probe`, `forced_encoders` and `encoder_probe` pass
       (design.md Results, group 9).
-- [ ] 9.2 After a stalled export, check that a second export works while the stuck thread is still there; when an
+- [x] 9.2 After a stalled export, check that a second export works while the stuck thread is still there; when an
       earlier writer is still stuck, the message tells the person to restart the app; verify with a fake stalling
       encoder.
+      Done: `export_stall_recovery` passes (design.md Results, group 9). Only for a fake stall that holds no shared
+      lock; a real stuck encoder may hold one, which the message covers.
 - [ ] 9.3 Find the cause of the flaky timing tests (viewer `a_slow_viewer_does_not_queue_playback_frames`, exporting
       `cancelling_a_queued_export_reports_a_cancel`, ove-tasks `tests/remote.rs` cancel) and fix them, or record them
       in docs/flaky-tests.md with their time limit and the evidence that only load causes them.
