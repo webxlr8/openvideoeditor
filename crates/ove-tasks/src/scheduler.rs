@@ -280,20 +280,16 @@ impl Scheduler {
     pub fn cancel(&self, id: TaskId) -> bool {
         let inner = &self.inner;
         let dropped = {
-            let mut st = inner.lock();
+            let st = inner.lock();
             let Some(e) = st.tasks.get(&id) else { return false };
             e.slot.cancel.cancel();
-            let mut dropped = None;
-            if e.phase == Phase::Queued
-                && e.slot.claimed.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok()
-            {
-                dropped = relock(&e.slot.job).take();
-                inner.finish_locked(&mut st, id, Err(TaskError::Cancelled));
-            }
-            dropped
+            let claimed = e.phase == Phase::Queued
+                && e.slot.claimed.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok();
+            claimed.then(|| relock(&e.slot.job).take())
         };
-        // The job never ran; whatever it owns is released outside the lock.
-        drop(dropped);
+        if let Some(job) = dropped {
+            inner.drop_unrun(vec![(id, job)]);
+        }
         inner.cv.notify_all();
         true
     }
@@ -555,6 +551,22 @@ impl Inner {
         self.pause_changed(st, &before);
     }
 
+    /// Ends claimed queued tasks that never ran. Each job is dropped first, outside the lock (what it owns may report
+    /// its end or call the scheduler), and only then is the task recorded as cancelled: a caller that sees it
+    /// cancelled (`wait_task`) also sees what the job's drop did (an export's final event, its freed slot). The claim
+    /// keeps the task from starting in between.
+    fn drop_unrun(&self, claimed: Vec<(TaskId, Option<Job>)>) {
+        let mut ids = Vec::with_capacity(claimed.len());
+        for (id, job) in claimed {
+            drop(job);
+            ids.push(id);
+        }
+        let mut st = self.lock();
+        for id in ids {
+            self.finish_locked(&mut st, id, Err(TaskError::Cancelled));
+        }
+    }
+
     fn finish(&self, id: TaskId, result: Result<(), TaskError>) {
         {
             let mut st = self.lock();
@@ -585,7 +597,7 @@ fn dispatch(weak: Weak<Inner>) {
             return;
         }
         // Queued tasks whose own token was cancelled end without running.
-        let mut dropped: Vec<Job> = vec![];
+        let mut dropped: Vec<(TaskId, Option<Job>)> = vec![];
         let cancelled: Vec<TaskId> = st
             .tasks
             .iter()
@@ -595,13 +607,12 @@ fn dispatch(weak: Weak<Inner>) {
         for id in cancelled {
             let Some(e) = st.tasks.get(&id) else { continue };
             if e.slot.claimed.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-                dropped.extend(relock(&e.slot.job).take());
-                inner.finish_locked(&mut st, id, Err(TaskError::Cancelled));
+                dropped.push((id, relock(&e.slot.job).take()));
             }
         }
         if !dropped.is_empty() {
             drop(st);
-            drop(dropped);
+            inner.drop_unrun(dropped);
             inner.cv.notify_all();
             continue;
         }

@@ -75,8 +75,10 @@ fn lists_waits_with_a_time_out_and_cancels() {
     // Cancel by id: reported cancelled; a second cancel and unknown ids are refused.
     let started = Instant::now();
     let c = handle(&s, &json!({"action": "cancel", "id": slow})).unwrap();
+    let took = started.elapsed();
+    eprintln!("RESULT cancel answered in {took:?}");
     assert_eq!((c["cancelled"].as_bool(), c["task"]["state"].as_str()), (Some(true), Some("cancelled")));
-    assert!(started.elapsed() < Duration::from_millis(200), "{:?}", started.elapsed());
+    assert!(took < Duration::from_millis(200), "{took:?}");
     assert_eq!(handle(&s, &json!({"action": "cancel", "id": slow})).unwrap_err().code, "task.notFound");
     assert_eq!(handle(&s, &json!({"action": "cancel", "id": 999_999})).unwrap_err().code, "task.notFound");
     assert_eq!(handle(&s, &json!({"action": "cancel"})).unwrap_err().code, "argument.missing");

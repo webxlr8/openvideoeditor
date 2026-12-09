@@ -251,12 +251,17 @@ impl ViewerThread {
             ViewerMsg::Frame(frame, transfer) => {
                 let started = Instant::now();
                 self.ensure_renderer();
-                if let Some(r) = self.renderer.as_mut()
-                    && let Err(e) = r.recover_if_lost(None).and_then(|_| r.upload_with_transfer(&frame, transfer))
-                {
-                    tracing::warn!("frame upload failed: {e}");
-                    (self.hooks.on_error)(e.into());
-                    return;
+                if let Some(r) = self.renderer.as_mut() {
+                    let mut uploaded = r.recover_if_lost(None).and_then(|_| r.upload_with_transfer(&frame, transfer));
+                    // Lost during the upload (see `present`): recover and upload again.
+                    if uploaded.is_err() && r.context().is_lost() {
+                        uploaded = r.recover_if_lost(None).and_then(|_| r.upload_with_transfer(&frame, transfer));
+                    }
+                    if let Err(e) = uploaded {
+                        tracing::warn!("frame upload failed: {e}");
+                        (self.hooks.on_error)(e.into());
+                        return;
+                    }
                 }
                 {
                     let mut s = relock(&self.stats);
@@ -390,7 +395,21 @@ impl ViewerThread {
                     Ok(false) => {}
                     Err(e) => tracing::warn!("GPU recovery failed: {e}"),
                 }
-                match renderer.render_to_rgba(w, h) {
+                let mut rendered = renderer.render_to_rgba(w, h);
+                // The device was lost during the render (another user of the shared device, or the driver): recover
+                // and render the frame again, or it would stay unshown until the next frame or resize (a paused
+                // viewer kept the old picture; a test that destroyed the shared device left another waiting).
+                if rendered.is_err() && renderer.context().is_lost() {
+                    match renderer.recover_if_lost(None) {
+                        Ok(r) => {
+                            tracing::info!("the GPU device was lost during the viewer's render; rendering again");
+                            recovered |= r;
+                            rendered = renderer.render_to_rgba(w, h);
+                        }
+                        Err(e) => tracing::warn!("GPU recovery failed: {e}"),
+                    }
+                }
+                match rendered {
                     Ok((rgba, i)) => {
                         info = Some(i);
                         // The same picture again (an edit away from the playhead) is not sent to the page.
@@ -492,7 +511,8 @@ mod tests {
     /// last one, and counts the rest as superseded.
     #[test]
     fn a_slow_viewer_does_not_queue_playback_frames() {
-        let (tx, sink, stats, _frames, _errors) = start();
+        let _turn = relock(&GPU_TURN);
+        let (tx, sink, stats, _frames, errors) = start();
         let rect = ViewerRect { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0, scale_factor: 1.0, visible: true };
         tx.send(ViewerMsg::Rect(rect)).unwrap();
         let sent = 300u32;
@@ -500,17 +520,27 @@ mod tests {
             tx.send(ViewerMsg::Frame(crate::media::test_pattern_frame(i, 1080, 30.0), ove_gpu::Transfer::Sdr)).unwrap();
         }
         let last = f64::from(sent - 1) / 30.0;
-        let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let started = std::time::Instant::now();
+        let end = started + std::time::Duration::from_secs(60);
         loop {
             let s = relock(&stats).clone();
             if s.frame_time.is_some_and(|t| (t - last).abs() < 1e-3) {
+                eprintln!(
+                    "RESULT last frame shown after {:?}: presented {}, superseded {}",
+                    started.elapsed(),
+                    s.presented_frames,
+                    s.superseded_frames
+                );
                 assert!(s.superseded_frames > 0 && s.superseded_frames < sent, "{s:?}");
                 assert!(s.presented_frames < sent / 2, "{s:?}");
                 // The time of the frame on screen comes with the number of the picture streamed for it.
                 assert_eq!(sink.latest().map(|f| f.seq as f64), Some(s.stream_seq), "{s:?}");
                 break;
             }
-            assert!(std::time::Instant::now() < end, "frames still waiting: {s:?}");
+            if std::time::Instant::now() >= end {
+                let errors: Vec<String> = errors.try_iter().map(|e| e.message).collect();
+                panic!("frames still waiting: {s:?}; viewer errors: {errors:?}");
+            }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         tx.send(ViewerMsg::Quit).unwrap();
@@ -524,6 +554,13 @@ mod tests {
         Receiver<crate::error::AppError>,
     );
 
+    /// The viewer tests that render on the shared GPU device take turns: one of them destroys that device, and doing
+    /// so under another viewer's render made that viewer drop its frame or wait 60 s for its readback (B9h,
+    /// `a_slow_viewer_does_not_queue_playback_frames`). A second device of its own instead crashed the process on WARP
+    /// in 10 of 300 runs.
+    static GPU_TURN: Mutex<()> = Mutex::new(());
+
+    /// A viewer on the shared device, as in the app.
     fn start() -> Harness {
         let (tx, rx) = std::sync::mpsc::channel();
         let sink = Arc::new(stream::StreamSink::default());
@@ -556,6 +593,8 @@ mod tests {
 
     #[test]
     fn stream_presenter_follows_rect_and_survives_panics() {
+        // It destroys the shared device below.
+        let _turn = relock(&GPU_TURN);
         let (tx, sink, stats, frames, errors) = start();
         let rect = ViewerRect { x: 10.0, y: 20.0, width: 320.0, height: 180.0, scale_factor: 2.0, visible: true };
         tx.send(ViewerMsg::Rect(rect)).unwrap();

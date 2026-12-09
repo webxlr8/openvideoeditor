@@ -151,7 +151,9 @@
       encoder.
       Done: `export_stall_recovery` passes (design.md Results, group 9). Only for a fake stall that holds no shared
       lock; a real stuck encoder may hold one, which the message covers.
-- [ ] 9.3 Find the cause of the flaky timing tests (viewer `a_slow_viewer_does_not_queue_playback_frames`, exporting
+- [x] 9.3 Find the cause of the flaky timing tests (viewer `a_slow_viewer_does_not_queue_playback_frames`, exporting
       `cancelling_a_queued_export_reports_a_cancel`, ove-tasks `tests/remote.rs` cancel) and fix them, or record them
       in docs/flaky-tests.md with their time limit and the evidence that only load causes them.
+      Done: viewer and exporting had causes in the code and are fixed; the remote cancel is load only (background
+      priority) and moves to the serial step with its 200 ms limit (docs/flaky-tests.md, design.md Results, group 9).
 - [ ] 9.4 Run CI at least three times on the final head and record each run.

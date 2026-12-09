@@ -403,6 +403,75 @@ fn dropping_the_scheduler_cancels_running_work() {
     within(Duration::from_secs(1), || stopped.load(Ordering::SeqCst) == 1).expect("the task stopped");
 }
 
+/// Sets its flag when dropped, after a delay (a job's captured values that report the job's end, as the app's export
+/// does with its final event).
+struct SlowDrop(Arc<AtomicUsize>);
+
+impl Drop for SlowDrop {
+    fn drop(&mut self) {
+        std::thread::sleep(Duration::from_millis(200));
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// B9h: a queued task cancelled before it ran counts as cancelled only once its job has been dropped, so a caller
+/// that waits for the task also sees what the job's drop did. Both ways to cancel: `cancel(id)` and the caller's
+/// token (the app's export: `cancelling_a_queued_export_reports_a_cancel` saw no final event when the task was
+/// recorded first and the job dropped after).
+#[test]
+fn a_cancelled_queued_task_is_reported_after_its_job_is_dropped() {
+    let s = scheduler();
+    s.set_stalled(true);
+    // Other activity wakes every waiter often (the app's shared scheduler has other tasks); without it a waiter
+    // woke only after the drop and the race did not show.
+    let quiet = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let noise = {
+        let (s, quiet) = (s.clone(), quiet.clone());
+        std::thread::spawn(move || {
+            while !quiet.load(Ordering::SeqCst) {
+                s.set_stalled(true);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        })
+    };
+    let dropped_count = Arc::new(AtomicUsize::new(0));
+    // Waits for the task on another thread; returns its state and how many jobs were dropped when the wait ended.
+    let waiter = |id| {
+        let (s, dropped) = (s.clone(), dropped_count.clone());
+        std::thread::spawn(move || {
+            let state = s.wait_task(id, Duration::from_secs(5)).map(|t| t.state);
+            (state, dropped.load(Ordering::SeqCst))
+        })
+    };
+    let guard = SlowDrop(dropped_count.clone());
+    let id = s.submit(spec("export", Priority::Export, Class::Decode), move |_| {
+        let _keep = &guard;
+        Ok(())
+    });
+    let waiting = waiter(id);
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(s.cancel(id));
+    let (state, dropped) = waiting.join().unwrap();
+    assert_eq!(state, Some(TaskState::Cancelled));
+    assert_eq!(dropped, 1, "cancel(id): the job was dropped before the task ended");
+
+    let token = ove_tasks::CancelToken::new();
+    let guard = SlowDrop(dropped_count.clone());
+    let id = s.submit_with(spec("export", Priority::Export, Class::Decode), token.clone(), move |_| {
+        let _keep = &guard;
+        Ok(())
+    });
+    let waiting = waiter(id);
+    // The dispatcher ends cancelled queued tasks even while it admits nothing.
+    token.cancel();
+    let (state, dropped) = waiting.join().unwrap();
+    assert_eq!(state, Some(TaskState::Cancelled));
+    assert_eq!(dropped, 2, "token: the job was dropped before the task ended");
+    quiet.store(true, Ordering::SeqCst);
+    noise.join().unwrap();
+    s.set_stalled(false);
+}
+
 #[test]
 fn a_callers_token_cancels_a_queued_task_without_running_it() {
     let s = scheduler_with(|l| l.decode = 1);

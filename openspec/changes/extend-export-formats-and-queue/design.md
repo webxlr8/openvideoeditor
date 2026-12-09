@@ -552,3 +552,16 @@ then Media Foundation), not in encoding frames. It came up in 3 of 9 Windows job
   Media Foundation and OpenH264). A third export held again stopped with "... an earlier export's encoder is still
   stuck as well, so restart the app before exporting again". Released, both stuck threads ended (count 0).
   `export_stall` and the 3 writer-thread unit tests still pass.
+- 9.3 (flaky tests; details and numbers in docs/flaky-tests.md):
+  - viewer `a_slow_viewer_does_not_queue_playback_frames`: not load. The device-loss viewer test destroyed the shared
+    GPU device during the slow viewer's last render (log: "stream render failed: GPU readback failed: ... async map a
+    buffer"), or the readback waited 60 s; the frame was never rendered again. On WARP: 1 in 40 and 1 in 104 runs of
+    the viewer tests, 1 in 30 full library runs before; 0 in 300 and 0 in 60 full library runs after (the GPU viewer
+    tests take turns; a render or upload on a lost device recovers and runs again; the loss is marked before the
+    device is destroyed).
+  - exporting `cancelling_a_queued_export_reports_a_cancel`: not load. The scheduler recorded the cancel before it
+    dropped the queued job, whose drop sends the export's final event. Now it drops first
+    (`a_cancelled_queued_task_is_reported_after_its_job_is_dropped` fails on the old order, passes on the new).
+  - ove-tasks `lists_waits_with_a_time_out_and_cancels`: load only. Alone 30/30 pass, cancel answered in 1.3-6.0 ms;
+    with 48 CPU-bound processes 30/30 fail (0.43-1.03 s): the task thread runs at background priority. Moved to the
+    serial CI step, limit kept at 200 ms.
