@@ -24,6 +24,16 @@ Language, shortcuts, clip colours and the crash-report choice are kept in one pr
 view data no longer resets them. Settings → General shows the language (English only until translations are
 reviewed); Settings → Appearance sets one colour per kind of clip.
 
+## Known issues
+
+- Windows, H.264 export: on some computers the H.264 encoder can stop responding while it opens. The export then
+  stops after 2 minutes with a message that names the encoder ("the encoder (h264_mf, mpeg4) stopped responding:
+  opening the encoders did not finish within 120 s …"), instead of waiting forever, and leaves no file. Export again:
+  later exports skip the encoder that stopped. If the next export stops too, restart the app. We saw this only on a
+  test computer without a graphics card (about 1 in 3 test runs), and we do not yet know which encoder causes it. Since
+  this release, H.264 exports open the NVIDIA, Intel and AMD encoders only after the app has checked that they work
+  on this computer, which removes three of the four encoders that could stop.
+
 ## Known limits
 
 - Multicam: making a multicam group (the `create_multicam` tool) is available to agents and the command line only. The
