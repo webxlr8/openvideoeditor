@@ -10,7 +10,8 @@
 //!   `agent.paused` until the person resumes; reads go on. It lasts for this run.
 //! - Nothing here sends anything off the computer: the control link listens on loopback only.
 //!
-//! The macOS accessory activation policy (leaving the Dock) is the `.b` half of task 3.1.
+//! - macOS: with no window the app leaves the Dock and the app switcher (the accessory activation policy) and lives in
+//!   the menu bar only; it comes back when its window opens again (task 3.1b).
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -108,12 +109,26 @@ pub fn agent_edited(app: &AppHandle, project_name: &str) {
     refresh_tray(app);
 }
 
+/// macOS: in the Dock while a window is open, menu bar only while none is. Elsewhere this does nothing.
+pub fn show_in_dock(app: &AppHandle, visible: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let policy = if visible { tauri::ActivationPolicy::Regular } else { tauri::ActivationPolicy::Accessory };
+        if let Err(e) = app.set_activation_policy(policy) {
+            tracing::warn!(error = %e, visible, "the Dock icon could not be changed");
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, visible);
+}
+
 /// The window is closing. In background mode the tray appears, and the first time one notice says the app runs on.
 pub fn window_closing(app: &AppHandle) {
     if !enabled(app) {
         return;
     }
     ensure_tray(app);
+    show_in_dock(app, false);
     let Some(store) = app.try_state::<crate::preferences::PreferencesStore>() else { return };
     if !store.get().background_notice_shown {
         let patch = crate::preferences::PreferencesPatch { background_notice_shown: Some(true), ..Default::default() };
@@ -125,6 +140,7 @@ pub fn window_closing(app: &AppHandle) {
 /// Starts with no window (`--background` with background mode on): only the tray shows.
 pub fn start_headless(app: &AppHandle) {
     ensure_tray(app);
+    show_in_dock(app, false);
 }
 
 /// Opens the window again and clears the tray's agent line.

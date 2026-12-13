@@ -601,6 +601,8 @@ pub(crate) fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 
 /// Makes the main window if there is none (background mode closed it), puts it back where it was and shows it.
 pub(crate) fn show_main_window(handle: &tauri::AppHandle) -> tauri::Result<()> {
+    // Back in the Dock (background mode took the app out of it when the window closed).
+    keep_running::show_in_dock(handle, true);
     if handle.get_webview_window("main").is_none() {
         create_main_window(handle)?;
         if let Some(window) = handle.get_webview_window("main") {
