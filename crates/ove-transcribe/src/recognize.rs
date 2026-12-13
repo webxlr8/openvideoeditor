@@ -179,6 +179,39 @@ where
     Ok((words, total))
 }
 
+/// Where recognition runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Backend {
+    /// The GPU (Metal on macOS).
+    Gpu,
+    Cpu,
+}
+
+impl Backend {
+    pub fn name(self) -> &'static str {
+        match self {
+            Backend::Gpu => "gpu",
+            Backend::Cpu => "cpu",
+        }
+    }
+}
+
+/// This build can recognise on the GPU (whisper.cpp with Metal: macOS). Windows builds run on the CPU until the Vulkan
+/// backend is added (add-transcript-editing 1.2, Windows half).
+const GPU_BUILD: bool = cfg!(target_os = "macos");
+
+/// The GPU is used unless `OVE_WHISPER_GPU=0` turns it off (for comparisons and as a way out of a driver problem).
+fn gpu_allowed() -> bool {
+    std::env::var("OVE_WHISPER_GPU").map_or(true, |v| v.trim() != "0")
+}
+
+static LAST_BACKEND: Mutex<Option<Backend>> = Mutex::new(None);
+
+/// Where the most recently loaded model runs (`None` before the first load).
+pub fn last_backend() -> Option<Backend> {
+    *LAST_BACKEND.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 type Loaded = Mutex<Vec<(String, Arc<WhisperContext>)>>;
 
 fn contexts() -> &'static Loaded {
@@ -207,21 +240,38 @@ fn context(model_path: &Path) -> Result<Arc<WhisperContext>> {
     }
     // DTW alignment heads for the model gives each token a time where it is actually spoken.
     let name = model_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let preset = if name.contains("tiny") {
-        Some(DtwModelPreset::Tiny)
-    } else if name.contains("small") {
-        Some(DtwModelPreset::Small)
-    } else if name.contains("base") {
-        Some(DtwModelPreset::Base)
-    } else {
-        None
+    let preset = || {
+        if name.contains("tiny") {
+            Some(DtwModelPreset::Tiny)
+        } else if name.contains("small") {
+            Some(DtwModelPreset::Small)
+        } else if name.contains("base") {
+            Some(DtwModelPreset::Base)
+        } else {
+            None
+        }
     };
-    let mut params = WhisperContextParameters::default();
-    if let Some(model_preset) = preset {
-        params.dtw_parameters(DtwParameters { mode: DtwMode::ModelPreset { model_preset }, ..Default::default() });
-    }
-    let ctx = WhisperContext::new_with_params(&key, params)
-        .map_err(|e| TranscribeError::Model(format!("could not load the speech model: {e}")))?;
+    let params = |gpu: bool| {
+        let mut params = WhisperContextParameters::default();
+        params.use_gpu(gpu);
+        if let Some(model_preset) = preset() {
+            params.dtw_parameters(DtwParameters { mode: DtwMode::ModelPreset { model_preset }, ..Default::default() });
+        }
+        params
+    };
+    // The GPU where this build has a backend for it (Metal on macOS) and it is not turned off; the CPU when the GPU
+    // cannot load the model (no usable device, too little memory), with the same results.
+    let gpu = GPU_BUILD && gpu_allowed();
+    let (ctx, backend) = match WhisperContext::new_with_params(&key, params(gpu)) {
+        Ok(ctx) => (ctx, if gpu { Backend::Gpu } else { Backend::Cpu }),
+        Err(_) if gpu => (
+            WhisperContext::new_with_params(&key, params(false))
+                .map_err(|e| TranscribeError::Model(format!("could not load the speech model: {e}")))?,
+            Backend::Cpu,
+        ),
+        Err(e) => return Err(TranscribeError::Model(format!("could not load the speech model: {e}"))),
+    };
+    *LAST_BACKEND.lock().unwrap_or_else(|p| p.into_inner()) = Some(backend);
     let ctx = Arc::new(ctx);
     cache.clear(); // keep one model in memory
     cache.push((key, ctx.clone()));
