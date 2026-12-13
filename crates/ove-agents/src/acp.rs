@@ -76,7 +76,7 @@ pub enum AcpError {
     /// The agent needs its person to sign in first (`-32000`, or a start that failed for that reason).
     #[error("{message}")]
     SignIn { message: String },
-    #[error("the agent stopped unexpectedly{}", stderr_tail(.stderr))]
+    #[error("{}", exited_message(.stderr))]
     Exited { stderr: String },
     #[error("the agent did not answer within {0} s")]
     Timeout(u64),
@@ -87,6 +87,70 @@ pub enum AcpError {
     /// Stop was pressed while the agent was starting.
     #[error("stopped")]
     Cancelled,
+}
+
+/// Why an agent that ended at start failed, when its error output shows a known cause: `npx` downloading its adapter
+/// is where most first starts fail, and npm's own text (log paths, error codes) means nothing to the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StartProblem {
+    /// npm's cache holds a half-written download (`_npx/<hash>` without its package.json), usually after the disk
+    /// filled up; the folder is the one to remove.
+    BrokenNpxCache(std::path::PathBuf),
+    /// The disk is full.
+    DiskFull,
+    /// The npm registry could not be reached.
+    Offline,
+}
+
+/// The known cause in an agent's error output, if any.
+pub fn start_problem(stderr: &str) -> Option<StartProblem> {
+    let low = stderr.to_ascii_lowercase();
+    if low.contains("enospc") || low.contains("no space left") {
+        return Some(StartProblem::DiskFull);
+    }
+    if ["enotfound", "eai_again", "etimedout", "econnrefused", "econnreset", "network request", "getaddrinfo"]
+        .iter()
+        .any(|k| low.contains(k))
+    {
+        return Some(StartProblem::Offline);
+    }
+    if low.contains("enoent") && low.contains("package.json") {
+        // npm names the file: `…/_npx/<hash>/package.json`, in quotes or after `path`.
+        for word in stderr.split(|c: char| c.is_whitespace() || c == '\'' || c == '"') {
+            // Windows paths too, wherever the test runs (`/` works as a separator on Windows).
+            let word = word.trim_end_matches([',', '.']).replace('\\', "/");
+            let p = std::path::Path::new(&word);
+            if p.file_name().is_some_and(|n| n == "package.json")
+                && let Some(dir) = p.parent()
+                && dir.parent().and_then(|d| d.file_name()).is_some_and(|n| n == "_npx")
+            {
+                return Some(StartProblem::BrokenNpxCache(dir.to_path_buf()));
+            }
+        }
+    }
+    None
+}
+
+/// What the person reads when the agent ended: a plain sentence for a known cause, else the end of its own output.
+fn exited_message(stderr: &str) -> String {
+    match start_problem(stderr) {
+        Some(StartProblem::DiskFull) => {
+            "the disk is full, so the agent's connector could not be downloaded or started: free some space and \
+             try again"
+                .into()
+        }
+        Some(StartProblem::Offline) => {
+            "the agent's connector could not be downloaded: there is no connection to the npm registry (check the \
+             internet connection; it is downloaded once, the first time)"
+                .into()
+        }
+        Some(StartProblem::BrokenNpxCache(_)) => {
+            "the agent's connector download was incomplete (often after the disk filled up): try again to download \
+             it fresh"
+                .into()
+        }
+        None => format!("the agent stopped unexpectedly{}", stderr_tail(stderr)),
+    }
 }
 
 fn stderr_tail(s: &str) -> String {
@@ -253,6 +317,9 @@ fn read_line_capped(r: &mut impl BufRead, buf: &mut Vec<u8>, max: usize) -> std:
 fn spawn(launch: &Launch, cwd: &Path) -> Result<Child, AcpError> {
     let mut cmd = Command::new(&launch.program);
     cmd.args(&launch.args).current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if let Some(path) = crate::Env::from_process().child_path(&launch.program) {
+        cmd.env("PATH", path);
+    }
     for (k, v) in &launch.env {
         cmd.env(k, v);
     }
@@ -786,6 +853,27 @@ fn update(u: &Value, on: &mut dyn FnMut(Event)) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn npm_start_failures_are_said_in_plain_words() {
+        let broken = "npm error code ENOENT\nnpm error syscall open\nnpm error path /Users/me/.npm/_npx/aa8b5576561eba6a/package.json\nnpm error enoent Could not read package.json: Error: ENOENT: no such file or directory, open '/Users/me/.npm/_npx/aa8b5576561eba6a/package.json'";
+        assert_eq!(
+            super::start_problem(broken),
+            Some(super::StartProblem::BrokenNpxCache("/Users/me/.npm/_npx/aa8b5576561eba6a".into()))
+        );
+        let windows = r"npm error path C:\Users\me\AppData\Local\npm-cache\_npx\aa8b\package.json enoent";
+        assert!(super::start_problem(windows).is_some(), "a Windows path is read too");
+        assert_eq!(super::start_problem("npm error code ENOSPC"), Some(super::StartProblem::DiskFull));
+        assert_eq!(
+            super::start_problem("npm error code ENOTFOUND registry.npmjs.org"),
+            Some(super::StartProblem::Offline)
+        );
+        assert_eq!(super::start_problem("TypeError: x is undefined"), None);
+        let shown = super::AcpError::Exited { stderr: broken.into() }.to_string();
+        assert!(shown.contains("download was incomplete") && !shown.contains("npm error"), "{shown}");
+        let other = super::AcpError::Exited { stderr: "boom".into() }.to_string();
+        assert_eq!(other, "the agent stopped unexpectedly: boom");
+    }
+
     use super::*;
 
     fn allow() -> Allow {

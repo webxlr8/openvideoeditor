@@ -47,6 +47,21 @@ impl Env {
     fn search_dirs(&self) -> impl Iterator<Item = &PathBuf> {
         self.path_dirs.iter().chain(&self.extra_dirs)
     }
+
+    /// The search path for an agent's program and everything it starts: the program's own folder first (npx, node and
+    /// an npm-installed agent sit together), then this process's path and the usual install folders. An app opened
+    /// from the Finder gets only `/usr/bin:/bin:/usr/sbin:/sbin`, where `#!/usr/bin/env node` finds no node, so the
+    /// programs found in other folders could not start. `None` when the folders cannot form a path (a separator in
+    /// a folder name): the child then keeps this process's path.
+    pub fn child_path(&self, program: &Path) -> Option<std::ffi::OsString> {
+        let mut dirs: Vec<PathBuf> = program.parent().map(Path::to_path_buf).into_iter().collect();
+        for d in self.search_dirs() {
+            if !dirs.contains(d) {
+                dirs.push(d.clone());
+            }
+        }
+        std::env::join_paths(dirs).ok()
+    }
 }
 
 #[cfg(unix)]
@@ -153,6 +168,19 @@ pub fn detect_all(env: &Env, limits: &Limits) -> Vec<Detected> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_child_searches_its_programs_folder_first_then_the_usual_folders() {
+        let env = Env {
+            path_dirs: vec!["/usr/bin".into(), "/opt/tools/bin".into()],
+            home: None,
+            extra_dirs: vec!["/opt/homebrew/bin".into(), "/opt/tools/bin".into()],
+        };
+        let path = env.child_path(Path::new("/opt/tools/bin/npx")).unwrap();
+        let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+        let want: Vec<PathBuf> = ["/opt/tools/bin", "/usr/bin", "/opt/homebrew/bin"].map(PathBuf::from).to_vec();
+        assert_eq!(dirs, want, "the program's folder first, nothing twice");
+    }
 
     #[test]
     fn first_line_is_trimmed_cleaned_and_short() {
