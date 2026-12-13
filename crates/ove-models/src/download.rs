@@ -151,8 +151,10 @@ fn fetch_into(
         }
         if failures >= MAX_ATTEMPTS_WITHOUT_PROGRESS {
             return Err(ModelError::Download(format!(
-                "could not download {} for {}: {last_error}; the received part is kept and the next attempt resumes",
-                job.file.name, job.model
+                "could not download {} for {}: {}; the received part is kept and the next attempt resumes",
+                job.file.name,
+                job.model,
+                network_reason(&last_error)
             )));
         }
         if failures > 0 {
@@ -286,5 +288,44 @@ pub fn sha256_file(path: &Path) -> Result<String> {
 }
 
 pub(crate) fn io_err(what: &str, path: &Path, e: std::io::Error) -> ModelError {
-    ModelError::Io(format!("could not {what} {}: {e}", path.display()))
+    let why = match e.kind() {
+        std::io::ErrorKind::StorageFull => "the disk is full".to_string(),
+        std::io::ErrorKind::PermissionDenied => "the app may not write there".to_string(),
+        std::io::ErrorKind::ReadOnlyFilesystem => "the disk is read-only".to_string(),
+        _ => e.to_string(),
+    };
+    ModelError::Io(format!("could not {what} {}: {why}", path.display()))
+}
+
+/// A failed request in plain words: no connection, or the request's own error.
+fn network_reason(error: &str) -> String {
+    let low = error.to_ascii_lowercase();
+    let offline = [
+        "dns",
+        "resolve",
+        "lookup",
+        "connection refused",
+        "connection reset",
+        "network is unreachable",
+        "timed out",
+        "connect",
+    ];
+    if offline.iter().any(|k| low.contains(k)) {
+        format!("there is no connection to the download server; check the internet connection ({error})")
+    } else {
+        error.to_string()
+    }
+}
+
+#[cfg(test)]
+mod plain_errors {
+    #[test]
+    fn network_and_disk_failures_are_named() {
+        let dns = super::network_reason("Dns Failed: resolve dns name 'huggingface.co:443'");
+        assert!(dns.starts_with("there is no connection"), "{dns}");
+        assert_eq!(super::network_reason("the request failed"), "the request failed");
+        let full =
+            super::io_err("write", std::path::Path::new("/m/x"), std::io::Error::from(std::io::ErrorKind::StorageFull));
+        assert_eq!(full.to_string(), "could not write /m/x: the disk is full");
+    }
 }
