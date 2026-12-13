@@ -3695,6 +3695,23 @@ function createMock(): {
       }),
     installLocalModel: (id: string) => {
       track(`installLocalModel:${id}`);
+      // Speech models install through the same store as the app's (one step, then finished).
+      const speech = CAPTION_MODELS.find(([short]) => `whisper-${short}` === id);
+      if (speech) {
+        const total = MODEL_BYTES[speech[0]];
+        setTimeout(() => {
+          if (!control.captions.installed.includes(speech[0])) control.captions.installed.push(speech[0]);
+          emit("local-model-install-progress", {
+            id,
+            host: "huggingface.co",
+            doneBytes: total,
+            totalBytes: total,
+            finished: true,
+            error: null,
+          });
+        }, control.captions.stepMs);
+        return ok(null);
+      }
       if (id !== RUNTIME.id)
         return fail("invalid_argument", `unknown model "${id}"`);
       if (runtimeDownload)

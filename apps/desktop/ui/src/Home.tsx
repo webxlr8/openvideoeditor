@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AppError, ProjectSummary_Serialize } from "./bindings";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { reportError } from "./notify";
+import { Essentials } from "./storage/Essentials";
 import { type HelpActions, HelpMenu } from "./onboarding/HelpMenu";
 import { Settings, type SettingsSection } from "./Settings";
 import { FeedbackDialog, WhatsNew } from "./Support";
@@ -356,6 +357,7 @@ export function Home({
                 </button>
               ))}
             </div>
+            <Essentials onError={onError ?? reportError} home />
           </section>
           <section className="shelf">
             <div className="tabs" role="tablist">
