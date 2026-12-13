@@ -181,9 +181,16 @@ fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_con
                 .map_err(|e| open_refusal(&e.message))?;
             let name = v.name.clone();
             let _ = RemoteOpened(v).emit(app);
-            if !background && let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
+            if !background {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.unminimize();
+                    let _ = w.set_focus();
+                } else {
+                    // Background mode closed the window: open it again, as the tray's Open does (back in the Dock on
+                    // macOS). Windows are made on the main thread.
+                    let handle = app.clone();
+                    let _ = app.run_on_main_thread(move || crate::keep_running::open_window(&handle));
+                }
             }
             if background {
                 crate::keep_running::agent_edited(app, &name);

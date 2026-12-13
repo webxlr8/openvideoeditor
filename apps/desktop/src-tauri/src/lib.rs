@@ -871,6 +871,12 @@ pub fn run() -> ExitCode {
     };
 
     app.run(|handle, event| {
+        // macOS: the app opened again from the Dock, Finder or Spotlight while no window is showing (background mode
+        // closed it): show the window, as the tray's Open does.
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen { has_visible_windows: false, .. } = &event {
+            keep_running::open_window(handle);
+        }
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         if let RunEvent::Opened { urls } = &event {
             let paths = urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.display().to_string()).collect();
