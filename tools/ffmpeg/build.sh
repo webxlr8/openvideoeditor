@@ -207,13 +207,14 @@ fi
 # --- macOS dependencies (macos-arm64) ---------------------------------------------------------------------------------
 # dav1d (BSD-2-Clause), libvpx and opus (BSD-3-Clause) ship in the app next to FFmpeg's libraries
 # (tools/macos/bundle-libs.py copies them). They are built here from pinned sources for $MACOS_MIN: a package manager's
-# libraries are built for the build machine's own macOS and do not load on an older one.
+# libraries are built for the build machine's own macOS and do not load on an older one. They are installed into the
+# output folder itself: FFmpeg's libraries name them by full path, and CI caches only the output folder.
 if [ "$TARGET" = macos-arm64 ]; then
   for tool in meson ninja nasm make pkg-config; do
     command -v "$tool" >/dev/null || { echo "$tool is needed (brew install $tool)" >&2; exit 1; }
   done
-  DEPS="$WORK/deps-$TARGET"
-  rm -rf "$DEPS" && mkdir -p "$DEPS"
+  DEPS="$OUT"
+  rm -f "$OUT"/lib/libdav1d* "$OUT"/lib/libvpx* "$OUT"/lib/libopus*
   rm -rf "$WORK/dav1d-${DAV1D_VERSION}" "$WORK/opus-${OPUS_VERSION}" "$WORK/libvpx-${LIBVPX_VERSION}"
   fetch "$DAV1D_URL" "$DAV1D_SHA256"
   fetch "$OPUS_URL" "$OPUS_SHA256"
