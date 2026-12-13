@@ -24,6 +24,22 @@ Language, shortcuts, clip colours and the crash-report choice are kept in one pr
 view data no longer resets them. Settings → General shows the language (English only until translations are
 reviewed); Settings → Appearance sets one colour per kind of clip.
 
+## macOS
+
+The first macOS build (Apple silicon, macOS 14 or later), checked on an Apple M4. It is unsigned: the first time,
+open it with Control-click → Open (or allow it in System Settings → Privacy & Security).
+
+- Video decodes through VideoToolbox; ProRes 4444 decodes in software, because VideoToolbox showed its colours wrongly.
+- Export uses Apple's H.264, HEVC and ProRes encoders; ProRes 4444, DNxHR and VP9 use FFmpeg's.
+- Transcription runs on the GPU (Metal), about twice as fast as on the CPU.
+- Settings → Agents & command line → Add to PATH links `ove` into `/usr/local/bin` after macOS asks for your password.
+- With "Keep running when the window is closed", the app leaves the Dock and stays in the menu bar; opening it again
+  from the Dock, Finder or Spotlight brings the window back. Finished exports and generations notify through
+  Notification Centre (macOS asks once).
+- A library on an external drive: macOS asks once whether the app may use files on that volume.
+- Known: on a Mac with an integrated GPU a four-layer 4K timeline exports at about 0.8x real time, under the 1.5x the
+  GPU backend aims for; with a 4K clip open the app uses more memory than its 250 MB target.
+
 ## Known issues
 
 - Windows, H.264 export: on some computers the H.264 encoder can stop responding while it opens. The export then

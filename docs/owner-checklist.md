@@ -5,50 +5,38 @@ machine is not listed here; it is done there. Each row names the change and task
 `openspec/changes/<change>/tasks.md` is the source of truth, so this list adds no acceptance criteria of its own.
 Record each measured number in that change's `design.md` under Results, tick the task, and delete the row here.
 
-The rows are in order of what they unblock. Last updated: 2026-11-28 (after wave 3).
+The rows are in order of what they unblock. Last updated: 2026-12-13 (macOS round).
 
-## 1. FFmpeg rebuild (first: users are affected now)
+## 1. FFmpeg rebuild: done
 
-The shipped FFmpeg libraries are older than `tools/ffmpeg/build.sh`. They cannot read the PNG files that the
-generation tools create, and they lack the hardware encoders and OpenH264. Until the rebuild, generated images do not
-decode.
+Rebuilt on Windows (2026-12-03) and on macOS (2026-12-13, Apple M4, for macOS 14 with dav1d, libvpx and opus from
+pinned sources). Both read PNG and have their platform's hardware encoders; OpenH264 is left out (see "Decisions").
 
-Run `tools/ffmpeg/build.sh` on each build machine: macOS arm64, and Windows x64 from MSYS2 with the MSVC environment.
-Then run `tools/ffmpeg/check-license.sh` and `tools/package.sh`.
+## 2. CI on macOS: done
 
-| Change | Tasks |
-|---|---|
-| fix-render-and-edit-correctness | 3.1, 3.2, 3.3 |
-| extend-export-formats-and-queue | 1.1, 1.2, then the encoder cases of 2.3 and 2.4 |
+CI runs on GitHub's macOS and Windows runners (Linux dropped, 2026-12-01). The effect goldens, the transcript property
+test and the thread-priority readback pass on macOS. Left: one fully green run on both systems (audio-mixing 7.3,
+audio-intelligence 5.3, harden-for-alpha 6.5, desktop-shell 1.3b). The hosted macOS runner is a virtual machine whose
+VideoToolbox H.264 frames differ from software decode (a real M4 matches bit for bit); the hardware test now prints
+how they differ.
 
-OpenH264 patent coverage is decided: left out for now (see "Decisions" below).
+## 3. Hands-on on the Mac (built app)
 
-## 2. CI on macOS and Linux (approval, then CI does the work)
-
-These rows need the owner's approval to push, and to set the repository variable `OVE_CI_OSES` to
-`["linux","macos"]`. That uses GitHub-hosted runners, free for this public repository; see `docs/ci-runners.md`. No
-hands-on work is needed after that.
+The automated macOS checks ran on an Apple M4 on 2026-12-13 (numbers in each change's design.md Results). These still
+need someone to work the built app on a Mac (an agent with computer use can do most of them with the person's OK):
 
 | Change | Tasks |
 |---|---|
-| fix-render-and-edit-correctness | 1.3 (effect goldens on all three systems) |
-| add-audio-mixing-and-monitoring | 7.3 |
-| add-transcript-editing | 2.3 (macOS run) |
-| add-background-tasks-and-media-derivatives | 1.3 (macOS thread-priority readback) |
-
-## 3. Hands-on on the Mac (built app, VideoToolbox, signing)
-
-| Change | Tasks |
-|---|---|
-| add-model-runtime | 1.2 (macOS spike row, signed build: dylib loading), 5.1, 5.2, 5.3 |
+| add-model-runtime | 1.2 (macOS spike row: needs the spike models from `tools/model-spike`), 5.1, 5.2, 5.3 |
 | fix-render-and-edit-correctness | 6.1 (macOS half) |
 | unify-agent-tool-layer | 8.1, 8.2, 8.3 (macOS half; 8.2 also needs real provider keys) |
 | add-edit-planners-and-links | 6.2 (macOS half) |
-| add-transcript-editing | 1.2 (Metal), 6.1 (macOS half) |
-| add-audio-mixing-and-monitoring | 7.1, 7.2 (macOS half) |
-| extend-export-formats-and-queue | 6.1, 6.2, 6.3 (macOS half; re-measure ProRes with `prores_videotoolbox`, design D6a) |
+| add-transcript-editing | 6.1 (macOS half) |
+| add-audio-mixing-and-monitoring | 7.1 (macOS half) |
+| extend-export-formats-and-queue | 6.1, 6.2, 6.3 (macOS half) |
 | add-background-tasks-and-media-derivatives | 7.1, 7.2, 7.3 (macOS half) |
-| add-speakers-and-caption-tools | 1.2 (speaker detection speed on macOS: run `crates/ove-cli/tests/speakers_model.rs`), 4.1, 4.2 (macOS half) |
+| add-speakers-and-caption-tools | 4.1, 4.2 (macOS half) |
+| add-settings-and-templates, add-agent-cli-and-mcp | 1.4b / 3.4b: Settings → Add to PATH (asks for the administrator password), 3.5b: Open in Terminal |
 
 ## 4. GPU and reference hardware
 

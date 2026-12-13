@@ -43,8 +43,9 @@ builds OpenH264 when the variable is unset. Tasks 3.1 and 3.3 were reworded so t
       Done (macOS, 2026-12-13): tools/ffmpeg/build.sh enables h264, hevc and prores_videotoolbox; the build check now
       requires all three in `ffmpeg -encoders`; check-license.sh passes.
 - [x] 3.2a (Windows) Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB.
-- [ ] 3.2b (macOS) Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB.
-      Open: needs the macOS build machine.
+- [x] 3.2b (macOS) Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB.
+      Done (macOS, 2026-12-13): tools/ffmpeg/out/macos-arm64/sizes.txt records 7.7 MB of FFmpeg libraries; the README
+      lists the installer sizes; the .dmg is 46.7 MB (budget 60 MB).
 - [x] 3.3a (Windows, NVENC) Export with each encoder forced on the Windows test machine and with all GPU vendor
       encoders disabled; verify H.264 output, and no fallback warning from the operating system's H.264 encoder (Media
       Foundation) that export then uses.
