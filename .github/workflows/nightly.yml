@@ -14,6 +14,9 @@ jobs:
         target: [read_json, apply_batch, parse_projection, revision_record]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Scheduled runs start from the default branch (main), which lags; the work is tested on dev.
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
       - uses: dtolnay/rust-toolchain@nightly
       - run: cargo +nightly install cargo-fuzz --locked
       - name: fuzz ${{ matrix.target }} for 30 minutes
@@ -33,6 +36,9 @@ jobs:
     runs-on: ${{ fromJSON(matrix.os == 'macos' && (vars.OVE_RUNNER_MACOS || '"macos-15"') || matrix.os == 'windows' && (vars.OVE_RUNNER_WINDOWS || '"windows-2025"') || (vars.OVE_RUNNER_LINUX || '"ubuntu-24.04"')) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Scheduled runs start from the default branch (main), which lags; the work is tested on dev.
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
       # Installs rustup on the runner if it is missing; the version matches rust-toolchain.toml.
       - uses: dtolnay/rust-toolchain@1.97.0
         with:
@@ -56,6 +62,9 @@ jobs:
     runs-on: ${{ fromJSON(vars.OVE_RUNNER_LINUX || '"ubuntu-24.04"') }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Scheduled runs start from the default branch (main), which lags; the work is tested on dev.
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
       - uses: dtolnay/rust-toolchain@1.97.0
       - uses: Swatinem/rust-cache@v2
         with:
@@ -80,6 +89,9 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Scheduled runs start from the default branch (main), which lags; the work is tested on dev.
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
       - uses: dtolnay/rust-toolchain@1.97.0
       - uses: Swatinem/rust-cache@v2
         with:
