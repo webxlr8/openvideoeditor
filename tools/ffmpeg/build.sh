@@ -446,7 +446,17 @@ fi
 [ "$OPENH264" = 1 ] && case "$TARGET" in
   windows-x64) cp "$ENC"/bin/*openh264*.dll "$OUT/bin/" ;;
   windows-x64-gnu) cp "$ENC"/bin/*openh264*.dll "$OUT/bin/" && "$XP-strip" --strip-unneeded "$OUT"/bin/*openh264*.dll ;;
-  macos-arm64) cp -P "$ENC"/lib/libopenh264*.dylib "$OUT/lib/" ;;
+  macos-arm64)
+    cp -P "$ENC"/lib/libopenh264*.dylib "$OUT/lib/"
+    # FFmpeg recorded it in $ENC, which is removed below: name the copy instead (bundle-libs.py makes it @rpath).
+    for f in "$OUT"/lib/libopenh264.*.dylib; do
+      [ -L "$f" ] && continue
+      install_name_tool -id "$OUT/lib/$(basename "$f")" "$f"
+      for lib in "$OUT"/lib/libav*.dylib "$OUT"/lib/libsw*.dylib; do
+        [ -L "$lib" ] || install_name_tool -change "$ENC/lib/$(basename "$f")" "$OUT/lib/$(basename "$f")" "$lib"
+      done
+    done
+    ;;
   linux-x64) cp -P "$ENC"/lib/libopenh264.so* "$OUT/lib/" ;;
 esac
 
