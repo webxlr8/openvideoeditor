@@ -28,7 +28,8 @@ export function offeredLanguages(dev: boolean): string[] {
   return dev ? [...REVIEWED_LANGUAGES, ...PSEUDO_LANGUAGES] : [...REVIEWED_LANGUAGES];
 }
 
-export const SHIPPED_LANGUAGES = offeredLanguages(import.meta.env.DEV);
+// The app in development (`pnpm tauri dev`) offers them; tests (`vitest`, mode "test") see the list a person gets.
+export const SHIPPED_LANGUAGES = offeredLanguages(import.meta.env.DEV && import.meta.env.MODE !== "test");
 
 /** Applies `fn` to the message text of an ICU message, leaving its syntax alone: argument names, `plural` / `select`
  * keywords and options, `#`, and quoted literals stay as they are; the text inside each branch is changed too. */
