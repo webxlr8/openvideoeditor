@@ -31,10 +31,13 @@
       (ProRes Proxy ≥ 0.98) against the H.264 golden export on a 10 s test timeline.
       Note: all 15 cases ran on the Windows reference PC (NVENC for HEVC and AV1), none skipped; DNxHR LB, the other
       offline profile, is held to the Proxy floor (0.9876). See design.md Results.
-- [ ] 2.3b (macOS) Implement ProRes (all profiles), DNxHR (all profiles), HEVC 8/10-bit, VP9 and hardware AV1
+- [x] 2.3b (macOS) Implement ProRes (all profiles), DNxHR (all profiles), HEVC 8/10-bit, VP9 and hardware AV1
       encoding paths; verify an ffprobe matrix test (codec, profile, pixel format, colour tags) and luma SSIM ≥ 0.99
-      (ProRes Proxy ≥ 0.98) against the H.264 golden export on a 10 s test timeline.
-      Open: needs the macOS build (VideoToolbox HEVC; AV1 is refused there) and the macOS machine.
+      (ProRes Proxy ≥ 0.98; ≥ 0.975 when Apple's `prores_videotoolbox` writes it, design D6a) against the H.264 golden
+      export on a 10 s test timeline.
+      Done (macOS, 2026-12-13): 14 of 15 cases on an M4 with the LGPL FFmpeg 9.0.2 build; HEVC and ProRes 422 Proxy
+      to HQ through VideoToolbox, ProRes 4444, DNxHR and VP9 through FFmpeg's encoders; AV1 refused (no hardware AV1
+      encoder on macOS), as specified. Numbers in design.md Results.
 - [x] 2.4 Implement alpha export for ProRes 4444 and VP9 with a transparent canvas; verify the alpha scenarios with a
       text-only timeline.
       Note: both verified on Windows with the rebuilt FFmpeg. macOS is not verified: the test

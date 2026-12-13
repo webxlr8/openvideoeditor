@@ -104,8 +104,17 @@ The quality check compares luma SSIM against the H.264 golden export: at least 0
 Proxy, which is at least 0.98. Proxy is an offline editing format with a fixed, low data rate, so more bits are not an
 option; measured 0.9839 on Windows (`prores_ks`). The bar is luma-only; all-plane values are recorded in Results for
 information (ProRes 4444 all-plane 0.9898). Alternatives: one 0.99 bar for all (fails a format working as designed);
-all-plane SSIM (penalises 4:2:2 chroma against a 4:2:0 reference). The macOS `prores_videotoolbox` re-measure is in
-docs/owner-checklist.md.
+all-plane SSIM (penalises 4:2:2 chroma against a 4:2:0 reference).
+
+macOS re-measure (2026-12-13, Apple M4, macOS 26.6, CTO review): Apple's own encoder (`prores_videotoolbox`) writes
+Proxy at 0.9789 luma, LT 0.9972, 422 0.9973 and HQ 0.9974. On the same 640×360 10-bit source, Proxy from
+`prores_videotoolbox` is 1,231,010 bytes at SSIM 0.9799 and from `prores_ks` 1,433,344 bytes at 0.9849: Apple's encoder
+holds Apple's nominal Proxy data rate, about 14% under FFmpeg's (at LT the two are equal: 0.9879 and 0.9880, with
+VideoToolbox 11% smaller). The Proxy floor for files written by `prores_videotoolbox` is 0.975; Proxy written by
+`prores_ks` (Windows, or a macOS fallback) keeps 0.98, and every other profile keeps 0.99. The floor follows the
+encoder that wrote the file, not the operating system. Alternatives: `prores_ks` for Proxy on macOS (rejected: it
+tunes the product to the test, gives up Apple's certified encoder for the offline-editing interchange profile, and
+splits one codec across two encoders); one 0.98 floor for both (fails Apple's reference encoder working as designed).
 
 ### D2b. Bounded encoder calls (batch B9g, 2026-12-08)
 The Windows CI job hung for more than 2 hours in video-encode tests in one run (47874349349, both attempts): five
