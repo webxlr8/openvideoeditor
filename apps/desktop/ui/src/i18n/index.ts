@@ -17,7 +17,91 @@ const EN: Messages = JSON.parse(enJson) as Messages;
 const catalogs = new Map<string, Messages>([["en", EN]]);
 
 /** Languages Settings → General offers (each reviewed by a fluent reader before it is listed). */
-export const SHIPPED_LANGUAGES = ["en"];
+export const REVIEWED_LANGUAGES = ["en"];
+
+/** The pseudo-locales (D6), for finding untranslated strings, clipping and right-to-left problems. Development builds
+ * only: a release build never lists or loads them. */
+export const PSEUDO_LANGUAGES = ["en-XA", "ar-XB"];
+
+/** What Settings → General lists: the reviewed languages, plus the pseudo-locales in a development build. */
+export function offeredLanguages(dev: boolean): string[] {
+  return dev ? [...REVIEWED_LANGUAGES, ...PSEUDO_LANGUAGES] : [...REVIEWED_LANGUAGES];
+}
+
+export const SHIPPED_LANGUAGES = offeredLanguages(import.meta.env.DEV);
+
+/** Applies `fn` to the message text of an ICU message, leaving its syntax alone: argument names, `plural` / `select`
+ * keywords and options, `#`, and quoted literals stay as they are; the text inside each branch is changed too. */
+export function mapMessageText(message: string, fn: (text: string) => string): string {
+  let out = "";
+  let text = "";
+  // Brace depth: even depths (0, 2, …) hold message text, odd depths an argument and its options.
+  let depth = 0;
+  const flush = () => {
+    if (text) out += fn(text);
+    text = "";
+  };
+  for (let i = 0; i < message.length; i++) {
+    const c = message[i];
+    if (c === "'" && depth % 2 === 0) {
+      // ICU quoting: '' is an apostrophe; '{…}' is literal syntax. Kept as written.
+      const end = message[i + 1] === "'" ? i + 1 : message.indexOf("'", i + 1);
+      const stop = end < 0 ? message.length - 1 : end;
+      flush();
+      out += message.slice(i, stop + 1);
+      i = stop;
+    } else if (c === "{") {
+      if (depth % 2 === 0) flush();
+      depth++;
+      out += c;
+    } else if (c === "}") {
+      if (depth % 2 === 0) flush();
+      depth = Math.max(0, depth - 1);
+      out += c;
+    } else if (depth % 2 === 0 && c !== "#") {
+      text += c;
+    } else {
+      if (depth % 2 === 0) flush();
+      out += c;
+    }
+  }
+  flush();
+  return out;
+}
+
+const ACCENTS: Record<string, string> = Object.fromEntries(
+  [..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((c, i) => [
+    c,
+    [..."åƀçđéƒĝĥîĵķļɱñöþǫŕšţûṽŵẋýžÅƁÇĐÉƑĜĤÎĴĶĻṀÑÖÞǪŔŠŢÛṼŴẊÝŽ"][i],
+  ]),
+);
+
+/** `en-XA`: every letter accented, about 35% longer, in brackets, so English left in the interface and text that
+ * does not fit stand out. */
+export function pseudoAccented(message: string): string {
+  const body = mapMessageText(message, (text) => [...text].map((c) => ACCENTS[c] ?? c).join(""));
+  const letters = message.replace(/\{[^}]*\}/g, "").length;
+  const pad = "·".repeat(Math.max(1, Math.round(letters * 0.35)));
+  return `[${body} ${pad}]`;
+}
+
+/** `ar-XB`: the English text shown right to left (each text run wrapped in a right-to-left override), with
+ * placeholders left as they are, so mirrored layout can be checked without a translation. */
+export function pseudoMirrored(message: string): string {
+  return mapMessageText(message, (text) => (text.trim() ? `\u202e${text}\u202c` : text));
+}
+
+/** Whether a language is written right to left. */
+export function isRightToLeft(tag: string): boolean {
+  return ["ar", "he", "fa", "ur"].includes(tag.split("-")[0]);
+}
+
+if (import.meta.env.DEV) {
+  const map = (f: (m: string) => string) =>
+    Object.fromEntries(Object.entries(EN).map(([k, v]) => [k, f(v ?? "")])) as Messages;
+  catalogs.set("en-XA", map(pseudoAccented));
+  catalogs.set("ar-XB", map(pseudoMirrored));
+}
 
 let locale = "en";
 const listeners = new Set<() => void>();
@@ -60,7 +144,10 @@ export function setLanguage(pref: string): void {
   const next = resolveLanguage(pref);
   if (next === locale) return;
   locale = next;
-  if (typeof document !== "undefined") document.documentElement.lang = next;
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = next;
+    document.documentElement.dir = isRightToLeft(next) ? "rtl" : "ltr";
+  }
   cache.clear();
   listeners.forEach((l) => l());
 }
