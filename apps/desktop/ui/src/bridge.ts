@@ -1874,6 +1874,8 @@ function createMock(): {
         }),
       ),
     openAgentTerminal: (id: string) => (track(`openAgentTerminal:${id}`), ok<null>(null)),
+    // As in the app: Claude's and Codex's chats start through an npm connector, downloaded here.
+    prepareAgent: (id: string) => (track(`prepareAgent:${id}`), ok<boolean>(id === "claude" || id === "codex")),
     connectAgent: (id: string) => (
       track(`connectAgent:${id}`),
       ok<AgentConnect>({

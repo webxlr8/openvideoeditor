@@ -42,6 +42,33 @@ export const ESSENTIALS: EssentialGroup[] = [
 
 const DISMISSED = "ove.essentials.notNow";
 
+/** The agents whose chat starts through an npm connector (`npx`), and the connector's version (the pins in
+ * crates/ove-agents/src/lib.rs): prepared once, and again after a version change. */
+const CONNECTORS: Record<string, string> = { claude: "0.112.0", codex: "2.12.1" };
+const connectorKey = (id: string) => `ove.connector.${id}`;
+
+function connectorReady(id: string): boolean {
+  try {
+    return localStorage.getItem(connectorKey(id)) === CONNECTORS[id];
+  } catch {
+    return false;
+  }
+}
+
+/** The installed agents that need their connector prepared. */
+function useConnectors() {
+  const [agents, setAgents] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    // Without the list the card simply offers no connector: nothing to report.
+    runCommand(
+      commands.detectAgents(),
+      (all) => setAgents(all.filter((a) => a.state !== "notInstalled" && a.id in CONNECTORS)),
+      () => {},
+    );
+  }, []);
+  return agents;
+}
+
 function mb(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 }
@@ -74,6 +101,10 @@ export function useModels(onError: ErrorSink) {
 
 export function Essentials({ onError, home = false }: { onError: ErrorSink; home?: boolean }) {
   const { list, downloads, failed, setFailed } = useModels(onError);
+  const agents = useConnectors();
+  const [preparing, setPreparing] = useState<string[]>([]);
+  const [ready, setReady] = useState<string[]>([]);
+  const [agentsPicked, setAgentsPicked] = useState<Record<string, boolean>>({});
   const [picked, setPicked] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(ESSENTIALS.map((g) => [g.key, g.recommended])),
   );
@@ -97,14 +128,22 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
       missing: missing.map((m) => m.id),
     };
   });
-  const recommendedMissing = groups.some((g) => g.recommended && !g.installed);
+  const connectors = agents.map((a) => ({
+    ...a,
+    ready: ready.includes(a.id) || connectorReady(a.id),
+    busy: preparing.includes(a.id),
+    picked: agentsPicked[a.id] ?? true,
+  }));
+  const recommendedMissing =
+    groups.some((g) => g.recommended && !g.installed) || connectors.some((c) => !c.ready);
   if (home && (notNow || !recommendedMissing)) return null;
+  const wantedAgents = connectors.filter((c) => c.picked && !c.ready && !c.busy);
 
   const wanted = groups.filter((g) => picked[g.key] && !g.installed && !g.busy);
   const total = wanted.reduce((sum, g) => sum + g.bytes, 0);
   const done = Object.values(downloads).reduce((sum, p) => sum + (p.doneBytes ?? 0), 0);
   const all = Object.values(downloads).reduce((sum, p) => sum + (p.totalBytes ?? 0), 0);
-  const downloading = Object.keys(downloads).length > 0;
+  const downloading = Object.keys(downloads).length > 0 || preparing.length > 0;
   const enoughSpace = list.freeBytes == null || total <= list.freeBytes;
 
   const start = () => {
@@ -112,7 +151,30 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
     for (const id of wanted.flatMap((g) => g.missing)) {
       if (!downloads[id]) runCommand(commands.installLocalModel(id), () => {}, onError);
     }
+    for (const a of wantedAgents) {
+      setPreparing((p) => [...p, a.id]);
+      runCommand(
+        commands.prepareAgent(a.id),
+        () => {
+          setPreparing((p) => p.filter((x) => x !== a.id));
+          try {
+            localStorage.setItem(connectorKey(a.id), CONNECTORS[a.id]);
+          } catch {
+            // Not remembered: the next chat downloads nothing anyway, npm keeps it.
+          }
+          setReady((x) => [...x, a.id]);
+        },
+        (e) => {
+          setPreparing((p) => p.filter((x) => x !== a.id));
+          setFailed(e.message);
+        },
+      );
+    }
   };
+  const label =
+    wanted.length === 0 && wantedAgents.length === 0
+      ? "Nothing to download"
+      : `Download${wanted.length ? ` ${mb(total)}` : ""}${wantedAgents.length ? `${wanted.length ? " +" : ""} chat connector` : ""}`;
 
   return (
     <section className="essentials" data-testid="essentials">
@@ -136,6 +198,21 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
               </span>
             </label>
             <div className="muted small">{g.detail}</div>
+          </li>
+        ))}
+        {connectors.map((c) => (
+          <li key={c.id} data-testid={`essentials-agent-${c.id}`}>
+            <label>
+              <input
+                type="checkbox"
+                checked={c.ready || c.picked}
+                disabled={c.ready || c.busy}
+                onChange={(e) => setAgentsPicked((p) => ({ ...p, [c.id]: e.target.checked }))}
+              />{" "}
+              <strong>Chat through {c.name}</strong>{" "}
+              <span className="muted small">{c.ready ? "ready" : c.busy ? "downloading…" : "about 450 MB"}</span>
+            </label>
+            <div className="muted small">Its connector for the chat in the app, downloaded once (needs Node.js).</div>
           </li>
         ))}
       </ul>
@@ -162,10 +239,10 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
         <button
           className="btn primary"
           data-testid="essentials-download"
-          disabled={wanted.length === 0 || !enoughSpace}
+          disabled={(wanted.length === 0 && wantedAgents.length === 0) || !enoughSpace}
           onClick={start}
         >
-          {wanted.length === 0 ? "Nothing to download" : `Download ${mb(total)}`}
+          {label}
         </button>
         {home && (
           <button

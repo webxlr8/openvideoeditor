@@ -10,6 +10,7 @@ describe("essentials", () => {
   it("downloads the recommended models in one step from Home, and then leaves", async () => {
     window.__oveMock!.captions = { installed: [], stepMs: 1 };
     window.__oveMock!.runtime = { installed: false, stepMs: 1 };
+    window.__oveMock!.localAgents = ["claude"];
     render(<App />);
     const card = await screen.findByTestId("essentials");
     expect(screen.getByTestId("essentials-speech").textContent).toContain("Speech to text");
@@ -23,6 +24,8 @@ describe("essentials", () => {
       expect(calls).toContain("installLocalModel:onnxruntime");
     });
     expect(window.__oveMock!.calls).not.toContain("installLocalModel:whisper-small");
+    // The installed agent's chat connector is prepared in the same step.
+    await waitFor(() => expect(window.__oveMock!.calls).toContain("prepareAgent:claude"));
     await waitFor(() => expect(card.isConnected).toBe(false));
   });
 
