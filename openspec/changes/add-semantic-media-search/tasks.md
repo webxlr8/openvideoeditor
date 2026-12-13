@@ -41,8 +41,9 @@
 - [x] 3.3a (Windows) Measure query latency at 10,000 and 100,000 rows on both OSes; verify it is ≤ 50 ms at 100,000
       rows.
       Done (Windows): 18 ms at 100,000 rows (design.md Results).
-- [ ] 3.3b (macOS) Measure query latency at 10,000 and 100,000 rows on both OSes; verify it is ≤ 50 ms at 100,000 rows.
-      Open: macOS.
+- [x] 3.3b (macOS) Measure query latency at 10,000 and 100,000 rows on both OSes; verify it is ≤ 50 ms at 100,000 rows.
+      Done (macOS, 2026-12-13): `cargo test --release -p ove-vision --test latency`: 10,000 rows 4.0 ms, 100,000 rows
+      10.3 ms (median of 7; budget 50 ms) on the M4.
 
 ## 4. Organisation
 

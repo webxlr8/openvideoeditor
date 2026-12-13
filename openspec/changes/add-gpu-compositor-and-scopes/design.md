@@ -492,3 +492,14 @@ Budget tests (nightly, `gpu-parity` job): `preview_and_export_budgets` (GPU prev
 GPU export ≤ 6.7 s; CPU export ≤ 180 s, `OVE_PERF_CPU_EXPORT_S` on other machines; SSIM ≥ 0.99) and
 `a_resumed_4k_preview_keeps_up` (no simulated drop from 1 s after a resume). They fail on a hardware GPU when a budget
 is exceeded and only print on a software adapter.
+
+### macOS verification (Apple M4, macOS 26.6.2, 2026-12-13)
+
+- CPU/GPU parity on the M4's Metal GPU (`OVE_REQUIRE_GPU=1 cargo test --release -p ove-gpu --test parity --test
+  render_parity`): 3 parity tests at 1920x1080 pass; render parity 56 frames at 360p, worst max difference 1/255, worst
+  mean 0.004/255.
+- Budgets (`perf_budget -- --ignored`): GPU export of the four-layer 10 s timeline at 2160 lines 12.33 s (0.81x real
+  time, budget 6.7 s); CPU export 164.32 s (0.06x); GPU preview at 1080p median 25.3 ms (budget 16 ms), p95 32.6 ms
+  (budget 33 ms). Tasks 4.4b and 7.2b stay open: the GPU path does not meet the budgets on this integrated GPU.
+- A one-clip 3840x2160 timeline with the YouTube 4K preset exports in 5.6 s on the GPU (1.8x) and 5.4 s on the CPU,
+  both encoded by h264_videotoolbox (encoder-bound), the files at SSIM 0.998.

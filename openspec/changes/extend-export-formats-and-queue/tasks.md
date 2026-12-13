@@ -8,17 +8,20 @@
       `sizes.txt` (≤ 60 MB).
       Note: rebuilt on the Windows reference PC without OpenH264 (owner decision); licence check passes on
       `ffmpeg -buildconf`; shipped libraries 12.6 MB, NSIS 34.7 MB, MSI 48.6 MB (design.md Results).
-- [ ] 1.1b (macOS) Enable the HEVC, ProRes, DNxHD/DNxHR, libvpx-vp9, libopus and hardware AV1 encoders and the MOV,
+- [x] 1.1b (macOS) Enable the HEVC, ProRes, DNxHD/DNxHR, libvpx-vp9, libopus and hardware AV1 encoders and the MOV,
       Matroska, WebM, iPod, WAV and FLAC muxers in `tools/ffmpeg/build.sh` for macOS and Windows; verify
       `check-license.sh` passes (no GPL or nonfree component) and record the installer size per platform in
       `sizes.txt` (≤ 60 MB).
-      Open: needs the macOS build machine.
+      Done (macOS, 2026-12-13): the macOS FFmpeg build has h264/hevc/prores_videotoolbox, prores_ks, dnxhd, libvpx-vp9,
+      libopus, flac, aac and the MOV, Matroska, WebM, iPod, WAV and FLAC muxers; check-license.sh passes; installer
+      46.7 MB (budget 60 MB). No hardware AV1 encoder exists on macOS (AV1 export is refused there, as specified).
 - [x] 1.2a (Windows) Add a run-time encoder inventory to `ove doctor`; verify it lists the expected encoders on the
       macOS and Windows reference machines.
       Done (Windows): implemented and checked on the Windows reference machine (design.md Results).
-- [ ] 1.2b (macOS) Add a run-time encoder inventory to `ove doctor`; verify it lists the expected encoders on the macOS
+- [x] 1.2b (macOS) Add a run-time encoder inventory to `ove doctor`; verify it lists the expected encoders on the macOS
       and Windows reference machines.
-      Open: macOS reference machine not available.
+      Done (macOS, 2026-12-13): `ove doctor` on the M4 lists H.264 h264_videotoolbox, HEVC hevc_videotoolbox, ProRes
+      prores_videotoolbox then prores_ks, DNxHR dnxhd, VP9 libvpx-vp9, and AV1 "none on this computer".
 
 ## 2. Settings model and encoders
 
@@ -118,9 +121,11 @@
       and the presets follow the result.
       Done (Windows): `h264_nvenc`, `hevc_nvenc` and `av1_nvenc` pass (8-bit and 10-bit), the longest case 590 ms;
       HEVC 10-bit and AV1 offered; with the GPU hidden both are listed as not available (design.md Results).
-- [ ] 7.2b (macOS) Run the probe on the reference machines; verify VideoToolbox passes on the macOS reference machine
+- [x] 7.2b (macOS) Run the probe on the reference machines; verify VideoToolbox passes on the macOS reference machine
       and the presets follow the result.
-      Open: needs the macOS machine.
+      Done (macOS, 2026-12-13): the app's probe at start logs h264_videotoolbox, hevc_videotoolbox (8- and 10-bit) and
+      prores_videotoolbox as Works (490 ms in all, off the startup path); `ove export presets` offers the presets they
+      allow, YouTube 4K among them.
 - [x] 7.3a (Windows) Measure cold start before and after the probe; verify it is not slower and record both in Results.
       Done (Windows): 21 interleaved runs each, median 389 ms before and 396 ms after; a control build without the
       probe start was not faster, and the probe starts after the measured "ui ready" line (design.md Results).

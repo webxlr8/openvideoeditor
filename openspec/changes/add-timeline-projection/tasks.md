@@ -14,9 +14,9 @@
       omission); verify golden tests pass byte-for-byte on macOS and Windows.
       Done (Windows): golden corpus byte-for-byte (design.md "Results (Windows 11, owner's machine)"); `cargo test -p
       ove-projection` run again on 2026-12-04 (batch B9c).
-- [ ] 2.1b (macOS) Implement the printer (header, tracks, items, attribute order, number/string rules, default
+- [x] 2.1b (macOS) Implement the printer (header, tracks, items, attribute order, number/string rules, default
       omission); verify golden tests pass byte-for-byte on macOS and Windows.
-      Open: macOS.
+      Done (macOS, 2026-12-13): `cargo test -p ove-projection --test corpus` passes byte for byte on macOS.
 - [x] 2.2 Generate `timeline.d.ts` from the document type definitions with a CI drift check; verify the corpus
       projections type-check against it with the TypeScript compiler.
 - [x] 2.3 Rewrite the projection after every revision in `ove-store`; verify a test applying batches from different
@@ -31,9 +31,10 @@
       idempotence; verify passes on both OSes.
       Done (Windows): property suites pass (design.md "Results (Windows 11, owner's machine)"); run again with full case
       counts on 2026-12-04 (batch B9c).
-- [ ] 3.3b (macOS) Property test round trip (10,000 generated documents): `parse(print(D)) == normalise(D)` and print
+- [x] 3.3b (macOS) Property test round trip (10,000 generated documents): `parse(print(D)) == normalise(D)` and print
       idempotence; verify passes on both OSes.
-      Open: macOS.
+      Done (macOS, 2026-12-13): `cargo test --release -p ove-projection --test properties` passes on macOS (6 property
+      tests).
 - [ ] 3.4 Fuzz the parser (nightly, 30 min); verify no panics and every input yields a result or diagnostics.
 
 ## 4. Merge and apply
@@ -62,21 +63,25 @@
       success and refusal paths on both OSes.
       Done (Windows): the CLI suite including the lock-held refusal passes (design.md "Results (Windows 11, owner's
       machine)").
-- [ ] 6.1b (macOS) Implement `ove source print|check|apply`, `verify`, `history`, `undo [rev]` with project resolution,
+- [x] 6.1b (macOS) Implement `ove source print|check|apply`, `verify`, `history`, `undo [rev]` with project resolution,
       `--json`, exit codes and lock-held refusal; verify a CLI integration test suite runs each command's success and
       refusal paths on both OSes.
-      Open: macOS.
+      Done (macOS, 2026-12-13): the `ove source` CLI suite in `cargo test -p ove-cli --features media` passes on macOS.
 - [x] 6.2 Document the commands in `docs/cli/` (usage, JSON shapes, exit codes); verify the docs' examples are executed
       by the integration tests.
 
 ## 7. Integration checks
 
-- [ ] 7.1 Concurrency soak: one process applies random GUI-style batches while another prints, edits and applies
+- [x] 7.1 Concurrency soak: one process applies random GUI-style batches while another prints, edits and applies
       projections for 30 minutes; verify zero lost edits (checked against an oracle model) and zero invariant failures.
+      Done (macOS, 2026-12-13): `OVE_SOAK_SECS=1800 cargo test --release -p ove-store --test projection
+      concurrency_soak`: 30 minutes, 27,260 GUI batches and 27,083 projection round trips (all applied), 0 lost edits,
+      0 invariant failures, on the M4.
 - [x] 7.2a (Windows) Performance: 5,000-item print ≤ 100 ms and one-item check + apply ≤ 150 ms on both reference
       machines; record numbers in design.md Results.
       Done (Windows reference machine): print 23 ms p50, check + apply 51 ms p50 (57 ms max) with mimalloc (design.md
       "Results (Windows 11, owner's machine)").
-- [ ] 7.2b (macOS) Performance: 5,000-item print ≤ 100 ms and one-item check + apply ≤ 150 ms on both reference
+- [x] 7.2b (macOS) Performance: 5,000-item print ≤ 100 ms and one-item check + apply ≤ 150 ms on both reference
       machines; record numbers in design.md Results.
-      Open: the macOS reference machine.
+      Done (macOS, 2026-12-13): 5,000-item projection (789.6 KB): print p50 12.0 ms (budget 100 ms); one-item check +
+      apply p50 23.4 ms, max 24.3 ms (budget 150 ms), on an Apple M4.

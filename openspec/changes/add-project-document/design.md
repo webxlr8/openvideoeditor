@@ -216,3 +216,13 @@ Batch B8a, 2026-12-03 (same machine):
 
 On Windows, `cargo fuzz` needs the sanitizer: with `-s none` the link fails (`__start___sancov_cntrs` unresolved).
 Run it with the MSVC tools folder (it holds `clang_rt.asan_dynamic-x86_64.dll`) on `PATH`.
+
+### macOS verification (Apple M4, macOS 26.6.2, 2026-12-13)
+
+- Crash harness: 1,116 runs (596 at a failpoint, 404 external kills, 116 completed); every reopened bundle valid.
+- Store scenarios (18 tests, two-process locking, library listing, prune with a pinned export) and `ove-doc` pass.
+- Performance (6.1, `OVE_PERF_ENFORCE=1 cargo test --release -p ove-store --test perf -- --ignored`), measured on the
+  external USB SSD the work was done on: 5,000-item project.json 2.7 MB opens in 25.2 ms (p50); a durable record write
+  takes 16.9 ms p50 / 21.8-37.1 ms p95 on this disk (reference disks: at most 5 ms), and a one-op apply 51.2 ms p50 /
+  196 ms p95, so the apply budget cannot be judged on this disk; 10,000 revisions: 27.0 ms per commit, open 59.3 ms,
+  reconstruct an old revision 2.69 s, prune 565 ms. Task 6.1 stays open for a run on an internal disk.

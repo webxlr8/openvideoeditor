@@ -11,6 +11,10 @@
 - [ ] 1.2 Enable GPU recognition builds (Metal on macOS, Vulkan on Windows) with a runtime probe and CPU fallback, and
       add the "accurate" model option behind download consent; verify realtime factor per model on both reference
       machines is recorded in Results and the CPU fallback test passes with the GPU probe forced off.
+      macOS (2026-12-13): whisper.cpp runs on Metal on macOS with a CPU fallback (`OVE_WHISPER_GPU=0` forces the CPU):
+      base model 50.3x real time on Metal, 24.0x on the CPU, same text. Open: Vulkan on Windows, the "accurate" model
+      with download consent, and `long_audio_is_recognised_across_windows`, which on macOS (both backends) mishears the
+      utterance spoken just before the 30 s window seam.
 - [x] 1.3 Move the clip-to-timeline word mapping into a headless `ove-transcribe` module with source-anchored word ids,
       de-duplication of overlapping windows, a segments mode and paging; verify the existing trim/speed test moves into
       the crate and passes, and a property test shows ids are unchanged after random edits elsewhere.
@@ -37,9 +41,11 @@
       the selected words (10,000 generated cases); verify it passes on both OSes.
       Done (Windows): `remaining_words_are_the_transcript_minus_the_selection` passes (10,000 cases, speeds 0.5–2×,
       reverse, all pause settings); run again on 2026-12-04 (batch B9c).
-- [ ] 2.3b (macOS) Property test: after a cut, the remaining source words in timeline order equal the transcript minus
+- [x] 2.3b (macOS) Property test: after a cut, the remaining source words in timeline order equal the transcript minus
       the selected words (10,000 generated cases); verify it passes on both OSes.
       Open until the macOS CI run passes.
+      Done (macOS, 2026-12-13): `cargo test --release -p ove-transcribe --test cuts` passes on macOS, the 10,000-case
+      property test included.
 - [x] 2.4 Audio test with the synthetic speech fixture: remove a known word, export, transcribe again; verify the word
       is gone, its neighbours remain, and the seam peak meets the scenario limit.
       Done (2026-12-03, Windows): the test (`crates/ove-tools/tests/transcript_audio.rs`, ignored, `OVE_WHISPER_MODEL`)
@@ -126,5 +132,7 @@
 - [x] 6.3a (Windows) Performance: cut planning for 200 removals on a 1-hour interview under 1 s on both reference machines; record
       the numbers in design.md Results.
       Done (2026-12-03): 57 ms (design.md R10).
-- [ ] 6.3b (macOS) Performance: cut planning for 200 removals on a 1-hour interview under 1 s on both reference machines; record
+- [x] 6.3b (macOS) Performance: cut planning for 200 removals on a 1-hour interview under 1 s on both reference machines; record
       the numbers in design.md Results.
+      Done (macOS, 2026-12-13): 200 removals on a 1-hour interview (9,000 words) planned in 17.7 ms on the M4 (budget 1
+      s).

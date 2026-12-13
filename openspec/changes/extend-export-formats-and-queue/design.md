@@ -574,3 +574,15 @@ then Media Foundation), not in encoding frames. It came up in 3 of 9 Windows job
   - ove-tasks `lists_waits_with_a_time_out_and_cancels`: load only. Alone 30/30 pass, cancel answered in 1.3-6.0 ms;
     with 48 CPU-bound processes 30/30 fail (0.43-1.03 s): the task thread runs at background priority. Moved to the
     serial CI step, limit kept at 200 ms.
+
+### macOS verification (Apple M4, macOS 26.6.2, 2026-12-13)
+
+- Codec matrix (2.3b), `cargo test -p ove-render --test export_formats codec_matrix`, 640x360, luma / all-plane SSIM
+  against the H.264 golden (h264_videotoolbox, 12.5x real time): HEVC 8-bit hevc_videotoolbox 0.9989 / 0.9988 (13.3x);
+  HEVC 10-bit 0.9972 / 0.9971 (17.6x); ProRes 422 Proxy prores_videotoolbox 0.9789 / 0.9789 (13.2x), LT 0.9972 / 0.9968
+  (13.4x), 422 0.9973 / 0.9969 (12.5x), HQ 0.9974 / 0.9970 (10.6x); ProRes 4444 prores_ks 0.9974 / 0.9955 (4.1x);
+  DNxHR LB 0.9875 / 0.9880 (15.9x), SQ 0.9987 / 0.9984 (14.6x), HQ 0.9989 / 0.9985 (12.2x), HQX 0.9973 / 0.9969 (11.7x),
+  444 0.9974 / 0.9955 (7.0x); VP9 libvpx-vp9 0.9953 / 0.9951 (4.6x); AV1 (hardware) refused: no encoder on macOS.
+- Encoder probe (7.2b), app log at start: h264_videotoolbox Works 149 ms, hevc_videotoolbox Works 101 ms, 10-bit
+  hevc_videotoolbox Works 82 ms, prores_videotoolbox Works 140 ms; 490 ms in all, after `ui ready`.
+- `ove doctor` (1.2b) lists the same encoders.

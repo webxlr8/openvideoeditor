@@ -9,7 +9,7 @@ Writes, as 16 kHz mono 16-bit WAV with a reference JSON next to each (one entry 
 audible, and who speaks):
   two-speakers.wav  about 10 minutes, two voices taking turns of one to four sentences (the DER fixture);
   file-a.wav        voices A and B;   file-b.wav  voices A and C;   file-c.wav  voice A alone (the cross-file set).
-Voices: A = Daniel, B = Samantha, C = Karen.
+Voices: A = Daniel, B = Samantha, C = Moira (Karen is too close to Samantha: the cross-file test merged them).
 """
 
 import argparse
@@ -21,7 +21,7 @@ import sys
 import tempfile
 import wave
 
-VOICES = {"A": "Daniel", "B": "Samantha", "C": "Karen"}
+VOICES = {"A": "Daniel", "B": "Samantha", "C": "Moira"}
 RATE = 16000
 
 SUBJECTS = ["The team", "Our editor", "A good story", "The camera", "This project", "The audience", "Every interview",

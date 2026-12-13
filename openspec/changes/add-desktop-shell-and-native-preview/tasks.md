@@ -22,10 +22,13 @@
       stored as a CI artefact and the libraries' total size is recorded.
       Verified: CI run 47060640443 stores `tools/ffmpeg/out/windows-x64/buildconf.txt` and `sizes.txt` as the
       `bench-and-ffmpeg-windows` artefact (FFmpeg 9.0.2, `--disable-gpl --disable-nonfree`; 13.1 MB with dav1d and opus).
-- [ ] 1.4b (macOS) Add `tools/ffmpeg` reproducible LGPL build (pinned FFmpeg 9.x source + checksum, minimal configure for the
+- [x] 1.4b (macOS) Add `tools/ffmpeg` reproducible LGPL build (pinned FFmpeg 9.x source + checksum, minimal configure for the
       formats in specs/media-playback, VideoToolbox / D3D11VA enabled) producing shared libraries for both targets; CI
       fails if configure output contains `--enable-gpl` or a nonfree component; verify `ffmpeg -buildconf` output is
       stored as a CI artefact and the libraries' total size is recorded.
+      Done (macOS, 2026-12-13): tools/ffmpeg/build.sh builds FFmpeg 9.0.2 LGPL for macos-arm64 with VideoToolbox, now
+      for macOS 14 (MACOSX_DEPLOYMENT_TARGET) with dav1d, libvpx and opus from pinned sources; check-license.sh passes;
+      FFmpeg libraries 7.7 MB (sizes.txt); the release dry run on macos-15 (run 49093615987) built and checked it.
 
 ## 2. Media decode core (headless)
 
@@ -45,9 +48,13 @@
       decoder error (fault-injected in tests); verify the same checksum suite passes on the hardware path where
       supported, and the fallback test resumes at the same frame.
       Verified (2026-12-03): `crates/ove-media/tests/hardware.rs` passes on the RTX 4070 (D3D11VA) in 34 s.
-- [ ] 2.4b (macOS) Implement hardware decode (VideoToolbox, D3D11VA) with automatic fallback, including mid-stream fallback on
+- [x] 2.4b (macOS) Implement hardware decode (VideoToolbox, D3D11VA) with automatic fallback, including mid-stream fallback on
       decoder error (fault-injected in tests); verify the same checksum suite passes on the hardware path where
       supported, and the fallback test resumes at the same frame.
+      Done (macOS, 2026-12-13): `OVE_REQUIRE_HW=1 cargo test -p ove-media --test hardware`: 12 matrix files decode
+      through VideoToolbox, bit-exact with software except ProRes 422 (decoder rounding, at most 4 ten-bit steps);
+      seeks and the mid-stream fallback pass. ProRes 4444 is kept in software (VideoToolbox chroma is wrong for it).
+      See design.md Results.
 - [x] 2.5 Implement audio decode + resample to the device format; verify sample-accurate output against an ffmpeg
       reference (PCM diff ≤ 1 LSB after resampling) for each audio codec in the matrix.
 
@@ -69,9 +76,11 @@
       Verified (2026-12-03): `every_matrix_file_reports_or_is_refused` runs `ove-bench` on all 22 matrix files:
       17 reports are valid against `schema.json`, 5 files are refused (audio only, no `moov`). The CI step wrote empty
       files (`cargo run -p ove-bench` could not choose a binary); `default-run` fixes it from the next CI run.
-- [ ] 3.3b (macOS) Implement `ove-bench` (headless playback + 100 random seeks, JSON metrics: decode path, presented/dropped
+- [x] 3.3b (macOS) Implement `ove-bench` (headless playback + 100 random seeks, JSON metrics: decode path, presented/dropped
       frames, A/V offset stats, seek p50/p95, peak memory); verify it runs on every matrix file on both CI OSes and
       writes valid JSON against a checked-in schema.
+      Done (macOS, 2026-12-13): `cargo test -p ove-bench --test bench` passes on macOS (every matrix file reports or is
+      refused, valid JSON).
 
 ## 4. Desktop shell and bridge
 
@@ -98,7 +107,10 @@
       forced panic" (error shown, app usable, backtrace in the log).
 - [x] 4.5a (Windows) Measure cold start to interactive UI; verify ≤ 1.5 s on both reference machines (record in Results).
       Verified: cold start in design.md, Results (Windows 11, owner's machine) (2026-11-28 and batch B8a).
-- [ ] 4.5b (macOS) Measure cold start to interactive UI; verify ≤ 1.5 s on both reference machines (record in Results).
+- [x] 4.5b (macOS) Measure cold start to interactive UI; verify ≤ 1.5 s on both reference machines (record in Results).
+      Done (macOS, 2026-12-13): release app, process start to `ui ready`, `tools/cold-start.py`, 7 runs after a
+      warm-up: median 590 ms (460-905 ms) on an Apple M4. The macOS reference machine is this M4 (no older Mac was
+      available).
 
 ## 5. Native viewer (R1 gate)
 
@@ -167,8 +179,11 @@
 - [x] 6.2a (Windows) Measure the release build installer size and idle RAM with one file open on both OSes; record in
       Results. Windows half: measured on the reference PC 2026-12-03 (design.md Results, "Idle memory budget");
       checked in CI by `tools/idle-memory.py` (release workflow, real-Windows job).
-- [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in
+- [x] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in
       Results.
+      Done (macOS, 2026-12-13): installer OpenVideoEditor_0.1.0_aarch64.dmg 46.7 MB (budget 60 MB); idle footprint with
+      one project open, measured with `tools/idle-memory.py`: 142 MB app + 108 MB WebKit with a 320x180 clip, 364 MB
+      app + 112 MB WebKit with a 4K clip after 15 s (260 MB after 40 s). Numbers in design.md Results.
 - [ ] 6.3a (Windows) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the
       owner for sign-off before changes 5–7 start.
       Awaiting owner sign-off (2026-12-03): the gate decision record for Windows is written in design.md ("Gate
