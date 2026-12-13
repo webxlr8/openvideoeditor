@@ -95,7 +95,19 @@ fn relock_worst() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<S
 fn assert_same_picture(name: &str, what: &str, got: &VideoFrame, want: &VideoFrame) {
     assert_eq!(got.pts_us, want.pts_us, "{name}: {what} pts");
     if bit_exact(name) {
-        assert_eq!(frame_md5(got), frame_md5(want), "{name}: {what} pixels");
+        if frame_md5(got) != frame_md5(want) {
+            // Say how they differ (a range or matrix mistake differs everywhere, decoder rounding by a step or two).
+            let (max, mean) = if got.format == want.format && got.planes.len() == want.planes.len() {
+                difference(got, want)
+            } else {
+                (u32::MAX, f64::NAN)
+            };
+            panic!(
+                "{name}: {what} pixels differ: largest {max} ten-bit steps, mean {mean:.4}; hardware {:?} {:?}, \
+                 software {:?} {:?}",
+                got.format, got.color, want.format, want.color
+            );
+        }
     } else {
         let (max, mean) = difference(got, want);
         let mut worst = relock_worst();
