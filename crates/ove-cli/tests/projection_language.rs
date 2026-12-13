@@ -39,9 +39,10 @@ fn the_projection_is_the_same_bytes_in_every_interface_language() {
     let lib = d.path().join("lib");
     let library = ove_store::Library::open(&lib, Arc::new(ove_core::SystemClock)).unwrap();
     let mut p = library.create("Languages").unwrap();
-    // Fractions (a decimal comma in German), non-ASCII text and names, and numbers that locales group differently.
+    // Fractions (a decimal comma in German), non-ASCII text and names (a soft hyphen in the track name), and numbers
+    // that locales group differently.
     let ops: Vec<Op> = serde_json::from_value(json!([
-        {"op": "addTrack", "track": {"id": "main", "name": "Haupt­spur", "order": 0, "type": "video"}},
+        {"op": "addTrack", "track": {"id": "main", "name": "Haupt\u{ad}spur", "order": 0, "type": "video"}},
         {"op": "addItem", "item": {"id": "t1", "trackId": "main", "type": "text", "startTime": 1.5, "endTime": 1234.25,
             "textContent": "Größe: 1.234,5 — عنوان", "name": "Titel «eins»", "opacity": 0.25}}
     ]))
