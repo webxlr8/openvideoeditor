@@ -392,7 +392,7 @@ WANT_ENCODERS="aac prores_ks mpeg4 dnxhd flac pcm_s24le"
 if [ "$OPENH264" = 1 ]; then WANT_ENCODERS+=" libopenh264"; fi
 if [ ${#EXPORT_LIBS[@]} -gt 0 ]; then WANT_ENCODERS+=" libvpx-vp9 libopus"; fi
 case "$TARGET" in
-  macos-arm64) WANT_ENCODERS+=" h264_videotoolbox hevc_videotoolbox" ;;
+  macos-arm64) WANT_ENCODERS+=" h264_videotoolbox hevc_videotoolbox prores_videotoolbox" ;;
   windows-x64|windows-x64-gnu)
     WANT_ENCODERS+=" h264_mf hevc_mf h264_nvenc hevc_nvenc av1_nvenc h264_amf hevc_amf av1_amf h264_qsv hevc_qsv av1_qsv" ;;
 esac
