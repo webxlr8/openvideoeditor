@@ -216,15 +216,22 @@ fn open_terminal(
     }
     #[cfg(target_os = "macos")]
     {
+        // A `.command` file opened with Terminal: unlike telling Terminal what to run over Apple Events, this needs no
+        // automation permission. The file removes itself as it starts.
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
         let _ = env;
-        let q = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
-        let line = std::iter::once(q(&program.display().to_string()))
-            .chain(args.iter().map(|a| q(a)))
-            .collect::<Vec<_>>()
-            .join(" ");
-        let script = format!("cd {} && {}", q(&dir.display().to_string()), line);
-        let apple = format!("tell application \"Terminal\" to do script {}", serde_json::Value::String(script));
-        Command::new("osascript").args(["-e", &apple, "-e", "tell application \"Terminal\" to activate"]).spawn()?;
+        let stamp =
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let file = std::env::temp_dir().join(format!("ove-agent-{}-{stamp}.command", std::process::id()));
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&file)?;
+        f.write_all(terminal_script(dir, program, args).as_bytes())?;
+        drop(f);
+        let status = Command::new("/usr/bin/open").arg("-a").arg("Terminal").arg(&file).status()?;
+        if !status.success() {
+            let _ = std::fs::remove_file(&file);
+            return Err(std::io::Error::other(format!("Terminal could not be opened ({status})")));
+        }
         Ok(())
     }
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -232,5 +239,42 @@ fn open_terminal(
         let _ = env;
         Command::new("x-terminal-emulator").arg("-e").arg(program).args(args).current_dir(dir).spawn()?;
         Ok(())
+    }
+}
+
+/// The shell script a macOS Terminal window runs: it deletes itself, goes to `dir` and starts `program args`. Every
+/// value is single-quoted, so no path or argument can change the command.
+#[cfg(any(target_os = "macos", test))]
+fn terminal_script(dir: &std::path::Path, program: &std::path::Path, args: &[String]) -> String {
+    let q = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
+    let line = std::iter::once(q(&program.display().to_string()))
+        .chain(args.iter().map(|a| q(a)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!("#!/bin/sh\nrm -f \"$0\"\ncd {} || exit 1\nexec {line}\n", q(&dir.display().to_string()))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::terminal_script;
+
+    /// The Terminal script runs the program in the folder with every argument intact, and removes itself.
+    #[test]
+    fn terminal_script_quotes_everything_and_removes_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("it's a folder");
+        std::fs::create_dir(&work).unwrap();
+        let args = vec!["--mcp-config".to_string(), r#"{"a": "b c", "d": "it's $HOME `x`"}"#.to_string()];
+        let script = dir.path().join("run.command");
+        std::fs::write(&script, terminal_script(&work, std::path::Path::new("/bin/echo"), &args)).unwrap();
+        let out = std::process::Command::new("/bin/sh").arg(&script).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{} {}\n", args[0], args[1]));
+        assert!(!script.exists(), "the script removes itself");
+        let pwd = terminal_script(&work, std::path::Path::new("/bin/pwd"), &[]);
+        std::fs::write(&script, pwd).unwrap();
+        let out = std::process::Command::new("/bin/sh").arg(&script).output().unwrap();
+        let shown = std::path::PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+        assert_eq!(shown.canonicalize().unwrap(), work.canonicalize().unwrap(), "runs in the folder");
     }
 }
