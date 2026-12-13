@@ -92,8 +92,12 @@ fn server_files(ove: &Path, licenses: Option<&Path>) -> AppResult<Vec<(String, P
             format!("The ove command line was not found at {}.", ove.display()),
         ));
     }
+    // The libraries the shipped FFmpeg loads: its own five, the AV1 decoder, the optional H.264 encoder, and the VP9 and
+    // Opus encoders (libvpx, libopus), which the export formats need. tools/package.sh ships the same set.
     let lib = |name: &str| {
-        ["avcodec", "avformat", "avutil", "swscale", "swresample", "dav1d", "openh264"].iter().any(|k| name.contains(k))
+        ["avcodec", "avformat", "avutil", "swscale", "swresample", "dav1d", "openh264", "vpx", "opus"]
+            .iter()
+            .any(|k| name.to_ascii_lowercase().contains(k))
     };
     let mut files = Vec::new();
     let dir = ove.parent().unwrap_or(Path::new("."));
@@ -250,5 +254,33 @@ mod tests {
         }
         // A missing command line is reported, not packaged.
         assert!(server_files(&d.path().join("nope.exe"), None).is_err());
+    }
+
+    /// On macOS the package takes every library the shipped FFmpeg loads from the app's Frameworks folder, the VP9 and
+    /// Opus encoders included, and nothing else.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_macos_server_takes_every_library_ffmpeg_loads() {
+        let d = tempfile::tempdir().unwrap();
+        let (macos, frameworks) = (d.path().join("Contents/MacOS"), d.path().join("Contents/Frameworks"));
+        std::fs::create_dir_all(&macos).unwrap();
+        std::fs::create_dir_all(&frameworks).unwrap();
+        let ove = macos.join("ove");
+        std::fs::write(&ove, b"binary").unwrap();
+        for n in ["libavcodec.63.dylib", "libdav1d.7.dylib", "libvpx.12.dylib", "libopus.0.dylib", "libother.dylib"] {
+            std::fs::write(frameworks.join(n), b"lib").unwrap();
+        }
+        let mut names: Vec<String> = server_files(&ove, None).unwrap().into_iter().map(|(n, _)| n).collect();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "Frameworks/libavcodec.63.dylib",
+                "Frameworks/libdav1d.7.dylib",
+                "Frameworks/libopus.0.dylib",
+                "Frameworks/libvpx.12.dylib",
+                "MacOS/ove"
+            ]
+        );
     }
 }
