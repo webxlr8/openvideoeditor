@@ -210,7 +210,7 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
                 onChange={(e) => setAgentsPicked((p) => ({ ...p, [c.id]: e.target.checked }))}
               />{" "}
               <strong>Chat through {c.name}</strong>{" "}
-              <span className="muted small">{c.ready ? "ready" : c.busy ? "downloading…" : "about 450 MB"}</span>
+              <span className="muted small">{c.ready ? "ready" : c.busy ? "downloading…" : "a few hundred MB"}</span>
             </label>
             <div className="muted small">Its connector for the chat in the app, downloaded once (needs Node.js).</div>
           </li>
