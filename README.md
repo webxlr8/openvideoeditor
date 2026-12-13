@@ -72,7 +72,7 @@ tauri dev`.
   - **Background work and models**: a scheduler that pauses during playback and export, hover skim, and local models
     (ONNX Runtime, downloaded on first use with consent).
 - Installers: macOS `.dmg` 46.7 MB (Apple silicon, macOS 14 or later), Windows setup `.exe` 34.7 MB / `.msi` 48.6 MB
-  (budget 60 MB). The shipped FFmpeg libraries are 7.7 MB on macOS and 12.6 MB on Windows (`tools/ffmpeg/out/*/sizes.txt`).
+  (budget 60 MB). The shipped FFmpeg libraries are 11.6 MB on macOS and 12.6 MB on Windows, with dav1d, libvpx and opus (`tools/ffmpeg/out/*/sizes.txt`).
 - Known limits: `ove transcript transcribe` needs the app to be open. The installers are unsigned (macOS asks you to
   confirm the first start; Windows SmartScreen warns).
 - Not yet: subject masks, signed installers and in-place updates (need the owner's certificates).
