@@ -633,10 +633,44 @@ fn hw_decoder_name(codec: ffi::AVCodecID) -> Option<&'static str> {
 /// chroma planes of `tests/media/files/prores_4444.mov` are off by a mean of 25–42 and up to 1,324 of 4,095 against
 /// the source picture, at colour edges, while FFmpeg's decoder is off by 0.5–0.6 and luma is right in both
 /// (2026-12-13). ProRes is intra-only, so the software decoder keeps up with playback.
+///
+/// In a macOS virtual machine VideoToolbox's decoder is the hypervisor's, not Apple silicon's: on GitHub's macos-15
+/// runner its H.264 frames were off by up to 360 of 1,023 steps (mean 2.5) where a real Mac matches FFmpeg bit for bit
+/// (CI, 2026-12-13). In a virtual machine every stream decodes in software.
 fn software_only(device: &str, codec: ffi::AVCodecID, pix_fmt: ffi::AVPixelFormat) -> Option<&'static str> {
+    if device == "videotoolbox" && in_virtual_machine() {
+        return Some(
+            "macOS runs in a virtual machine, whose VideoToolbox decodes inaccurately; video is decoded in software",
+        );
+    }
     let full_chroma = crate::util::pix_fmt_info(pix_fmt).is_some_and(|i| i.chroma == "4:4:4");
     (device == "videotoolbox" && codec == ffi::AVCodecID::PRORES && full_chroma)
         .then_some("VideoToolbox decodes ProRes 4444 colour inaccurately; this file is decoded in software")
+}
+
+/// Whether macOS runs under a hypervisor (`kern.hv_vmm_present`). Read once.
+fn in_virtual_machine() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        static VM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *VM.get_or_init(|| {
+            let mut value: libc::c_int = 0;
+            let mut len = std::mem::size_of::<libc::c_int>();
+            // SAFETY: a NUL-terminated name, a buffer of `len` bytes for an int, no new value.
+            let r = unsafe {
+                libc::sysctlbyname(
+                    c"kern.hv_vmm_present".as_ptr(),
+                    (&mut value as *mut libc::c_int).cast(),
+                    &mut len,
+                    std::ptr::null_mut(),
+                    0,
+                )
+            };
+            r == 0 && value == 1
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    false
 }
 
 fn create_hw_device(
