@@ -11,6 +11,9 @@ to load a library whose signature install_name_tool invalidated). Idempotent.
 
 Check: every Mach-O file in Contents/MacOS and Contents/Frameworks loads only system libraries or @rpath libraries that
 are in Contents/Frameworks, and the code signature of each library is valid.
+
+Both refuse a library built for a newer macOS than the app's minimum (MACOS_MIN, the bundle's minimumSystemVersion):
+it would not load there.
 """
 import os
 import re
@@ -19,6 +22,7 @@ import subprocess
 import sys
 
 SYSTEM = ("/usr/lib/", "/System/")
+MACOS_MIN = (14, 0)
 FFMPEG = re.compile(r"^lib(avcodec|avformat|avutil|swscale|swresample)\.")
 
 
@@ -80,7 +84,33 @@ def prepare(lib: str) -> None:
             changed = True
         if changed:
             run("codesign", "--force", "--sign", "-", f)
+    newer = too_new(sorted(done))
+    if newer:
+        sys.exit("Libraries built for a newer macOS than the app's minimum (build them with "
+                 "MACOSX_DEPLOYMENT_TARGET, as tools/ffmpeg/build.sh does):\n  " + "\n  ".join(newer))
     print(f"{len(done)} libraries ready in {lib}")
+
+
+def minimum_macos(path: str) -> tuple[int, ...] | None:
+    """The oldest macOS a Mach-O file loads on (LC_BUILD_VERSION minos, or the older LC_VERSION_MIN_MACOSX)."""
+    lines = run("otool", "-l", path).splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() in ("cmd LC_BUILD_VERSION", "cmd LC_VERSION_MIN_MACOSX"):
+            for nxt in lines[i + 1:i + 6]:
+                parts = nxt.split()
+                if parts and parts[0] in ("minos", "version"):
+                    return tuple(int(p) for p in parts[1].split("."))
+    return None
+
+
+def too_new(paths: list[str]) -> list[str]:
+    want = ".".join(map(str, MACOS_MIN))
+    out = []
+    for p in paths:
+        v = minimum_macos(p)
+        if v is not None and v > MACOS_MIN:
+            out.append(f"{os.path.basename(p)} needs macOS {'.'.join(map(str, v))}, the app supports {want}")
+    return out
 
 
 def is_macho(path: str) -> bool:
@@ -107,6 +137,7 @@ def check(app: str) -> None:
             r = subprocess.run(["codesign", "--verify", "--strict", f], capture_output=True, text=True)
             if r.returncode != 0:
                 bad.append(f"{os.path.basename(f)}: invalid code signature: {r.stderr.strip()}")
+    bad += too_new([f for f in files if os.path.isfile(f) and is_macho(f)])
     if bad:
         sys.exit("The app would not load on another Mac:\n  " + "\n  ".join(bad))
     print(f"library check passed: {len(files)} files in {os.path.basename(app)} load only shipped or system libraries")

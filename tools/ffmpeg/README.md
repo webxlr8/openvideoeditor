@@ -39,6 +39,10 @@ cargo test -p ove-media
   against reference output (`framemd5`, PCM) from the very same libraries. They are never packaged.
 - Without a build, `env.sh` falls back to the system FFmpeg for development; distribution builds are usually GPL and
   must never be shipped.
+- macOS: everything is built for macOS 14 (`MACOS_MIN`, the app's minimum), with `MACOSX_DEPLOYMENT_TARGET` set.
+  dav1d 1.5.4, libvpx 1.17.0 and opus 1.6.1 are built from pinned, checksummed sources (`brew install meson ninja nasm
+  pkg-config`) and ship next to FFmpeg's libraries: Homebrew's bottles are built for the build machine's own macOS and
+  would not load on an older one. `tools/macos/bundle-libs.py` refuses any library that needs a newer macOS.
 - Windows: run from an MSYS2 shell or Git Bash with the MSVC environment loaded (`--toolchain=msvc`).
   `source tools/ffmpeg/msvc-env.sh` loads it (vcvars64 of the newest Visual Studio or Build Tools) and puts the
   tools on PATH: nasm, pkg-config, ninja, cmake and meson from vcpkg's tool downloads, and GNU make. Git for Windows

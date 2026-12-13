@@ -90,7 +90,9 @@ jobs:
           cache-dependency-path: apps/desktop/pnpm-lock.yaml
       - name: build prerequisites (macOS)
         if: runner.os == 'macOS'
-        run: brew install dav1d libvpx opus nasm pkg-config ffmpeg
+        # tools/ffmpeg/build.sh builds dav1d, libvpx and opus itself for the app's minimum macOS (meson, ninja, nasm);
+        # the ffmpeg CLI only makes test media.
+        run: brew install meson ninja nasm pkg-config ffmpeg
       - name: build prerequisites (Windows)
         if: runner.os == 'Windows'
         run: |

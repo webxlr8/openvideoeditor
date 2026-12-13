@@ -57,8 +57,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: prerequisites (ffmpeg CLI is only for generating test media)
-        run: brew install dav1d nasm pkg-config ffmpeg
+      # tools/ffmpeg/build.sh builds dav1d, libvpx and opus itself for the app's minimum macOS; the ffmpeg CLI only makes
+      # test media.
+      - name: prerequisites
+        run: brew install meson ninja nasm pkg-config ffmpeg
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about

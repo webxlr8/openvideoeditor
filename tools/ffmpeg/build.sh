@@ -29,6 +29,16 @@ DAV1D_URL="https://downloads.videolan.org/pub/videolan/dav1d/${DAV1D_VERSION}/da
 ZLIB_VERSION="1.3.1"
 ZLIB_SHA256="9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
 ZLIB_URL="https://github.com/madler/zlib/releases/download/v${ZLIB_VERSION}/zlib-${ZLIB_VERSION}.tar.gz"
+# macOS: the VP9 and Opus encoders' libraries (BSD-3-Clause), built here for the app's minimum macOS. The checksums are
+# the ones Homebrew's formulae pin for the same files.
+LIBVPX_VERSION="1.17.0"
+LIBVPX_SHA256="1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a"
+LIBVPX_URL="https://github.com/webmproject/libvpx/archive/refs/tags/v${LIBVPX_VERSION}.tar.gz"
+OPUS_VERSION="1.6.1"
+OPUS_SHA256="6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1"
+OPUS_URL="https://ftp.osuosl.org/pub/xiph/releases/opus/opus-${OPUS_VERSION}.tar.gz"
+# The oldest macOS the app runs on (tauri.conf: minimumSystemVersion). Every library built here targets it.
+MACOS_MIN="14.0"
 # Software H.264 encoder (BSD-2-Clause), built as a shared library next to FFmpeg's.
 OPENH264_VERSION="2.7.0"
 OPENH264_SHA256="5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d"
@@ -76,6 +86,8 @@ case "$HOST/$TARGET" in
   *) echo "cannot build target $TARGET on $HOST (cross builds: linux-x64 → windows-x64-gnu)" >&2; exit 2 ;;
 esac
 OUT="${OUT:-$HERE/out/$TARGET}"
+# Libraries built on a newer macOS target that macOS unless told otherwise, and then do not load on an older one.
+if [ "$TARGET" = macos-arm64 ]; then export MACOSX_DEPLOYMENT_TARGET="$MACOS_MIN"; fi
 # OpenH264 (H.264 export in software). OVE_FFMPEG_OPENH264=0 leaves it out, as releases do until the owner rules on its
 # patent coverage (docs/owner-checklist.md): H.264 export then uses the platform's encoder (Media Foundation,
 # VideoToolbox) or a GPU vendor's, and MPEG-4 Part 2 as the last fallback.
@@ -84,7 +96,8 @@ WORK="$HERE/.work"
 mkdir -p "$WORK" "$OUT"
 
 FLAGS_SHA="$(printf '%s\n' "$(sed -n '/^DEMUXERS=/,/^esac/p' "$0")" "$TARGET" "$DAV1D_SHA256" "$ZLIB_SHA256" \
-  "$OPENH264_SHA256" "openh264=$OPENH264" "$NVHEADERS_SHA256" "$AMF_SHA256" "$VPL_SHA256" | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-16)"
+  "$OPENH264_SHA256" "openh264=$OPENH264" "$NVHEADERS_SHA256" "$AMF_SHA256" "$VPL_SHA256" \
+  "$LIBVPX_SHA256" "$OPUS_SHA256" "macos-min=$MACOS_MIN" | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-16)"
 if [ -f "$OUT/buildconf.txt" ] && grep -q "version ${FFMPEG_VERSION}" "$OUT/buildconf.txt" && grep -q "flags ${FLAGS_SHA}" "$OUT/buildconf.txt"; then
   echo "FFmpeg ${FFMPEG_VERSION} already built in $OUT"
   "$HERE/check-license.sh" "$OUT/buildconf.txt"
@@ -191,6 +204,49 @@ if [ "$TARGET" = windows-x64 ]; then
     --extra-ldflags=-LIBPATH:"$(cygpath -m "$DEPS/lib")" --extra-ldflags=-LIBPATH:"$(cygpath -m "$VCPKG_DEPS/lib")")
 fi
 
+# --- macOS dependencies (macos-arm64) ---------------------------------------------------------------------------------
+# dav1d (BSD-2-Clause), libvpx and opus (BSD-3-Clause) ship in the app next to FFmpeg's libraries
+# (tools/macos/bundle-libs.py copies them). They are built here from pinned sources for $MACOS_MIN: a package manager's
+# libraries are built for the build machine's own macOS and do not load on an older one.
+if [ "$TARGET" = macos-arm64 ]; then
+  for tool in meson ninja nasm make pkg-config; do
+    command -v "$tool" >/dev/null || { echo "$tool is needed (brew install $tool)" >&2; exit 1; }
+  done
+  DEPS="$WORK/deps-$TARGET"
+  rm -rf "$DEPS" && mkdir -p "$DEPS"
+  rm -rf "$WORK/dav1d-${DAV1D_VERSION}" "$WORK/opus-${OPUS_VERSION}" "$WORK/libvpx-${LIBVPX_VERSION}"
+  fetch "$DAV1D_URL" "$DAV1D_SHA256"
+  fetch "$OPUS_URL" "$OPUS_SHA256"
+  fetch "$LIBVPX_URL" "$LIBVPX_SHA256" "libvpx-${LIBVPX_VERSION}.tar.gz"
+  for lib in dav1d opus; do
+    case "$lib" in
+      dav1d) src="$WORK/dav1d-${DAV1D_VERSION}"; opts=(-Denable_tools=false -Denable_tests=false -Denable_examples=false) ;;
+      opus) src="$WORK/opus-${OPUS_VERSION}"; opts=(-Dtests=disabled -Ddocs=disabled -Dextra-programs=disabled) ;;
+    esac
+    rm -rf "$WORK/$lib-build"
+    meson setup "$WORK/$lib-build" "$src" --prefix="$DEPS" --libdir=lib --buildtype=release \
+      --default-library=shared "${opts[@]}" > "$OUT/$lib.log" 2>&1 || { tail -40 "$OUT/$lib.log"; exit 1; }
+    ninja -C "$WORK/$lib-build" -j "$JOBS" install >> "$OUT/$lib.log" 2>&1 || { tail -40 "$OUT/$lib.log"; exit 1; }
+    rm -rf "$WORK/$lib-build"
+  done
+  # libvpx's own configure; the options Homebrew's formula uses (10-bit VP9 included), without tools and docs.
+  (
+    cd "$WORK/libvpx-${LIBVPX_VERSION}"
+    ./configure --prefix="$DEPS" --enable-shared --disable-static --enable-pic --enable-vp9-highbitdepth \
+      --disable-examples --disable-tools --disable-docs --disable-unit-tests \
+      --extra-cflags="-mmacosx-version-min=$MACOS_MIN" --extra-cxxflags="-mmacosx-version-min=$MACOS_MIN" \
+      > "$OUT/libvpx.log" 2>&1 && make -j "$JOBS" install >> "$OUT/libvpx.log" 2>&1
+  ) || { tail -40 "$OUT/libvpx.log"; exit 1; }
+  # libvpx names itself without a folder (`libvpx.12.dylib`): give it its full path, as meson does for the others, so
+  # the programs and libraries linked to it find it (tools/macos/bundle-libs.py turns every name into @rpath later).
+  for f in "$DEPS"/lib/libvpx.*.dylib; do
+    if [ ! -L "$f" ]; then install_name_tool -id "$f" "$f"; fi
+  done
+  # Only the libraries built above: never the build machine's.
+  export PKG_CONFIG_LIBDIR="$DEPS/lib/pkgconfig"
+  unset PKG_CONFIG_PATH
+fi
+
 # --- export encoder dependencies (all targets: OpenH264; Windows: NVENC, AMF, QSV) ------------------------------------
 # Installed into $ENC (headers, libraries, pkg-config files). OpenH264's shared library is copied next to FFmpeg's so
 # the app finds it at run time. Nothing here is GPL or nonfree; check-license.sh checks the result.
@@ -262,15 +318,12 @@ if [ "$TARGET" = windows-x64 ]; then
     if [ -f "$VCPKG_DEPS/share/$port/copyright" ]; then cp "$VCPKG_DEPS/share/$port/copyright" "$OUT/licenses/$port-BSD-3-Clause.txt"; fi
   done
 fi
-# On macOS they come from Homebrew, and tools/macos/bundle-libs.py copies them into the app: their licence texts ship
-# with them too (libvpx keeps it as LICENSE, opus as COPYING, in the package's prefix).
-if [ "$TARGET" = macos-arm64 ] && [ ${#EXPORT_LIBS[@]} -gt 0 ]; then
-  for lib in "vpx LICENSE libvpx" "opus COPYING opus"; do
-    set -- $lib
-    prefix="$(pkg-config --variable=prefix "$1")"
-    [ -f "$prefix/$2" ] || { echo "no licence text for $3 at $prefix/$2" >&2; exit 1; }
-    cp "$prefix/$2" "$OUT/licenses/$3-BSD-3-Clause.txt"
-  done
+# On macOS they are built above and tools/macos/bundle-libs.py copies them into the app: their licence texts ship with
+# them too, from the same sources (libvpx's patent grant included).
+if [ "$TARGET" = macos-arm64 ]; then
+  cp "$WORK/libvpx-${LIBVPX_VERSION}/LICENSE" "$OUT/licenses/libvpx-BSD-3-Clause.txt"
+  cp "$WORK/libvpx-${LIBVPX_VERSION}/PATENTS" "$OUT/licenses/libvpx-PATENTS.txt"
+  cp "$WORK/opus-${OPUS_VERSION}/COPYING" "$OUT/licenses/opus-BSD-3-Clause.txt"
 fi
 
 # configure compiles its checks against these headers.
