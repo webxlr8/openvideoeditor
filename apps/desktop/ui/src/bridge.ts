@@ -145,6 +145,8 @@ export interface MockControl {
     stepMs: number;
     ask: boolean;
     keyWorks?: boolean;
+    /** The installed agent's last start failed because it needs its person to sign in. */
+    needsSignIn?: boolean;
     turnCost?: number;
     /** The mentions of the last message sent. */
     sent?: MentionInput[];
@@ -1633,7 +1635,7 @@ function createMock(): {
     limits: agentLimits,
     assistant: control.onboarding.assistant ?? null,
     agentName: localAgentName(),
-    needsSignIn: false,
+    needsSignIn: control.agent.needsSignIn ?? false,
     agentApiKeyEnv: null,
   });
   const agentEvent = (payload: AgentUiEvent_Serialize) =>

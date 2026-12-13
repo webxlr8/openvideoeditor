@@ -709,7 +709,17 @@ export function ChatPanel({
       {footer && <div className="chat-footer muted small" data-testid="chat-footer">{footer}</div>}
       {local && status?.needsSignIn && (
         <div className="chat-footer key-error small" role="status" data-testid="chat-sign-in">
-          {status.agentName} needs you to sign in: open a terminal, run it and sign in, then send your message again.
+          {status.agentName} needs you to sign in.{" "}
+          {status.assistant && (
+            <button
+              className="link"
+              data-testid="chat-sign-in-terminal"
+              onClick={() => runCommand(commands.openAgentTerminal(status.assistant!), undefined, report)}
+            >
+              Open {status.agentName} in Terminal
+            </button>
+          )}{" "}
+          and sign in there, then send your message again.
         </div>
       )}
       <div className="composer">
