@@ -52,17 +52,24 @@ class RusageInfoV2(ctypes.Structure):
         "ri_child_pageins", "ri_child_elapsed_abstime", "ri_diskio_bytesread", "ri_diskio_byteswritten")]
 
 
-def mac_memory(pid):
-    """(resident size, physical footprint) of a process, in bytes."""
+def mac_rusage(pid):
     lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
     info = RusageInfoV2()
     if lib.proc_pid_rusage(pid, 2, ctypes.byref(info)) != 0:  # RUSAGE_INFO_V2
         raise OSError(ctypes.get_errno(), f"cannot read the memory of process {pid}")
+    return info
+
+
+def mac_memory(pid):
+    """(resident size, physical footprint) of a process, in bytes."""
+    info = mac_rusage(pid)
     return info.ri_resident_size, info.ri_phys_footprint
 
 
 def mac_processes(root):
-    """[(pid, name)] of `root`, its descendants, and the processes macOS holds it responsible for (WebKit's)."""
+    """[(pid, name)] of `root`, its descendants, and the WebKit processes macOS runs for it. Those are attributed to
+    the process responsible for the app: the app itself when opened from Finder, the terminal when started from one.
+    So a WebKit process counts when it has the app's responsible process and started after the app."""
     lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
     responsible = lib.responsibility_get_pid_responsible_for_pid
     responsible.argtypes, responsible.restype = [ctypes.c_int], ctypes.c_int
@@ -80,10 +87,17 @@ def mac_processes(root):
                 seen.add(pid)
                 found.append((pid, name))
                 stack.append(pid)
+    owner, started = responsible(root), mac_rusage(root).ri_proc_start_abstime
     for pid, _, name in procs:
-        if pid not in seen and responsible(pid) == root:
-            seen.add(pid)
-            found.append((pid, name))
+        if pid in seen or not name.startswith("com.apple.WebKit.") or responsible(pid) != owner:
+            continue
+        try:
+            if mac_rusage(pid).ri_proc_start_abstime < started:
+                continue
+        except OSError:
+            continue
+        seen.add(pid)
+        found.append((pid, name))
     return found
 
 
