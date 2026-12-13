@@ -29,5 +29,8 @@ cp "$nm/@tauri-apps/api/LICENSE-APACHE-2.0" "$OUT/js/tauri-api-Apache-2.0.txt"
 
 cp "$ROOT/tools/ffmpeg/out/$TARGET/buildconf.txt" "$OUT/ffmpeg-buildconf.txt"
 # Licences of the export encoder sources built with FFmpeg (OpenH264; on Windows the NVENC/AMF headers and oneVPL).
-if [ -d "$ROOT/tools/ffmpeg/out/$TARGET/licenses" ]; then cp "$ROOT/tools/ffmpeg/out/$TARGET/licenses/"* "$OUT/"; fi
+# The folder is empty when the build has no encoder libraries of its own (OpenH264 left out, no vpx/opus).
+for f in "$ROOT/tools/ffmpeg/out/$TARGET/licenses/"*; do
+  if [ -f "$f" ]; then cp "$f" "$OUT/"; fi
+done
 echo "notices: $(find "$OUT" -type f | wc -l) files in $OUT"

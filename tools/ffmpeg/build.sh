@@ -262,6 +262,16 @@ if [ "$TARGET" = windows-x64 ]; then
     if [ -f "$VCPKG_DEPS/share/$port/copyright" ]; then cp "$VCPKG_DEPS/share/$port/copyright" "$OUT/licenses/$port-BSD-3-Clause.txt"; fi
   done
 fi
+# On macOS they come from Homebrew, and tools/macos/bundle-libs.py copies them into the app: their licence texts ship
+# with them too (libvpx keeps it as LICENSE, opus as COPYING, in the package's prefix).
+if [ "$TARGET" = macos-arm64 ] && [ ${#EXPORT_LIBS[@]} -gt 0 ]; then
+  for lib in "vpx LICENSE libvpx" "opus COPYING opus"; do
+    set -- $lib
+    prefix="$(pkg-config --variable=prefix "$1")"
+    [ -f "$prefix/$2" ] || { echo "no licence text for $3 at $prefix/$2" >&2; exit 1; }
+    cp "$prefix/$2" "$OUT/licenses/$3-BSD-3-Clause.txt"
+  done
+fi
 
 # configure compiles its checks against these headers.
 if [ "$TARGET" = windows-x64 ]; then ENC_INC="$(cygpath -m "$ENC/include")"; else ENC_INC="$ENC/include"; fi
