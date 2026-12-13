@@ -146,9 +146,16 @@ impl FfmpegVideoDecoder {
             (*c).pkt_timebase = ffi::AVRational { num: tb.num, den: tb.den };
         }
         let codec_id = ctx.id();
+        // SAFETY: `ctx` owns a valid AVCodecContext; `pix_fmt` is a plain-data field copied from the stream.
+        let src_fmt = unsafe { (*ctx.as_ptr()).pix_fmt };
         let mut hw_fallback_reason = None;
+        let declined = opts.hwaccel.device_name().and_then(|name| software_only(name, codec_id.into(), src_fmt));
         let hw = match opts.hwaccel.device_name() {
             None => None,
+            Some(_) if declined.is_some() => {
+                hw_fallback_reason = declined.map(str::to_string);
+                None
+            }
             Some(name) => match create_hw_device(name, codec_id.into(), hw_decoder_name(codec_id.into())) {
                 Ok(dev) => {
                     // SAFETY: `ctx` is a valid, unopened codec context we own and `dev.device` a live device
@@ -618,6 +625,18 @@ fn decoder_threads(hardware: bool, pixels: i64) -> i32 {
 /// (software only); hardware AV1 goes through FFmpeg's native `av1` decoder, which decodes only with a hwaccel.
 fn hw_decoder_name(codec: ffi::AVCodecID) -> Option<&'static str> {
     (codec == ffi::AVCodecID::AV1).then_some("av1")
+}
+
+/// Why a stream that the platform decoder accepts stays in software: the decoder's picture is wrong for it.
+///
+/// VideoToolbox decodes ProRes 4444 (4:4:4 chroma, with or without alpha) with wrong chroma: on an M4 with macOS 26 the
+/// chroma planes of `tests/media/files/prores_4444.mov` are off by a mean of 25–42 and up to 1,324 of 4,095 against
+/// the source picture, at colour edges, while FFmpeg's decoder is off by 0.5–0.6 and luma is right in both
+/// (2026-12-13). ProRes is intra-only, so the software decoder keeps up with playback.
+fn software_only(device: &str, codec: ffi::AVCodecID, pix_fmt: ffi::AVPixelFormat) -> Option<&'static str> {
+    let full_chroma = crate::util::pix_fmt_info(pix_fmt).is_some_and(|i| i.chroma == "4:4:4");
+    (device == "videotoolbox" && codec == ffi::AVCodecID::PRORES && full_chroma)
+        .then_some("VideoToolbox decodes ProRes 4444 colour inaccurately; this file is decoded in software")
 }
 
 fn create_hw_device(
