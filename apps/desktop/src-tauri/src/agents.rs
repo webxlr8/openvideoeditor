@@ -244,7 +244,7 @@ fn open_terminal(
 
 /// The shell script a macOS Terminal window runs: it deletes itself, goes to `dir` and starts `program args`. Every
 /// value is single-quoted, so no path or argument can change the command.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 fn terminal_script(dir: &std::path::Path, program: &std::path::Path, args: &[String]) -> String {
     let q = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
     let line = std::iter::once(q(&program.display().to_string()))
