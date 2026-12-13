@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Idle-memory budget check for the Windows app (add-desktop-shell-and-native-preview 6.2a).
+"""Idle-memory budget check for the app on Windows and macOS (add-desktop-shell-and-native-preview 6.2a / 6.2b).
 
 Starts the app with a fresh library holding one project with one clip, opens the project through `ove app open`,
 waits for background tasks, idles, then reads the private working set (the "Memory" column of Task Manager) of
@@ -19,12 +19,16 @@ Budgets (MB, 1 MB = 2^20 bytes):
                   216-225 MB; 264-268 MB before the park existed): WebView2 alone holds about 80 MB on Home and
                   110 MB with a project open (add-desktop-shell-and-native-preview design.md Results).
 
-Windows only (uses PROCESS_MEMORY_COUNTERS_EX2, Windows 10 build 20348 / Windows 11 and later).
+Windows: the private working set (PROCESS_MEMORY_COUNTERS_EX2, Windows 10 build 20348 / Windows 11 and later) of the
+app and of the WebView2 processes it started.
+macOS: the physical footprint (Activity Monitor's "Memory" column, proc_pid_rusage) of the app and of the WebKit
+processes macOS runs for its web view. Those are XPC services started by launchd, not the app's children, so they are
+found by the process macOS holds responsible for them. On macOS --app is the executable inside the bundle
+(OpenVideoEditor.app/Contents/MacOS/ove-desktop) and --ove the `ove` next to it. --close-window is Windows only.
 """
 
 import argparse
 import ctypes
-import ctypes.wintypes as wt
 import json
 import os
 import subprocess
@@ -33,10 +37,58 @@ import tempfile
 import time
 
 MB = 1 << 20
+WINDOWS = sys.platform == "win32"
+MACOS = sys.platform == "darwin"
+if WINDOWS:
+    import ctypes.wintypes as wt
 
 
-class Counters(ctypes.Structure):
-    _fields_ = [
+class RusageInfoV2(ctypes.Structure):
+    """struct rusage_info_v2 (<sys/resource.h>)."""
+    _fields_ = [("ri_uuid", ctypes.c_uint8 * 16)] + [(n, ctypes.c_uint64) for n in (
+        "ri_user_time", "ri_system_time", "ri_pkg_idle_wkups", "ri_interrupt_wkups", "ri_pageins", "ri_wired_size",
+        "ri_resident_size", "ri_phys_footprint", "ri_proc_start_abstime", "ri_proc_exit_abstime",
+        "ri_child_user_time", "ri_child_system_time", "ri_child_pkg_idle_wkups", "ri_child_interrupt_wkups",
+        "ri_child_pageins", "ri_child_elapsed_abstime", "ri_diskio_bytesread", "ri_diskio_byteswritten")]
+
+
+def mac_memory(pid):
+    """(resident size, physical footprint) of a process, in bytes."""
+    lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
+    info = RusageInfoV2()
+    if lib.proc_pid_rusage(pid, 2, ctypes.byref(info)) != 0:  # RUSAGE_INFO_V2
+        raise OSError(ctypes.get_errno(), f"cannot read the memory of process {pid}")
+    return info.ri_resident_size, info.ri_phys_footprint
+
+
+def mac_processes(root):
+    """[(pid, name)] of `root`, its descendants, and the processes macOS holds it responsible for (WebKit's)."""
+    lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+    responsible = lib.responsibility_get_pid_responsible_for_pid
+    responsible.argtypes, responsible.restype = [ctypes.c_int], ctypes.c_int
+    out = subprocess.run(["ps", "-axo", "pid=,ppid=,comm="], capture_output=True, text=True, check=True).stdout
+    procs = []
+    for line in out.splitlines():
+        pid, ppid, comm = line.strip().split(None, 2)
+        procs.append((int(pid), int(ppid), os.path.basename(comm)))
+    names = {pid: name for pid, _, name in procs}
+    found, seen, stack = [(root, names.get(root, "app"))], {root}, [root]
+    while stack:
+        parent = stack.pop()
+        for pid, ppid, name in procs:
+            if ppid == parent and pid not in seen:
+                seen.add(pid)
+                found.append((pid, name))
+                stack.append(pid)
+    for pid, _, name in procs:
+        if pid not in seen and responsible(pid) == root:
+            seen.add(pid)
+            found.append((pid, name))
+    return found
+
+
+class Counters(ctypes.Structure if WINDOWS else object):
+    _fields_ = [] if not WINDOWS else [
         ("cb", wt.DWORD),
         ("PageFaultCount", wt.DWORD),
         ("PeakWorkingSetSize", ctypes.c_size_t),
@@ -130,6 +182,10 @@ def main():
     library = os.path.join(work, "library")
     os.makedirs(library)
     env = dict(os.environ, OVE_LIBRARY=library, OVE_CONFIG_DIR=os.path.join(work, "config"))
+    if not (WINDOWS or MACOS):
+        sys.exit("idle-memory.py measures the app on Windows and macOS only")
+    if args.close_window and not WINDOWS:
+        sys.exit("--close-window is Windows only")
     if args.background:
         os.makedirs(env["OVE_CONFIG_DIR"], exist_ok=True)
         with open(os.path.join(env["OVE_CONFIG_DIR"], "preferences.json"), "w", encoding="utf-8") as f:
@@ -160,18 +216,30 @@ def main():
                 sys.exit("the app quit when its window closed")
         time.sleep(args.idle)
         rows = []
-        for pid, name in process_tree(app.pid):
+        for pid, name in (process_tree(app.pid) if WINDOWS else mac_processes(app.pid)):
             try:
-                ws, private_ws, private_bytes = memory(pid)
+                if WINDOWS:
+                    ws, private_ws, private_bytes = memory(pid)
+                else:
+                    # The footprint is what Activity Monitor shows as "Memory": private memory, compressed included.
+                    ws, footprint = mac_memory(pid)
+                    private_ws = private_bytes = footprint
             except OSError:
                 continue  # a process that ended meanwhile
             rows.append({"pid": pid, "name": name, "ws": ws / MB, "privateWs": private_ws / MB,
                          "privateBytes": private_bytes / MB})
     finally:
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(app.pid)], capture_output=True)
+        if WINDOWS:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(app.pid)], capture_output=True)
+        else:
+            app.kill()
+            app.wait()
 
     own = rows[0]
-    webview = [r for r in rows[1:] if r["name"].lower() == "msedgewebview2.exe"]
+    if WINDOWS:
+        webview = [r for r in rows[1:] if r["name"].lower() == "msedgewebview2.exe"]
+    else:
+        webview = [r for r in rows[1:] if r["name"].startswith("com.apple.WebKit.")]
     total = own["privateWs"] + sum(r["privateWs"] for r in webview)
     result = {
         "media": args.media,
@@ -191,17 +259,19 @@ def main():
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump(result, f, indent=1)
-    print(f"ove-desktop.exe: private working set {own['privateWs']:.0f} MB (working set {own['ws']:.0f} MB, private "
+    measure = "private working set" if WINDOWS else "footprint"
+    print(f"{own['name']}: {measure} {own['privateWs']:.0f} MB (working set {own['ws']:.0f} MB, private "
           f"bytes {own['privateBytes']:.0f} MB); budget {args.app_budget:.0f} MB")
-    print(f"WebView2 ({len(webview)} processes): private working set {result['webviewPrivateWsMb']:.0f} MB")
+    print(f"{'WebView2' if WINDOWS else 'WebKit'} ({len(webview)} processes): {measure} "
+          f"{result['webviewPrivateWsMb']:.0f} MB")
     print(f"together: {total:.0f} MB; ratchet {args.total_budget:.0f} MB")
     failed = []
     if own["privateWs"] > args.app_budget:
-        failed.append(f"ove-desktop.exe uses {own['privateWs']:.0f} MB, over its {args.app_budget:.0f} MB budget")
+        failed.append(f"{own['name']} uses {own['privateWs']:.0f} MB, over its {args.app_budget:.0f} MB budget")
     if args.background and webview:
-        failed.append(f"{len(webview)} WebView2 processes run with no window")
+        failed.append(f"{len(webview)} web view processes run with no window")
     if total > args.total_budget:
-        failed.append(f"the app and WebView2 use {total:.0f} MB, over the {args.total_budget:.0f} MB ratchet")
+        failed.append(f"the app and its web view use {total:.0f} MB, over the {args.total_budget:.0f} MB ratchet")
     if failed:
         sys.exit("FAILED: " + "; ".join(failed))
     print("idle memory within budget")
