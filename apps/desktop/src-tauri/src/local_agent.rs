@@ -441,11 +441,16 @@ fn tool_label(allow: &Allow, title: &str) -> String {
 
 fn failure(spec: &ove_agents::AgentSpec, e: &AcpError) -> String {
     match e {
-        AcpError::SignIn { message } => format!(
-            "{} needs you to sign in. Open a terminal, run `{}` and sign in, then send your message again. ({message})",
-            spec.name,
-            spec.programs.first().copied().unwrap_or(spec.id)
-        ),
+        AcpError::SignIn { message } => {
+            // The agent's own text ("Could not resolve authentication method. Expected one of apiKey, …") goes to the
+            // log; the person gets what to do.
+            tracing::warn!(agent = spec.id, detail = %message, "the agent needs its person to sign in");
+            format!(
+                "{} needs you to sign in. Open Terminal, run `{}` and sign in there, then send your message again.",
+                spec.name,
+                spec.programs.first().copied().unwrap_or(spec.id)
+            )
+        }
         AcpError::Start(m) => format!("{} could not be started: {m}", spec.name),
         other => format!("{}: {other}", spec.name),
     }
@@ -569,6 +574,17 @@ fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBoo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sign_in_failure_says_what_to_do_without_the_agents_internals() {
+        let spec = ove_agents::agent("claude").unwrap();
+        let text =
+            failure(spec, &AcpError::SignIn { message: "Internal error: could not resolve authentication".into() });
+        assert_eq!(
+            text,
+            "Claude needs you to sign in. Open Terminal, run `claude` and sign in there, then send your message again."
+        );
+    }
 
     fn ok_edit(rev: i64) -> impl FnOnce() -> Result<((), Option<i64>), ove_control::Refusal> {
         move || Ok(((), Some(rev)))
