@@ -2782,12 +2782,14 @@ pre.set-code {
 }
 
 /* Timeline tabs and the multicam angle grid (add-timelines-nesting-and-multicam). */
+/* Opaque: with the native viewer the editor behind them is see-through (the video layer and the window show). */
 .timeline-tabs {
   display: flex;
   gap: 2px;
   padding: 2px 6px 0;
   overflow-x: auto;
   border-bottom: 1px solid var(--border, var(--surface-13));
+  background: var(--bg-1);
 }
 .timeline-tab {
   display: flex;
@@ -2822,6 +2824,7 @@ button.timeline-tab {
   display: flex;
   gap: 6px;
   padding: 4px 6px;
+  background: var(--bg-1);
 }
 .angle-grid .angle {
   position: relative;
