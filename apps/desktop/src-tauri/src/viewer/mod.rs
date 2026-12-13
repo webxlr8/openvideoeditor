@@ -93,6 +93,9 @@ pub enum ViewerMsg {
     LoseDevice,
     /// Forces a panic inside the viewer thread (crash-containment test hook).
     Panic,
+    /// The frame on screen and its transfer (`None` before the first frame), for the feedback screenshot: on macOS the
+    /// video is a native layer under the web view, so the web view's snapshot does not hold it.
+    Grab(std::sync::mpsc::Sender<Option<(VideoFrame, ove_gpu::Transfer)>>),
     Quit,
 }
 
@@ -294,6 +297,9 @@ impl ViewerThread {
             }
             #[allow(clippy::panic, reason = "deliberate: diagnostics hook that exercises viewer panic recovery")]
             ViewerMsg::Panic => panic!("forced viewer panic (diagnostics)"),
+            ViewerMsg::Grab(reply) => {
+                let _ = reply.send(self.last_frame.clone().map(|f| (f, self.last_transfer)));
+            }
             ViewerMsg::Quit => {}
         }
     }

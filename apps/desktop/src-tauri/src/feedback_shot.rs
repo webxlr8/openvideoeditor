@@ -1,9 +1,10 @@
 //! Feedback with an optional window screenshot (add-workspace-modes-and-background-access D8, task 6.1).
 //!
 //! - The screenshot is off by default; the person turns it on in the feedback dialog. It is the web view's own
-//!   snapshot (WebView2 `CapturePreview` on Windows), so no OS screen-recording permission is asked and no other app
-//!   is captured. On Windows the viewer is a canvas in the web view (the stream backend), so the snapshot already
-//!   holds the frame; compositing a native viewer layer is the macOS (`.b`) half.
+//!   snapshot (WebView2 `CapturePreview` on Windows, WKWebView `takeSnapshot` on macOS), so no OS screen-recording
+//!   permission is asked and no other app is captured. On Windows the viewer is a canvas in the web view (the stream
+//!   backend), so the snapshot already holds the frame. On macOS the video is a native layer under a transparent web
+//!   view, so the frame on screen comes from the viewer and is drawn under the snapshot's viewer area (task 6.1b).
 //! - The video frame is blurred by default (clients' footage), and the person can crop before saving.
 //! - "Save report" writes a folder `<config>/feedback/reports/<time>/` with `report.txt` and, when included,
 //!   `screenshot.png`. Nothing is sent anywhere; the folder is the person's to share.
@@ -57,9 +58,16 @@ pub struct Image {
     pub rgba: Vec<u8>,
 }
 
+/// A capture: the window, and the video frame on screen when the viewer is a native layer the snapshot cannot see.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Captured {
+    pub window: Image,
+    pub viewer_frame: Option<Image>,
+}
+
 /// The last snapshot, kept until the dialog closes or the next capture.
 #[derive(Default)]
-pub struct FeedbackShot(Mutex<Option<Image>>);
+pub struct FeedbackShot(Mutex<Option<Captured>>);
 
 /// Image pixels of a CSS rectangle, clamped to the image.
 fn to_px(r: &CssRect, scale: f64, w: u32, h: u32) -> Option<(u32, u32, u32, u32)> {
@@ -120,6 +128,51 @@ pub fn blur_region(img: &mut Image, (x0, y0, rw, rh): (u32, u32, u32, u32)) {
             }
         }
     }
+}
+
+/// Draws `frame` under `img` inside the rectangle `(x0, y0, w, h)`: fitted with its aspect ratio kept and black around
+/// it, as the viewer shows it, then the window's own pixels on top by their alpha (panels and overlays over the video
+/// stay; where the web view is transparent the video shows).
+pub fn underlay(img: &mut Image, frame: &Image, (x0, y0, w, h): (u32, u32, u32, u32)) {
+    if frame.width == 0 || frame.height == 0 {
+        return;
+    }
+    let fit = (w as f64 / frame.width as f64).min(h as f64 / frame.height as f64);
+    let (fw, fh) = ((frame.width as f64 * fit).round() as u32, (frame.height as f64 * fit).round() as u32);
+    let (fx, fy) = (x0 + (w - fw.min(w)) / 2, y0 + (h - fh.min(h)) / 2);
+    let stride = img.width as usize * 4;
+    for y in y0..y0 + h {
+        for x in x0..x0 + w {
+            let inside = x >= fx && x < fx + fw && y >= fy && y < fy + fh;
+            let under = if inside {
+                // Nearest sample of the frame (a report picture, blurred by default).
+                let sx = (((x - fx) as f64 + 0.5) / fit).min(frame.width as f64 - 1.0) as usize;
+                let sy = (((y - fy) as f64 + 0.5) / fit).min(frame.height as f64 - 1.0) as usize;
+                let i = (sy * frame.width as usize + sx) * 4;
+                [frame.rgba[i], frame.rgba[i + 1], frame.rgba[i + 2]]
+            } else {
+                [0, 0, 0]
+            };
+            let i = y as usize * stride + x as usize * 4;
+            let a = img.rgba[i + 3] as u32;
+            for (dst, u) in img.rgba[i..i + 3].iter_mut().zip(under) {
+                *dst = ((*dst as u32 * a + u as u32 * (255 - a) + 127) / 255) as u8;
+            }
+            img.rgba[i + 3] = 255;
+        }
+    }
+}
+
+/// The screenshot as it is saved from a capture: the video frame under the viewer area (macOS), then [`render`].
+pub fn render_captured(c: &Captured, o: &ShotOptions) -> Image {
+    let mut img = c.window.clone();
+    let scale = if o.css_width > 0.0 { img.width as f64 / o.css_width } else { 1.0 };
+    if let (Some(frame), Some(r)) =
+        (&c.viewer_frame, o.viewer.as_ref().and_then(|v| to_px(v, scale, img.width, img.height)))
+    {
+        underlay(&mut img, frame, r);
+    }
+    render(&img, o)
 }
 
 /// The screenshot as it is saved: the viewer blurred (when asked), then cropped.
@@ -229,12 +282,75 @@ fn snapshot(app: &AppHandle) -> AppResult<Vec<u8>> {
     }
 }
 
-#[cfg(not(windows))]
+/// The window's web view as a PNG (WKWebView `takeSnapshotWithConfiguration:completionHandler:`, on the main thread).
+#[cfg(target_os = "macos")]
+fn snapshot(app: &AppHandle) -> AppResult<Vec<u8>> {
+    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
+    use objc2_foundation::{NSDictionary, NSError};
+    use objc2_web_kit::WKWebView;
+
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| AppError::new(ErrorCode::Unsupported, "Open the window to take a screenshot."))?;
+    let (tx, rx) = std::sync::mpsc::channel::<Result<Vec<u8>, String>>();
+    let scheduled = window.with_webview(move |wv| {
+        // SAFETY: on macOS `inner()` is the window's WKWebView, alive while the window is; this closure runs on the
+        // main thread, where WebKit must be called.
+        let view = unsafe { &*(wv.inner() as *const WKWebView) };
+        let done = tx.clone();
+        let handler = block2::RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
+            // SAFETY: WebKit passes either a valid image or null, and a valid error or null, for this call's duration.
+            let result = match unsafe { image.as_ref() } {
+                Some(image) => image
+                    .TIFFRepresentation()
+                    .and_then(|tiff| NSBitmapImageRep::imageRepWithData(&tiff))
+                    // SAFETY: an empty properties dictionary is valid for the PNG type.
+                    .and_then(|rep| unsafe {
+                        rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+                    })
+                    .map(|png| png.to_vec())
+                    .ok_or_else(|| "the snapshot could not be converted to PNG".to_string()),
+                // SAFETY: as above, a valid error or null for the call's duration.
+                None => Err(unsafe { error.as_ref() }
+                    .map(|e| e.localizedDescription().to_string())
+                    .unwrap_or_else(|| "no image".into())),
+            };
+            let _ = done.send(result);
+        });
+        // SAFETY: a live web view on the main thread; no configuration means the whole visible area.
+        unsafe { view.takeSnapshotWithConfiguration_completionHandler(None, &handler) };
+    });
+    scheduled.map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;
+    match rx.recv_timeout(std::time::Duration::from_secs(10)) {
+        Ok(Ok(bytes)) => Ok(bytes),
+        Ok(Err(e)) => Err(AppError::new(ErrorCode::Internal, format!("The window snapshot failed: {e}"))),
+        Err(_) => Err(AppError::new(ErrorCode::Internal, "The window snapshot did not finish.")),
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn snapshot(_app: &AppHandle) -> AppResult<Vec<u8>> {
     Err(AppError::new(ErrorCode::Unsupported, "Window screenshots come to this system in a later version."))
 }
 
-fn shot(app: &AppHandle) -> AppResult<Image> {
+/// The video frame on screen, as RGBA, where the viewer is a native layer the web view's snapshot does not hold
+/// (macOS). `None` elsewhere, before the first frame, or when the viewer does not answer within a second.
+fn viewer_frame(app: &AppHandle) -> Option<Image> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.state::<crate::AppState>().send_viewer(crate::viewer::ViewerMsg::Grab(tx));
+    let (frame, transfer) = rx.recv_timeout(std::time::Duration::from_secs(1)).ok()??;
+    let rgba = ove_gpu::cpu::frame_to_rgba_with_transfer(&frame, transfer);
+    (rgba.len() == frame.width as usize * frame.height as usize * 4).then_some(Image {
+        width: frame.width,
+        height: frame.height,
+        rgba,
+    })
+}
+
+fn shot(app: &AppHandle) -> AppResult<Captured> {
     let state = app.state::<FeedbackShot>();
     relock(&state.0).clone().ok_or_else(|| AppError::new(ErrorCode::InvalidArgument, "Take the screenshot first."))
 }
@@ -246,7 +362,8 @@ pub async fn feedback_capture(app: AppHandle) -> AppResult<ShotInfo> {
     worker::blocking("feedback_capture", move || {
         let img = decode_png(&snapshot(&app)?)?;
         let info = ShotInfo { width: img.width, height: img.height };
-        *relock(&app.state::<FeedbackShot>().0) = Some(img);
+        let viewer_frame = viewer_frame(&app);
+        *relock(&app.state::<FeedbackShot>().0) = Some(Captured { window: img, viewer_frame });
         Ok(info)
     })
     .await
@@ -258,7 +375,7 @@ pub async fn feedback_capture(app: AppHandle) -> AppResult<ShotInfo> {
 pub async fn feedback_preview(app: AppHandle, options: ShotOptions) -> AppResult<String> {
     use base64::Engine;
     worker::blocking("feedback_preview", move || {
-        let png = encode_png(&render(&shot(&app)?, &options))?;
+        let png = encode_png(&render_captured(&shot(&app)?, &options))?;
         Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
     })
     .await
@@ -294,7 +411,7 @@ pub fn save_to(root: &std::path::Path, report: &str, png: Option<&[u8]>) -> AppR
 pub async fn feedback_save(app: AppHandle, report: String, screenshot: Option<ShotOptions>) -> AppResult<String> {
     worker::blocking("feedback_save", move || {
         let png = match &screenshot {
-            Some(o) => Some(encode_png(&render(&shot(&app)?, o))?),
+            Some(o) => Some(encode_png(&render_captured(&shot(&app)?, o))?),
             None => None,
         };
         let dir = save_to(&reports_dir()?, &report, png.as_deref())?;
@@ -361,6 +478,34 @@ mod tests {
         assert!(viewer_after < panels_before / 10.0, "viewer {viewer_after} vs {panels_before}");
         // Off: the frame stays as it was.
         assert_eq!(render(&src, &options(false, None)), src);
+    }
+
+    /// The video frame goes under the viewer area: fitted with black around it where the window is transparent, the
+    /// window's own pixels on top, and nothing outside the viewer changes.
+    #[test]
+    fn the_viewer_frame_shows_through_the_transparent_viewer_area() {
+        let mut window = checker();
+        // The viewer (right half, 100x100 px) is transparent except one opaque white overlay pixel.
+        for y in 0..100 {
+            for x in 100..200 {
+                let i = (y * 200 + x) * 4;
+                window.rgba[i..i + 4].copy_from_slice(&[0, 0, 0, 0]);
+            }
+        }
+        let overlay = (10 * 200 + 150) * 4;
+        window.rgba[overlay..overlay + 4].copy_from_slice(&[255, 255, 255, 255]);
+        // A wide red frame: 100 px wide, 50 px high once fitted, so black bars above and below.
+        let frame = Image { width: 40, height: 20, rgba: [200, 0, 0, 255].repeat(40 * 20) };
+        let captured = Captured { window: window.clone(), viewer_frame: Some(frame) };
+        let out = render_captured(&captured, &options(false, None));
+        let px = |x: usize, y: usize| out.rgba[(y * 200 + x) * 4..(y * 200 + x) * 4 + 4].to_vec();
+        assert_eq!(px(150, 50), vec![200, 0, 0, 255], "the frame in the middle");
+        assert_eq!(px(150, 5), vec![0, 0, 0, 255], "black above the frame");
+        assert_eq!(px(150, 10), vec![255, 255, 255, 255], "an overlay stays on top");
+        assert_eq!(&out.rgba[..100 * 4], &window.rgba[..100 * 4], "panels untouched");
+        // Without a frame (Windows: the snapshot holds the video) the window is used as it is.
+        let plain = Captured { window: checker(), viewer_frame: None };
+        assert_eq!(render_captured(&plain, &options(false, None)), render(&checker(), &options(false, None)));
     }
 
     #[test]
