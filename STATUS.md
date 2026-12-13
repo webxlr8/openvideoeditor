@@ -81,7 +81,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **565 done**, **132 open**.
+Tasks across all changes: **566 done**, **131 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -116,7 +116,7 @@ Tasks across all changes: **565 done**, **132 open**.
 | 🟡 | Workspace modes and background access | `add-workspace-modes-and-background-access` | 23 | 9 |
 | 🟡 | Extend AI generation actions | `extend-ai-generation-actions` | 18 | 3 |
 | 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 34 | 5 |
-| 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 17 | 3 |
+| 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 18 | 2 |
 | 🟡 | Harden for alpha | `harden-for-alpha` | 30 | 2 |
 | 🟡 | Improve interchange and packaging | `improve-interchange-and-packaging` | 12 | 5 |
 | 🟡 | Unify agent tool layer | `unify-agent-tool-layer` | 21 | 3 |
@@ -328,7 +328,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Fix render and edit correctness (`fix-render-and-edit-correctness`)
 
-- [ ] 3.2b (macOS) Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB. Open: needs the macOS build machine.
 - [ ] 3.3b (Windows, AMF and QSV) Export with `h264/hevc/av1_amf` and `h264/hevc/av1_qsv` forced; verify their codec's output and no fallback warning. Open: the test PC has an NVIDIA RTX 4070 only; needs a …
 - [ ] 6.1 In the built app on macOS and Windows: render the blend-mode fixture, split and trim a reversed, sped-up, keyframed clip, export with the hardware encoder disabled, close the app during a …
 
