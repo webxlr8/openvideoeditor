@@ -2891,3 +2891,12 @@ button.timeline-tab {
 .keymap-notice {
   max-width: 420px;
 }
+
+/* Feedback screenshot preview: the snapshot is in device pixels (twice the window on a Retina display or at 200%
+   scaling), so it is shown at the dialog's width; cropping works on the shown size. */
+.feedback-shot-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
