@@ -294,19 +294,27 @@ fn handle(app: &AppHandle, method: &str, params: Value) -> Result<Value, ove_con
 /// Starts the control link for the app's library. Failure only disables the link (logged).
 pub fn start(app: &AppHandle) {
     app.manage(Control::default());
-    let root = match ove_store::library::resolve_library(None) {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::warn!(error = %e, "no library; the command line cannot reach the app");
-            return;
+    // Off the main thread: writing the endpoint into a library on an external or network volume can wait for macOS to
+    // ask the person for access, and on the main thread that wait held the window back (no window, only the prompt).
+    let app = app.clone();
+    let spawned = std::thread::Builder::new().name("control-start".into()).spawn(move || {
+        let root = match ove_store::library::resolve_library(None) {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!(error = %e, "no library; the command line cannot reach the app");
+                return;
+            }
+        };
+        let h = app.clone();
+        match ove_control::serve(&root, env!("CARGO_PKG_VERSION"), std::sync::Arc::new(move |m, p| handle(&h, m, p))) {
+            Ok(s) => {
+                *relock(&app.state::<Control>().server) = Some(s);
+            }
+            Err(e) => tracing::warn!(error = %e, "control link could not start"),
         }
-    };
-    let h = app.clone();
-    match ove_control::serve(&root, env!("CARGO_PKG_VERSION"), std::sync::Arc::new(move |m, p| handle(&h, m, p))) {
-        Ok(s) => {
-            *relock(&app.state::<Control>().server) = Some(s);
-        }
-        Err(e) => tracing::warn!(error = %e, "control link could not start"),
+    });
+    if let Err(e) = spawned {
+        tracing::warn!(error = %e, "control link could not start");
     }
 }
 
