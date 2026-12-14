@@ -106,9 +106,10 @@
 - [x] 6.2a (Windows) In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record
       encode speed (× realtime) per codec at 1080p in design.md Results.
       Done (Windows): e2e flow "export queue"; debug-build speeds in design.md Results.
-- [ ] 6.2b (macOS) In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record
+- [x] 6.2b (macOS) In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record
       encode speed (× realtime) per codec at 1080p in design.md Results.
-      Open: macOS not available here.
+      Done (macOS, 2026-12-14): three queued, the app stopped mid-queue and reopened; all three finished, the
+      interrupted one was redone and its `.partial` removed. Speeds in design.md Results.
 - [x] 6.3a (Windows) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on
       both OSes.
       Done (Windows): e2e flow "agent export".
