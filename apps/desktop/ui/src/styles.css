@@ -1017,6 +1017,14 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+}
+/* A narrow chat: "New conversation" stays on one line and gives way before the tools do. */
+.chat-header > [data-testid="new-chat"] {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .chat-header-tools {
   display: flex;
@@ -2520,6 +2528,13 @@ button.preset-card:disabled {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   word-break: break-all;
+}
+/* An address in a sentence goes to the next line whole when it fits there; it breaks only when it does not. */
+.mono.url {
+  display: inline-block;
+  max-width: 100%;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ---------------------------------------------------------------- Settings */
