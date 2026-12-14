@@ -11,24 +11,37 @@
 
 ## 1. Registry repository (webxlr8/openvideoeditor-integrations)
 
-- [ ] 1.1 Create the public repository (MIT) with the layout of design D2: schemas, README with an honest status line
+- [x] 1.1 Create the public repository (MIT) with the layout of design D2: schemas, README with an honest status line
       ("not installable yet" until a tester build can install), CONTRIBUTING (review checklist, target review time),
       SECURITY.md, CODEOWNERS, `reviewed.json`, `revoked.json`, issue templates (submit, request, report). Verify: the
       repository exists and is public; branch protection on `main` requires the checks and a review.
-- [ ] 1.2 `tools/check.mjs`: schema, id format and uniqueness, one integration per pull request, exact versions, the
+      Done (2026-12-14): https://github.com/webxlr8/openvideoeditor-integrations (public, MIT). `main` requires a
+      code-owner review (CODEOWNERS: azharudh33n; GitHub cannot name an organisation there); status checks are not
+      required by name because the workflows run only for the paths they cover. Private vulnerability reporting is on.
+- [x] 1.2 `tools/check.mjs`: schema, id format and uniqueness, one integration per pull request, exact versions, the
       package file's SHA-512 against `integrity` (and npm's metadata for files on npm's registry), no dependencies or install scripts, download SHA-256, SPDX/OSI
       licence, secret scan, skill frontmatter, the reference product's names, index equals a fresh build, size under
       3 MB. Verify: a fixture test per check, each with a passing and a failing case.
-- [ ] 1.3 `tools/build-index.mjs` and the workflow (`pull_request`, read-only token): `reviewed` only when hashes equal
+      Done: 24 fixture tests (`npm test`), each check with a passing and a failing case; plus tar tricks (PAX/GNU
+      headers, repeated and non-canonical names) after an automated security review. Blocked names are kept as
+      SHA-256 hashes in `tools/blocked-names.sha256`, empty until the owner adds them.
+- [x] 1.3 `tools/build-index.mjs` and the workflow (`pull_request`, read-only token): `reviewed` only when hashes equal
       `reviewed.json`; `revoked` from `revoked.json`; README catalogue generated. Verify: tests that a changed skill
       drops `reviewed` and that a revoked id appears with its reason.
       Security review 8: the submission workflow runs the base branch's checker on the pull request's
       `integrations/<id>/` only and fails other changes; Actions pinned by commit; CODEOWNERS covers itself.
-- [ ] 1.4 Template integration (one skill, a TypeScript MCP server bundled with esbuild, one tool writing a file to
+      Done: the index is committed and must equal a fresh build; tests for a changed skill and an added host dropping
+      `reviewed` and for revoked entries. A test pull request (#1 in the registry, closed) was refused for changing
+      `tools/`.
+- [x] 1.4 Template integration (one skill, a TypeScript MCP server bundled with esbuild, one tool writing a file to
       `OVE_INTEGRATION_OUT`), the 3 starter skills as one skill pack, and two tool integrations: openly licensed media
       search (no key) and one needing a key. Their package files are attached to the repository's GitHub releases
       (`node` kind); npm publishing under the owner's scope can come later. Verify: all pass `check.mjs`; the index
       lists them; the starter pack and the two tools are in `reviewed.json`.
+      Done: `starter-skills`, `example-color-card` (the template), `wikimedia-commons` (no key) and `freesound` (a key)
+      pass every check with downloads; their package files are release assets of the registry. Wikimedia Commons was
+      run live (search, then a 3.3 MB download with attribution); Freesound's real search needs a key (missing-key and
+      refused-key answers checked). All four are in `reviewed.json`.
 
 ## 2. Core: manifest, index, store
 
