@@ -29,6 +29,8 @@ fn run(lib: &Path, args: &[&str]) -> Output {
         .args(args)
         .env_remove("OVE_LIBRARY")
         .env_remove("OVE_BACKEND")
+        // The test's own export queue: never the person's (the app's Exports panel lists that one).
+        .env("OVE_EXPORT_QUEUE_DIR", lib.join("export-queue"))
         .output()
         .unwrap()
 }
