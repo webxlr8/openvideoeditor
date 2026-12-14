@@ -57,6 +57,14 @@ pub struct Diagnostics {
     pub audio_device_changes: u32,
 }
 
+/// The system as people name it: "macOS 26.6.2" (os_info says "Mac OS"), "Windows 11 (26100)".
+fn os_name(os: &os_info::Info) -> String {
+    match os.os_type() {
+        os_info::Type::Macos => format!("macOS {}", os.version()),
+        t => format!("{t} {}", os.version()),
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn app_info(app: AppHandle) -> AppResult<AppInfo> {
@@ -67,7 +75,7 @@ pub async fn app_info(app: AppHandle) -> AppResult<AppInfo> {
         let viewer_backend = relock(&state.viewer_stats).backend.unwrap_or(ViewerBackend::Stream);
         Ok(AppInfo {
             version: env!("CARGO_PKG_VERSION").into(),
-            os: format!("{} {}", os.os_type(), os.version()),
+            os: os_name(&os),
             arch: std::env::consts::ARCH.into(),
             gpu_adapter: relock(&state.gpu_summary).clone(),
             decode_capabilities: crate::DECODE_CAPABILITIES.into(),
@@ -261,4 +269,13 @@ pub fn debug_panic_worker() -> AppResult<()> {
 pub fn debug_panic_viewer(state: State<'_, AppState>) -> AppResult<()> {
     state.send_viewer(ViewerMsg::Panic);
     Ok(())
+}
+
+#[cfg(test)]
+mod os_name_tests {
+    #[test]
+    fn macos_is_named_as_apple_writes_it() {
+        assert!(super::os_name(&os_info::Info::with_type(os_info::Type::Macos)).starts_with("macOS "));
+        assert!(super::os_name(&os_info::Info::with_type(os_info::Type::Windows)).starts_with("Windows "));
+    }
 }
