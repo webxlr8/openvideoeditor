@@ -64,6 +64,8 @@ pub enum Origin {
     Drafted,
     /// Created by the in-app assistant (`manage_skills`).
     Assistant,
+    /// Installed with the integration `id` from the registry at `registry` (add-integrations-marketplace).
+    Integration { id: String, registry: String },
 }
 
 impl Origin {
@@ -75,6 +77,7 @@ impl Origin {
             Origin::Local => "local".into(),
             Origin::Drafted => "drafted".into(),
             Origin::Assistant => "created by the assistant".into(),
+            Origin::Integration { id, .. } => format!("integration {id}"),
         }
     }
 

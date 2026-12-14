@@ -45,26 +45,30 @@
 
 ## 2. Core: manifest, index, store
 
-- [ ] 2.1 `ove_tools::integrations`: parse and validate the manifest and the index (format, 4 MB cap, older skills
+- [x] 2.1 `ove_tools::integrations`: parse and validate the manifest and the index (format, 4 MB cap, older skills
       catalog read as skill-only entries, `file://` and `http://localhost` only for local tests). Verify: unit tests for
       valid, invalid, newer-format, old-catalog, plain-HTTP-refused inputs.
-- [ ] 2.2 Install plan and verified install (manifest hash the person saw, staging folder, all-or-nothing rename,
-      skills with origin `Integration`, undo on failure); files fetched at the index's `built` commit. Verify: tests
+- [x] 2.2 Install plan and verified install (manifest hash the person saw, staging folder, all-or-nothing rename,
+      skills with origin `Integration`, undo on failure); every fetched file checked against the index's hashes
+      (design D2: no `built` field). Verify: tests
       against a local registry for match, tampered skill, tampered package, changed-while-shown, platform missing, and
       that a failure leaves no files.
-- [ ] 2.3 Node tool servers: download the package file, check SHA-512, extract with member and symlink checks, run
+- [x] 2.3 Node tool servers: download the package file, check SHA-512, extract with member and symlink checks, run
       `node <bin>` (design D5). Verify: tests with a local tarball for match, mismatch, a member escaping the folder, a
       symlink; skipped with a message when Node.js is not installed.
       Security review 2, 11: the extraction rules of design "Security review" 2, one fixture each; Node.js by absolute
       path, `node.exe` only on Windows.
-- [ ] 2.4 Download tool servers (single executable, `.tar.gz`, `.zip`) per platform with SHA-256. Verify: tests for
+- [x] 2.4 Download tool servers (single executable, `.tar.gz`, `.zip`) per platform with SHA-256. Verify: tests for
       each archive kind, a hash mismatch, an escaping member.
       Security review 7: code signature (macOS) and Authenticode (Windows) checked at install; `macosTeamId` pin.
-- [ ] 2.5 Update (permissions, secrets and tools diff; edited skills kept as copies), on/off, revoke (design D9),
+- [x] 2.5 Update (permissions, secrets and tools diff; edited skills kept as copies), on/off, revoke (design D9),
       remove (files, output folder, secrets, Connect entries, unedited skills). Verify: ledger state tests; a remove test
       that leaves nothing behind; a revoke test.
-- [ ] 2.6 Secrets in the keychain (design D7). Verify: set, read-for-start, remove; the value never appears in what the
+- [x] 2.6 Secrets in the keychain (design D7). Verify: set, read-for-start, remove; the value never appears in what the
       UI receives.
+
+      Group 2 done (2026-12-14): `crates/ove-tools/src/integrations/` (index, install, extract, secrets), 19 tests in
+      `integrations::tests`; the signature check is injected (`SignatureCheck`), the system one is tested on macOS.
 
 ## 3. Agents get the tools
 

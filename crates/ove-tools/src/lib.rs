@@ -13,6 +13,7 @@ pub mod bundle;
 pub mod ctx;
 pub mod edits;
 pub mod fail;
+pub mod integrations;
 pub mod receipt;
 pub mod registry;
 pub mod session;

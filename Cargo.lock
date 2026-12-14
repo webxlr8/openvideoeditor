@@ -4932,7 +4932,10 @@ dependencies = [
 name = "ove-tools"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "dunce",
+ "flate2",
+ "keyring",
  "ove-agents",
  "ove-analyze",
  "ove-control",
@@ -4957,6 +4960,7 @@ dependencies = [
  "tempfile",
  "tracing",
  "ureq",
+ "zip",
 ]
 
 [[package]]
