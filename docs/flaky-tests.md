@@ -70,3 +70,14 @@ These failed on CI and looked like load. Each had a cause in the code; both stay
   line in the app log of that run and fix the cause.
 - **Review date:** 2027-02-27.
 
+
+## Under watch: a seek showed a frame two later on the hosted macOS runner (2026-12-14)
+
+`ove-playback` `tests/media_seek.rs` `seeks_and_steps_present_the_frame_asked_for_every_time` (920 seeks and steps
+over a constant and a variable frame rate clip) failed once per run in two runs on GitHub's hosted macOS runner, a
+virtual machine that decodes in software: "round 19 vfr: seek to 133 showed 135" (PR #11) and "round 16 cfr: seek to
+97 showed 99" (PR #12). Neither change touches playback; earlier runs of the same code passed. On an Apple M4 it
+passed 10 runs in a row: 3 with hardware decode, 4 with `OVE_HWACCEL=none`, 3 with `OVE_HWACCEL=none` while 12
+processes kept every core busy. Not changed and not moved to the serial step: a wrong frame after a seek is a real
+fault if it happens to a person, so the test keeps failing the build until the cause is found. Next step: record the
+player's events (request, queue, presented frame) around a wrong seek on the runner.
