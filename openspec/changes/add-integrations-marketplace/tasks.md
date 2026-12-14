@@ -72,7 +72,7 @@
 
 ## 3. Agents get the tools
 
-- [ ] 3.1 `ove integrations serve <id>`: re-check hashes, refuse off or revoked, read secrets, set
+- [x] 3.1 `ove integrations serve <id>`: re-check hashes, refuse off or revoked, read secrets, set
       `OVE_INTEGRATION_OUT`, start the server, pass MCP through, end with its parent. Verify: tests that the server gets
       the secret and the folder, that a tampered file or a revoked id is refused, and that the server ends with the
       agent's process tree.
@@ -108,7 +108,7 @@
       scan includes the section; strings through `t()`.
       Security review 6, 13: the warning states servers run with the person's rights and the app's macOS privacy grants;
       manifest text rendered as text, https links only, lookalike ids and publishers refused.
-- [ ] 4.3 `ove integrations list|show|install|update|remove|off|on|serve` with `--yes` for install and update, `--json`.
+- [x] 4.3 `ove integrations list|show|install|update|remove|off|on|serve` with `--yes` for install and update, `--json`.
       Verify: CLI integration tests against a local registry.
 - [ ] 4.4 Registry address setting, `OVE_INTEGRATIONS_REGISTRY`, migration of the skills catalog address. Verify:
       migration test; the old catalog format test; a test that the app makes no registry request at start (the release

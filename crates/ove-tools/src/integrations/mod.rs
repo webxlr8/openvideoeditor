@@ -10,6 +10,7 @@
 pub mod extract;
 mod install;
 pub mod secrets;
+pub mod serve;
 #[cfg(test)]
 mod tests;
 
@@ -40,6 +41,15 @@ pub const DEFAULT_REGISTRY: &str =
 pub const REGISTRY_ENV: &str = "OVE_INTEGRATIONS_REGISTRY";
 /// The platforms a download may be offered for.
 pub const PLATFORMS: [&str; 2] = ["macos-arm64", "windows-x64"];
+
+/// The Node.js program on this computer, for Node.js tool servers: an absolute path, never a `.cmd` or `.bat` shim on
+/// Windows (design "Security review" 11).
+pub fn find_node() -> Option<PathBuf> {
+    let env = ove_agents::Env::from_process();
+    ove_agents::find_program(&["node"], &env)
+        .filter(|p| p.is_absolute())
+        .filter(|p| !cfg!(windows) || p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")))
+}
 
 /// This computer's platform key, as manifests name it.
 pub fn this_platform() -> &'static str {
@@ -223,6 +233,12 @@ fn https(u: &str) -> bool {
     u.strip_prefix("https://").is_some_and(|r| !r.is_empty() && !r.starts_with('/') && !r.contains(char::is_whitespace))
 }
 
+/// A file a server is fetched from: https, or http to this computer (a builder's local registry; the public
+/// registry's checks require https).
+fn fetchable(u: &str) -> bool {
+    https(u) || (catalog::check_url(u).is_ok() && !u.contains(char::is_whitespace))
+}
+
 /// A manifest's own rules, the ones the app relies on (the registry checks the rest).
 pub fn validate(m: &Manifest) -> Result<(), String> {
     let bad = |what: String| Err(what);
@@ -265,7 +281,7 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
         match (&s.node, s.download.is_empty()) {
             (Some(n), true) => {
                 let b64 = n.integrity.strip_prefix("sha512-").unwrap_or("");
-                if b64.len() != 88 || !https(&n.tarball) || !valid_rel_path(&n.bin) || !semver(&n.version) {
+                if b64.len() != 88 || !fetchable(&n.tarball) || !valid_rel_path(&n.bin) || !semver(&n.version) {
                     return bad(
                         "the Node.js server's package file is not pinned (https address, sha512, exact version)".into(),
                     );
@@ -276,7 +292,7 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
                     if !PLATFORMS.contains(&platform.as_str()) {
                         return bad(format!("`{platform}` is not a platform the app runs on"));
                     }
-                    if !https(&d.url) || !is_hex(&d.sha256, 64) || !valid_rel_path(&d.bin) {
+                    if !fetchable(&d.url) || !is_hex(&d.sha256, 64) || !valid_rel_path(&d.bin) {
                         return bad(format!("the {platform} download is not pinned (https address, sha256, bin)"));
                     }
                 }
@@ -431,6 +447,11 @@ impl IntegrationStore {
     /// `<config dir>/integrations`.
     pub fn in_config(config_dir: &Path) -> IntegrationStore {
         IntegrationStore::new(config_dir.join("integrations"))
+    }
+
+    /// The store the app and `ove` share: in the configuration folder (`OVE_CONFIG_DIR`, else the app's data folder).
+    pub fn shared() -> Option<IntegrationStore> {
+        crate::session::config_dir().map(|d| IntegrationStore::in_config(&d))
     }
 
     pub fn dir(&self, id: &str) -> PathBuf {

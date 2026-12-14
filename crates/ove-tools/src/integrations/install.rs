@@ -16,35 +16,80 @@ use crate::skills::{Origin, SkillStore};
 /// one is [`check_signature`]; tests pass their own.
 pub type SignatureCheck<'a> = &'a dyn Fn(&Path, Option<&str>) -> Result<(), Fail>;
 
-/// The system's signature check (design "Security review" 7): on macOS `codesign --verify --strict` and, when the
-/// manifest pins one, the signing team; on Windows a valid Authenticode signature. An unsigned download is refused.
+/// The system's signature check (design "Security review" 7), for every program file of a downloaded server:
+/// - macOS: each Mach-O file must satisfy `anchor apple generic` (signed by Apple or a Developer ID, not ad hoc) and,
+///   when the manifest pins one, carry that team in its certificate;
+/// - Windows: each `.exe` and `.dll` must have a valid Authenticode signature.
+///
+/// `program` is the server's program; the files checked are those in its folder tree.
 pub fn check_signature(program: &Path, team: Option<&str>) -> Result<(), Fail> {
-    let unsigned = |why: String| {
-        Fail::new(
-            "integrations.unsigned",
-            format!("{} is not signed as its manifest requires: {why}", program.display()),
-        )
+    let root = program.ancestors().find(|a| a.file_name().is_some_and(|n| n == "server")).unwrap_or(program);
+    let files: Vec<PathBuf> = if root.is_dir() {
+        walk(root).into_iter().filter(|f| is_program(f)).collect()
+    } else {
+        vec![program.to_path_buf()]
     };
+    if !files.iter().any(|f| f == program) && !is_program(program) {
+        return Err(unsigned(program, "the server's program is not a signed executable".into()));
+    }
+    for f in &files {
+        check_one(f, team)?;
+    }
+    Ok(())
+}
+
+fn unsigned(p: &Path, why: String) -> Fail {
+    Fail::new("integrations.unsigned", format!("{} is not signed as required: {why}", p.display()))
+}
+
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() { stack.push(p) } else { out.push(p) }
+        }
+    }
+    out
+}
+
+/// A file the system would run or load: Mach-O (macOS), or `.exe` / `.dll` (Windows).
+fn is_program(p: &Path) -> bool {
+    if cfg!(windows) {
+        let lower = p.to_string_lossy().to_ascii_lowercase();
+        return lower.ends_with(".exe") || lower.ends_with(".dll");
+    }
+    let mut head = [0u8; 4];
+    std::fs::File::open(p).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head)).is_ok()
+        && matches!(
+            head,
+            [0xfe, 0xed, 0xfa, 0xce]
+                | [0xfe, 0xed, 0xfa, 0xcf]
+                | [0xce, 0xfa, 0xed, 0xfe]
+                | [0xcf, 0xfa, 0xed, 0xfe]
+                | [0xca, 0xfe, 0xba, 0xbe]
+        )
+}
+
+fn check_one(program: &Path, team: Option<&str>) -> Result<(), Fail> {
     if cfg!(target_os = "macos") {
+        // A designated requirement: anchored at Apple (Apple or Developer ID), never ad hoc; with the pinned team.
+        let req = match team {
+            Some(t) if t.len() == 10 && t.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) => {
+                format!("=anchor apple generic and certificate leaf[subject.OU] = \"{t}\"")
+            }
+            Some(t) => return Err(unsigned(program, format!("the pinned team {t:?} is not a team identifier"))),
+            None => "=anchor apple generic".to_string(),
+        };
         let out = std::process::Command::new("/usr/bin/codesign")
-            .args(["--verify", "--strict"])
+            .args(["--verify", "--strict", "-R"])
+            .arg(&req)
             .arg(program)
             .output()
-            .map_err(|e| unsigned(format!("codesign could not run: {e}")))?;
+            .map_err(|e| unsigned(program, format!("codesign could not run: {e}")))?;
         if !out.status.success() {
-            return Err(unsigned(String::from_utf8_lossy(&out.stderr).trim().to_string()));
-        }
-        if let Some(team) = team {
-            let info = std::process::Command::new("/usr/bin/codesign")
-                .args(["-dv"])
-                .arg(program)
-                .output()
-                .map_err(|e| unsigned(format!("codesign could not run: {e}")))?;
-            let text = String::from_utf8_lossy(&info.stderr);
-            let found = text.lines().find_map(|l| l.strip_prefix("TeamIdentifier=")).unwrap_or("none");
-            if found != team {
-                return Err(unsigned(format!("signed by team {found}, the manifest pins {team}")));
-            }
+            return Err(unsigned(program, String::from_utf8_lossy(&out.stderr).trim().to_string()));
         }
         return Ok(());
     }
@@ -54,14 +99,14 @@ pub fn check_signature(program: &Path, team: Option<&str>) -> Result<(), Fail> {
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .arg(program)
             .output()
-            .map_err(|e| unsigned(format!("PowerShell could not run: {e}")))?;
+            .map_err(|e| unsigned(program, format!("PowerShell could not run: {e}")))?;
         let status = String::from_utf8_lossy(&out.stdout).trim().to_string();
         if status != "Valid" {
-            return Err(unsigned(format!("Authenticode says {status}")));
+            return Err(unsigned(program, format!("Authenticode says {status}")));
         }
         return Ok(());
     }
-    Err(unsigned("signatures are not checked on this system".into()))
+    Err(unsigned(program, "signatures are not checked on this system".into()))
 }
 
 /// Largest skill file or manifest read.
@@ -92,6 +137,12 @@ pub struct Installed {
     /// Set when the registry revoked it: the reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revoked: Option<String>,
+    /// The Node.js program found at install (an absolute path), for Node.js tool servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+    /// Every file of the tool server (relative to the integration's folder) with its SHA-256, checked before each start.
+    #[serde(default)]
+    pub server_files: std::collections::BTreeMap<String, String>,
 }
 
 impl Installed {
@@ -107,6 +158,8 @@ impl Installed {
 pub struct Plan {
     pub entry: Entry,
     pub registry: String,
+    /// The Node.js program the server will run with, when it is a Node.js server.
+    pub node: Option<String>,
     /// Why the tool server cannot be installed here (no download for this platform, no Node.js); the skills can.
     pub server_unavailable: Option<String>,
 }
@@ -180,7 +233,10 @@ pub fn plan(reg: &Registry, id: &str, seen_sha256: &str, node: Option<&Path>) ->
                 .then(|| format!("this integration's tools are not offered for {}", this_platform()))
         }
     });
-    Ok(Plan { entry, registry: reg.url.clone(), server_unavailable })
+    let node = node
+        .filter(|_| entry.manifest.server.as_ref().is_some_and(|s| s.node.is_some()))
+        .map(|n| n.display().to_string());
+    Ok(Plan { entry, registry: reg.url.clone(), node, server_unavailable })
 }
 
 /// Fetches a file the registry pins by SHA-256.
@@ -235,6 +291,35 @@ fn fetch_server(m: &Manifest, dest: &Path, net: &dyn Fetch, verify: SignatureChe
 }
 
 /// Everything verified, written into `staging`: the manifest, the tool server, and the skills' texts (returned).
+/// Every file under `dir`, relative to `base`, with its SHA-256.
+pub(crate) fn hash_tree(base: &Path, dir: &Path) -> Result<std::collections::BTreeMap<String, String>, Fail> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let rd = match std::fs::read_dir(&d) {
+            Ok(r) => r,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(Fail::new("integrations.io", e.to_string())),
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            let t = std::fs::symlink_metadata(&p).map_err(|x| Fail::new("integrations.io", x.to_string()))?;
+            if t.is_dir() {
+                stack.push(p);
+            } else {
+                let rel = p.strip_prefix(base).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+                let bytes = if t.is_file() {
+                    std::fs::read(&p).map_err(|x| Fail::new("integrations.io", x.to_string()))?
+                } else {
+                    vec![]
+                };
+                out.insert(rel, if t.is_file() { sha256_hex(&bytes) } else { "not a file".into() });
+            }
+        }
+    }
+    Ok(out)
+}
+
 struct Fetched {
     manifest_bytes: Vec<u8>,
     skills: Vec<(String, String)>,
@@ -349,6 +434,8 @@ pub fn install(
             skills: vec![],
             server_bin: f.server_bin,
             revoked: None,
+            node: plan.node.clone(),
+            server_files: hash_tree(&staging, &staging.join("server"))?,
         };
         write_json(&staging.join("ledger.json"), &installed)?;
         std::fs::rename(&staging, &dir).map_err(|e| Fail::new("integrations.io", e.to_string()))?;
@@ -386,6 +473,17 @@ pub fn update(
     let old = store
         .get(&m.id)
         .ok_or_else(|| Fail::new("integrations.notInstalled", format!("`{}` is not installed", m.id)))?;
+    // Another registry's integration with the same id is not an update of this one: it would inherit its settings
+    // and secrets. It is removed and installed afresh instead.
+    if plan.registry != old.registry {
+        return Err(Fail::new(
+            "integrations.otherRegistry",
+            format!(
+                "`{}` was installed from {}; to take it from {} instead, remove it and install it again",
+                m.id, old.registry, plan.registry
+            ),
+        ));
+    }
     if plan.server_unavailable.is_some() && !skills_only {
         return Err(Fail::new("integrations.serverUnavailable", plan.server_unavailable.clone().unwrap_or_default()));
     }
@@ -449,6 +547,8 @@ pub fn update(
             skills: written.into_iter().chain(kept.into_iter().map(|k| (k, String::new()))).collect(),
             server_bin: f.server_bin,
             revoked: None,
+            node: plan.node.clone(),
+            server_files: hash_tree(&staging, &staging.join("server"))?,
         };
         write_json(&staging.join("ledger.json"), &installed)?;
         std::fs::rename(&dir, &previous).map_err(|e| Fail::new("integrations.io", e.to_string()))?;

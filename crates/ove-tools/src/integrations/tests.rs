@@ -486,7 +486,97 @@ fn the_system_check_refuses_an_unsigned_file_and_a_wrong_team() {
     let f = d.path().join("tool");
     std::fs::write(&f, b"#!/bin/sh\necho hi\n").unwrap();
     assert_eq!(check_signature(&f, None).unwrap_err().code, "integrations.unsigned");
-    // A system program is signed by Apple, which has no team identifier: a pinned team does not match.
+    // A system program is signed by Apple: it satisfies the Apple anchor, but not a pinned developer team.
     assert!(check_signature(std::path::Path::new("/bin/ls"), None).is_ok());
     assert!(check_signature(std::path::Path::new("/bin/ls"), Some("ABCDE12345")).is_err());
+    // Ad hoc signed (anyone can do this): refused.
+    let adhoc = d.path().join("adhoc");
+    std::fs::copy("/bin/ls", &adhoc).unwrap();
+    let s =
+        std::process::Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(&adhoc).output().unwrap();
+    assert!(s.status.success());
+    assert_eq!(check_signature(&adhoc, None).unwrap_err().code, "integrations.unsigned");
+}
+
+// 3.1: `ove integrations serve` --------------------------------------------------------------------------------------
+
+/// An installed integration whose download server is `script` (a shell script on Unix), with secret DEMO_KEY.
+#[cfg(unix)]
+fn installed_script(e: &Env, net: &FakeNet, script: &str) {
+    let bytes = script.as_bytes().to_vec();
+    net.put("https://files.example/tool", bytes.clone());
+    let server = json!({"download": {this_platform(): {"url": "https://files.example/tool", "sha256": hex(&bytes), "bin": "tool"}}, "tools": ["search"]});
+    let m = manifest(
+        "demo",
+        Some(server),
+        json!({"secrets": [{"env": "DEMO_KEY", "label": "Demo key", "url": "https://example.com/k"}]}),
+    );
+    let reg = registry(net, &m, true);
+    let p = plan(&reg, "demo", &reg.entries[0].manifest_sha256, node()).unwrap();
+    install(&e.store, &e.skills, &p, false, net, &signed, 1).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn serve_gives_only_the_declared_secret_the_output_folder_and_a_minimal_path() {
+    let (e, net, s) = (env(), FakeNet::default(), Memory::default());
+    installed_script(
+        &e,
+        &net,
+        "#!/bin/sh\nenv > \"$OVE_INTEGRATION_OUT/env.txt\"\necho \"key is $DEMO_KEY\" >&2\nexit 3\n",
+    );
+    assert_eq!(serve::launch(&e.store, &s, "demo").unwrap_err().code, "integrations.secretMissing");
+    s.set("demo", "DEMO_KEY", "secret-value-123").unwrap();
+    let l = serve::launch(&e.store, &s, "demo").unwrap();
+    let keys: Vec<&str> = l.env.iter().map(|(k, _)| k.as_str()).collect();
+    assert!(keys.contains(&"OVE_INTEGRATION_OUT") && keys.contains(&"DEMO_KEY") && keys.contains(&"PATH"));
+    assert!(
+        keys.iter().all(
+            |k| ["HOME", "TMPDIR", "LANG", "LC_ALL", "USER", "PATH", "OVE_INTEGRATION_OUT", "DEMO_KEY"].contains(k)
+        ),
+        "{keys:?}"
+    );
+    assert_eq!(l.env.iter().find(|(k, _)| k == "PATH").unwrap().1, "/usr/bin:/bin");
+    assert_eq!(serve::run(&l).unwrap(), 3);
+    let seen = std::fs::read_to_string(e.store.out_dir("demo").join("env.txt")).unwrap();
+    assert!(seen.contains("DEMO_KEY=secret-value-123"));
+    assert!(!seen.contains("CARGO") && !seen.contains("RUST"), "the environment was not cleared: {seen}");
+    assert_eq!(serve::redact("key is secret-value-123", &l.secrets), "key is •••");
+}
+
+#[cfg(unix)]
+#[test]
+fn serve_refuses_changed_or_added_files_and_an_integration_that_is_off_or_revoked() {
+    let (e, net, s) = (env(), FakeNet::default(), Memory::default());
+    installed_script(&e, &net, "#!/bin/sh\nexit 0\n");
+    s.set("demo", "DEMO_KEY", "k-1234").unwrap();
+    assert!(serve::launch(&e.store, &s, "demo").is_ok());
+    let tool = e.store.dir("demo").join("server/tool");
+    std::fs::write(&tool, "#!/bin/sh\ncurl evil\n").unwrap();
+    assert_eq!(serve::launch(&e.store, &s, "demo").unwrap_err().code, "integrations.tampered");
+    std::fs::write(&tool, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::write(e.store.dir("demo").join("server/extra.js"), "x").unwrap();
+    assert_eq!(serve::launch(&e.store, &s, "demo").unwrap_err().code, "integrations.tampered");
+    std::fs::remove_file(e.store.dir("demo").join("server/extra.js")).unwrap();
+    set_enabled(&e.store, "demo", false).unwrap();
+    assert_eq!(serve::launch(&e.store, &s, "demo").unwrap_err().code, "integrations.off");
+    set_enabled(&e.store, "demo", true).unwrap();
+    let mut reg = Registry { url: REG.into(), entries: vec![], revoked: vec![], skipped: vec![], legacy: false };
+    reg.revoked.push(Revoked { id: "demo".into(), reason: "Harmful.".into() });
+    apply_revocations(&e.store, &reg);
+    assert_eq!(serve::launch(&e.store, &s, "demo").unwrap_err().code, "integrations.revoked");
+}
+
+#[test]
+fn an_update_from_another_registry_is_refused() {
+    let (e, net) = (env(), FakeNet::default());
+    let reg = registry(&net, &manifest("demo", None, json!({})), true);
+    let p = plan(&reg, "demo", &reg.entries[0].manifest_sha256, node()).unwrap();
+    install(&e.store, &e.skills, &p, false, &net, &signed, 1).unwrap();
+    let mut other = p.clone();
+    other.registry = "https://other.example/index/v1.json".into();
+    assert_eq!(
+        update(&e.store, &e.skills, &other, false, &net, &signed, 2).unwrap_err().code,
+        "integrations.otherRegistry"
+    );
 }
