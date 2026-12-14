@@ -6,11 +6,12 @@ import { useCallback, useEffect, useState } from "react";
 import type { LocalModelInstallProgress_Serialize, LocalModels_Serialize } from "../bindings";
 import { commands, events } from "../bridge";
 import { type ErrorSink, runCommand, unlisten } from "../notify";
+import { type MessageKey, t as translate, useT } from "../i18n";
 
 export interface EssentialGroup {
   key: string;
-  title: string;
-  detail: string;
+  title: MessageKey;
+  detail: MessageKey;
   models: string[];
   /** Ticked unless the person unticks it. */
   recommended: boolean;
@@ -19,22 +20,22 @@ export interface EssentialGroup {
 export const ESSENTIALS: EssentialGroup[] = [
   {
     key: "speech",
-    title: "Speech to text",
-    detail: "Captions, transcripts and editing by text.",
+    title: "essentials.speech",
+    detail: "essentials.speech.detail",
     models: ["whisper-base"],
     recommended: true,
   },
   {
     key: "voice",
-    title: "Voice tools",
-    detail: "Remove pauses and filler words, clean up voices, find who speaks.",
+    title: "essentials.voice",
+    detail: "essentials.voice.detail",
     models: ["onnxruntime", "silero-vad", "deepfilternet3", "campplus-voxceleb"],
     recommended: true,
   },
   {
     key: "accurate",
-    title: "More accurate speech",
-    detail: "A larger speech model: better on hard audio, slower.",
+    title: "essentials.accurate",
+    detail: "essentials.accurate.detail",
     models: ["whisper-small"],
     recommended: false,
   },
@@ -70,7 +71,7 @@ function useConnectors() {
 }
 
 function mb(bytes: number): string {
-  return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+  return translate("essentials.size", { mb: Math.max(1, Math.round(bytes / 1e6)) });
 }
 
 /** The model list, the downloads in progress, and the last finished download's error, kept up to date. */
@@ -90,7 +91,7 @@ export function useModels(onError: ErrorSink) {
         return next;
       });
       if (p.finished) {
-        if (p.error && p.error !== "cancelled") setFailed(`Could not download ${p.id}: ${p.error}`);
+        if (p.error && p.error !== "cancelled") setFailed(translate("essentials.failed", { id: p.id, error: p.error }));
         refresh();
       }
     });
@@ -100,6 +101,7 @@ export function useModels(onError: ErrorSink) {
 }
 
 export function Essentials({ onError, home = false }: { onError: ErrorSink; home?: boolean }) {
+  const t = useT();
   const { list, downloads, failed, setFailed } = useModels(onError);
   const agents = useConnectors();
   const [preparing, setPreparing] = useState<string[]>([]);
@@ -173,15 +175,17 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
   };
   const label =
     wanted.length === 0 && wantedAgents.length === 0
-      ? "Nothing to download"
-      : `Download${wanted.length ? ` ${mb(total)}` : ""}${wantedAgents.length ? `${wanted.length ? " +" : ""} chat connector` : ""}`;
+      ? t("essentials.download.nothing")
+      : wantedAgents.length === 0
+        ? t("essentials.download.models", { size: mb(total) })
+        : wanted.length === 0
+          ? t("essentials.download.agents")
+          : t("essentials.download.both", { size: mb(total) });
 
   return (
     <section className="essentials" data-testid="essentials">
-      <h3>Get the essentials</h3>
-      <p className="muted small">
-        Download these once and the features work without asking again, also offline. They stay on this computer.
-      </p>
+      <h3>{t("essentials.title")}</h3>
+      <p className="muted small">{t("essentials.intro")}</p>
       <ul>
         {groups.map((g) => (
           <li key={g.key} data-testid={`essentials-${g.key}`}>
@@ -192,12 +196,12 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
                 disabled={g.installed || g.busy}
                 onChange={(e) => setPicked((p) => ({ ...p, [g.key]: e.target.checked }))}
               />{" "}
-              <strong>{g.title}</strong>{" "}
+              <strong>{t(g.title)}</strong>{" "}
               <span className="muted small">
-                {g.installed ? "ready" : g.busy ? "downloading…" : mb(g.bytes)}
+                {g.installed ? t("essentials.ready") : g.busy ? t("essentials.downloading") : mb(g.bytes)}
               </span>
             </label>
-            <div className="muted small">{g.detail}</div>
+            <div className="muted small">{t(g.detail)}</div>
           </li>
         ))}
         {connectors.map((c) => (
@@ -209,10 +213,12 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
                 disabled={c.ready || c.busy}
                 onChange={(e) => setAgentsPicked((p) => ({ ...p, [c.id]: e.target.checked }))}
               />{" "}
-              <strong>Chat through {c.name}</strong>{" "}
-              <span className="muted small">{c.ready ? "ready" : c.busy ? "downloading…" : "a few hundred MB"}</span>
+              <strong>{t("essentials.agent", { name: c.name })}</strong>{" "}
+              <span className="muted small">
+                {c.ready ? t("essentials.ready") : c.busy ? t("essentials.downloading") : t("essentials.agent.size")}
+              </span>
             </label>
-            <div className="muted small">Its connector for the chat in the app, downloaded once (needs Node.js).</div>
+            <div className="muted small">{t("essentials.agent.detail")}</div>
           </li>
         ))}
       </ul>
@@ -221,7 +227,7 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
           data-testid="essentials-progress"
           value={all > 0 ? done / all : undefined}
           max={1}
-          aria-label="Downloading the essentials"
+          aria-label={t("essentials.progress")}
         />
       )}
       {failed && (
@@ -231,8 +237,7 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
       )}
       {!enoughSpace && (
         <p className="error small" role="alert">
-          Not enough free space: these need {mb(total)} and {mb(list.freeBytes ?? 0)} are free on the disk that holds
-          them.
+          {t("essentials.noSpace", { need: mb(total), free: mb(list.freeBytes ?? 0) })}
         </p>
       )}
       <div className="set-row">
@@ -257,7 +262,7 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
               setNotNow(true);
             }}
           >
-            Not now
+            {t("essentials.notNow")}
           </button>
         )}
       </div>
