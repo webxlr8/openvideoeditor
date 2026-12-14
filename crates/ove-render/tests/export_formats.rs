@@ -294,6 +294,10 @@ fn codec_matrix_probes_as_expected_and_matches_the_h264_export() {
         let info = probe(&out);
         let v = stream(&info, "video");
         assert_eq!(v["codec_name"], case.codec, "{}: {v}", case.name);
+        if case.codec == "hevc" {
+            // Apple's players open HEVC in MP4 and MOV only with the `hvc1` sample entry, not FFmpeg's default `hev1`.
+            assert_eq!(v["codec_tag_string"], "hvc1", "{}: {v}", case.name);
+        }
         if let Some(p) = case.profile {
             assert_eq!(v["profile"].as_str(), Some(p), "{}: profile {v}", case.name);
         }
