@@ -81,3 +81,13 @@ passed 10 runs in a row: 3 with hardware decode, 4 with `OVE_HWACCEL=none`, 3 wi
 processes kept every core busy. Not changed and not moved to the serial step: a wrong frame after a seek is a real
 fault if it happens to a person, so the test keeps failing the build until the cause is found. Next step: record the
 player's events (request, queue, presented frame) around a wrong seek on the runner.
+
+## Under watch: the edit soak refused one agent round on the hosted macOS runner (2026-12-14)
+
+`ove-store` `tests/edit_soak.rs` `gui_ripples_racing_agent_rounds_lose_no_edits` failed once (PR #11, after merging
+`dev`): "round 199 refused: check.failed … items[g372].start … value.nonNegative". The seeds are fixed, but which GUI
+ripples land between the agent thread's print and its apply depends on thread timing. Likely reading, not yet
+confirmed: a ripple moved the item close to 0 s and the agent's edit then moved it a few frames earlier, so the start
+would be negative; the store refuses that (correctly) and the test treats every refusal as a failure, although the
+sequential model would be invalid too. No edit was lost. Not changed: whether the test should accept a refusal when
+its own model is invalid is the owner's call (changing a test's oracle).
