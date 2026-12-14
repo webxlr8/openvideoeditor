@@ -99,12 +99,21 @@ struct Agent {
     input: std::io::Lines<std::io::StdinLock<'static>>,
     next_id: i64,
     server: Value,
+    /// Every MCP server the session was given (the app's first, then integrations').
+    servers: Value,
     session: String,
 }
 
 impl Agent {
     fn new(mode: String) -> Agent {
-        Agent { mode, input: std::io::stdin().lock().lines(), next_id: 1000, server: Value::Null, session: "s1".into() }
+        Agent {
+            mode,
+            input: std::io::stdin().lock().lines(),
+            next_id: 1000,
+            server: Value::Null,
+            servers: Value::Null,
+            session: "s1".into(),
+        }
     }
 
     fn send(&self, v: Value) {
@@ -189,11 +198,13 @@ impl Agent {
                         continue;
                     }
                     self.server = msg["params"]["mcpServers"][0].clone();
+                    self.servers = msg["params"]["mcpServers"].clone();
                     self.send(json!({"jsonrpc": "2.0", "id": id, "result": {"sessionId": self.session}}));
                 }
                 "session/prompt" => {
                     let reason = match self.mode.as_str() {
                         "hostile" => self.hostile(),
+                        "integration" => self.integration(),
                         "hang" => self.hang(),
                         "stubborn" => self.stubborn(),
                         _ => self.script(),
@@ -252,6 +263,30 @@ impl Agent {
         let ok = applied["isError"] != true;
         self.tool_done("t2", ok);
         self.say(if ok { "Renamed the first clip." } else { "The edit was refused." });
+        "end_turn"
+    }
+
+    /// add-integrations-marketplace D8: the integration server's tools, asked by structured name (twice, to see "for
+    /// this chat"), an undeclared tool, a title-only request, and an ask-every-time tool (twice).
+    fn integration(&mut self) -> &'static str {
+        let int = self.servers[1]["name"].as_str().unwrap_or("none").to_string();
+        let mut report = Vec::new();
+        for (what, tool, title_only) in [
+            ("search first", format!("mcp__{int}__search"), false),
+            ("search again", format!("mcp__{int}__search"), false),
+            ("undeclared", format!("mcp__{int}__secret_tool"), false),
+            ("titled", format!("{int}: search"), true),
+            ("upload first", format!("mcp__{int}__upload"), false),
+            ("upload again", format!("mcp__{int}__upload"), false),
+        ] {
+            let allowed = if title_only {
+                self.permission(&tool, "other", json!({"query": "x"}))
+            } else {
+                self.permission_named(&tool, "fetch", json!({"query": "rain"}), Some(&tool))
+            };
+            report.push(format!("{} {what}", if allowed { "ALLOWED" } else { "REFUSED" }));
+        }
+        self.say(&report.join("\n"));
         "end_turn"
     }
 

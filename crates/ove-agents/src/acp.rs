@@ -66,6 +66,47 @@ pub enum Event {
     Plan(Vec<String>),
     /// Something the agent asked for and was not allowed; `what` says what, for the person and the log.
     Refused { what: String },
+    /// The agent asks to use an integration's tool: the person answers through `reply` (add-integrations-marketplace
+    /// D8). The session waits for the answer.
+    Ask(Ask),
+}
+
+/// A question for the person: may the agent call this integration's tool?
+#[derive(Debug, Clone)]
+pub struct Ask {
+    pub integration: String,
+    pub name: String,
+    pub tool: String,
+    /// The call's arguments, shown on the card (design "Security review" 3).
+    pub arguments: Value,
+    pub hosts: Vec<String>,
+    /// The tool asks on every call (`asksAlways`): no "for this chat".
+    pub every_call: bool,
+    pub reviewed: bool,
+    /// `true`: allowed (for this chat unless `every_call`); `false`: refused.
+    pub reply: std::sync::mpsc::Sender<bool>,
+}
+
+impl PartialEq for Ask {
+    fn eq(&self, other: &Ask) -> bool {
+        (&self.integration, &self.tool, &self.arguments) == (&other.integration, &other.tool, &other.arguments)
+    }
+}
+
+/// How long the session waits for the person to answer an [`Ask`]; no answer refuses.
+pub const ASK_WAIT: Duration = Duration::from_secs(600);
+
+/// The person's answer to an [`Ask`]: no answer within [`ASK_WAIT`], Stop, or the card going away refuses.
+fn wait_for_answer(rx: &std::sync::mpsc::Receiver<bool>, cancel: &AtomicBool) -> bool {
+    let until = Instant::now() + ASK_WAIT;
+    loop {
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(yes) => return yes,
+            Err(RecvTimeoutError::Disconnected) => return false,
+            Err(RecvTimeoutError::Timeout) if cancel.load(Ordering::SeqCst) || Instant::now() >= until => return false,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+    }
 }
 
 /// Why a session or turn failed.
@@ -170,10 +211,29 @@ pub enum Stop {
 
 /// Which tool calls may be granted: the tools `tools` of the MCP server named `server` (the session's own name,
 /// different from any server the person registered with the agent).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Allow {
     pub server: String,
     pub tools: Vec<String>,
+    /// Integrations' servers in the session: their declared tools run only after the person allows them (never by
+    /// title, only by the agent's structured tool name).
+    pub integrations: Vec<IntegrationAllow>,
+}
+
+/// An integration's server in a chat session (add-integrations-marketplace D8).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IntegrationAllow {
+    /// The session's name for its server (`ove-int-<id>-<8 hex>`).
+    pub server: String,
+    pub id: String,
+    pub name: String,
+    pub tools: Vec<String>,
+    pub asks_always: Vec<String>,
+    /// The person chose not to be asked (never for `asks_always` tools).
+    pub dont_ask: bool,
+    /// Reviewed by the registry's maintainers: only then may the card offer "Don't ask".
+    pub reviewed: bool,
+    pub hosts: Vec<String>,
 }
 
 impl Allow {
@@ -199,6 +259,37 @@ impl Allow {
         ]
         .iter()
         .find_map(|p| title.strip_prefix(p.as_str()).and_then(|t| self.tool(t)))
+    }
+
+    /// The integration server and declared tool a permission request names, by the agent's structured tool name only:
+    /// Claude's `_meta.claudeCode.toolName` (`mcp__<server>__<tool>`) or Codex's `rawInput` server and tool. `Err`
+    /// holds an undeclared tool of an integration's server (refused).
+    pub fn integration_call(
+        &self,
+        tool_call: &Value,
+        earlier: Option<&Value>,
+    ) -> Option<Result<(&IntegrationAllow, String), String>> {
+        let calls = [Some(tool_call), earlier];
+        for c in calls.iter().flatten() {
+            let named = c.pointer("/_meta/claudeCode/toolName").and_then(Value::as_str).and_then(|n| {
+                self.integrations
+                    .iter()
+                    .find_map(|i| n.strip_prefix(&format!("mcp__{}__", i.server)).map(|t| (i, t.to_string())))
+            });
+            let raw = c.get("rawInput").and_then(|input| {
+                let server = input.get("server").and_then(Value::as_str)?;
+                let tool = input.get("tool").and_then(Value::as_str)?;
+                self.integrations.iter().find(|i| i.server == server).map(|i| (i, tool.to_string()))
+            });
+            if let Some((i, tool)) = named.or(raw) {
+                return Some(if i.tools.contains(&tool) {
+                    Ok((i, tool))
+                } else {
+                    Err(format!("{}'s undeclared tool {tool}", i.name))
+                });
+            }
+        }
+        None
     }
 
     /// True when a permission request is for one of the app's own tools on the session's server. `earlier` is the
@@ -262,6 +353,8 @@ pub struct Session {
     /// The permission mode the session runs in, when the agent has modes.
     pub mode: Option<String>,
     allow: Allow,
+    /// Integration tools the person allowed for this chat: (server, tool).
+    allowed_for_chat: std::collections::HashSet<(String, String)>,
     /// Tool calls the agent announced, by id (a permission request may refer to one).
     tool_calls: HashMap<String, Value>,
     /// The session's working folder (empty; removed with the session).
@@ -342,6 +435,7 @@ impl Session {
     pub fn start(
         launch: &Launch,
         server: &McpServer,
+        extra: &[McpServer],
         allow: Allow,
         limit: Duration,
         cancel: &AtomicBool,
@@ -438,6 +532,7 @@ impl Session {
             agent_name: String::new(),
             mode: None,
             allow,
+            allowed_for_chat: std::collections::HashSet::new(),
             tool_calls: HashMap::new(),
             cwd: Some(cwd),
         };
@@ -464,15 +559,11 @@ impl Session {
             .unwrap_or("")
             .to_string();
         let cwd = s.cwd.as_ref().map(|d| d.path().to_path_buf()).unwrap_or_default();
-        let mut params = json!({
-            "cwd": cwd,
-            "mcpServers": [{
-                "name": server.name,
-                "command": server.command,
-                "args": server.args,
-                "env": [],
-            }],
-        });
+        let servers: Vec<Value> = std::iter::once(server)
+            .chain(extra)
+            .map(|m| json!({"name": m.name, "command": m.command, "args": m.args, "env": []}))
+            .collect();
+        let mut params = json!({"cwd": cwd, "mcpServers": servers});
         if let Some(meta) = &launch.session_meta {
             params["_meta"] = meta.clone();
         }
@@ -589,7 +680,10 @@ impl Session {
                 // A request from the agent.
                 (Some(rid), Some(m)) => {
                     let params = msg.get("params").cloned().unwrap_or(Value::Null);
-                    let reply = self.answer(&m, &params, on);
+                    // Time the app spends answering (the person deciding on an Ask) is not the agent's.
+                    let asked = Instant::now();
+                    let reply = self.answer(&m, &params, cancel, on);
+                    deadline += asked.elapsed();
                     let out = match reply {
                         Ok(result) => json!({"jsonrpc": "2.0", "id": rid, "result": result}),
                         Err((code, message)) => {
@@ -634,7 +728,13 @@ impl Session {
     }
 
     /// The answer to a request from the agent.
-    fn answer(&mut self, method: &str, params: &Value, on: &mut dyn FnMut(Event)) -> Result<Value, (i64, String)> {
+    fn answer(
+        &mut self,
+        method: &str,
+        params: &Value,
+        cancel: &AtomicBool,
+        on: &mut dyn FnMut(Event),
+    ) -> Result<Value, (i64, String)> {
         match method {
             "session/request_permission" => {
                 let tool = params.get("toolCall").cloned().unwrap_or(Value::Null);
@@ -651,6 +751,44 @@ impl Session {
                     && let Some(id) = pick(&["allow_once"])
                 {
                     return Ok(json!({"outcome": {"outcome": "selected", "optionId": id}}));
+                }
+                // An integration's tool: allowed for this chat, "Don't ask", or the person's answer now.
+                if let Some(found) = self.allow.integration_call(&tool, earlier) {
+                    let allowed = match found {
+                        Err(_) => false,
+                        Ok((i, t)) => {
+                            let every_call = i.asks_always.contains(&t);
+                            let key = (i.server.clone(), t.clone());
+                            if !every_call && (i.dont_ask || self.allowed_for_chat.contains(&key)) {
+                                true
+                            } else {
+                                let (tx, rx) = std::sync::mpsc::channel();
+                                let arguments = tool
+                                    .get("rawInput")
+                                    .or_else(|| earlier.and_then(|e| e.get("rawInput")))
+                                    .cloned()
+                                    .unwrap_or(Value::Null);
+                                on(Event::Ask(Ask {
+                                    integration: i.id.clone(),
+                                    name: i.name.clone(),
+                                    tool: t.clone(),
+                                    arguments,
+                                    hosts: i.hosts.clone(),
+                                    every_call,
+                                    reviewed: i.reviewed,
+                                    reply: tx,
+                                }));
+                                let yes = wait_for_answer(&rx, cancel);
+                                if yes && !every_call {
+                                    self.allowed_for_chat.insert(key);
+                                }
+                                yes
+                            }
+                        }
+                    };
+                    if allowed && let Some(id) = pick(&["allow_once"]) {
+                        return Ok(json!({"outcome": {"outcome": "selected", "optionId": id}}));
+                    }
                 }
                 let what = describe(&tool, earlier);
                 tracing::warn!(what = %what, "refused an agent's permission request");
@@ -877,7 +1015,11 @@ mod tests {
     use super::*;
 
     fn allow() -> Allow {
-        Allow { server: "ove-chat-1a2b".into(), tools: vec!["apply_timeline".into(), "look".into()] }
+        Allow {
+            server: "ove-chat-1a2b".into(),
+            tools: vec!["apply_timeline".into(), "look".into()],
+            ..Allow::default()
+        }
     }
 
     #[test]
