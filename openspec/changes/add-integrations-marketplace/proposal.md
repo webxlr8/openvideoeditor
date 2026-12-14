@@ -27,8 +27,8 @@ public registry, and people install it from the app in one step, with its permis
 **Public registry**
 - A public repository, `webxlr8/openvideoeditor-integrations` (MIT), holds the integrations' manifests and skill
   files, the manifest schema, a template integration, a contributor guide, and CI that checks every submission
-  (schema, unique ids, pinned versions and hashes, licence, no secrets in the repository). CI builds one signed-off
-  index file that the app reads.
+  (schema, unique ids, pinned versions and hashes, licence, no secrets in the repository). CI checks the one index file
+  the app reads (not signed in v1).
 - Publishing is a pull request reviewed by the registry's maintainers. The reviewed mark is bound to the exact
   manifest and skill text reviewed; any change drops it. Maintainers can revoke an integration, and the app turns it
   off. The repository has a contributor guide with the review checklist, a security policy and a generated catalogue.
@@ -85,4 +85,5 @@ the person installed and allowed in that chat.
   Settings gains an Integrations section; `ove integrations` in `crates/ove-cli`.
 - Secrets use the keychain support the API keys already use.
 - A new public repository under `webxlr8` with its own CI (GitHub Actions).
-- No new runtime dependency in the app: npm tool servers use `npx`, as the chat connectors already do.
+- No new runtime dependency in the app: Node.js tool servers run with the person's Node.js, from a package file the app
+  downloads and checks itself (no `npx`).

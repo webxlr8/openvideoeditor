@@ -2,7 +2,7 @@
 
 ## 0. Before building
 
-- [ ] 0.1 Security review of this design (the `security-review` skill) and record findings in design.md; again after
+- [x] 0.1 Security review of this design (the `security-review` skill) and record findings in design.md; again after
       group 3 and before release (5.2).
 - [x] 0.2 Add the change to the waves table in `docs/03-architecture-plan.md` §4.1 (after unify-agent-tool-layer,
       add-agent-skills-and-connectors and add-local-agents-and-onboarding) and note the amendments in those changes'
@@ -22,6 +22,8 @@
 - [ ] 1.3 `tools/build-index.mjs` and the workflow (`pull_request`, read-only token): `reviewed` only when hashes equal
       `reviewed.json`; `revoked` from `revoked.json`; README catalogue generated. Verify: tests that a changed skill
       drops `reviewed` and that a revoked id appears with its reason.
+      Security review 8: the submission workflow runs the base branch's checker on the pull request's
+      `integrations/<id>/` only and fails other changes; Actions pinned by commit; CODEOWNERS covers itself.
 - [ ] 1.4 Template integration (one skill, a TypeScript MCP server bundled with esbuild, one tool writing a file to
       `OVE_INTEGRATION_OUT`), the 3 starter skills as one skill pack, and two tool integrations: openly licensed media
       search (no key) and one needing a key. Their package files are attached to the repository's GitHub releases
@@ -40,8 +42,11 @@
 - [ ] 2.3 Node tool servers: download the package file, check SHA-512, extract with member and symlink checks, run
       `node <bin>` (design D5). Verify: tests with a local tarball for match, mismatch, a member escaping the folder, a
       symlink; skipped with a message when Node.js is not installed.
+      Security review 2, 11: the extraction rules of design "Security review" 2, one fixture each; Node.js by absolute
+      path, `node.exe` only on Windows.
 - [ ] 2.4 Download tool servers (single executable, `.tar.gz`, `.zip`) per platform with SHA-256. Verify: tests for
       each archive kind, a hash mismatch, an escaping member.
+      Security review 7: code signature (macOS) and Authenticode (Windows) checked at install; `macosTeamId` pin.
 - [ ] 2.5 Update (permissions, secrets and tools diff; edited skills kept as copies), on/off, revoke (design D9),
       remove (files, output folder, secrets, Connect entries, unedited skills). Verify: ledger state tests; a remove test
       that leaves nothing behind; a revoke test.
@@ -54,19 +59,27 @@
       `OVE_INTEGRATION_OUT`, start the server, pass MCP through, end with its parent. Verify: tests that the server gets
       the secret and the folder, that a tampered file or a revoked id is refused, and that the server ends with the
       agent's process tree.
+      Security review 1, 10, 14: cleared environment, `--no-addons`, reserved secret names refused, exits with its input
+      and parent, ends running instances on off/revoke, secrets removed from stderr.
 - [ ] 3.2 In-app chat: add `ove-int-<id>` servers (through `serve`) to `session/new` for installed, turned-on
       integrations with their secrets set; `acp::Allow` holds `(server, tools, auto)` entries, auto only for the
       editor's server. Verify: tests that an integration tool is not run before the person allows it, runs after Allow
       for the rest of the chat, an undeclared tool is refused, `fetch`/`delete`/`move` kinds go through the same card,
       and a missing secret leaves the server out with a notice.
+      Security review 9, 12: revoked list fetched before integration servers start; `ove-int-<id>-<8 hex>` names;
+      structured tool names only.
 - [ ] 3.3 The Allow card and attribution in the chat; plain-words notice when a server fails to start; the "Don't ask"
       switch. Verify: UI tests with the mock bridge; strings through `t()`.
+      Security review 3: the card shows the call's arguments; `asks: always` tools ask every call; no "Don't ask" for
+      unreviewed integrations.
 - [ ] 3.4 `add_media` in the chat accepts files inside installed integrations' output folders only (design D6).
       Verify: tests that such a file imports as one revision and Undo removes it, and that a file elsewhere is refused.
+      Security review 5: canonical path, no symbolic links, one hard link, probe must succeed.
 - [ ] 3.5 Connect an integration to Claude Code, Codex and Cursor through `serve` (no secrets in their files), removed
       again on remove. Verify: tests with temporary configuration files that hold no secret.
 - [ ] 3.6 Agent tools `list_integrations` and `read_integration` (read-only) and the agent guide's paragraph on asking
       the person to install. Verify: tool registry tests on the MCP and in-app surfaces.
+      Security review 4: integration skills only while on, labelled third-party; over `ove mcp` only reviewed ones.
 
 ## 4. Settings → Integrations and the command line
 
@@ -76,6 +89,8 @@
       skills, secrets, which agents get the tools, Node.js need; install confirmation (unreviewed warning); update offers
       with the diff; offline and revoked states. Verify: UI tests for each scenario of specs/integrations; the e2e layout
       scan includes the section; strings through `t()`.
+      Security review 6, 13: the warning states servers run with the person's rights and the app's macOS privacy grants;
+      manifest text rendered as text, https links only, lookalike ids and publishers refused.
 - [ ] 4.3 `ove integrations list|show|install|update|remove|off|on|serve` with `--yes` for install and update, `--json`.
       Verify: CLI integration tests against a local registry.
 - [ ] 4.4 Registry address setting, `OVE_INTEGRATIONS_REGISTRY`, migration of the skills catalog address. Verify:

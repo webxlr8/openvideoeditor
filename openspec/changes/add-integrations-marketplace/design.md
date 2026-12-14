@@ -101,15 +101,16 @@ list, a secret scan, valid skill frontmatter, the reference product's names abse
 and an index size check that fails at 3 MB.
 
 `index/v1.json` is committed in the pull request, and CI checks that it equals a fresh build:
-`{format: 1, built: <commit>, integrations: [{manifest, manifestSha256, skills: [{path, sha256}], reviewed}],
+`{format: 1, integrations: [{manifest, manifestPath, manifestSha256, skills: [{path, sha256}], reviewed}],
 revoked: [{id, reason}]}`. An integration is `reviewed` only when its manifest and every skill hash equal the ones in
 `reviewed.json`, so any change to the server, the permissions or a skill's text drops the mark until a maintainer
 reviews it again. Skills can carry prompt injection, which is why their text counts.
 
 The app reads `https://raw.githubusercontent.com/webxlr8/openvideoeditor-integrations/main/index/v1.json` (default
-address, at most 4 MB). It fetches skill files and manifests at the index's `built` commit, not at `main`, so a cached
-copy cannot differ from what the index pins. For a builder's local tests, the address may also be a `file://` path or
-`http://localhost`; every other address must be HTTPS.
+address, at most 4 MB). It verifies every skill file and manifest it fetches against the index's hashes, so a cached
+copy that differs from what the index pins fails the check, and the person is told to try again in a few minutes. (A
+committed index cannot name its own commit, so there is no `built` field.) For a builder's local tests, the address
+may also be a `file://` path or `http://localhost`; every other address must be HTTPS.
 
 The index is not signed in v1. Trust rests on HTTPS to GitHub, branch protection and review. Signing (ed25519 over the
 index, with the existing `remote::verify` and a key built into the app) follows once the owner holds a release key.
@@ -228,6 +229,63 @@ as skill-only integrations and installed by the existing catalog code. `OVE_SKIL
 `OVE_INTEGRATIONS_REGISTRY` takes precedence over it.
 
 *Alternative:* two separate settings. Rejected: people would have to know which kind of source an address is.
+
+## Security review (task 0.1, 2026-12-14)
+
+An independent review of this design found 4 high, 8 medium and 3 low findings. Each is adopted below as part of the
+design; the tasks carry them.
+
+**High**
+1. *One integration could take another's secrets through `serve`* (start `ove integrations serve other-id` with
+   `NODE_OPTIONS=--require …` or `DYLD_INSERT_LIBRARIES`). `serve` clears the environment and passes only the declared
+   secrets, `OVE_INTEGRATION_OUT`, a minimal `PATH`, home and temp folders and locale. It runs Node by the absolute path
+   recorded at install, with `--no-addons`. Secret names may not start with `NODE_`, `DYLD_`, `LD_` or `OVE_`, or be
+   `PATH`. On Windows, Credential Manager has no per-app access control; the install warning says so.
+2. *Whole-archive extraction is new code* (`archive.rs` extracts named, pinned members only). Extraction refuses:
+   - absolute paths, `..`, `C:` and UNC paths, backslashes, `:` (Windows alternate data streams), reserved Windows names
+     (CON, NUL, …), trailing dots or spaces, and names that collide when case is ignored;
+   - hard links, symbolic links and device files;
+   - archives over a total size or entry count cap.
+
+   It strips setuid bits and makes only `bin` executable. `bin` must stay inside the folder and must not be
+   `.cmd`/`.bat`/`.ps1`/`.lnk`. One test fixture per rule.
+3. *Injected text can misuse an allowed tool* (for example, a search whose query is the whole transcript). The Allow
+   card shows the call's arguments. A manifest may mark tools `asks: "always"` (upload, publish, spend): those ask on
+   every call and are never covered by "Don't ask". "Don't ask" is not offered for unreviewed integrations.
+4. *Integration skills reach agents that have a shell* (`read_skill` over `ove mcp` for Claude Code or Codex). Skills of
+   an integration are served only while it is on, labelled "third-party: <publisher>". Over `ove mcp` (agents with
+   shells) only skills of reviewed integrations are listed.
+
+**Medium**
+5. *The `add_media` exception could import private files through links.* It canonicalises the path, refuses symbolic
+   links and files with more than one hard link, and requires a successful media probe.
+6. *Servers inherit the editor's macOS privacy grants* (Files & Folders, Screen Recording, microphone), because the app
+   counts as responsible for them. The install warning states it; starting them disclaimed is a follow-up.
+7. *Downloads skip Gatekeeper and SmartScreen.* At install, macOS checks the code signature and Windows checks
+   Authenticode. The manifest may pin a team (`macosTeamId`) or publisher, and reviewed downloads must be signed.
+8. *The registry's CI ran the submitter's own checker.* The submission workflow checks out the checker from the base
+   branch and reads only `integrations/<id>/` from the pull request, plus the regenerated `index/v1.json` and
+   `README.md`; it fails any other change. Actions are pinned by commit, with no cache. Changes to tools, schemas or
+   workflows need code-owner review, and CODEOWNERS covers itself.
+9. *Revocation is slow under D3.* When a chat would start integration servers, the app first fetches the index's
+   revoked list (the person accepted that network use by installing). If that fails, the chat starts and says the
+   revocation check could not be made.
+10. *Servers outlive the chat.* `serve` exits when its input closes, ends its child, and watches its parent: a Job
+    Object on Windows, and on macOS a check that the parent is alive. Turning an integration off or revoking it ends
+    running instances.
+11. *Programs found by search.* `serve` and the programs written into other apps' configurations are absolute paths. On
+    Windows only a real `node.exe` is accepted, never a `.cmd` or `.bat` shim.
+12. *Predictable server names and loose title matching.* Servers are named `ove-int-<id>-<8 hex per session>`, and
+    integration tools are matched only by their structured name, without the title fallback.
+
+**Low**
+13. *Publisher text is shown as given.* Manifest fields render as text, only https links open, and ids and publisher
+    names that are reserved or mix lookalike Unicode are refused.
+14. *Secrets could leak through stderr.* Known secret values are removed from stderr before it is logged or shown.
+15. *Wording.* The proposal now matches D5 (no `npx`) and D2 (the index is not signed in v1).
+
+Stated plainly, not fixed: same-user processes are not isolated from each other, so one integration could rewrite
+another's files or the skill store. The install warning says integrations run with the person's rights.
 
 ## Risks / Trade-offs
 
