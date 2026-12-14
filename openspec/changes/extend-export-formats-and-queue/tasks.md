@@ -113,9 +113,12 @@
 - [x] 6.3a (Windows) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on
       both OSes.
       Done (Windows): e2e flow "agent export".
-- [ ] 6.3b (macOS) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on
+- [x] 6.3b (macOS) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on
       both OSes.
-      Open: macOS not available here.
+      Done (macOS, 2026-12-14, packaged release candidate's `ove mcp`, a stdio client named "mac-check-agent"):
+      `export_video` queued ProRes 422 HQ (152 ms) and H.264 1080p (2 ms); `cancel_job` cancelled the H.264 one while
+      queued (0 ms; no file, no `.partial`); `job_status {wait: true}` returned when ProRes was done (3.8 s; the file
+      plays in AVFoundation); an unknown id gives `job.unknown`.
 
 ## 7. Hardware encoder probe (batch B9f)
 
