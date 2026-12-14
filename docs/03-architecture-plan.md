@@ -151,6 +151,7 @@ parallel unless they share a hot file (`ove-core/src/schema.rs`, `ove-projection
 | 4 | add-color-management-and-subject-mattes | GPU compositor | Working/output spaces; HDR export; subject mattes |
 | 4 | improve-interchange-and-packaging | export queue | Resolve/FCP FCPXML targets; package export |
 | 4 | add-workspace-modes-and-background-access | preferences | Layouts; tray mode with headless open; onboarding v2 |
+| 5 | add-integrations-marketplace | tool layer, skills and connectors, local agents | Public registry of skill packs and MCP tool servers; verified install; tools allowed per chat |
 
 ## 5. Engineering standards (apply to every change)
 

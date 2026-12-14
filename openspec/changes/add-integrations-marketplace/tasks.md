@@ -4,7 +4,7 @@
 
 - [ ] 0.1 Security review of this design (the `security-review` skill) and record findings in design.md; again after
       group 3 and before release (5.2).
-- [ ] 0.2 Add the change to the waves table in `docs/03-architecture-plan.md` §4.1 (after unify-agent-tool-layer,
+- [x] 0.2 Add the change to the waves table in `docs/03-architecture-plan.md` §4.1 (after unify-agent-tool-layer,
       add-agent-skills-and-connectors and add-local-agents-and-onboarding) and note the amendments in those changes'
       design.md (skills: "a marketplace" is no longer a non-goal; local agents D6 layer 2: integration tools by the
       person's Allow, design D8). Verify: `openspec validate --strict` for all three.
