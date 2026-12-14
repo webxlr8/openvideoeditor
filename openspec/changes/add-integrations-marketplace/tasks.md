@@ -15,8 +15,8 @@
       ("not installable yet" until a tester build can install), CONTRIBUTING (review checklist, target review time),
       SECURITY.md, CODEOWNERS, `reviewed.json`, `revoked.json`, issue templates (submit, request, report). Verify: the
       repository exists and is public; branch protection on `main` requires the checks and a review.
-- [ ] 1.2 `tools/check.mjs`: schema, id format and uniqueness, one integration per pull request, exact versions, npm
-      tarball and integrity against the npm registry, no dependencies or install scripts, download SHA-256, SPDX/OSI
+- [ ] 1.2 `tools/check.mjs`: schema, id format and uniqueness, one integration per pull request, exact versions, the
+      package file's SHA-512 against `integrity` (and npm's metadata for files on npm's registry), no dependencies or install scripts, download SHA-256, SPDX/OSI
       licence, secret scan, skill frontmatter, the reference product's names, index equals a fresh build, size under
       3 MB. Verify: a fixture test per check, each with a passing and a failing case.
 - [ ] 1.3 `tools/build-index.mjs` and the workflow (`pull_request`, read-only token): `reviewed` only when hashes equal
@@ -24,8 +24,8 @@
       drops `reviewed` and that a revoked id appears with its reason.
 - [ ] 1.4 Template integration (one skill, a TypeScript MCP server bundled with esbuild, one tool writing a file to
       `OVE_INTEGRATION_OUT`), the 3 starter skills as one skill pack, and two tool integrations: openly licensed media
-      search (no key) and one needing a key. npm publishing under the owner's scope is the owner's step; until then the
-      template's server ships as a `download` from the repository's releases. Verify: all pass `check.mjs`; the index
+      search (no key) and one needing a key. Their package files are attached to the repository's GitHub releases
+      (`node` kind); npm publishing under the owner's scope can come later. Verify: all pass `check.mjs`; the index
       lists them; the starter pack and the two tools are in `reviewed.json`.
 
 ## 2. Core: manifest, index, store
@@ -37,7 +37,7 @@
       skills with origin `Integration`, undo on failure); files fetched at the index's `built` commit. Verify: tests
       against a local registry for match, tampered skill, tampered package, changed-while-shown, platform missing, and
       that a failure leaves no files.
-- [ ] 2.3 npm tool servers: download the tarball, check SHA-512, extract with member and symlink checks, run
+- [ ] 2.3 Node tool servers: download the package file, check SHA-512, extract with member and symlink checks, run
       `node <bin>` (design D5). Verify: tests with a local tarball for match, mismatch, a member escaping the folder, a
       symlink; skipped with a message when Node.js is not installed.
 - [ ] 2.4 Download tool servers (single executable, `.tar.gz`, `.zip`) per platform with SHA-256. Verify: tests for

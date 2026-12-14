@@ -21,9 +21,10 @@ contain secret values.
 - **THEN** the check fails and names the file and line
 
 ### Requirement: Tool servers are pinned and self-contained
-A tool server SHALL start either from an npm package at an exact version, with its package file address and SHA-512
-integrity recorded, or from a download per operating system (macOS arm64, Windows x64), each with its SHA-256. An npm
-package SHALL have no runtime dependencies (they are bundled) and no install scripts. Version ranges, tags such as
+A tool server SHALL start either from a Node.js package file at an exact version (on npm's registry or another HTTPS
+address), with its address and SHA-512 integrity recorded, or from a download per operating system (macOS arm64,
+Windows x64), each with its SHA-256. A Node.js package SHALL have no runtime dependencies (they are bundled) and no
+install scripts. Version ranges, tags such as
 `latest`, and unpinned addresses SHALL be refused.
 
 #### Scenario: Unpinned package
@@ -31,7 +32,7 @@ package SHALL have no runtime dependencies (they are bundled) and no install scr
 - **THEN** the check fails and says an exact version is needed
 
 #### Scenario: Integrity mismatch
-- **WHEN** the recorded integrity differs from the npm registry's for that version
+- **WHEN** the recorded integrity differs from the package file's SHA-512, or from the npm registry's for that version
 - **THEN** the check fails and shows both values
 
 #### Scenario: Dependencies or install scripts

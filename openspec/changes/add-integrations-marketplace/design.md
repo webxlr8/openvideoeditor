@@ -52,9 +52,9 @@ See proposal.md (Why). What exists today:
   "homepage": "https://github.com/example/ove-music",
   "skills": ["skills/scoring-a-cut/SKILL.md"],
   "server": {
-    "npm": { "package": "@example/ove-music-mcp", "version": "1.2.0",
-             "tarball": "https://registry.npmjs.org/@example/ove-music-mcp/-/ove-music-mcp-1.2.0.tgz",
-             "integrity": "sha512-…", "bin": "dist/server.js" },
+    "node": { "package": "@example/ove-music-mcp", "version": "1.2.0",
+              "tarball": "https://registry.npmjs.org/@example/ove-music-mcp/-/ove-music-mcp-1.2.0.tgz",
+              "integrity": "sha512-…", "bin": "dist/server.js" },
     "tools": ["search_tracks", "license_track"]
   },
   "permissions": { "network": ["api.example.com"], "files": "own" },
@@ -62,7 +62,8 @@ See proposal.md (Why). What exists today:
 }
 ```
 
-- `server` is either `npm` (exact version, the registry's tarball URL, its `integrity` and the file to run) or
+- `server` is either `node` (a package file at an HTTPS address, on npm's registry or a GitHub release, with its exact
+  version, its SHA-512 `integrity` and the file to run) or
   `download` (`{"macos-arm64": {url, sha256, bin}, "windows-x64": {url, sha256, bin}}` of a single executable or a
   `.tar.gz`/`.zip`).
 - `tools` lists the tool names the server offers; nothing else is ever allowed (D5).
@@ -93,7 +94,8 @@ LICENSE              MIT for the repository; integrations/<id>/ is under that ma
 
 Checks run on `pull_request` with a read-only token and never on `pull_request_target`, because they download URLs from
 the submission. They cover: the schema, id format and uniqueness, one integration per pull request, exact versions,
-npm `tarball` and `integrity` equal to what the npm registry says, a tarball with no `dependencies` and no
+the `tarball`'s SHA-512 equal to `integrity` (and, for a file on npm's registry, equal to what npm says for that
+version), a tarball with no `dependencies` and no
 `preinstall`/`install`/`postinstall` scripts, downloads reachable with matching SHA-256, an SPDX licence on the OSI
 list, a secret scan, valid skill frontmatter, the reference product's names absent (the app repository's hard rule),
 and an index size check that fails at 3 MB.
@@ -140,12 +142,14 @@ and the installer undoes the ones it wrote if a later step fails.
 *Alternative:* installing skills into a separate store. That would duplicate the skill store's update and edit rules,
 so it was not chosen.
 
-### D5. npm tool servers: the pinned tarball, checked and unpacked by the app
+### D5. Node tool servers: the pinned package file, checked and unpacked by the app
 
 The app downloads `tarball`, checks its SHA-512 against `integrity` in Rust, and extracts it with the existing tar and
 gzip code, refusing members that escape the folder and symbolic links. It runs `node <server>/<bin>`, with no `npx`,
 no npm cache and no install scripts. The registry has already refused packages with dependencies or install scripts,
-so the tarball is everything that runs. Node.js is required for npm tool servers. Without it, the details say so and
+so the tarball is everything that runs. The file may live on npm's registry or anywhere else over HTTPS (a GitHub
+release, for publishers without an npm account). Node.js is required for these tool servers. Without it, the
+details say so and
 offer the download kind if the integration has one.
 
 *Alternatives:* `npx --offline` with a per-integration npm cache. Rejected: `npx` installs dependencies by version
@@ -211,7 +215,7 @@ the list, removes its servers from new chats and from Connect entries, and tells
 serve and list. Tauri commands and `ove integrations` use it. The agent tool registry gets `list_integrations` and
 `read_integration`, both read-only; installing is for the person. The UI follows the Skills section: a list with
 search, a kind filter and reviewed entries first, a details drawer, an install confirmation listing permissions, which
-agents get the tools (installed agents, not the built-in assistant yet) and that npm servers need Node.js, and update
+agents get the tools (installed agents, not the built-in assistant yet) and that Node.js tool servers need Node.js, and update
 offers with a diff of permissions, secrets and tools.
 
 *Alternative:* letting agents install integrations. Rejected: that would run third-party code on the agent's say.

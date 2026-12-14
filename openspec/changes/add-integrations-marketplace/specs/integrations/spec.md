@@ -39,7 +39,7 @@ server starts, which agents get its tools, and whether Node.js is needed. Instal
 confirmation.
 
 #### Scenario: Details shown
-- **WHEN** the person opens an integration whose npm tool server reaches `api.example.com` and needs an API key
+- **WHEN** the person opens an integration whose Node.js tool server reaches `api.example.com` and needs an API key
 - **THEN** the details show the host, the key's name and where to get it, the package and version, that the tools reach
   chats with installed agents (not the built-in assistant), that Node.js is needed, and an Install button
 
@@ -53,8 +53,8 @@ confirmation.
 - **THEN** the details say Node.js is needed and where to get it, and Install is offered for the skills only
 
 ### Requirement: Verified install of what the person saw
-Installing SHALL verify everything it downloads against the registry: the manifest and each skill file by SHA-256, an
-npm tool server's package file by its SHA-512 integrity, a download by its SHA-256 for this platform. It SHALL install
+Installing SHALL verify everything it downloads against the registry: the manifest and each skill file by SHA-256, a
+Node.js tool server's package file by its SHA-512 integrity, a download by its SHA-256 for this platform. It SHALL install
 the version whose manifest the person saw. Nothing SHALL be installed when any check fails, and nothing partial SHALL
 be left behind.
 
