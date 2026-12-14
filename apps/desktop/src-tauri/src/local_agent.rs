@@ -441,11 +441,16 @@ fn tool_label(allow: &Allow, title: &str) -> String {
 
 fn failure(spec: &ove_agents::AgentSpec, e: &AcpError) -> String {
     match e {
-        AcpError::SignIn { message } => format!(
-            "{} needs you to sign in. Open a terminal, run `{}` and sign in, then send your message again. ({message})",
-            spec.name,
-            spec.programs.first().copied().unwrap_or(spec.id)
-        ),
+        AcpError::SignIn { message } => {
+            // The agent's own text ("Could not resolve authentication method. Expected one of apiKey, …") goes to the
+            // log; the person gets what to do.
+            tracing::warn!(agent = spec.id, detail = %message, "the agent needs its person to sign in");
+            format!(
+                "{} needs you to sign in. Open Terminal, run `{}` and sign in there, then send your message again.",
+                spec.name,
+                spec.programs.first().copied().unwrap_or(spec.id)
+            )
+        }
         AcpError::Start(m) => format!("{} could not be started: {m}", spec.name),
         other => format!("{}: {other}", spec.name),
     }
@@ -535,7 +540,25 @@ fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBoo
     };
     let allow = Allow { server: name, tools: app_tools() };
     // Starting may download an adapter the first time (npx), so the start gets more time than a step.
-    let session = Session::start(&launch, &server, allow.clone(), Duration::from_secs(180), cancel)?;
+    let start = || Session::start(&launch, &server, allow.clone(), Duration::from_secs(180), cancel);
+    let session = match start() {
+        Err(AcpError::Exited { stderr }) => match acp::start_problem(&stderr) {
+            // A half-written download of the connector in npm's cache (`_npx/<hash>` without its package.json, usually
+            // left by a full disk) fails every later start: remove that one folder and start again, once.
+            Some(acp::StartProblem::BrokenNpxCache(dir)) if dir.is_dir() && !dir.join("package.json").exists() => {
+                tracing::warn!(folder = %dir.display(), "removing an incomplete npx download and starting the agent again");
+                std::fs::remove_dir_all(&dir).map_err(|e| {
+                    AcpError::Start(format!(
+                        "the incomplete connector download {} could not be removed: {e}",
+                        dir.display()
+                    ))
+                })?;
+                start()?
+            }
+            _ => return Err(AcpError::Exited { stderr }),
+        },
+        r => r?,
+    };
     tracing::info!(agent = spec.id, session = %session.session_id, name = %session.agent_name, mode = ?session.mode, "local agent session started");
     Ok(Live {
         agent_id: spec.id.into(),
@@ -551,6 +574,17 @@ fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBoo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sign_in_failure_says_what_to_do_without_the_agents_internals() {
+        let spec = ove_agents::agent("claude").unwrap();
+        let text =
+            failure(spec, &AcpError::SignIn { message: "Internal error: could not resolve authentication".into() });
+        assert_eq!(
+            text,
+            "Claude needs you to sign in. Open Terminal, run `claude` and sign in there, then send your message again."
+        );
+    }
 
     fn ok_edit(rev: i64) -> impl FnOnce() -> Result<((), Option<i64>), ove_control::Refusal> {
         move || Ok(((), Some(rev)))

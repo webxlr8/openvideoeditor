@@ -82,6 +82,16 @@
   justify-content: flex-end;
   gap: 8px;
 }
+/* In the tall export dialog the buttons stay in view at the bottom while the presets scroll (a 13-inch window is
+   shorter than the dialog). */
+.xp-modal.xp-wide .xp-actions {
+  position: sticky;
+  bottom: -20px;
+  margin: 0 -24px -20px;
+  padding: 12px 24px 20px;
+  background: var(--bg-2);
+  border-top: 1px solid var(--line);
+}
 .xp-result p {
   margin: 0 0 16px;
 }

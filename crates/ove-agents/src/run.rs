@@ -64,6 +64,9 @@ fn drain(mut from: impl Read + Send + 'static) -> mpsc::Receiver<String> {
 pub(crate) fn run_limited(program: &Path, args: &[String], limit: Duration) -> Option<Ran> {
     let mut cmd = Command::new(program);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if let Some(path) = crate::Env::from_process().child_path(program) {
+        cmd.env("PATH", path);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -99,4 +102,24 @@ pub(crate) fn run_limited(program: &Path, args: &[String], limit: Duration) -> O
         rx.and_then(|rx| rx.recv_timeout(Duration::from_secs(1)).ok()).unwrap_or_default()
     };
     Some(Ran { success: status.success(), stdout: read(out), stderr: read(err) })
+}
+
+#[cfg(all(test, unix))]
+mod child_path_tests {
+    /// An npm-installed program starts with `#!/usr/bin/env node`: it runs when node sits beside it, even when this
+    /// process's path does not hold that folder (an app opened from the Finder).
+    #[test]
+    fn a_script_finds_the_interpreter_beside_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let helper = dir.path().join("ove-test-helper");
+        std::fs::write(&helper, "#!/bin/sh\necho helper-ran\n").unwrap();
+        let script = dir.path().join("tool");
+        std::fs::write(&script, "#!/usr/bin/env ove-test-helper\n").unwrap();
+        for f in [&helper, &script] {
+            std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let ran = super::run_limited(&script, &[], std::time::Duration::from_secs(10)).expect("the script runs");
+        assert!(ran.stdout.contains("helper-ran"), "{:?}", ran.stdout);
+    }
 }

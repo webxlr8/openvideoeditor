@@ -152,6 +152,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             agents::detect_agents,
             agents::connect_agent,
             agents::open_agent_terminal,
+            agents::prepare_agent,
             commands::take_pending_open_paths,
             commands::open_media,
             commands::open_media_dialog,

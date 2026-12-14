@@ -25,6 +25,11 @@ export const commands = {
 	 */
 	openAgentTerminal: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("open_agent_terminal", { id })),
 	/**
+	 *  Downloads the connector an installed agent's chat starts through, ahead of the first chat (Home and Settings →
+	 *  Storage offer it with the essentials). `false` when the agent needs none.
+	 */
+	prepareAgent: (id: string) => typedError<boolean, AppError>(__TAURI_INVOKE("prepare_agent", { id })),
+	/**
 	 *  Paths the app was launched with (or that arrived before the UI was ready). Marks the UI ready:
 	 *  later paths arrive as `OpenPathsRequested` events. The first call also starts the hardware encoder probe, off the
 	 *  startup path, so that the export dialog offers only the presets this computer can write.

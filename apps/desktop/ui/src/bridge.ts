@@ -145,6 +145,8 @@ export interface MockControl {
     stepMs: number;
     ask: boolean;
     keyWorks?: boolean;
+    /** The installed agent's last start failed because it needs its person to sign in. */
+    needsSignIn?: boolean;
     turnCost?: number;
     /** The mentions of the last message sent. */
     sent?: MentionInput[];
@@ -1633,7 +1635,7 @@ function createMock(): {
     limits: agentLimits,
     assistant: control.onboarding.assistant ?? null,
     agentName: localAgentName(),
-    needsSignIn: false,
+    needsSignIn: control.agent.needsSignIn ?? false,
     agentApiKeyEnv: null,
   });
   const agentEvent = (payload: AgentUiEvent_Serialize) =>
@@ -1874,6 +1876,8 @@ function createMock(): {
         }),
       ),
     openAgentTerminal: (id: string) => (track(`openAgentTerminal:${id}`), ok<null>(null)),
+    // As in the app: Claude's and Codex's chats start through an npm connector, downloaded here.
+    prepareAgent: (id: string) => (track(`prepareAgent:${id}`), ok<boolean>(id === "claude" || id === "codex")),
     connectAgent: (id: string) => (
       track(`connectAgent:${id}`),
       ok<AgentConnect>({
@@ -3695,6 +3699,23 @@ function createMock(): {
       }),
     installLocalModel: (id: string) => {
       track(`installLocalModel:${id}`);
+      // Speech models install through the same store as the app's (one step, then finished).
+      const speech = CAPTION_MODELS.find(([short]) => `whisper-${short}` === id);
+      if (speech) {
+        const total = MODEL_BYTES[speech[0]];
+        setTimeout(() => {
+          if (!control.captions.installed.includes(speech[0])) control.captions.installed.push(speech[0]);
+          emit("local-model-install-progress", {
+            id,
+            host: "huggingface.co",
+            doneBytes: total,
+            totalBytes: total,
+            finished: true,
+            error: null,
+          });
+        }, control.captions.stepMs);
+        return ok(null);
+      }
       if (id !== RUNTIME.id)
         return fail("invalid_argument", `unknown model "${id}"`);
       if (runtimeDownload)

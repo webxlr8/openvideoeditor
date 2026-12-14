@@ -24,6 +24,7 @@ beforeEach(() => {
   agent.ask = false;
   agent.keyWorks = true;
   agent.turnCost = undefined;
+  agent.needsSignIn = false;
 });
 
 describe("ChatPanel", () => {
@@ -54,6 +55,18 @@ describe("ChatPanel", () => {
     fireEvent.click(screen.getByTestId("agent-picker-button"));
     fireEvent.click(screen.getByText("Use the built-in assistant (API key)"));
     expect(await screen.findByTestId("chat-here-claude")).toBeTruthy();
+  });
+
+  it("asks for a sign-in with a button that opens the agent in Terminal", async () => {
+    window.__oveMock!.agent.hasKey = false;
+    window.__oveMock!.agent.needsSignIn = true;
+    window.__oveMock!.localAgents = ["claude"];
+    window.__oveMock!.onboarding.assistant = "claude";
+    await openBlankProject();
+    const note = await screen.findByTestId("chat-sign-in");
+    expect(note.textContent).toContain("Claude needs you to sign in");
+    fireEvent.click(screen.getByTestId("chat-sign-in-terminal"));
+    expect(window.__oveMock!.calls).toContain("openAgentTerminal:claude");
   });
 
   it("streams a turn: text, tool chips, a timeline edit and a cost footer", async () => {

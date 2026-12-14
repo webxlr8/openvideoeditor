@@ -10,6 +10,7 @@ import type {
 } from "../bindings";
 import { commands, events } from "../bridge";
 import { type ErrorSink, runCommand, unlisten } from "../notify";
+import { Essentials } from "./Essentials";
 
 /** Bytes as MB below 1 GB, else GB, with one decimal. */
 export function sizeText(bytes: number | null | undefined): string {
@@ -99,10 +100,10 @@ export function ModelsSection({ onError }: { onError: ErrorSink }) {
   const used = installed.reduce((sum, m) => sum + (m.bytes ?? 0), 0);
   return (
     <div data-testid="models-section">
+      <Essentials onError={onError} />
       <p className="muted small">
-        Models download when a feature first needs one; none ship with the app.
-        Models larger than 50 MB, and the inference runtime, download only after
-        you agree.
+        Each model below can also be downloaded on its own, or when a feature first needs it; models larger than 50
+        MB, and the inference runtime, download only after you agree.
         {list && (
           <>
             {" "}

@@ -109,6 +109,20 @@ pub async fn detect_agents() -> AppResult<Vec<AgentInfo>> {
     .await
 }
 
+/// Downloads the connector an installed agent's chat starts through, ahead of the first chat (Home and Settings →
+/// Storage offer it with the essentials). `false` when the agent needs none.
+#[tauri::command]
+#[specta::specta]
+pub async fn prepare_agent(id: String) -> AppResult<bool> {
+    worker::blocking("prepare_agent", move || {
+        let spec = ove_agents::agent(&id)
+            .ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("{id} is not an agent this app supports.")))?;
+        ove_agents::prepare_adapter(spec, &ove_agents::Env::from_process())
+            .map_err(|e| AppError::new(ErrorCode::Io, format!("{} could not be prepared: {e}", spec.name)))
+    })
+    .await
+}
+
 /// Gives an installed agent the editing guide and the app's MCP server, through the agent's own command. Only a
 /// command checked against a real install is run; for the others the answer says what to do.
 #[tauri::command]

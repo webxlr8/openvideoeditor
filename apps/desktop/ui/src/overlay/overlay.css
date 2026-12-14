@@ -118,6 +118,12 @@
   inset: 0;
   z-index: 1000;
   background: var(--surface-1);
+  visibility: visible;
+}
+/* With the native viewer the video shows through a hole in the page, and so would the editor under the full-screen
+   viewer: it does not paint while the viewer is full screen. */
+.editor:has(.viewer-area.is-full) {
+  visibility: hidden;
 }
 .fullscreen-controls {
   position: absolute;
