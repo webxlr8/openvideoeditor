@@ -44,6 +44,8 @@
 - [x] 3.3b (macOS) Measure query latency at 10,000 and 100,000 rows on both OSes; verify it is ≤ 50 ms at 100,000 rows.
       Done (macOS, 2026-12-13): `cargo test --release -p ove-vision --test latency`: 10,000 rows 4.0 ms, 100,000 rows
       10.3 ms (median of 7; budget 50 ms) on the M4.
+      GitHub's hosted macOS runner (a shared VM) measured 52 to 58 ms, so the test gives hosted runners 150 ms
+      (owner's call, 2026-12-14: a slower algorithm still fails; the 50 ms target stands for people's computers).
 
 ## 4. Organisation
 
