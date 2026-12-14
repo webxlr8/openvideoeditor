@@ -91,9 +91,21 @@ Group 5 is after alpha.3 (CEO decision, 2026-12-03): 5.1 and 5.2 stay open; 8.4 
       record it.
 - [ ] 8.3b (macOS) Measure idle RAM with no window in background mode on both reference machines; verify ≤ 120 MB and
       record it.
+      Measured (macOS, Apple M4, 2026-12-14, packaged release candidate, physical footprint as Activity Monitor shows
+      it): started with `ove app start --background` (no window ever), 2 min idle: **28 MB** (passes). After the window
+      had been open (a 4K project played in full screen) and was closed with "Keep running when the window is closed"
+      on: **165 MB** (fails: memory the window used is not given back when it closes). Open: the close path; deferred
+      with the other memory budgets (owner's direction 2026-12-14: optimisations later).
+      Also checked here (3.1b, 8.1b): the setting in Settings → General, closing the window keeps the app running,
+      `ove app context` answers (`window: false`, `backgroundMode: true`), and an MCP agent opened a project with the
+      window closed. Not reachable from the test tools: the menu-bar icon's menu (pause access, quit).
 - [x] 8.4a (Windows) First run on clean profiles on both OSes, timed from start to first export; record the time in
       Results.
       Done (2026-12-04, batch B9c): e2e "clean first run" with a new OVE_CONFIG_DIR, library and WebView2 profile:
       launch to finished first export 4.1 s (release) and 6.9 s (debug); design.md Results.
-- [ ] 8.4b (macOS) First run on clean profiles on both OSes, timed from start to first export; record the time in
+- [x] 8.4b (macOS) First run on clean profiles on both OSes, timed from start to first export; record the time in
       Results.
+      Done (macOS, Apple M4, 2026-12-14, packaged release candidate, new OVE_CONFIG_DIR and library, started with the
+      Finder's bare PATH): start, Skip on the welcome, Try the sample, export YouTube 1080p (3.5 s for 6.4 s):
+      **15.1 s** to the finished file, including the accessibility tool's own reads between steps (about 1 s each);
+      Windows' 4.1 s came from WebDriver steps with no such pauses.
