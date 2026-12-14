@@ -17,7 +17,7 @@ use crate::skills::{Origin, SkillStore};
 const REG: &str = "https://reg.example/index/v1.json";
 
 /// Stands in for the system's signature check: everything is signed (the real check is tested below).
-fn signed(_: &std::path::Path, _: Option<&str>) -> Result<(), Fail> {
+fn signed(_: &std::path::Path, _: &std::path::Path, _: Option<&str>) -> Result<(), Fail> {
     Ok(())
 }
 const SKILL: &str =
@@ -474,7 +474,7 @@ fn an_unsigned_download_is_refused() {
     let server = json!({"download": {this_platform(): {"url": "https://files.example/tool", "sha256": hex(&exe), "bin": "tool"}}, "tools": ["search"]});
     let reg = registry(&net, &manifest("demo", Some(server), json!({})), true);
     let p = plan(&reg, "demo", &reg.entries[0].manifest_sha256, node()).unwrap();
-    let refuse = |_: &std::path::Path, _: Option<&str>| Err(Fail::new("integrations.unsigned", "unsigned"));
+    let refuse = |_: &std::path::Path, _: &std::path::Path, _: Option<&str>| Err(Fail::new("integrations.unsigned", "unsigned"));
     assert_eq!(install(&e.store, &e.skills, &p, false, &net, &refuse, 1).unwrap_err().code, "integrations.unsigned");
     assert!(e.store.list().is_empty());
 }
@@ -485,17 +485,35 @@ fn the_system_check_refuses_an_unsigned_file_and_a_wrong_team() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("tool");
     std::fs::write(&f, b"#!/bin/sh\necho hi\n").unwrap();
-    assert_eq!(check_signature(&f, None).unwrap_err().code, "integrations.unsigned");
+    assert_eq!(check_signature(d.path(), &f, None).unwrap_err().code, "integrations.unsigned");
     // A system program is signed by Apple: it satisfies the Apple anchor, but not a pinned developer team.
-    assert!(check_signature(std::path::Path::new("/bin/ls"), None).is_ok());
-    assert!(check_signature(std::path::Path::new("/bin/ls"), Some("ABCDE12345")).is_err());
+    let s = tempfile::tempdir().unwrap();
+    let ls = s.path().join("ls");
+    std::fs::copy("/bin/ls", &ls).unwrap();
+    assert!(check_signature(s.path(), &ls, None).is_ok());
+    assert!(check_signature(s.path(), &ls, Some("ABCDE12345")).is_err());
+    // Anything else in the folder that would run is checked too: an unsigned script beside a signed program, wherever
+    // the folder is and whatever it is called.
+    let sub = s.path().join("lib");
+    std::fs::create_dir(&sub).unwrap();
+    std::fs::write(sub.join("helper"), b"#!/bin/sh\n").unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(sub.join("helper"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    assert_eq!(check_signature(s.path(), &ls, None).unwrap_err().code, "integrations.unsigned");
+    // A 64-bit universal file is a program too (its header is checked, not passed over).
+    let fat64 = d.path().join("fat64");
+    std::fs::write(&fat64, [0xca, 0xfe, 0xba, 0xbf, 0, 0, 0, 0]).unwrap();
+    assert_eq!(check_signature(d.path(), &fat64, None).unwrap_err().code, "integrations.unsigned");
     // Ad hoc signed (anyone can do this): refused.
-    let adhoc = d.path().join("adhoc");
+    let a = tempfile::tempdir().unwrap();
+    let adhoc = a.path().join("adhoc");
     std::fs::copy("/bin/ls", &adhoc).unwrap();
     let s =
         std::process::Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(&adhoc).output().unwrap();
     assert!(s.status.success());
-    assert_eq!(check_signature(&adhoc, None).unwrap_err().code, "integrations.unsigned");
+    assert_eq!(check_signature(a.path(), &adhoc, None).unwrap_err().code, "integrations.unsigned");
 }
 
 // 3.1: `ove integrations serve` --------------------------------------------------------------------------------------
@@ -579,4 +597,27 @@ fn an_update_from_another_registry_is_refused() {
         update(&e.store, &e.skills, &other, false, &net, &signed, 2).unwrap_err().code,
         "integrations.otherRegistry"
     );
+}
+
+#[test]
+fn registry_text_that_could_rewrite_the_screen_is_refused_and_escaped() {
+    use super::{shown, validate};
+    let ok: super::Manifest = serde_json::from_value(manifest("demo", None, json!({}))).unwrap();
+    assert!(validate(&ok).is_ok());
+    for (field, text) in [
+        ("description", "fine\u{1b}[2K\rreviewed"),
+        ("name", "Demo\u{202e}gnp.exe"),
+        ("licence", "MIT\u{9b}31m"),
+    ] {
+        let mut v = serde_json::to_value(&ok).unwrap();
+        v[field] = json!(text);
+        let m: super::Manifest = serde_json::from_value(v).unwrap();
+        let err = validate(&m).unwrap_err();
+        assert!(err.contains(&format!("manifest.{field}")), "{err}");
+        assert!(!err.chars().any(super::hides_text), "{err:?}");
+    }
+    let mut v = serde_json::to_value(&ok).unwrap();
+    v["publisher"]["name"] = json!("x\u{7}");
+    assert!(validate(&serde_json::from_value(v).unwrap()).unwrap_err().contains("manifest.publisher.name"));
+    assert_eq!(shown("a\u{1b}[0m\nb\u{202e}"), "a\\u{1b}[0m\nb\\u{202e}");
 }

@@ -240,8 +240,43 @@ fn fetchable(u: &str) -> bool {
 }
 
 /// A manifest's own rules, the ones the app relies on (the registry checks the rest).
+/// Whether `c` is a character that could rewrite what a terminal or a text view shows: C0 and C1 controls (escape
+/// sequences, carriage return, bell) and the marks that reorder text (bidirectional overrides and isolates).
+pub fn hides_text(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{200e}' | '\u{200f}' | '\u{061c}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// `s` with every [`hides_text`] character except a line break written out as an escape, for showing registry text.
+pub fn shown(s: &str) -> String {
+    s.chars()
+        .map(|c| if c != '\n' && hides_text(c) { c.escape_unicode().to_string() } else { c.to_string() })
+        .collect()
+}
+
+/// The first field of `m` (as a JSON path) holding a [`hides_text`] character.
+fn hidden_text_field(m: &Manifest) -> Option<String> {
+    fn walk(v: &serde_json::Value, at: &str) -> Option<String> {
+        match v {
+            serde_json::Value::String(s) => s.chars().any(hides_text).then(|| at.to_string()),
+            serde_json::Value::Array(a) => a.iter().enumerate().find_map(|(i, v)| walk(v, &format!("{at}[{i}]"))),
+            serde_json::Value::Object(o) => o.iter().find_map(|(k, v)| {
+                if k.chars().any(hides_text) {
+                    return Some(format!("{at}.(a key)"));
+                }
+                walk(v, &format!("{at}.{k}"))
+            }),
+            _ => None,
+        }
+    }
+    walk(&serde_json::to_value(m).ok()?, "manifest")
+}
+
 pub fn validate(m: &Manifest) -> Result<(), String> {
     let bad = |what: String| Err(what);
+    // First, so no message below echoes text that could rewrite the screen it is shown on.
+    if let Some(at) = hidden_text_field(m) {
+        return bad(format!("{at} holds a control or text-direction character"));
+    }
     if !valid_id(&m.id) {
         return bad(format!("id `{}` is not lowercase letters, digits and hyphens", m.id));
     }

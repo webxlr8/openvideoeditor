@@ -138,7 +138,16 @@ fn details(e: &integ::Entry, node: bool) -> (Value, String) {
     (json!({"entry": e, "server": server}), t.join("\n"))
 }
 
+/// Registry text (names, descriptions, revocation reasons, errors) is shown with its control and text-direction
+/// characters written out, so nothing it holds can rewrite the terminal around what the person agrees to.
 pub fn run(cmd: &IntegrationsCmd) -> Out {
+    run_cmd(cmd).map(|(v, text)| (v, integ::shown(&text))).map_err(|mut f| {
+        f.message = integ::shown(&f.message);
+        f
+    })
+}
+
+fn run_cmd(cmd: &IntegrationsCmd) -> Out {
     let st = store()?;
     match cmd {
         IntegrationsCmd::List { registry: addr } => {
@@ -146,7 +155,7 @@ pub fn run(cmd: &IntegrationsCmd) -> Out {
             let (reg, err) = match registry(addr) {
                 Ok(r) => {
                     for (id, why) in integ::apply_revocations(&st, &r) {
-                        eprintln!("turned off {id}: the registry revoked it ({why})");
+                        eprintln!("turned off {id}: the registry revoked it ({})", integ::shown(&why));
                     }
                     (Some(r), None)
                 }

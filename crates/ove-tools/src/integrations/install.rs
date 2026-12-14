@@ -12,30 +12,43 @@ use crate::fail::Fail;
 use crate::skills::catalog::Fetch;
 use crate::skills::{Origin, SkillStore};
 
-/// Checks a downloaded tool server's code signature: the program, and the team its manifest pins (macOS). The real
-/// one is [`check_signature`]; tests pass their own.
-pub type SignatureCheck<'a> = &'a dyn Fn(&Path, Option<&str>) -> Result<(), Fail>;
+/// Checks a downloaded tool server's code signature: the folder it was unpacked into, its program, and the team its
+/// manifest pins (macOS). The real one is [`check_signature`]; tests pass their own.
+pub type SignatureCheck<'a> = &'a dyn Fn(&Path, &Path, Option<&str>) -> Result<(), Fail>;
 
 /// The system's signature check (design "Security review" 7), for every program file of a downloaded server:
 /// - macOS: each Mach-O file must satisfy `anchor apple generic` (signed by Apple or a Developer ID, not ad hoc) and,
 ///   when the manifest pins one, carry that team in its certificate;
 /// - Windows: each `.exe` and `.dll` must have a valid Authenticode signature.
 ///
-/// `program` is the server's program; the files checked are those in its folder tree.
-pub fn check_signature(program: &Path, team: Option<&str>) -> Result<(), Fail> {
-    let root = program.ancestors().find(|a| a.file_name().is_some_and(|n| n == "server")).unwrap_or(program);
-    let files: Vec<PathBuf> = if root.is_dir() {
-        walk(root).into_iter().filter(|f| is_program(f)).collect()
-    } else {
-        vec![program.to_path_buf()]
-    };
-    if !files.iter().any(|f| f == program) && !is_program(program) {
+/// `root` is the folder the server was unpacked into and `program` its program; every program file in `root`'s tree is
+/// checked, and so is anything marked executable.
+pub fn check_signature(root: &Path, program: &Path, team: Option<&str>) -> Result<(), Fail> {
+    if !program.starts_with(root) {
+        return Err(unsigned(program, "the server's program is outside its folder".into()));
+    }
+    if !is_program(program) {
         return Err(unsigned(program, "the server's program is not a signed executable".into()));
+    }
+    let mut files: Vec<PathBuf> = walk(root).into_iter().filter(|f| is_program(f) || is_executable(f)).collect();
+    if !files.iter().any(|f| f == program) {
+        files.push(program.to_path_buf());
     }
     for f in &files {
         check_one(f, team)?;
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn is_executable(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable(_: &Path) -> bool {
+    false
 }
 
 fn unsigned(p: &Path, why: String) -> Fail {
@@ -69,6 +82,9 @@ fn is_program(p: &Path) -> bool {
                 | [0xce, 0xfa, 0xed, 0xfe]
                 | [0xcf, 0xfa, 0xed, 0xfe]
                 | [0xca, 0xfe, 0xba, 0xbe]
+                | [0xca, 0xfe, 0xba, 0xbf]
+                | [0xbe, 0xba, 0xfe, 0xca]
+                | [0xbf, 0xba, 0xfe, 0xca]
         )
 }
 
@@ -286,7 +302,7 @@ fn fetch_server(m: &Manifest, dest: &Path, net: &dyn Fetch, verify: SignatureChe
     } else {
         extract::single(&bytes, dest, &d.bin)?;
     }
-    verify(&dest.join(&d.bin), d.macos_team_id.as_deref())?;
+    verify(dest, &dest.join(&d.bin), d.macos_team_id.as_deref())?;
     Ok(Some(format!("server/{}", d.bin)))
 }
 
