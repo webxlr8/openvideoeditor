@@ -36,6 +36,15 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 - [x] Installer from the release branch installed and running on the owner's PC
 - [ ] 🔒 Owner's answer: gate the alpha.2 tag on Windows CI only, or wait for the macOS fixes of 2026-12-13 to be on
       `dev` and ship a macOS .dmg too
+      Recommendation (2026-12-14, after the macOS fixes merged into `dev` and a macOS release candidate was checked by
+      hand): tag alpha.2 **Windows-only, as its notes already say**, and give Mac testers the unsigned .dmg privately
+      (the build in `OpenVideoEditor-macOS-output`, with SHA256SUMS) rather than on the release page. Reasons: CI is
+      green on both systems; the macOS candidate passed the hands-on checks (exports, queue across a quit, agent
+      path, 4K full screen with 0 drops, background mode, cold start 0.45 s, .dmg 47 MB); but it is unsigned, and on
+      macOS 15 and later an unsigned download opens only through System Settings → Privacy & Security → "Open
+      Anyway", which is a poor first step on a public page; and its memory is over budget (342 MB with a 4K project,
+      165 MB after closing into background mode), like Windows. Ship the .dmg publicly once the Apple Developer ID
+      signs and notarises it (task 1.4 of add-distribution).
 - [ ] Push the tag `v0.1.0-alpha.2`; the release workflow builds, tests and drafts the pre-release
 - [ ] 🔒 Owner publishes the draft release
 
