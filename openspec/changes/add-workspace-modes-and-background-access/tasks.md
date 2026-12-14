@@ -84,8 +84,9 @@ Group 5 is after alpha.3 (CEO decision, 2026-12-03): 5.1 and 5.2 stay open; 8.4 
       specified.
 - [x] 8.2a (Windows) In the built app on macOS and Windows: play 4K media in the full-screen viewer at 1× and 1.5×;
       verify frame drops and record them in design.md Results.
-- [ ] 8.2b (macOS) In the built app on macOS and Windows: play 4K media in the full-screen viewer at 1× and 1.5×;
+- [x] 8.2b (macOS) In the built app on macOS and Windows: play 4K media in the full-screen viewer at 1× and 1.5×;
       verify frame drops and record them in design.md Results.
+      Done (macOS, 2026-12-14): 0 dropped at 1× (177 presented in 6 s) and at 1.5× (180 in 4 s); design.md Results.
 - [x] 8.3a (Windows) Measure idle RAM with no window in background mode on both reference machines; verify ≤ 120 MB and
       record it.
 - [ ] 8.3b (macOS) Measure idle RAM with no window in background mode on both reference machines; verify ≤ 120 MB and
