@@ -161,3 +161,9 @@ release build for timings.
 
 The Windows system heap caused the misses; the shipped binaries now use mimalloc. Not done here: the 30-minute soak
 and parser fuzz, drive-letter and `~\` paths with real files beyond the unit tests, macOS.
+
+### macOS verification (Apple M4, macOS 26.6.2, 2026-12-13)
+
+- `cargo test --release -p ove-projection --test perf -- --ignored`: 5,000-item projection 789.6 KB; print p50
+  11.96 ms; one-item check + apply p50 23.43 ms (max 24.35 ms). Budgets 100 ms and 150 ms.
+- Corpus goldens, the 10,000-case property tests and the CLI suite pass on macOS.

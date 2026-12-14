@@ -787,3 +787,26 @@ Findings:
 - Follow-ups (open tasks 6.4 and 6.5 in tasks.md): the mimalloc retention on many-thread machines, and the native heap
   on the runner.
 
+### macOS verification (Apple M4, macOS 26.6.2, 2026-12-13)
+
+- Hardware decode (task 2.4b), `OVE_REQUIRE_HW=1 cargo test -p ove-media --test hardware`: VideoToolbox decodes
+  h264_longgop, h264_60fps, h264_4k60, hevc_hdr_vfr, hevc_main10_420, hevc_main422_10, prores_proxy, prores_lt,
+  prores_hq, av1, vp9_opus and vfr_phone. All are bit-exact with FFmpeg's software decoders except ProRes 422, whose
+  standard leaves inverse-transform rounding to the decoder: largest difference 4 ten-bit steps, mean 0.013-0.016.
+  ProRes 4444 decodes in software: against the source picture VideoToolbox's chroma is off by a mean of 25-42 and up to
+  1,324 of 4,095 at colour edges (FFmpeg's by 0.5-0.6; luma exact in both), so `video.rs` keeps 4:4:4 ProRes off the
+  hardware path. dnxhr_hq has no VideoToolbox decoder. On the hosted macos-15 runner (a virtual machine) VideoToolbox's
+  H.264 frame 0 differs from software; the test now prints how, to settle whether that is the VM's decoder.
+- Cold start (4.5b), release app from the .dmg, `tools/cold-start.py --runs 7`: 590, 470, 460, 905, 695, 498, 624 ms
+  (warm-up 756 ms), median 590 ms (budget 1.5 s).
+- Installer (6.2b): `tools/package.sh` → OpenVideoEditor_0.1.0_aarch64.dmg 46.7 MB (budget 60 MB), .app 112.8 MiB;
+  LSMinimumSystemVersion 14.0 and every shipped library built for macOS 14.0 (`tools/macos/bundle-libs.py` checks).
+- Idle memory (6.2b), `tools/idle-memory.py` (footprint, Activity Monitor's "Memory"; WebKit's three processes
+  counted): 320x180 clip, 15 s idle: app 142 MB, WebKit 108 MB, together 250 MB. 4K clip: 370 MB app at 5 s, 364 MB at
+  15 s, 260 MB at 40 s (WebKit 112-120 MB). On Apple silicon the GPU's memory counts in the footprint (unified memory),
+  so these are not comparable one to one with the Windows private working set. The 250 MB budget is met with a small
+  clip, not with a 4K clip: the memory work stays open (STATUS.md).
+- The app on macOS, by hand (computer use, 2026-12-13): the native viewer (NativeBelow, Metal) shows the picture under
+  the web view with the selection handles and captions on top; playback through `ove app play` advances 3.000 s in
+  3.017 s of wall time; the first cold play presented 180 frames with 12 dropped, later plays 0 dropped, A/V offset
+  about 1 ms. Startup needs the person to allow access when the library is on an external volume (macOS prompt).

@@ -51,9 +51,11 @@
 
 ## 5. Lottie
 
-- [ ] 5.1 Spike: build ThorVG through dotlottie-rs on macOS arm64 and Windows x64 with cargo-deny passing; verify CI
+- [x] 5.1 Spike: build ThorVG through dotlottie-rs on macOS arm64 and Windows x64 with cargo-deny passing; verify CI
       builds on both and record build time and binary size in Results. (Windows x64 built, measured and passing
       `cargo deny`; macOS arm64 and CI are open.)
+      Done (macOS, 2026-12-13): `cargo build --release -p ove-graphics --features lottie --example lottie_frame` builds
+      ThorVG through dotlottie-rs on macOS arm64 in 58.5 s; the example is 1.27 MB; `cargo deny check` passes.
 - [ ] 5.2 `lottie` item type in `ove-graphics` with direct frame rendering, cache by asset, frame and size, `speed`,
       `loop`, `holdLast` and colour slots; verify byte-identical repeat renders and ≤ 4 ms per 1080p frame on M1.
       (Done and tested on Windows: byte-identical repeats, 2.4 ms per 1080×1080 frame in a test build; the M1 timing

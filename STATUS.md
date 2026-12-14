@@ -1,6 +1,7 @@
 # Project status
 
-What is done and what is still open, on the `dev` branch. Updated 2026-12-03 (`dev` at 41d8cc9).
+What is done and what is still open, on the `dev` branch. Updated 2026-12-13 (branch `claude/macos-complete`, the
+macOS round on an Apple M4).
 
 The feature table and the list of open tasks at the end come from the OpenSpec task lists
 (`openspec/changes/*/tasks.md`): a task is ticked there when it is built and verified. Run
@@ -12,8 +13,11 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 - ✅ **Windows 11 x64**: the supported platform today. Built, packaged and tested on GitHub's Windows runners and on
   the development PC.
-- 🟡 **macOS (Apple silicon)**: the second target. The code builds there and the core tests pass on GitHub's macOS
-  runners. Five workspace tests still fail there and need a Mac to fix. The built app has not been tried on a Mac yet.
+- 🟡 **macOS 14+ (Apple silicon)**: built, packaged and tested on an Apple M4 (2026-12-13): the whole Rust workspace
+  (1,546 tests), the UI tests, the model tests, the long and timing-sensitive tests, and the packaged app by hand
+  (viewer, playback, export, feedback screenshot, background mode). The .dmg is 46.7 MB and every shipped library is
+  built for macOS 14. Unsigned until the owner's Apple Developer ID arrives. Open on macOS: the GPU performance budgets
+  on an integrated GPU, the memory budget with 4K media, and the hands-on checks still listed below.
 - ❌ **Linux**: not a supported platform (owner's decision, 2026-12-01). Linux machines are used only as build hosts:
   they cross-build the Windows installer and run the licence check, nightly fuzzing and the release's publish step.
 
@@ -30,11 +34,26 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 - [x] CI on GitHub's Windows runners green: core, workspace + desktop, app e2e 29/29
 - [x] In-app chat through an installed agent (Claude) in the release, hardened after a security review
 - [x] Installer from the release branch installed and running on the owner's PC
-- [ ] 🔒 Owner's answer: gate the alpha.2 tag on Windows CI only (the macOS workspace tests need a Mac)
+- [ ] 🔒 Owner's answer: gate the alpha.2 tag on Windows CI only, or wait for the macOS fixes of 2026-12-13 to be on
+      `dev` and ship a macOS .dmg too
 - [ ] Push the tag `v0.1.0-alpha.2`; the release workflow builds, tests and drafts the pre-release
 - [ ] 🔒 Owner publishes the draft release
 
-## Recently finished (this round)
+## Recently finished (macOS round, 2026-12-13)
+
+- [x] macOS build: LGPL FFmpeg 9.0.2 with VideoToolbox for macOS 14; dav1d, libvpx and opus built from pinned sources
+      (Homebrew's bottles would only load on the build machine's macOS); their licences ship; the bundler refuses any
+      library built for a newer macOS
+- [x] macOS fixes: ProRes 4444 decodes in software (VideoToolbox's chroma is wrong for it); Settings installs the
+      command line with the system password prompt; agents open in Terminal without an automation permission; the
+      Claude Desktop extension carries every library; background mode leaves the Dock and the window comes back from
+      the Dock, Finder or `ove app open`; finish notifications through the notification centre; feedback screenshots
+      with the video frame; speech recognition on Metal (2x the CPU)
+- [x] Release builds work again (appindicator on the Linux build host); nightly tests `dev`; yanked crates replaced
+- [x] i18n: string check in CI, dev-only pseudo-locales, projection byte identity across languages
+- [x] Measurement tools for macOS: `tools/idle-memory.py`, `tools/cold-start.py`, `tools/speaker-fixture/make-fixture.py`
+
+## Earlier round
 
 - [x] In-app chat through an installed agent (Claude; Codex and others where their settings allow): edits only the
       open project through the app's tools, Undo this turn, Stop ends every process it started, honest billing text
@@ -48,8 +67,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 ## Blocked on the owner or on hardware
 
-- [ ] 🔒 A Mac (or working macOS runners for hands-on checks) for the macOS fixes and every "on macOS and Windows"
-      check in the task lists
+- [ ] 🔒 The Windows halves of the "on macOS and Windows" checks (a Windows PC; the macOS halves ran on the M4)
 - [ ] 🔒 Live API keys to verify generation, stock search and voice cloning against the real services
 - [ ] 🔒 Code signing certificates (Windows, Apple) and the update-signing key: unsigned builds make SmartScreen warn
       and have no in-place updates
@@ -63,7 +81,7 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 
 <!-- Generated below by tools/status.py: do not edit by hand. -->
 
-Tasks across all changes: **531 done**, **162 open**.
+Tasks across all changes: **566 done**, **131 open**.
 
 | | Feature area | Change | Done | Open |
 | --- | --- | --- | ---: | ---: |
@@ -71,12 +89,12 @@ Tasks across all changes: **531 done**, **162 open**.
 | 🟡 | Agent CLI and MCP | `add-agent-cli-and-mcp` | 11 | 3 |
 | 🟡 | Agent skills and connectors | `add-agent-skills-and-connectors` | 15 | 4 |
 | 🟡 | AI generation | `add-ai-generation` | 5 | 1 |
-| 🟡 | Audio intelligence | `add-audio-intelligence` | 18 | 4 |
-| 🟡 | Audio mixing and monitoring | `add-audio-mixing-and-monitoring` | 21 | 3 |
-| 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 20 | 4 |
+| 🟡 | Audio intelligence | `add-audio-intelligence` | 19 | 3 |
+| 🟡 | Audio mixing and monitoring | `add-audio-mixing-and-monitoring` | 22 | 2 |
+| 🟡 | Background tasks and media derivatives | `add-background-tasks-and-media-derivatives` | 21 | 3 |
 | ✅ | Captions | `add-captions` | 5 | 0 |
 | ⬜ | Color management and subject mattes | `add-color-management-and-subject-mattes` | 0 | 19 |
-| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 21 | 19 |
+| 🟡 | Desktop shell and native preview | `add-desktop-shell-and-native-preview` | 26 | 14 |
 | 🟡 | Distribution | `add-distribution` | 3 | 2 |
 | 🟡 | Edit planners and links | `add-edit-planners-and-links` | 23 | 2 |
 | ✅ | Effects and color | `add-effects-and-color` | 5 | 0 |
@@ -85,20 +103,20 @@ Tasks across all changes: **531 done**, **162 open**.
 | 🟡 | Markers keyframe lanes and versions | `add-markers-keyframe-lanes-and-versions` | 20 | 1 |
 | 🟡 | Model runtime | `add-model-runtime` | 18 | 5 |
 | ✅ | Motion graphics | `add-motion-graphics` | 5 | 0 |
-| 🟡 | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 19 | 12 |
-| 🟡 | Project document | `add-project-document` | 18 | 8 |
-| 🟡 | Semantic media search | `add-semantic-media-search` | 13 | 6 |
+| 🟡 | Preferences i18n and keymaps | `add-preferences-i18n-and-keymaps` | 22 | 9 |
+| 🟡 | Project document | `add-project-document` | 23 | 3 |
+| 🟡 | Semantic media search | `add-semantic-media-search` | 14 | 5 |
 | 🟡 | Settings and templates | `add-settings-and-templates` | 4 | 2 |
 | 🟡 | Speakers and caption tools | `add-speakers-and-caption-tools` | 15 | 3 |
 | ✅ | Text animations and fonts | `add-text-animations-and-fonts` | 3 | 0 |
-| 🟡 | Timeline projection | `add-timeline-projection` | 17 | 8 |
+| 🟡 | Timeline projection | `add-timeline-projection` | 22 | 3 |
 | 🟡 | Timelines nesting and multicam | `add-timelines-nesting-and-multicam` | 15 | 1 |
-| 🟡 | Transcript editing | `add-transcript-editing` | 21 | 5 |
-| 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 17 | 6 |
+| 🟡 | Transcript editing | `add-transcript-editing` | 23 | 3 |
+| 🟡 | Viewer interaction and text fills | `add-viewer-interaction-and-text-fills` | 18 | 5 |
 | 🟡 | Workspace modes and background access | `add-workspace-modes-and-background-access` | 23 | 9 |
 | 🟡 | Extend AI generation actions | `extend-ai-generation-actions` | 18 | 3 |
-| 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 27 | 8 |
-| 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 15 | 5 |
+| 🟡 | Extend export formats and queue | `extend-export-formats-and-queue` | 34 | 5 |
+| 🟡 | Fix render and edit correctness | `fix-render-and-edit-correctness` | 18 | 2 |
 | 🟡 | Harden for alpha | `harden-for-alpha` | 30 | 2 |
 | 🟡 | Improve interchange and packaging | `improve-interchange-and-packaging` | 12 | 5 |
 | 🟡 | Unify agent tool layer | `unify-agent-tool-layer` | 21 | 3 |
@@ -132,7 +150,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Audio intelligence (`add-audio-intelligence`)
 
-- [ ] 4.2b (macOS) Integrate the speech enhancement library and model through the model runtime, record the weight licence, and render the delay-compensated cleaned FLAC as a background task; verify the …
 - [ ] 5.1b (macOS) In the built app on macOS and Windows: sync a camera and a recorder with drift, check the result summary, play back across the whole length and confirm no audible echo at start and end; …
 - [ ] 5.2b (macOS) In the built app on macOS and Windows: detect beats on a music clip, cut three clips to downbeats with "Snap to beats", denoise a noisy interview at 70, export, and confirm the exported …
 - [ ] 5.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.
@@ -140,12 +157,10 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Audio mixing and monitoring (`add-audio-mixing-and-monitoring`)
 
 - [ ] 7.1b (macOS) In the built app on macOS and Windows: import a long interview, see waveforms appear, drag gain lines, add volume keyframes, scrub, watch the meters, duck music under dialogue, and undo …
-- [ ] 7.2b (macOS) In the built app on macOS and Windows: export at −14 LUFS and as audio-only WAV and m4a; verify loudness and true peak with `ove audio loudness` and FFmpeg `ebur128`, and record results.
 - [ ] 7.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI targets.
 
 #### Background tasks and media derivatives (`add-background-tasks-and-media-derivatives`)
 
-- [ ] 1.3b (macOS) Add OS background priority on macOS and Windows; verify a test reads back the thread priority on both OSes.
 - [ ] 7.1b (macOS) In the built app on macOS and Windows: play a 4K 10-bit clip for 60 s while indexing-like P3 tasks run; verify zero dropped frames caused by background work and record numbers in …
 - [ ] 7.2b (macOS) Start an export during a heavy background load on both OSes; verify the export starts within 1 s.
 - [ ] 7.3b (macOS) Import 200 files, skim them, build proxies, relink the folder, and reopen the project on both OSes; verify derived data is reused, the first skim tile shows within 16 ms of a pointer …
@@ -175,20 +190,15 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Desktop shell and native preview (`add-desktop-shell-and-native-preview`)
 
 - [ ] 1.3b (macOS) Add GitHub Actions CI on `macos-15` (arm64) and `windows-2025` (x64): fmt, clippy, tests, cargo-deny, UI typecheck/lint/tests, debug app build; verify a PR shows all jobs green on both …
-- [ ] 1.4b (macOS) Add `tools/ffmpeg` reproducible LGPL build (pinned FFmpeg 9.x source + checksum, minimal configure for the formats in specs/media-playback, VideoToolbox / D3D11VA enabled) producing …
 - [ ] 2.1 Build the real-media test matrix: list of files (ProRes 422 Proxy/LT/HQ/4444, DNxHR HQ in MXF, H.264 4K60, HEVC 10-bit 4:2:0 and 4:2:2, iPhone HEVC HDR VFR, AV1, VP9, audio-only AAC/PCM, a …
-- [ ] 2.4b (macOS) Implement hardware decode (VideoToolbox, D3D11VA) with automatic fallback, including mid-stream fallback on decoder error (fault-injected in tests); verify the same checksum suite passes …
 - [ ] 3.2b (macOS) Implement audio output with device-change handling (cpal); verify on both OSes by switching output devices during playback (manual test recorded in Results) and with a test for the …
-- [ ] 3.3b (macOS) Implement `ove-bench` (headless playback + 100 random seeks, JSON metrics: decode path, presented/dropped frames, A/V offset stats, seek p50/p95, peak memory); verify it runs on every …
 - [ ] 4.1b (macOS) Scaffold the Tauri 2 app with React 19 + TypeScript + Vite UI; dark window, macOS hidden-inset title bar, window state persistence with off-screen clamping, 1024×640 minimum; verify the …
 - [ ] 4.3b (macOS) Add single instance, "Open with", drag-and-drop onto window and Dock/taskbar routing; verify each scenario in specs/desktop-shell on both OSes.
-- [ ] 4.5b (macOS) Measure cold start to interactive UI; verify ≤ 1.5 s on both reference machines (record in Results).
 - [ ] 5.2b (macOS) Implement viewer layering candidate 1 (under + transparent web view) on macOS and Windows with rect/scale sync from the UI; verify all placement scenarios (resize, display/scale change, …
 - [ ] 5.3b (macOS) If candidate 1 fails any placement or performance scenario on an OS, implement candidate 2, then candidate 3, for that OS behind the same viewer interface; verify the same tests. Record …
 - [ ] 5.4b (macOS) Wire playback into the viewer with transport UI (buttons, J/K/L, arrow-key step, Home/End, scrub bar, timecode entry, loop) and the diagnostics overlay; verify every media-playback …
 - [ ] 6.1a (Windows) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md …
 - [ ] 6.1b (macOS) Run `ove-bench` and in-app playback for the full matrix on the macOS and Windows reference machines, with the UI idle and with a panel animating; record all numbers in design.md Results …
-- [ ] 6.2b (macOS) Measure the release build installer size and idle RAM with one file open on both OSes; record in Results.
 - [ ] 6.3a (Windows) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start. Awaiting owner sign-off …
 - [ ] 6.3b (macOS) Write the gate decision in design.md (chosen layering per OS, unmet targets, follow-ups) and present it to the owner for sign-off before changes 5–7 start.
 - [ ] 6.4 Memory follow-up (2026-12-07, from the region breakdown in design.md "Committed memory by region after the 200-files flow"): on the CI runner mimalloc keeps 464 MB committed for 13 MB of live …
@@ -210,7 +220,7 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 - [ ] 4.4b (macOS) Raise timeline preview to 1080p when the GPU backend is active; verify 0 dropped frames over 60 s for the four-layer project on the reference machines and record numbers in Results.
 - [ ] 7.1b (macOS) Built app on macOS and Windows: play a 4-layer 1080p project with grade and effects, key a green-screen clip with the sampler, read scopes; verify no dropped frames and record numbers in …
 - [ ] 7.2a (Windows) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the CPU and GPU files match within the parity tolerance. Status (open): needs the …
-- [ ] 7.2b (macOS) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the CPU and GPU files match within the parity tolerance.
+- [ ] 7.2b (macOS) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the CPU and GPU files match within the parity tolerance. Open (macOS, 2026-12-13): on the …
 
 #### Local agents and onboarding (`add-local-agents-and-onboarding`)
 
@@ -232,9 +242,6 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Preferences i18n and keymaps (`add-preferences-i18n-and-keymaps`)
 
 - [ ] 2.2b (macOS) Load the same locale files in the native shell with `{name}` substitution, and rebuild the app menu (native on macOS, in-window on Windows) on language change; verify a native unit test …
-- [ ] 3.1 Write `scripts/i18n-check.mjs` (missing, unused, placeholder parity, plural ban in native keys, ban on translation calls in agent crates and MCP descriptions); verify fixture tests for each …
-- [ ] 3.2 Generate the expanded and mirrored pseudo-locales in development builds only; verify the release build's language list has no pseudo-locale.
-- [ ] 3.3 Add a projection byte-identity test across two interface languages; verify it passes.
 - [ ] 4.1 Extract strings area by area (Home, Editor panels, Inspector, Settings, dialogs, onboarding, menus); verify per area an `en` screenshot diff with no change and an `en-XA` screenshot with no plain …
 - [ ] 4.2 Move CSS to logical properties and set `dir` from the locale, with left-to-right islands for timeline, ruler, waveforms, timecodes and transport; verify `ar-XB` screenshots and a UI test that …
 - [ ] 5.1 Add es, pt-BR, de, fr, ja, zh-Hans and ar translations and record the reviewer per locale; verify the string check reports zero missing keys and zero placeholder mismatches.
@@ -247,20 +254,14 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Project document (`add-project-document`)
 
 - [ ] 1.1 Write `docs/spec/project-schema-v1.md`: every track and item field with type, unit, range, default and required flag, checked line by line against docs/spec/document-model.md; owner review; …
-- [ ] 4.1b (macOS) Implement bundle create/open/close with folder sanitisation and collision suffixes; verify table tests for the sanitisation rules (including Windows reserved names `CON`, `NUL`, `COM1`, …
-- [ ] 4.3b (macOS) Build the crash harness: a child process applies random batches and is killed at random points (including inside write/flush/rename via failpoints) 1,000 times per OS; verify every …
-- [ ] 4.5b (macOS) Implement OS advisory locking with holder info and stale takeover; verify second-writer and stale-lock scenarios with two real processes on both OSes.
 - [ ] 5.1b (macOS) Implement library location (defaults, setting, env var override, network-volume refusal); verify on both OSes with a local folder and an SMB share.
-- [ ] 5.2b (macOS) Implement listing via `cache/index.json` with fallback parse and damaged-bundle reporting, rename, duplicate and move to Trash/Recycle Bin; verify each library scenario on both OSes.
 - [ ] 6.1 Run the performance suite (5,000-item open ≤ 200 ms; 1,000 single-op batches p95 ≤ 10 ms; 10,000-revision project open and prune times) on both reference machines; record numbers in design.md …
-- [ ] 6.2b (macOS) Provide `ove-doc` test CLI (create, list, apply-ops-json, history, undo, redo, restore) used by later changes' tests; verify an end-to-end script exercising every command passes on both …
 
 #### Semantic media search (`add-semantic-media-search`)
 
 - [ ] 1.1 Confirm the weight and tokenizer licences at a pinned revision and record them in design.md; verify the owner signs off. _Apply note: licences checked and recorded (design.md "Model and tokenizer …
 - [ ] 1.2 Export the image encoder (half precision and 8-bit) and the 8-bit text encoder with our own scripts, add their manifest to `ove-models`; verify cosine ≥ 0.99 against the reference implementation …
 - [ ] 3.1 Implement best-frame-per-shot ranking, calibrated confidence, suggested windows and "more like this"; verify recall@5/@10 and MRR on the labelled set and record them in design.md Results. _Apply …
-- [ ] 3.3b (macOS) Measure query latency at 10,000 and 100,000 rows on both OSes; verify it is ≤ 50 ms at 100,000 rows. Open: macOS.
 - [ ] 7.1 In the built app on macOS and Windows: install the model with consent, index 10 hours of footage, search, drag results; verify results appear within 300 ms and record indexing throughput and …
 - [ ] 7.2 Run an agent session over MCP on both OSes that searches, pastes hits into `timeline.tsx` and organises media; verify every step is one revision and the project opens correctly afterwards.
 
@@ -278,13 +279,8 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Timeline projection (`add-timeline-projection`)
 
 - [ ] 1.1 Write `docs/spec/projection-format.md`: header layout, element and attribute order per item type, number and string printing rules, default omission, literal grammar, diagnostic codes; verify …
-- [ ] 2.1b (macOS) Implement the printer (header, tracks, items, attribute order, number/string rules, default omission); verify golden tests pass byte-for-byte on macOS and Windows. Open: macOS.
-- [ ] 3.3b (macOS) Property test round trip (10,000 generated documents): `parse(print(D)) == normalise(D)` and print idempotence; verify passes on both OSes. Open: macOS.
 - [ ] 3.4 Fuzz the parser (nightly, 30 min); verify no panics and every input yields a result or diagnostics.
 - [ ] 5.1 Implement `src` resolution and new-path registration (`awaiting-probe`, de-duplicated names); verify the media reference scenarios with real files on both OSes, including `~/` and `..` paths and …
-- [ ] 6.1b (macOS) Implement `ove source print|check|apply`, `verify`, `history`, `undo [rev]` with project resolution, `--json`, exit codes and lock-held refusal; verify a CLI integration test suite runs …
-- [ ] 7.1 Concurrency soak: one process applies random GUI-style batches while another prints, edits and applies projections for 30 minutes; verify zero lost edits (checked against an oracle model) and …
-- [ ] 7.2b (macOS) Performance: 5,000-item print ≤ 100 ms and one-item check + apply ≤ 150 ms on both reference machines; record numbers in design.md Results. Open: the macOS reference machine.
 
 #### Timelines nesting and multicam (`add-timelines-nesting-and-multicam`)
 
@@ -293,16 +289,13 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 #### Transcript editing (`add-transcript-editing`)
 
 - [ ] 1.2 Enable GPU recognition builds (Metal on macOS, Vulkan on Windows) with a runtime probe and CPU fallback, and add the "accurate" model option behind download consent; verify realtime factor per …
-- [ ] 2.3b (macOS) Property test: after a cut, the remaining source words in timeline order equal the transcript minus the selected words (10,000 generated cases); verify it passes on both OSes. Open until …
 - [ ] 3.1 Implement speech masks with the chosen runtime, cached in the bundle, and the relative-level dead-air rule with minimum pause and padding; verify the silence/music-bed fixture and record …
 - [ ] 6.1 In the built app on macOS and on Windows: transcribe a 10-minute interview, cut words from the panel, remove pauses, undo and redo, export; verify the export plays with no clicks at seams and …
-- [ ] 6.3b (macOS) Performance: cut planning for 200 removals on a 1-hour interview under 1 s on both reference machines; record the numbers in design.md Results.
 
 #### Viewer interaction and text fills (`add-viewer-interaction-and-text-fills`)
 
 - [ ] 2.1b (macOS) SVG overlay layer over the viewer rectangle on every viewer backend; verify it lines up with the frame within 1 screen pixel on macOS and on the Windows stream backend. Open: macOS.
 - [ ] 3.3b (macOS) Full-screen viewer with floating controls and Esc exit; verify a UI test on both operating systems. Open: macOS.
-- [ ] 5.1 Spike: build ThorVG through dotlottie-rs on macOS arm64 and Windows x64 with cargo-deny passing; verify CI builds on both and record build time and binary size in Results. (Windows x64 built, …
 - [ ] 5.2 `lottie` item type in `ove-graphics` with direct frame rendering, cache by asset, frame and size, `speed`, `loop`, `holdLast` and colour slots; verify byte-identical repeat renders and ≤ 4 ms per …
 - [ ] 5.3 Lottie import and `check` diagnostics for unsupported features and corrupt files; verify the licence-checked corpus scores SSIM ≥ 0.98 against reference PNGs and the corrupt-file refusal. …
 - [ ] 6.1b (macOS) Built app on macOS and Windows: select by click, move, rotate and tilt a title with handles, crop (video, image, code, Lottie; text and captions have none) a clip with its handles, turn …
@@ -327,20 +320,14 @@ marked ⬜ are planned (proposal, design and tasks written) but not started.
 
 #### Extend export formats and queue (`extend-export-formats-and-queue`)
 
-- [ ] 1.1b (macOS) Enable the HEVC, ProRes, DNxHD/DNxHR, libvpx-vp9, libopus and hardware AV1 encoders and the MOV, Matroska, WebM, iPod, WAV and FLAC muxers in `tools/ffmpeg/build.sh` for macOS and …
-- [ ] 1.2b (macOS) Add a run-time encoder inventory to `ove doctor`; verify it lists the expected encoders on the macOS and Windows reference machines. Open: macOS reference machine not available.
-- [ ] 2.3b (macOS) Implement ProRes (all profiles), DNxHR (all profiles), HEVC 8/10-bit, VP9 and hardware AV1 encoding paths; verify an ffprobe matrix test (codec, profile, pixel format, colour tags) and …
 - [ ] 6.1b (macOS) In the built app on macOS and Windows: export ProRes 422 HQ, DNxHR HQ, HEVC 10-bit (where an encoder exists), VP9 WebM, ProRes 4444 with alpha and 24-bit WAV from the sample project; …
 - [ ] 6.2b (macOS) In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record encode speed (× realtime) per codec at 1080p in design.md Results. Open: macOS not …
 - [ ] 6.3b (macOS) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on both OSes. Open: macOS not available here.
-- [ ] 7.2b (macOS) Run the probe on the reference machines; verify VideoToolbox passes on the macOS reference machine and the presets follow the result. Open: needs the macOS machine.
 - [ ] 7.3b (macOS) Measure cold start before and after the probe; verify it is not slower and record both in Results. Open: needs the macOS machine.
+- [ ] 9.4 Run CI at least three times on the final head and record each run.
 
 #### Fix render and edit correctness (`fix-render-and-edit-correctness`)
 
-- [ ] 1.3b (macOS) Make the effect golden tests compare with a tolerance (max channel difference ≤ 1) and run them on macOS, Windows and Linux; verify `cargo test -p ove-render` passes on all three. Open …
-- [ ] 3.1b (macOS) Enable the VideoToolbox encoders in `tools/ffmpeg/build.sh`; verify the licence check passes and `ffmpeg -encoders` lists them on the macOS build machine. Open: needs the macOS build …
-- [ ] 3.2b (macOS) Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB. Open: needs the macOS build machine.
 - [ ] 3.3b (Windows, AMF and QSV) Export with `h264/hevc/av1_amf` and `h264/hevc/av1_qsv` forced; verify their codec's output and no fallback warning. Open: the test PC has an NVIDIA RTX 4070 only; needs a …
 - [ ] 6.1 In the built app on macOS and Windows: render the blend-mode fixture, split and trim a reversed, sped-up, keyframed clip, export with the hardware encoder disabled, close the app during a …
 

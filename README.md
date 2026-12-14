@@ -42,7 +42,8 @@ tauri dev`.
   the estimate shows first and nothing is spent without confirming; a placeholder fills in when the job is done.
 - **Templates** for common videos, **Settings** (keys, agents, shortcut rebinding, privacy), local crash reports
   and an update check.
-- New since v1 (implemented and checked on Windows 11; **macOS not yet verified**, see `docs/owner-checklist.md`):
+- New since v1 (implemented and checked on Windows 11 and, since 2026-12-13, on macOS on an Apple M4; what is still
+  open on each system is in STATUS.md):
   - **Edit by text**: a Transcript panel; delete words to cut the video with natural pauses and quiet cut edges;
     remove dead air (judged against the speaker's own level) and fillers; phrase search across media. Agents get the
     same tools, with dry runs that show the `timeline.tsx` diff first.
@@ -70,10 +71,11 @@ tauri dev`.
     playback at 0.5–2×. Text fills, tilt and Lottie items are not done.
   - **Background work and models**: a scheduler that pauses during playback and export, hover skim, and local models
     (ONNX Runtime, downloaded on first use with consent).
-- Known limits: the shipped FFmpeg build cannot read PNG files, so generated images do not decode until the FFmpeg
-  rebuild in `docs/owner-checklist.md`. `ove transcript transcribe` needs the app to be open.
-- Not yet: subject masks, stock media search, voice cloning, signed installers and in-place updates
-  (need the owner's certificates).
+- Installers: macOS `.dmg` 46.7 MB (Apple silicon, macOS 14 or later), Windows setup `.exe` 34.7 MB / `.msi` 48.6 MB
+  (budget 60 MB). The shipped FFmpeg libraries are 11.6 MB on macOS and 12.6 MB on Windows, with dav1d, libvpx and opus (`tools/ffmpeg/out/*/sizes.txt`).
+- Known limits: `ove transcript transcribe` needs the app to be open. The installers are unsigned (macOS asks you to
+  confirm the first start; Windows SmartScreen warns).
+- Not yet: subject masks, signed installers and in-place updates (need the owner's certificates).
 
 ## Docs
 

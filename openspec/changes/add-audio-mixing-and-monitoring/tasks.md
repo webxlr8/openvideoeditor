@@ -76,8 +76,10 @@
       timings in design.md Results.
 - [x] 7.2a (Windows) In the built app on macOS and Windows: export at −14 LUFS and as audio-only WAV and m4a; verify
       loudness and true peak with `ove audio loudness` and FFmpeg `ebur128`, and record results.
-- [ ] 7.2b (macOS) In the built app on macOS and Windows: export at −14 LUFS and as audio-only WAV and m4a; verify
+- [x] 7.2b (macOS) In the built app on macOS and Windows: export at −14 LUFS and as audio-only WAV and m4a; verify
       loudness and true peak with `ove audio loudness` and FFmpeg `ebur128`, and record results.
+      Done (macOS, 2026-12-13): `ove export "Mac check" loud.wav --audio-only --loudness -14` and the same as .m4a:
+      FFmpeg ebur128 measures I = -14.0 LUFS for both, true peak -11.8 dBFS.
 - [x] 7.3a (Windows) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all
       CI targets.
 - [ ] 7.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI

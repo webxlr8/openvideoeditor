@@ -19,6 +19,11 @@ thiserror = "2"
 unicode-normalization = "0.1"
 whisper-rs = { version = "0.16", optional = true }
 
+# Recognition on the GPU through Metal on macOS (add-transcript-editing 1.2); the CPU when the GPU cannot load the
+# model. The shader library is embedded in the program, so nothing extra ships.
+[target.'cfg(target_os = "macos")'.dependencies]
+whisper-rs = { version = "0.16", optional = true, features = ["metal"] }
+
 [features]
 default = ["recognize"]
 # Speech recognition (whisper.cpp) and audio decoding (FFmpeg). Off: transcript types, cache, timeline transcript,

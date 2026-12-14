@@ -12,12 +12,16 @@
 //! at most [`PROBE_TIMEOUT`], once per session; [`Inventory::usable`] is the build's inventory without
 //! the encoders that failed. The app starts the probe after its window shows; the export dialog, the preset lists and
 //! the HEVC and AV1 export checks use its result.
+//!
+//! An export never waits for the probe for a codec with a software or operating-system encoder (H.264): it reads the
+//! probe's result if it is there ([`Inventory::for_export`]). Until then it leaves out the graphics vendors' encoders,
+//! so it never opens an encoder that has not passed a test encode on this computer.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::CStr;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 use ffmpeg_the_third::ffi;
@@ -158,6 +162,29 @@ impl Inventory {
         &hardware_probe().inventory
     }
 
+    /// The inventory an export picks its encoder list from. After the hardware probe it is [`Inventory::usable`].
+    /// Before the probe has finished it is [`Inventory::current`] without the graphics vendors' encoders (NVENC,
+    /// Quick Sync, AMF): none of them has passed a test encode yet, and on a computer without the card opening them
+    /// can stop for minutes (B9g). Then the operating system's encoder (Media Foundation's H.264 on Windows) or a
+    /// software encoder comes first. `wait` waits for the probe; otherwise its state is read without waiting.
+    /// Encoders that stopped responding earlier in this session are left out either way.
+    pub fn for_export(wait: bool) -> Inventory {
+        let probe = if wait { Some(hardware_probe()) } else { finished_probe() };
+        let stalled = stalled_encoders();
+        match probe {
+            Some(p) => p.inventory.for_export_after(true, &stalled),
+            None => Inventory::current().for_export_after(false, &stalled),
+        }
+    }
+
+    /// This inventory as an export uses it: without the encoders in `stalled`, and without the graphics vendors'
+    /// encoders unless `probed` (this inventory is the probe's).
+    pub fn for_export_after(&self, probed: bool, stalled: &BTreeSet<String>) -> Inventory {
+        let mut inv = self.clone();
+        inv.encoders.retain(|n| !stalled.contains(n) && (probed || !is_vendor_encoder(n)));
+        inv
+    }
+
     /// Runs the hardware probe on a thread of its own (the app calls this once its window shows), so that the export
     /// dialog does not wait for it.
     pub fn probe_in_background() {
@@ -217,9 +244,29 @@ pub struct HardwareProbe {
     pub took: Duration,
 }
 
+static PROBE: OnceLock<HardwareProbe> = OnceLock::new();
+
+/// The session's hardware probe when it has finished, without waiting for it or starting it.
+pub fn finished_probe() -> Option<&'static HardwareProbe> {
+    PROBE.get()
+}
+
+/// Encoders that stopped responding in this session (see [`mark_stalled`]).
+static STALLED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// Records that opening `encoder` stopped responding: later exports of this session leave it out of their encoder
+/// list (a forced encoder is still tried).
+pub fn mark_stalled(encoder: &str) {
+    STALLED.lock().unwrap_or_else(|e| e.into_inner()).insert(encoder.to_string());
+}
+
+/// The encoders that stopped responding in this session.
+pub fn stalled_encoders() -> BTreeSet<String> {
+    STALLED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// The session's hardware probe, run on first use (see [`Inventory::usable`]).
 pub fn hardware_probe() -> &'static HardwareProbe {
-    static PROBE: OnceLock<HardwareProbe> = OnceLock::new();
     PROBE.get_or_init(|| {
         let inv = Inventory::current();
         super::remove_stale_probe_files();
@@ -351,6 +398,12 @@ pub fn video_candidates(codec: VideoCodec, alpha: bool) -> Vec<&'static str> {
 /// True for the platform hardware (or operating-system) encoders.
 pub fn is_hardware_encoder(name: &str) -> bool {
     ["videotoolbox", "nvenc", "qsv", "amf", "_mf", "vaapi"].iter().any(|k| name.contains(k))
+}
+
+/// True for a graphics vendor's encoder (NVENC, Quick Sync, AMF): it needs that vendor's card and driver, unlike the
+/// operating system's own encoders (Media Foundation, VideoToolbox).
+pub fn is_vendor_encoder(name: &str) -> bool {
+    ["_nvenc", "_qsv", "_amf"].iter().any(|k| name.ends_with(k))
 }
 
 /// How an encoder is named to people: "ProRes (FFmpeg encoder)" for `prores_ks`, which is not Apple-certified.
@@ -629,6 +682,44 @@ mod tests {
         assert!(audio_writer(&flac, &inv).unwrap_err().message.contains("FLAC"));
         let pcm = AudioPlan { codec: AudioCodec::Pcm, ..flac };
         assert_eq!(audio_writer(&pcm, &inv).unwrap(), AudioWriter::Pcm);
+    }
+
+    /// B9h: an H.264 export opens only encoders that passed the hardware probe. Before the probe has finished the
+    /// graphics vendors' encoders are left out and Media Foundation comes first; after it, the vendor encoders that
+    /// passed come back in their order; an encoder that stopped responding in this session is left out either way.
+    #[test]
+    fn an_h264_export_opens_only_encoders_that_passed_the_probe() {
+        let inv = Inventory::from_names(
+            ["h264_nvenc", "h264_qsv", "h264_amf", "h264_mf", "mpeg4", "prores_ks", "aac"],
+            ALL_MUXERS,
+        );
+        let h264 = plan(Container::Mp4, VideoCodec::H264);
+        let none = BTreeSet::new();
+        let chain = |inv: &Inventory| choose(&h264, inv, None).unwrap().video;
+        let before = chain(&inv.for_export_after(false, &none));
+        assert!(!before.iter().any(|n| is_vendor_encoder(n)), "{before:?}");
+        assert_eq!(before.last().map(String::as_str), Some("mpeg4"));
+        // The probe on a computer with an NVIDIA card only: Quick Sync and AMF failed their test encode.
+        let failed = |encoder| ProbeResult {
+            case: case(encoder, VideoCodec::H264, false),
+            outcome: ProbeOutcome::Failed("no device".into()),
+            took: Duration::ZERO,
+        };
+        let probed = inv.after_probe(&[failed("h264_qsv"), failed("h264_amf")]);
+        let after = chain(&probed.for_export_after(true, &none));
+        let stalled: BTreeSet<String> = ["h264_mf".to_string()].into();
+        let without_mf = chain(&probed.for_export_after(true, &stalled));
+        if cfg!(windows) {
+            assert_eq!(before, ["h264_mf", "mpeg4"]);
+            assert_eq!(after, ["h264_nvenc", "h264_mf", "mpeg4"]);
+            assert_eq!(without_mf, ["h264_nvenc", "mpeg4"]);
+            assert_eq!(chain(&inv.for_export_after(false, &stalled)), ["mpeg4"]);
+        }
+        // Codecs without a vendor encoder are not affected.
+        let prores = plan(Container::Mov, VideoCodec::Prores);
+        assert_eq!(choose(&prores, &inv.for_export_after(false, &none), None).unwrap().video, ["prores_ks"]);
+        assert!(is_vendor_encoder("hevc_nvenc") && is_vendor_encoder("av1_qsv") && is_vendor_encoder("h264_amf"));
+        assert!(!is_vendor_encoder("h264_mf") && !is_vendor_encoder("h264_videotoolbox"));
     }
 
     #[test]

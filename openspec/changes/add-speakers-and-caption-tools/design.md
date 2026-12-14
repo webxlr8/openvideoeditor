@@ -208,3 +208,11 @@ the app's install command).
   frames (before the first cue, the 12 gaps between cues and after the last, more than 10 ms from a cue edge, since
   libass keeps centisecond times) are empty. So the files end their cues correctly; VLC's held captions were VLC's
   own. FFmpeg 9.1 full build (gyan.dev, with libass); flow "captions tools" in `apps/desktop/e2e-app/flows-verify.mjs`.
+
+### macOS verification (Apple M4, macOS 26.6.2, 2026-12-13)
+
+- macOS fixtures from `tools/speaker-fixture/make-fixture.py` (voices Daniel, Samantha, Karen): two-speakers 508.7 s,
+  2 speakers found, DER 0.00% with the 0.25 s collar (5.32% without); identify in 6.8 s (1.33% of real time), model
+  worker start included. `one_voice_in_three_files_is_one_speaker_in_any_analysis_order`: with Karen as voice C, Samantha and Karen
+  (both female) merged into one speaker; with Moira (Irish English, as the Windows set uses a UK voice) or Tessa, both
+  analysis orders find 3 speakers and voice A is one speaker in all three files. The fixture script uses Moira.

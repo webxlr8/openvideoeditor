@@ -72,8 +72,22 @@ libmimalloc-sys = { version = "0.1", default-features = false, features = ["exte
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSGeometry"] }
-objc2-app-kit = { version = "0.3", features = ["NSView", "NSResponder", "NSGraphics"] }
+objc2-foundation = { version = "0.3", features = [
+    "NSGeometry", "NSData", "NSDictionary", "NSError", "NSString", "NSBundle",
+] }
+objc2-app-kit = { version = "0.3", features = [
+    "NSView", "NSResponder", "NSGraphics", "NSImage", "NSImageRep", "NSBitmapImageRep",
+] }
+# The window snapshot for feedback reports (WKWebView takeSnapshot); already in the build through the web view.
+objc2-web-kit = { version = "0.3", default-features = false, features = [
+    "std", "WKWebView", "WKSnapshotConfiguration", "block2", "objc2-app-kit",
+] }
+block2 = "0.6"
+# Finish notifications (os_notify.rs); already in the build through the shell.
+objc2-user-notifications = { version = "0.3", default-features = false, features = [
+    "std", "block2", "UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest",
+    "UNNotificationTrigger",
+] }
 objc2-quartz-core = { version = "0.3", features = ["CALayer", "CAMetalLayer"] }
 
 [target.'cfg(windows)'.dependencies]

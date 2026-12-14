@@ -104,8 +104,17 @@ The quality check compares luma SSIM against the H.264 golden export: at least 0
 Proxy, which is at least 0.98. Proxy is an offline editing format with a fixed, low data rate, so more bits are not an
 option; measured 0.9839 on Windows (`prores_ks`). The bar is luma-only; all-plane values are recorded in Results for
 information (ProRes 4444 all-plane 0.9898). Alternatives: one 0.99 bar for all (fails a format working as designed);
-all-plane SSIM (penalises 4:2:2 chroma against a 4:2:0 reference). The macOS `prores_videotoolbox` re-measure is in
-docs/owner-checklist.md.
+all-plane SSIM (penalises 4:2:2 chroma against a 4:2:0 reference).
+
+macOS re-measure (2026-12-13, Apple M4, macOS 26.6, CTO review): Apple's own encoder (`prores_videotoolbox`) writes
+Proxy at 0.9789 luma, LT 0.9972, 422 0.9973 and HQ 0.9974. On the same 640×360 10-bit source, Proxy from
+`prores_videotoolbox` is 1,231,010 bytes at SSIM 0.9799 and from `prores_ks` 1,433,344 bytes at 0.9849: Apple's encoder
+holds Apple's nominal Proxy data rate, about 14% under FFmpeg's (at LT the two are equal: 0.9879 and 0.9880, with
+VideoToolbox 11% smaller). The Proxy floor for files written by `prores_videotoolbox` is 0.975; Proxy written by
+`prores_ks` (Windows, or a macOS fallback) keeps 0.98, and every other profile keeps 0.99. The floor follows the
+encoder that wrote the file, not the operating system. Alternatives: `prores_ks` for Proxy on macOS (rejected: it
+tunes the product to the test, gives up Apple's certified encoder for the offline-editing interchange profile, and
+splits one codec across two encoders); one 0.98 floor for both (fails Apple's reference encoder working as designed).
 
 ### D2b. Bounded encoder calls (batch B9g, 2026-12-08)
 The Windows CI job hung for more than 2 hours in video-encode tests in one run (47874349349, both attempts): five
@@ -126,6 +135,31 @@ AMF fail to open).
 - CI: `tools/ci/hang-watchdog.ps1` stops a Windows test binary that runs more than 12 minutes, prints its thread stacks
   (libtest names each test thread after its test) and saves a dump; `tools/ci/crash-dumps.ps1` keeps a dump of any
   program that crashes; the workspace job has a 180-minute limit.
+
+### D2c. The H.264 encoder list follows the probe (batch B9h, 2026-12-09)
+The stall of D2b is in opening the H.264 encoder list on the GPU-less runner, and every H.264 export opened NVENC,
+Quick Sync and AMF there before Media Foundation: H.264 has a software fallback, so its export check used the build's
+inventory, not the probe's.
+- An export now picks its encoders from `Inventory::for_export`. After the probe it is `Inventory::usable()`, so only
+  the hardware encoders that passed a test encode are tried. Before the probe has finished (read with
+  `OnceLock::get()`, never waiting), the graphics vendors' encoders (`is_vendor_encoder`: NVENC, Quick Sync, AMF) are
+  left out, so Media Foundation (Windows) or VideoToolbox (macOS) comes first, then the software encoders. Codecs
+  written only by hardware encoders (HEVC, AV1) still wait for the probe (D2a). A forced encoder is tried as it is.
+- The export log names the chosen encoder, the list, the encoders skipped and whether the probe had finished
+  ("export video encoder chosen"); the result keeps `videoEncoder` and `encoderFallbacks`.
+- What it changes: in the app (the probe starts at `ui ready`) and in tests, an H.264 export no longer opens a vendor
+  encoder that has not passed the probe. A process that never runs the probe (`ove export`, `ove mcp`) writes H.264
+  with Media Foundation or VideoToolbox instead of NVENC, Quick Sync or AMF.
+- What it does not prove: which encoder stalls is still unknown, and it may be Media Foundation itself, which is still
+  opened. The forced-encoder test (`forced_encoders`) still opens each encoder of the build on CI under the 120 s
+  bound, so a stall in any of them still shows with its name.
+- After a stall: the stuck writer thread is counted (`encoder_thread::stuck_writers`) until it ends, and the encoder
+  whose open stopped (`note_encoder`) is left out of later exports of the session (`encoders::mark_stalled`). A test
+  that holds an encoder's open (a test hook stands in for the stalling encoder) shows that a second export works while
+  the first writer is still stuck. That fake stall holds nothing that FFmpeg or Windows shares between threads; a real
+  one might (a driver lock, the DLL loader lock). So the message says "if the next export stops too, restart the app",
+  and a stall while an earlier writer is still stuck says "an earlier export's encoder is still stuck as well, so
+  restart the app before exporting again".
 
 ### D7. Restart recovery
 On start, the app and the CLI scan job files. A job in `running` whose `worker_pid` is not alive and whose file has
@@ -506,3 +540,49 @@ So the stall is in opening the H.264 encoder list on the GPU-less runner (NVENC,
 then Media Foundation), not in encoding frames. It came up in 3 of 9 Windows jobs since 2026-12-07 (both attempts of
 47874349349, and 48120305369). Which encoder's open stops is not known yet: the next stall's message names the step
 ("stuck in opening h264_qsv", "a test picture through h264_mf", …).
+
+### Group 9 (encoder list after the probe, batch B9h, 2026-12-09)
+
+- 9.1 (D2c), on the Windows reference PC (NVIDIA card; the build has NVENC, Quick Sync, AMF and Media Foundation):
+  - `cargo test -p ove-render --lib encoders`: 10 passed, including the new list test (before the probe:
+    `h264_mf, mpeg4`; after a probe where Quick Sync and AMF failed: `h264_nvenc, h264_mf, mpeg4`; an encoder that
+    stalled earlier is left out).
+  - `forced_encoders` (no probe in that binary): the H.264 export before the probe was written by `h264_mf` with no
+    encoder skipped, in 0.25 s (before B9h it tried NVENC first and, on the runner, NVENC, Quick Sync and AMF). Each
+    forced encoder still opens or is refused by name (h264_nvenc 0.31 s, h264_mf 0.17 s, hevc_nvenc, av1_nvenc;
+    Quick Sync and AMF refused).
+  - `encoder_probe`: after the probe the H.264 export was written by `h264_nvenc` (it passed the probe), with nothing
+    tried that had not passed.
+- 9.2 (D2c, after a stall), `cargo test -p ove-render --test export_stall_recovery` (stall limit 3 s, a test hook
+  holds the first encoder open): the first export stopped after 3.01 s with "the encoder (h264_mf, mpeg4) stopped
+  responding: opening the encoders did not finish within 3 s (stuck in opening h264_mf), so the export was stopped;
+  later exports skip h264_mf until the app restarts; if the next export stops too, restart the app". With that thread
+  still held, the second export wrote its file in 14 ms with `mpeg4` (no H.264 encoder left in this build without
+  Media Foundation and OpenH264). A third export held again stopped with "... an earlier export's encoder is still
+  stuck as well, so restart the app before exporting again". Released, both stuck threads ended (count 0).
+  `export_stall` and the 3 writer-thread unit tests still pass.
+- 9.3 (flaky tests; details and numbers in docs/flaky-tests.md):
+  - viewer `a_slow_viewer_does_not_queue_playback_frames`: not load. The device-loss viewer test destroyed the shared
+    GPU device during the slow viewer's last render (log: "stream render failed: GPU readback failed: ... async map a
+    buffer"), or the readback waited 60 s; the frame was never rendered again. On WARP: 1 in 40 and 1 in 104 runs of
+    the viewer tests, 1 in 30 full library runs before; 0 in 300 and 0 in 60 full library runs after (the GPU viewer
+    tests take turns; a render or upload on a lost device recovers and runs again; the loss is marked before the
+    device is destroyed).
+  - exporting `cancelling_a_queued_export_reports_a_cancel`: not load. The scheduler recorded the cancel before it
+    dropped the queued job, whose drop sends the export's final event. Now it drops first
+    (`a_cancelled_queued_task_is_reported_after_its_job_is_dropped` fails on the old order, passes on the new).
+  - ove-tasks `lists_waits_with_a_time_out_and_cancels`: load only. Alone 30/30 pass, cancel answered in 1.3-6.0 ms;
+    with 48 CPU-bound processes 30/30 fail (0.43-1.03 s): the task thread runs at background priority. Moved to the
+    serial CI step, limit kept at 200 ms.
+
+### macOS verification (Apple M4, macOS 26.6.2, 2026-12-13)
+
+- Codec matrix (2.3b), `cargo test -p ove-render --test export_formats codec_matrix`, 640x360, luma / all-plane SSIM
+  against the H.264 golden (h264_videotoolbox, 12.5x real time): HEVC 8-bit hevc_videotoolbox 0.9989 / 0.9988 (13.3x);
+  HEVC 10-bit 0.9972 / 0.9971 (17.6x); ProRes 422 Proxy prores_videotoolbox 0.9789 / 0.9789 (13.2x), LT 0.9972 / 0.9968
+  (13.4x), 422 0.9973 / 0.9969 (12.5x), HQ 0.9974 / 0.9970 (10.6x); ProRes 4444 prores_ks 0.9974 / 0.9955 (4.1x);
+  DNxHR LB 0.9875 / 0.9880 (15.9x), SQ 0.9987 / 0.9984 (14.6x), HQ 0.9989 / 0.9985 (12.2x), HQX 0.9973 / 0.9969 (11.7x),
+  444 0.9974 / 0.9955 (7.0x); VP9 libvpx-vp9 0.9953 / 0.9951 (4.6x); AV1 (hardware) refused: no encoder on macOS.
+- Encoder probe (7.2b), app log at start: h264_videotoolbox Works 149 ms, hevc_videotoolbox Works 101 ms, 10-bit
+  hevc_videotoolbox Works 82 ms, prores_videotoolbox Works 140 ms; 490 ms in all, after `ui ready`.
+- `ove doctor` (1.2b) lists the same encoders.

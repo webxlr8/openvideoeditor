@@ -270,10 +270,11 @@ impl GpuContext {
 
     /// Destroys the device as a driver reset would. Test and diagnostics hook.
     pub fn simulate_device_loss(&self) {
-        self.device.destroy();
-        // Some backends report the loss lazily; make the state observable immediately.
-        let _ = self.device.poll(wgpu::PollType::Poll);
+        // Some backends report the loss lazily; make the state observable immediately, and before the device goes,
+        // so that a user of a shared device whose call fails from now on finds it lost and recovers.
         self.lost.store(true, Ordering::SeqCst);
+        self.device.destroy();
+        let _ = self.device.poll(wgpu::PollType::Poll);
     }
 
     /// Recreates adapter and device on the same instance (so existing surfaces stay valid). A shared context replaces
@@ -357,9 +358,9 @@ pub struct LossHandle {
 impl LossHandle {
     /// Destroys the device as a driver reset would.
     pub fn trigger(&self) {
+        self.lost.store(true, Ordering::SeqCst);
         self.device.destroy();
         let _ = self.device.poll(wgpu::PollType::Poll);
-        self.lost.store(true, Ordering::SeqCst);
     }
 }
 

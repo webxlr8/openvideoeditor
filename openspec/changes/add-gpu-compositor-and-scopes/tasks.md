@@ -87,3 +87,8 @@
       (design.md Results, "Preview and export performance").
 - [ ] 7.2b (macOS) Export 4K on both reference machines with each backend; verify GPU export ≥ 1.5× realtime and the
       CPU and GPU files match within the parity tolerance.
+      Open (macOS, 2026-12-13): on the M4, `cargo test --release -p ove-gpu --test perf_budget -- --ignored` exports
+      the four-layer 10 s timeline at 2160 lines in 12.33 s on the GPU (0.81x real time; budget 6.7 s) and 164.32 s on
+      the CPU, both through h264_videotoolbox; GPU preview at 1080p median 25.3 ms (budget 16), p95 32.6 ms. A one-clip
+      4K timeline exports at 1.8x real time on the GPU, the CPU and GPU files at SSIM 0.998. The GPU path is too slow
+      on this integrated GPU for the four-layer budget.

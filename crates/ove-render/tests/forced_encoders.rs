@@ -121,6 +121,31 @@ fn each_encoder_forced_writes_its_codec_or_is_refused_by_name() {
     eprintln!("opened: {opened:?}; refused (no device or driver for them): {refused:?}");
 }
 
+/// B9h: nothing in this test binary runs the hardware probe, so an H.264 export here is one made before the probe has
+/// finished. It must not open a graphics vendor's encoder (on a computer without the card, opening one stopped for
+/// minutes on CI): the operating system's encoder comes first, and the result names the encoder that wrote the file.
+#[test]
+fn an_h264_export_before_the_probe_opens_no_vendor_encoder() {
+    assert!(ove_render::export::encoders::finished_probe().is_none(), "this binary must not run the probe");
+    let d = tempfile::tempdir().unwrap();
+    let out = d.path().join("auto.mp4");
+    let r =
+        export(&title_doc(), None, &out, &settings(VideoCodec::H264, None), &AtomicBool::new(false), |_| {}).unwrap();
+    let used = r.video_encoder.clone().expect("a video encoder");
+    let vendor = ove_render::export::encoders::is_vendor_encoder;
+    assert!(!vendor(&used), "{used}");
+    assert!(
+        !r.encoder_fallbacks.iter().any(|f| vendor(f.split(':').next().unwrap_or(""))),
+        "{:?}",
+        r.encoder_fallbacks
+    );
+    if cfg!(windows) {
+        assert_eq!(used, "h264_mf", "Media Foundation comes first before the probe: {:?}", r.encoder_fallbacks);
+    }
+    assert_eq!(ove_media::probe(&out).unwrap().video.unwrap().codec, "h264");
+    eprintln!("RESULT before the probe: {used} (skipped: {:?}) in {:.2} s", r.encoder_fallbacks, r.seconds_taken);
+}
+
 #[test]
 fn h264_without_gpu_vendor_encoders_is_still_h264() {
     // The operating system's encoder stands in for the GPU vendors' ones: Media Foundation's H.264 encoder without

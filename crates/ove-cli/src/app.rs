@@ -59,7 +59,10 @@ fn app_program() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("OVE_APP_BIN").filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(p)).filter(|p| p.is_file());
     }
+    // Through a link (`/usr/local/bin/ove`, which Settings installs on macOS) this is the link's path: the app is
+    // next to the file the link points to.
     let here = std::env::current_exe().ok()?;
+    let here = here.canonicalize().unwrap_or(here);
     let dir = here.parent()?;
     let names: &[&str] =
         if cfg!(windows) { &["OpenVideoEditor.exe", "ove-desktop.exe"] } else { &["OpenVideoEditor", "ove-desktop"] };

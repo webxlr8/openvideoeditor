@@ -4,7 +4,9 @@
 //! - Windows: the folder of `ove.exe` (the app's own folder) is added to the user's `Path` in
 //!   `HKEY_CURRENT_USER\Environment`, the same value System Properties edits, and Windows is told so that new
 //!   terminals see it. Remove takes it out again. Nothing needs an administrator.
-//! - macOS: `/usr/local/bin` needs an administrator, so the app shows the one command to run in Terminal.
+//! - macOS: a link `/usr/local/bin/ove` to the `ove` inside the app (that folder is on every terminal's search path,
+//!   from `/etc/paths`). Writing there needs an administrator, so the system's password prompt asks for one. Remove
+//!   takes the link away only when it points at this app's `ove`.
 //! - Linux: the package installs `/usr/bin/ove`.
 
 use std::path::{Path, PathBuf};
@@ -204,6 +206,54 @@ mod win {
     }
 }
 
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::path::{Path, PathBuf};
+
+    /// The link the app installs. `/usr/local/bin` is listed in `/etc/paths`, so every new terminal searches it.
+    pub const LINK: &str = "/usr/local/bin/ove";
+
+    /// The app runs from a copy that macOS made at a random temporary place (an app opened straight from a download
+    /// or a disk image): a link to it would break once that copy goes away.
+    pub fn temporary(program: &Path) -> bool {
+        program.to_string_lossy().contains("/AppTranslocation/")
+    }
+
+    /// Where the installed link points, if there is one.
+    pub fn link_target() -> Option<PathBuf> {
+        std::fs::read_link(LINK).ok()
+    }
+
+    /// The AppleScript that makes the link: the program's path comes in as an argument and is quoted by AppleScript,
+    /// so no path can change the command.
+    pub const LINK_SCRIPT: &str = "on run argv\n  do shell script \"mkdir -p /usr/local/bin && ln -sfn \" & \
+        quoted form of (item 1 of argv) & \" /usr/local/bin/ove\" with administrator privileges\nend run";
+    pub const UNLINK_SCRIPT: &str =
+        "on run argv\n  do shell script \"rm -f /usr/local/bin/ove\" with administrator privileges\nend run";
+
+    pub enum AdminError {
+        /// The person closed the password prompt.
+        Cancelled,
+        Failed(String),
+    }
+
+    /// Runs `script` with the system's administrator prompt (`osascript`), passing `arg`.
+    pub fn run_as_admin(script: &str, arg: &str) -> Result<(), AdminError> {
+        let out = std::process::Command::new("/usr/bin/osascript")
+            .arg("-e")
+            .arg(script)
+            .arg(arg)
+            .output()
+            .map_err(|e| AdminError::Failed(e.to_string()))?;
+        if out.status.success() {
+            return Ok(());
+        }
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        // AppleScript's "User canceled." is error -128.
+        if err.contains("(-128)") { Err(AdminError::Cancelled) } else { Err(AdminError::Failed(err)) }
+    }
+}
+
 fn status_now() -> CliStatus {
     let program = ove();
     let dir = program.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -218,13 +268,25 @@ fn status_now() -> CliStatus {
             instruction: None,
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
-        let on_path = ove_agents::find_program(&["ove"], &ove_agents::Env::from_process()).is_some();
-        let instruction = (!on_path && cfg!(target_os = "macos"))
-            .then(|| format!("sudo ln -sf \"{}\" /usr/local/bin/ove", program.display()));
         let _ = dir;
-        CliStatus { program: program.display().to_string(), on_path, can_install: false, instruction }
+        let on_path = ove_agents::find_program(&["ove"], &ove_agents::Env::from_process()).is_some();
+        CliStatus {
+            program: program.display().to_string(),
+            on_path,
+            can_install: program.is_file() && !mac::temporary(&program),
+            // Where the app cannot make the link itself (it runs from a temporary copy), it says what to do instead.
+            instruction: mac::temporary(&program).then(|| {
+                "Move OpenVideoEditor to the Applications folder, open it from there, and come back here.".into()
+            }),
+        }
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = dir;
+        let on_path = ove_agents::find_program(&["ove"], &ove_agents::Env::from_process()).is_some();
+        CliStatus { program: program.display().to_string(), on_path, can_install: false, instruction: None }
     }
 }
 
@@ -255,7 +317,48 @@ pub async fn cli_install(install: bool) -> AppResult<CliStatus> {
             }
             Ok(status_now())
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        {
+            let program = ove();
+            if !program.is_file() {
+                return Err(AppError::new(ErrorCode::NotFound, "The ove program is not inside the app."));
+            }
+            if mac::temporary(&program) {
+                return Err(AppError::new(
+                    ErrorCode::Unsupported,
+                    "Move OpenVideoEditor to the Applications folder and open it from there first.",
+                ));
+            }
+            let result = if install {
+                mac::run_as_admin(mac::LINK_SCRIPT, &program.display().to_string())
+            } else {
+                match mac::link_target() {
+                    Some(t) if t == program => mac::run_as_admin(mac::UNLINK_SCRIPT, ""),
+                    Some(t) => {
+                        return Err(AppError::new(
+                            ErrorCode::InvalidArgument,
+                            format!("{} belongs to another ove ({}); the app leaves it alone.", mac::LINK, t.display()),
+                        ));
+                    }
+                    None => {
+                        return Err(AppError::new(
+                            ErrorCode::NotFound,
+                            "The ove that new terminals find was not added by this app; remove it the way it was installed.",
+                        ));
+                    }
+                }
+            };
+            match result {
+                Ok(()) => tracing::info!(link = mac::LINK, install, "command line link changed"),
+                // Cancelling the password prompt changes nothing and is not an error.
+                Err(mac::AdminError::Cancelled) => {}
+                Err(mac::AdminError::Failed(e)) => {
+                    return Err(AppError::new(ErrorCode::Io, format!("The command line could not be set up: {e}")));
+                }
+            }
+            Ok(status_now())
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             let _ = install;
             Err(AppError::new(
@@ -286,6 +389,29 @@ mod tests {
         assert_eq!(path_with(&with, dir), with, "not added twice");
         assert_eq!(path_without(&with, dir), r"C:\a;%USERPROFILE%\bin", "only that entry goes");
         assert!(!path_has(r"C:\a;;C:\b", ""), "an empty entry is nothing");
+    }
+
+    /// The scripts compile as AppleScript and take the program's path only as an argument.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_link_scripts_are_valid_applescript_and_quote_the_path() {
+        for script in [mac::LINK_SCRIPT, mac::UNLINK_SCRIPT] {
+            let dir = tempfile::tempdir().unwrap();
+            let out = dir.path().join("s.scpt");
+            let r = std::process::Command::new("/usr/bin/osacompile")
+                .arg("-o")
+                .arg(&out)
+                .arg("-e")
+                .arg(script)
+                .output()
+                .unwrap();
+            assert!(r.status.success(), "{script}: {}", String::from_utf8_lossy(&r.stderr));
+        }
+        assert!(mac::LINK_SCRIPT.contains("quoted form of (item 1 of argv)"));
+        assert!(mac::temporary(Path::new(
+            "/private/var/folders/x/T/AppTranslocation/ABC/d/OpenVideoEditor.app/Contents/MacOS/ove"
+        )));
+        assert!(!mac::temporary(Path::new("/Applications/OpenVideoEditor.app/Contents/MacOS/ove")));
     }
 
     /// The real registry, under a test key of its own (not the user's Path).

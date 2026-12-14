@@ -338,3 +338,10 @@ table above, not by listening to the playback.
 ignored (model tests ran with `OVE_MODELS_DIR` and `OVE_ONNXRUNTIME_LIB` set); `cargo deny check`: advisories,
 bans, licenses and sources ok; UI typecheck clean, lint clean, `vitest`: 54 files, 317 tests passed. The macOS
 and Linux CI targets are not run here (5.3b).
+
+### macOS verification (Apple M4, macOS 26.6.2, 2026-12-13)
+
+- Speech clean-up (4.2b) through `ove model-worker` with ONNX Runtime 1.32.0 on the M4: noise reduction 29.9 / 29.0 dB,
+  speech level change -0.57 / -0.86 dB, lag 0 samples, real-time factor 0.012 (0.22 s for 17.4 s); baked copy in the
+  mixer: lag 0, amount 50 equal to the average, noise 24.6 dB lower. Test programs must be told where `ove` is
+  (`OVE_MODEL_WORKER`); the app ships it beside itself.

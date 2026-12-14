@@ -26,6 +26,11 @@ AV1 decoding, as a shared library used by FFmpeg. Licence: `dav1d-BSD-2-Clause.t
 
 Compression inside FFmpeg on Windows. Licence: `zlib.txt`.
 
+## libvpx and Opus: BSD 3-Clause
+
+VP9 and Opus encoding for export, as shared libraries used by FFmpeg. Licences:
+`generated/libvpx-BSD-3-Clause.txt` and `generated/opus-BSD-3-Clause.txt`.
+
 ## Rust crates
 
 The app and the `ove` command line are written in Rust. The crates they include, and their licences (MIT, Apache-2.0,

@@ -601,6 +601,8 @@ pub(crate) fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 
 /// Makes the main window if there is none (background mode closed it), puts it back where it was and shows it.
 pub(crate) fn show_main_window(handle: &tauri::AppHandle) -> tauri::Result<()> {
+    // Back in the Dock (background mode took the app out of it when the window closed).
+    keep_running::show_in_dock(handle, true);
     if handle.get_webview_window("main").is_none() {
         create_main_window(handle)?;
         if let Some(window) = handle.get_webview_window("main") {
@@ -869,6 +871,12 @@ pub fn run() -> ExitCode {
     };
 
     app.run(|handle, event| {
+        // macOS: the app opened again from the Dock, Finder or Spotlight while no window is showing (background mode
+        // closed it): show the window, as the tray's Open does.
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen { has_visible_windows: false, .. } = &event {
+            keep_running::open_window(handle);
+        }
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         if let RunEvent::Opened { urls } = &event {
             let paths = urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.display().to_string()).collect();

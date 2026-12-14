@@ -8,8 +8,10 @@
 //! - The first time the window closes in background mode, one notice says the app still runs ([`still_running`]);
 //!   it is sent even with notifications off, because it is how the person learns where the app went.
 //!
-//! Windows shows toasts through the WinRT toast API; clicking an export's toast opens its folder. macOS is the `.b`
-//! half of the task (the notice is logged there until then).
+//! Windows shows toasts through the WinRT toast API; clicking an export's toast opens its folder. macOS posts them
+//! through the UserNotifications framework, asking the person's permission once (macOS shows its own prompt); clicking
+//! one brings the app forward. A build that is not an app bundle (`cargo run`, tests) only logs them: the notification
+//! centre refuses a program without a bundle.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -199,8 +201,12 @@ impl Sink for OsSink {
         if let Err(e) = toast::show(&self.app_id, n) {
             tracing::warn!(error = %e, "the notification could not be shown");
         }
-        #[cfg(not(windows))]
-        tracing::info!(title = %n.title, body = %n.body, "notification (shown by the OS on Windows only so far)");
+        #[cfg(target_os = "macos")]
+        if !mac::show(n) {
+            tracing::info!(title = %n.title, body = %n.body, "notification (not an app bundle: logged only)");
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        tracing::info!(title = %n.title, body = %n.body, "notification (shown by the OS on Windows and macOS only)");
     }
 }
 
@@ -213,6 +219,54 @@ pub struct Recorder {
 impl Sink for std::sync::Arc<Recorder> {
     fn show(&self, n: &Notice) {
         relock(&self.shown).push(n.clone());
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use objc2_foundation::{NSBundle, NSError, NSString};
+    use objc2_user_notifications::{
+        UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationRequest, UNUserNotificationCenter,
+    };
+
+    /// The notification centre exists only for an app bundle (it throws for a bare program).
+    fn bundled() -> bool {
+        let main = NSBundle::mainBundle();
+        main.bundleIdentifier().is_some() && main.bundlePath().to_string().ends_with(".app")
+    }
+
+    /// Posts `n`; `false` when this is not an app bundle. Permission is asked for once, before the first notice.
+    pub fn show(n: &super::Notice) -> bool {
+        if !bundled() {
+            return false;
+        }
+        let center = UNUserNotificationCenter::currentNotificationCenter();
+        static ASKED: std::sync::Once = std::sync::Once::new();
+        ASKED.call_once(|| {
+            let answered = block2::RcBlock::new(|granted: objc2::runtime::Bool, error: *mut NSError| {
+                // SAFETY: the framework passes a valid error or null for the call's duration.
+                let error = unsafe { error.as_ref() }.map(|e| e.localizedDescription().to_string());
+                tracing::info!(granted = granted.as_bool(), error, "notification permission");
+            });
+            center.requestAuthorizationWithOptions_completionHandler(
+                UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+                &answered,
+            );
+        });
+        let content = UNMutableNotificationContent::new();
+        content.setTitle(&NSString::from_str(&n.title));
+        content.setBody(&NSString::from_str(&n.body));
+        let id = format!("ove-{}", ove_core::Clock::now_ms(&ove_core::SystemClock));
+        let request =
+            UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&id), &content, None);
+        let done = block2::RcBlock::new(|error: *mut NSError| {
+            // SAFETY: as above.
+            if let Some(e) = unsafe { error.as_ref() } {
+                tracing::warn!(error = %e.localizedDescription(), "the notification could not be shown");
+            }
+        });
+        center.addNotificationRequest_withCompletionHandler(&request, Some(&done));
+        true
     }
 }
 

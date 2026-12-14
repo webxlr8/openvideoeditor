@@ -9,7 +9,9 @@
 - [x] 1.3a (Windows) Add OS background priority on macOS and Windows; verify a test reads back the thread priority on both OSes.
       Done (2026-12-03, Windows 11): `ove-tasks` `os::tests::background_priority_reads_back` passes (a new thread
       starts at normal priority and reads back as background), and `task_threads_run_at_background_priority_except_export`.
-- [ ] 1.3b (macOS) Add OS background priority on macOS and Windows; verify a test reads back the thread priority on both OSes.
+- [x] 1.3b (macOS) Add OS background priority on macOS and Windows; verify a test reads back the thread priority on both OSes.
+      Done (macOS, 2026-12-13): `os::tests::background_priority_reads_back` and
+      `task_threads_run_at_background_priority_except_export` pass on macOS (QoS class read back).
 - [x] 1.4 Add pause sources (playback, export, power, low-power, thermal) and the person's override; verify tests with
       injected state changes pause and resume tasks at checkpoints.
 - [x] 1.5 Document the scheduler for feature authors in `docs/cli/tasks.md` (task kinds, priorities, how to add one);

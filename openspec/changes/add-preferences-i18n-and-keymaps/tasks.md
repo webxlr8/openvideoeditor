@@ -26,11 +26,20 @@
 
 ## 3. String check and pseudo-locales
 
-- [ ] 3.1 Write `scripts/i18n-check.mjs` (missing, unused, placeholder parity, plural ban in native keys, ban on
+- [x] 3.1 Write `scripts/i18n-check.mjs` (missing, unused, placeholder parity, plural ban in native keys, ban on
       translation calls in agent crates and MCP descriptions); verify fixture tests for each failure and add it to CI.
-- [ ] 3.2 Generate the expanded and mirrored pseudo-locales in development builds only; verify the release build's
+      Done (2026-12-13): `pnpm i18n:check` passes on the repo (223 keys); `ui/src/i18n/i18n-check.test.ts` has a clean
+      fixture and one per kind of failure (7 tests); CI runs it after `i18n:keys --check`. MCP tool descriptions are
+      checked as part of `crates/ove-tools`.
+- [x] 3.2 Generate the expanded and mirrored pseudo-locales in development builds only; verify the release build's
       language list has no pseudo-locale.
-- [ ] 3.3 Add a projection byte-identity test across two interface languages; verify it passes.
+      Done (2026-12-13): `en-XA` and `ar-XB` are built from en.json under `import.meta.env.DEV` only, keeping ICU
+      syntax (every en.json message still formats with the same arguments); `ui/src/i18n/pseudo.test.ts` checks that
+      `offeredLanguages(false)` (a release build) lists English only and that `ar-XB` sets `dir="rtl"`.
+- [x] 3.3 Add a projection byte-identity test across two interface languages; verify it passes.
+      Done (2026-12-13): `crates/ove-cli/tests/projection_language.rs` prints a project holding fractions, non-ASCII
+      text and large numbers with the interface language and system locale set to en/en_US, de/de_DE and
+      ar-XB/ar_EG; the three outputs are the same bytes. Passes on macOS.
 
 ## 4. String extraction and right-to-left
 

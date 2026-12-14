@@ -10,9 +10,11 @@
       macOS, Windows and Linux; verify `cargo test -p ove-render` passes on all three.
       Done (Windows): implemented; passes on Windows (design.md Results). Linux is no longer a supported platform
       (owner's decision, 2026-12-01).
-- [ ] 1.3b (macOS) Make the effect golden tests compare with a tolerance (max channel difference ≤ 1) and run them on
+- [x] 1.3b (macOS) Make the effect golden tests compare with a tolerance (max channel difference ≤ 1) and run them on
       macOS, Windows and Linux; verify `cargo test -p ove-render` passes on all three.
       Open until the CI matrix shows it passing on macOS.
+      Done (macOS, 2026-12-13): `cargo test -p ove-render` passes on macOS (229 tests with ove-graphics, the effect
+      goldens compared within max channel difference 1). Linux is no longer a target (owner decision 2026-12-01).
 
 ## 2. Split and trim
 
@@ -36,11 +38,14 @@ builds OpenH264 when the variable is unset. Tasks 3.1 and 3.3 were reworded so t
 - [x] 3.1a (Windows) Enable NVENC, AMF and QSV encoders (with their MIT headers / dispatcher) in
       `tools/ffmpeg/build.sh`; extend `check-license.sh`; verify the licence check passes and `ffmpeg -encoders` lists
       them on the Windows build machine.
-- [ ] 3.1b (macOS) Enable the VideoToolbox encoders in `tools/ffmpeg/build.sh`; verify the licence check passes and
+- [x] 3.1b (macOS) Enable the VideoToolbox encoders in `tools/ffmpeg/build.sh`; verify the licence check passes and
       `ffmpeg -encoders` lists them on the macOS build machine. Open: needs the macOS build machine.
+      Done (macOS, 2026-12-13): tools/ffmpeg/build.sh enables h264, hevc and prores_videotoolbox; the build check now
+      requires all three in `ffmpeg -encoders`; check-license.sh passes.
 - [x] 3.2a (Windows) Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB.
-- [ ] 3.2b (macOS) Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB.
-      Open: needs the macOS build machine.
+- [x] 3.2b (macOS) Record the size change in `sizes.txt` and the README; verify the installer stays within 60 MB.
+      Done (macOS, 2026-12-13): tools/ffmpeg/out/macos-arm64/sizes.txt records 7.7 MB of FFmpeg libraries; the README
+      lists the installer sizes; the .dmg is 46.7 MB (budget 60 MB).
 - [x] 3.3a (Windows, NVENC) Export with each encoder forced on the Windows test machine and with all GPU vendor
       encoders disabled; verify H.264 output, and no fallback warning from the operating system's H.264 encoder (Media
       Foundation) that export then uses.

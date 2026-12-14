@@ -281,3 +281,11 @@ from the developer Python environment); without it the tool refuses with `model.
 `two_hundred_removals_on_a_one_hour_interview_plan_in_under_a_second` (`crates/ove-transcribe/tests/cuts.rs`):
 9,000 words over one hour with 10 ms levels for edge snapping, 200 separate words selected; selection, cut ranges and
 the ripple-delete plan take 57 ms (test profile, optimised). Under the 1 s limit.
+
+### macOS verification (Apple M4, macOS 26.6.2, 2026-12-13)
+
+- Speech recognition on the M4 (`cargo test --release -p ove-transcribe --test speech -- --ignored`, whisper base): 9 s
+  of speech in 179 ms on Metal (50.3x real time) and 374 ms on the CPU with `OVE_WHISPER_GPU=0` (24.0x), the same text.
+  `long_audio_is_recognised_across_windows` fails on both backends here (2 of the 3 expected sentences found), so it is
+  not the GPU: see the note in task 1.2.
+- Cut planning (6.3b): 200 removals on a 1-hour interview (9,000 words) in 17.7 ms.

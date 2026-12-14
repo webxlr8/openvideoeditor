@@ -48,10 +48,14 @@
       weight licence, and render the delay-compensated cleaned FLAC as a background task; verify the speech-in-noise
       fixture (noise parts ≥ 20 dB quieter, speech within 1 dB) and that the real-time factor is under 0.2 on both
       reference machines, recorded in Results.
-- [ ] 4.2b (macOS) Integrate the speech enhancement library and model through the model runtime, record the weight
+- [x] 4.2b (macOS) Integrate the speech enhancement library and model through the model runtime, record the weight
       licence, and render the delay-compensated cleaned FLAC as a background task; verify the speech-in-noise fixture
       (noise parts ≥ 20 dB quieter, speech within 1 dB) and that the real-time factor is under 0.2 on both reference
       machines, recorded in Results.
+      Done (macOS, 2026-12-13): `OVE_MODEL_WORKER=target/release/ove cargo test --release -p ove-tools --features media
+      --test denoise_bake`: noise 29.9 and 29.0 dB lower (at least 20), speech level change -0.57 and -0.86 dB, lag 0
+      samples, real-time factor 0.012 (0.22 s for 17.4 s; at most 0.2); the baked copy blends with lag 0 and noise 24.6
+      dB lower. The in-app bake task passes too.
 - [x] 4.3 Blend original and cleaned sound in the mixer by the amount, with original-only playback and a progress chip
       until ready; verify a test that amount 50 equals the average of both and that the cross-correlation peak of
       clean and original is at lag 0 ± 1 sample.

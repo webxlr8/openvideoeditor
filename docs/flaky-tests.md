@@ -21,7 +21,30 @@ fix, move it back into the parallel run and remove it from this note.
 | `ove-desktop` `src/scrub.rs` `scrub::tests::scrub_latency_and_edits` | It measures wall-clock time from a scrub event to a ready audio grain against the latency budget (cold p95 at most 120 ms, cached p95 at most 40 ms). A cold grain decodes and mixes audio on the CPU, so other tests on the same CPU make it slower. In a parallel run the cold p95 was 140 ms. Alone it passes. | Not changed. The limit is a product budget for latency that the person feels, so the test keeps wall-clock time and the same limits. CPU time would hide disk and scheduling delays. The serial step runs it with no other tests, which is the condition the budget is for. |
 | `ove-analyze` `tests/sync.rs` `two_hour_reference_against_ten_targets_timing` | It checks the sync budget (a 2 h reference against 10 targets in under 10 s) in wall-clock time. In a parallel run on a machine shared with other build agents it measured 9–35 s; alone it measured 4.1 s. | The synthetic recordings' rendering time is measured and left out, so the test times the sync itself. The limit is a product budget, so it stays; the serial step runs the test alone. |
 | `ove-vision` `tests/latency.rs` `query_latency_at_10k_and_100k_rows` | It measures the median wall-clock time of a search over 100,000 index rows against the 50 ms budget. In the parallel workspace run on the macOS runner the median was 65.6 ms (CI run 47342615039, 2026-12-04): other tests held the CPU. | Not changed. The budget is the search latency the person feels, so the test keeps wall-clock time and its limit. The serial step runs it with no other tests. |
+| `ove-tasks` `tests/remote.rs` `lists_waits_with_a_time_out_and_cancels` | The `tasks` control-link `cancel` answers once the cancelled task has ended, and the task ends at its next checkpoint on its own thread. Derivative tasks run at the operating system's background priority (Windows background mode), so when normal-priority work fills every core that thread waits for a CPU. Once on CI (B9g) the cancel took 937 ms against the 200 ms limit. On the Windows reference PC (32 logical CPUs, B9h, 2026-12-09): alone, 30 of 30 runs passed with the cancel answered in 1.3–6.0 ms; with 48 CPU-bound processes at normal priority, 30 of 30 failed: the cancel answered after 0.43–1.03 s (1 s is the answer's own wait limit), and in some runs the 200 ms thumbnail task did not finish within the test's 5 s wait. Setting the cancel flag is instant; only the task's thread is late. | Not changed: background work yields to the person's work by design, and Windows does not let one thread take another out of background mode. The test keeps its 200 ms limit for the cancel answer and now runs in the serial step. It prints the time the cancel took (`RESULT cancel answered in`). |
 | Desktop UI test for the skim thumbnail (`SkimThumb`) | It depended on frame timing in the test web view. | Another worker moves it to the built-app check (app e2e). It is not in the serial step. |
+
+## Fixed, not timing: two tests that failed on CI (B9h, 2026-12-09)
+
+These failed on CI and looked like load. Each had a cause in the code; both stay in the parallel run.
+
+- `ove-desktop` `viewer::tests::a_slow_viewer_does_not_queue_playback_frames` (failed after 60 s, CI runs 48062785397
+  and 48139493453). Cause: `stream_presenter_follows_rect_and_survives_panics` destroys the GPU device to test
+  recovery, and both viewers use the one shared device. When that happened during the slow viewer's last render, the
+  render failed ("Error occurred when trying to async map a buffer") or its readback waited 60 s, and the viewer never
+  rendered that frame again. Reproduced on the Windows reference PC with WARP (`OVE_GPU_SOFTWARE=1`): 1 failure in 40
+  and 1 in 104 runs of the viewer tests, 1 in 30 full library runs. Fixes: the two GPU viewer tests take turns
+  (`GPU_TURN`); a viewer render or upload that fails on a lost device recovers and runs again (a real device loss
+  during a render left a paused viewer on the old picture); `simulate_device_loss` marks the device lost before it
+  destroys it, so a failure that follows finds it lost. (A device of its own for the test that destroys it crashed
+  the process on WARP in 10 of 300 runs, so it was not kept.) After the fix: 0 failures in 300 runs of the viewer
+  tests and in 60 full library runs.
+- `ove-desktop` `exporting::tests::cancelling_a_queued_export_reports_a_cancel` (`events.len()` 0). Cause: the
+  scheduler recorded a queued task as cancelled and dropped its job afterwards, so `wait_task` could return before the
+  job's drop sent the export's final event and freed the export slot. In the app, an export started at once after
+  cancelling a queued one could be refused as "an export is running". Fix: the scheduler drops the job first and
+  records the cancel after (`drop_unrun` in `ove-tasks/src/scheduler.rs`). `ove-tasks` `tests/scheduler.rs`
+  `a_cancelled_queued_task_is_reported_after_its_job_is_dropped` failed on the old order and passes on the new one.
 
 ## Activity flood frame time (ui/src/activity/Activity.test.tsx)
 

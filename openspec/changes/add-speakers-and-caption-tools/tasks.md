@@ -6,6 +6,9 @@
       verify the licence review is recorded in design.md and the model downloads through the shared downloader.
 - [ ] 1.2 Implement window embeddings over speech cells, per-file clustering and per-word labels, cached by content
       identity; verify DER at most 15% on the 2-speaker 10-minute fixture and record the speed per OS in Results.
+      macOS (2026-12-13): on the M4 with the macOS fixtures (tools/speaker-fixture/make-fixture.py) DER 0.00% with the
+      0.25 s collar (5.32% without), identify in 6.8 s (1.33% of real time); the cross-file test passes with voices
+      Daniel, Samantha and Moira. Still open: the labelled real interview (owner).
 - [x] 1.3 Implement cross-file matching with optimal assignment and centroid updates; verify the same person in 3
       files gets 1 speaker and two analysis orders give identical labels.
 - [x] 1.4 Add the project speaker list and per-media speaker corrections to the document with migration, projection
