@@ -6,36 +6,40 @@ See proposal.md (Why). What exists today:
 
 - Skill store and catalog (`crates/ove-tools/src/skills/`): skills live in `<library>/.skills/<id>/SKILL.md` with a
   ledger of origin and SHA-256; `catalog.rs` fetches a JSON catalog (`{entries: [{id, name, description, sha256,
-  path}]}`, at most 1 MB and 500 entries) over HTTPS, shows a preview, installs only when the hash matches what the
-  person saw, and offers updates without overwriting edits. Address: Settings or `OVE_SKILLS_CATALOG`.
+  path}]}`, at most 1 MB and 500 entries) over HTTPS, shows a preview, and installs only when the entry still pins the
+  hash the person saw (`skill.changed`); updates never overwrite edits. Address: Settings or `OVE_SKILLS_CATALOG`.
 - In-app chat with an installed agent (`apps/desktop/src-tauri/src/local_agent.rs`, `crates/ove-agents/src/acp.rs`):
   `session/new` passes `mcpServers` (today only the session's own `ove mcp --project … --turn …`, named
-  `ove-chat-<8 hex>`). Permission requests are granted only for that server's tools (`acp::Allow`); everything else is
-  refused. The agent's process gets a `PATH` with the usual install folders, so `npx` starts (chat connectors already
-  run from npm at pinned versions, `prepare_adapter`).
-- Connect (`crates/ove-agents/src/clients.rs`, `lib.rs`): writes the editor's server into Claude Desktop, Cursor, Claude
-  Code and Codex configurations, and removes only its own entry.
-- Keys: the built-in assistant's and the generation providers' keys are in the OS keychain (`crates/ove-agent/src/
-  keys.rs`, `crates/ove-generate/src/keys.rs`).
+  `ove-chat-<8 hex>`, with `env: []`). `Session::answer` grants ("allow once") any permission request for a tool of
+  that server on the allowlist (`acp::Allow`) and refuses everything else, which is safe because of
+  add-local-agents-and-onboarding D6: the chat offers no shell, file or network tool, so the worst injected text can do
+  is an undoable timeline edit. `in_chat` (`crates/ove-tools/src/lib.rs`) also keeps spending tools, `add_media` and the
+  export tools out of the chat.
+- Connect (`crates/ove-agents/src/clients.rs`, `lib.rs`) writes the editor's server into Claude Desktop, Cursor,
+  Claude Code and Codex configurations, and removes only its own entry.
+- Already in the workspace: the keychain crate the API keys use, HTTPS fetching, SHA-256/SHA-512, tar, gzip, zip,
+  verified extraction of named archive members (`crates/ove-models/src/archive.rs`), and ed25519 signature checks
+  (`crates/ove-generate/src/catalog/remote.rs`, `verify`). No new dependency is needed.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- A stranger can publish an integration with a pull request and a person can install it in one step, without any code
-  of the integration running inside the editor.
+- A developer can publish an integration with one pull request, and a person can install it in one step. No code of an
+  integration runs inside the editor.
 - Every byte installed is pinned by the registry and checked on this computer.
-- The editor's own guarantees hold: chats edit only the open project through the editor's tools; integration tools are
-  added next to them, attributed, and can be turned off.
+- The editor's guarantees hold. Chats edit only the open project, through the editor's tools. An integration's tools
+  run only after the person allows them in that chat, are attributed, and can be turned off.
 
 **Non-Goals:**
-- Sandboxing tool servers. They run with the person's rights, like any program the person installs; the app states
-  this plainly and shows declared permissions, but cannot enforce them (D7).
-- Serving the registry from our own server.
+- Sandboxing tool servers. They run with the person's rights, like any program the person installs. The app states
+  this and shows the declared permissions, but cannot enforce them (D8).
+- Serving the registry from our own server; signing the index in v1 (D2).
 
 ## Decisions
 
-### D1. An integration is a manifest + skills + at most one tool server
-`integration.json` (schema in the registry repository, `schema/integration.v1.json`):
+### D1. An integration is a manifest, skills and at most one tool server
+
+`integration.json` (schema `schema/integration.v1.json` in the registry repository):
 
 ```json
 {
@@ -48,131 +52,226 @@ See proposal.md (Why). What exists today:
   "homepage": "https://github.com/example/ove-music",
   "skills": ["skills/scoring-a-cut/SKILL.md"],
   "server": {
-    "npm": { "package": "@example/ove-music-mcp", "version": "1.2.0", "integrity": "sha512-…" },
-    "args": [],
+    "npm": { "package": "@example/ove-music-mcp", "version": "1.2.0",
+             "tarball": "https://registry.npmjs.org/@example/ove-music-mcp/-/ove-music-mcp-1.2.0.tgz",
+             "integrity": "sha512-…", "bin": "dist/server.js" },
     "tools": ["search_tracks", "license_track"]
   },
-  "permissions": { "network": ["api.example.com"], "files": "project" },
+  "permissions": { "network": ["api.example.com"], "files": "own" },
   "secrets": [{ "env": "EXAMPLE_MUSIC_KEY", "label": "API key", "url": "https://example.com/keys" }]
 }
 ```
 
-`server` is either `npm` (exact version and npm's `integrity`) or `download` (`{"macos-arm64": {url, sha256},
-"windows-x64": {url, sha256}}` of a single executable or a `.tar.gz`/`.zip` with `bin`). `tools` lists the tool names
-the server offers; the chat grants only those (D5). `files` is `none`, `project` (the open project's folder) or
-`any`, declared for the person to read.
+- `server` is either `npm` (exact version, the registry's tarball URL, its `integrity` and the file to run) or
+  `download` (`{"macos-arm64": {url, sha256, bin}, "windows-x64": {url, sha256, bin}}` of a single executable or a
+  `.tar.gz`/`.zip`).
+- `tools` lists the tool names the server offers; nothing else is ever allowed (D5).
+- `files` is `none`, `own` (only the integration's own folder, D6) or `any`. It is declared for the person to read.
 
-*Alternatives:* WebAssembly components (sandboxed, but no MCP ecosystem and a runtime to ship); Python/`uvx` (more
-servers exist, but a second runtime to find and pin): later.
+*Alternatives:* WebAssembly components, which are sandboxed but have no MCP ecosystem and need a runtime shipped with
+the app; Python through `uvx`, which most existing MCP servers use but which needs a second runtime found and pinned,
+so it is the first follow-up; remote HTTP MCP servers with OAuth, which need a sign-in flow, so they come later.
 
-### D2. Registry = static files in the public repository; the index is the trust root
+### D2. The registry is static files in the public repository
+
 `webxlr8/openvideoeditor-integrations`:
 
 ```
-integrations/<id>/integration.json
-integrations/<id>/skills/<name>/SKILL.md
-schema/integration.v1.json  schema/index.v1.json
-template/                    (one skill + a TypeScript MCP server using the official SDK)
-tools/check.mjs              (every check; runs in CI and locally)
+integrations/<id>/integration.json, integrations/<id>/skills/<name>/SKILL.md
+schema/integration.v1.json, schema/index.v1.json
+template/            one skill + a TypeScript MCP server, bundled with esbuild (no runtime dependencies)
+tools/check.mjs      every check; CI and local
 tools/build-index.mjs
-docs/building.md  CONTRIBUTING.md  LICENSE (MIT)
-index/v1.json                (built by CI on main; not edited by hand)
+index/v1.json        built, never edited by hand
+reviewed.json        maintainers only (CODEOWNERS): id → reviewed manifestSha256 and skill hashes
+revoked.json         maintainers only: id → reason
+README.md            what integrations do, status, and a catalogue generated from the index
+CONTRIBUTING.md      submission steps, the review checklist, the target review time
+SECURITY.md          how to report an integration; how takedown works
+LICENSE              MIT for the repository; integrations/<id>/ is under that manifest's licence
 ```
 
-CI on a pull request runs `check.mjs`: schema, id format and uniqueness, one integration per PR, exact versions, npm
-integrity equals the npm registry's for that version, downloads reachable and their SHA-256 matching, SPDX licence on
-the OSI list, secret scan (token patterns, high-entropy strings) over the changed files, skill frontmatter valid. On
-merge to `main`, CI builds `index/v1.json`: `{format: 1, built: <commit>, integrations: [{manifest, manifestSha256,
-skills: [{path, sha256}], reviewed}]}`. The app reads it from
-`https://raw.githubusercontent.com/webxlr8/openvideoeditor-integrations/main/index/v1.json` (default address), at most
-4 MB. `reviewed` is set from `reviewed.json`, which only maintainers change (CODEOWNERS); a manifest whose `server` or
-`permissions` changed drops out of `reviewed.json` in the same CI run until re-reviewed.
+Checks run on `pull_request` with a read-only token and never on `pull_request_target`, because they download URLs from
+the submission. They cover: the schema, id format and uniqueness, one integration per pull request, exact versions,
+npm `tarball` and `integrity` equal to what the npm registry says, a tarball with no `dependencies` and no
+`preinstall`/`install`/`postinstall` scripts, downloads reachable with matching SHA-256, an SPDX licence on the OSI
+list, a secret scan, valid skill frontmatter, the reference product's names absent (the app repository's hard rule),
+and an index size check that fails at 3 MB.
 
-The index is not signed in v1: trust is HTTPS to GitHub plus the repository's branch protection and review. Signing
-(minisign over the index, key in the app) is a follow-up once the owner holds a release key (add-distribution).
+`index/v1.json` is committed in the pull request, and CI checks that it equals a fresh build:
+`{format: 1, built: <commit>, integrations: [{manifest, manifestSha256, skills: [{path, sha256}], reviewed}],
+revoked: [{id, reason}]}`. An integration is `reviewed` only when its manifest and every skill hash equal the ones in
+`reviewed.json`, so any change to the server, the permissions or a skill's text drops the mark until a maintainer
+reviews it again. Skills can carry prompt injection, which is why their text counts.
 
-*Alternatives:* a registry service (accounts, uploads, moderation tools) — out of scope; npm search by keyword — no
-review, no pinning, and any package could claim to be an integration.
+The app reads `https://raw.githubusercontent.com/webxlr8/openvideoeditor-integrations/main/index/v1.json` (default
+address, at most 4 MB). It fetches skill files and manifests at the index's `built` commit, not at `main`, so a cached
+copy cannot differ from what the index pins. For a builder's local tests, the address may also be a `file://` path or
+`http://localhost`; every other address must be HTTPS.
 
-### D3. One store, two kinds of content
-`<config>/integrations/<id>/` holds the installed `integration.json`, a ledger (version, hashes, installed at, on/off)
-and the tool server (`server/`: an npm cache directory or the unpacked download). Skills go to the existing skill store
-with origin `Integration { id, registry }`, so the existing list, read, export and update rules apply and the chat's
-skill index includes them; an integration turned off hides its skills from the index (they stay on disk).
+The index is not signed in v1. Trust rests on HTTPS to GitHub, branch protection and review. Signing (ed25519 over the
+index, with the existing `remote::verify` and a key built into the app) follows once the owner holds a release key.
 
-Install is all-or-nothing: download and verify into `<config>/integrations/.staging-<id>/`, then rename; skills are
-written last, and a failure removes what was written (the skill store's `write` is per skill, so the installer keeps a
-list and undoes it).
+*Alternatives:* a registry service with accounts, uploads and moderation (out of scope); npm search by keyword (no
+review, no pinning, anyone can claim to be an integration); CI writing the index to `main` (needs a write token in a
+workflow that handles submissions).
 
-### D4. npm tool servers run through `npx` with the pinned version, prepared at install
-Install runs `npx --yes --package <pkg>@<version> -- node -e ""` with `npm_config_cache=<config>/integrations/<id>/
-server/npm` (the same preparation as `prepare_adapter`), then checks the package's `integrity` in the cache's
-`_cacache` index against the manifest before marking it installed. A session starts it as `npx --offline --yes
---package <pkg>@<version> -- <bin> <args>` with that cache, so it never reaches the network for code after install.
-Node is required for npm tool servers; without it the details say so and offer the download kind if the integration has
-one.
+### D3. The registry is fetched only when the person asks
 
-### D5. Chats get installed tool servers by name and the allowlist grows with them
-`start_session` adds one `mcpServers` entry per installed, turned-on integration whose secrets are set: name
-`ove-int-<id>` (never a name the person registered elsewhere), command and args from D4 or the download's `bin`, env =
-declared secrets read from the keychain. `acp::Allow` becomes a list of `(server, tools)` pairs: the session's own
-server with the editor's tools, and each integration's server with exactly its declared `tools`; a tool not declared is
-refused, as today. The chat's activity lines name the integration for its calls. A server that fails to start is
-dropped from that session and reported (ACP agents start MCP servers themselves; the app checks the command exists and
-the secrets are present before passing it, and reports the agent's tool-start errors when it gives them).
+Settings → Integrations, its Try again button and `ove integrations` fetch the index. Nothing fetches it at startup or
+in the background, so the alpha release check "no network connection without a key" and the cold start and idle memory
+budgets are unchanged. A fetched index is kept in memory for the open Settings page only.
 
-*Alternative:* the app as an MCP proxy that starts the servers and forwards calls (enforcing the tool list and logging
-every call itself). Stronger control, but a second MCP hop for every call and a long-lived process per server; kept
-as the path if an agent ignores the allowlist.
+*Alternative:* a daily check for updates, which would be convenient but breaks the "no connection without asking"
+promise. Updates are offered when the person opens the page.
 
-### D6. Secrets in the keychain, one entry per integration and variable
-Service `OpenVideoEditor Integrations`, account `<id>/<ENV>`, through the same keychain crate the API keys use. Read
-only when a session starts the server; never sent to the web view after saving (the UI gets `set: bool`).
+### D4. One store, two kinds of content; install pins what the person saw
 
-### D7. What the app can and cannot promise
-It can: verify every byte against the registry, show declared permissions, keep secrets out of files, start servers
-only for sessions the person opened, stop them with the session, and grant only declared tools. It cannot: stop a tool
-server from reaching undeclared hosts or files. The details and the install confirmation say so in one sentence;
-unreviewed integrations get a second sentence. This matches how the chat already treats agents' own settings (D5 of
-add-local-agents-and-onboarding).
+`<config>/integrations/<id>/` holds the installed `integration.json`, a ledger (version, hashes, installed at, on/off,
+"don't ask") and the tool server in `server/`. Skills go to the existing skill store with origin
+`Integration { id, registry }`, so the existing list, read, export and update rules apply. An integration that is turned
+off hides its skills from the skill index; they stay on disk.
 
-### D8. Settings → Integrations and the command line share one core
-A `ove_tools::integrations` module (fetch/verify index, plan install, install, update, remove, on/off, list) is used
-by Tauri commands (`integrations_list`, `integration_details`, `integration_install`, …) and by `ove integrations`. The
-agent tool registry gets `list_integrations` and `read_integration` (read-only). The UI follows the Skills section's
-structure: list with search and kind filter, details drawer, install confirmation with the permissions list, update
-offers with a permissions diff.
+Install takes the `manifestSha256` the person saw in the details, as the skills catalog does. If the index pins
+something else by then, install is refused with `integration.changed`. Install is all or nothing: everything is
+downloaded and verified into `<config>/integrations/.staging-<id>/`, then renamed into place. Skills are written last,
+and the installer undoes the ones it wrote if a later step fails.
 
-### D9. Compatibility with the skills catalog
-The address setting moves from the skill store's `settings.json` to an app-level `integrations.registry` setting, with
-the old value migrated once. When the address serves an older catalog (`entries` and no `format`), its entries are shown
+*Alternative:* installing skills into a separate store. That would duplicate the skill store's update and edit rules,
+so it was not chosen.
+
+### D5. npm tool servers: the pinned tarball, checked and unpacked by the app
+
+The app downloads `tarball`, checks its SHA-512 against `integrity` in Rust, and extracts it with the existing tar and
+gzip code, refusing members that escape the folder and symbolic links. It runs `node <server>/<bin>`, with no `npx`,
+no npm cache and no install scripts. The registry has already refused packages with dependencies or install scripts,
+so the tarball is everything that runs. Node.js is required for npm tool servers. Without it, the details say so and
+offer the download kind if the integration has one.
+
+*Alternatives:* `npx --offline` with a per-integration npm cache. Rejected: `npx` installs dependencies by version
+range and runs their install scripts, and npm's cache format is private, so "every byte pinned" would not hold. Also
+rejected: `npm pack` plus a hash, which has the same dependency gap.
+
+### D6. How a tool server reaches the project
+
+Tool servers never receive the project's folder, and they never write the project. Each server gets its own output
+folder, `<config>/integrations/<id>/out`, in `OVE_INTEGRATION_OUT`. Its tools return paths of files in that folder,
+for example a downloaded track.
+
+In the chat, the editor's `add_media` is allowed for files inside an installed integration's output folder and for
+nothing else, so the agent imports the result through the editor's own tool as one undoable revision. The integration's
+skill tells the agent to do that. Outside the chat, agents use `add_media` as today.
+
+The document still changes only through apply operations (`openspec/config.yaml`).
+
+*Alternatives:* giving the server the project folder (it could write the project behind the document pipeline);
+returning file bytes through MCP (large media through the agent's context).
+
+### D7. Starting servers: `ove integrations serve <id>`
+
+Every integration server is started as `ove integrations serve <id>`, through the same program path `ove mcp` uses
+(`ove_program`). It re-checks the installed files' hashes and refuses when the integration is off or revoked. It reads
+the declared secrets from the keychain, sets `OVE_INTEGRATION_OUT`, then starts the server with them as its
+environment and passes MCP through. The in-app chat and Connect (Claude Code, Codex, Cursor) both use this command, so
+secrets never appear in ACP messages or in another app's configuration files. The proxy option from the review
+(forwarding and enforcing every tool call) would live here later.
+
+*Alternatives:* putting secrets in `session/new`'s `env` (every value would pass through the agent's process);
+writing them into other apps' configurations (files the app does not control).
+
+### D8. The person allows integration tools, once per chat
+
+`acp::Allow` becomes a list of `(server, tools, auto)` entries. Only the editor's own server has `auto`. The first time
+in a chat that an agent asks to use an integration's tool, the chat shows a card: "Music Library wants to use
+search_tracks (reaches api.example.com)", with Allow for this chat and Refuse. A per-integration "Don't ask" switch is
+off by default.
+
+Integration tools whose ACP kind is `fetch`, `delete` or `move`, which `permits` refuses today, go through the same
+card. Undeclared tools are refused as today. This amends add-local-agents-and-onboarding D6 layer 2: the chat may now
+offer network tools, but only ones the person installed and allowed in that chat.
+
+What the app cannot promise: that a tool server stays within its declared hosts and files, or that an agent which runs
+tools without asking honours the allowlist. Codex, for example, follows its own settings (task 3.7 of
+add-local-agents-and-onboarding). The details and the install confirmation say this in one sentence each.
+
+*Alternative:* auto-granting installed integrations' tools. Rejected because text in media, a skill or a tool's output
+could then make the agent send project frames or transcripts away, or spend money, with nobody asked.
+
+### D9. Revoked integrations
+
+`revoked` in the index lists ids with a reason. When the app reads the index, it turns off any installed integration on
+the list, removes its servers from new chats and from Connect entries, and tells the person why, with Remove offered.
+`ove integrations serve` refuses a revoked integration once the app has seen the list.
+
+*Alternative:* a separate revocation feed checked in the background, which conflicts with D3.
+
+### D10. One core for Settings, the command line and agents
+
+`ove_tools::integrations` handles the index (fetch, verify), install planning, install, update, remove, on/off,
+serve and list. Tauri commands and `ove integrations` use it. The agent tool registry gets `list_integrations` and
+`read_integration`, both read-only; installing is for the person. The UI follows the Skills section: a list with
+search, a kind filter and reviewed entries first, a details drawer, an install confirmation listing permissions, which
+agents get the tools (installed agents, not the built-in assistant yet) and that npm servers need Node.js, and update
+offers with a diff of permissions, secrets and tools.
+
+*Alternative:* letting agents install integrations. Rejected: that would run third-party code on the agent's say.
+
+### D11. Compatibility with the skills catalog
+
+The address setting moves from the skill store's `settings.json` to an app setting, `integrations.registry`, and the
+old value is migrated once. When the address serves an older catalog (`entries` and no `format`), its entries are shown
 as skill-only integrations and installed by the existing catalog code. `OVE_SKILLS_CATALOG` keeps working; a new
-`OVE_INTEGRATIONS_REGISTRY` wins over it.
+`OVE_INTEGRATIONS_REGISTRY` takes precedence over it.
+
+*Alternative:* two separate settings. Rejected: people would have to know which kind of source an address is.
 
 ## Risks / Trade-offs
 
-- [A tool server exfiltrates files or keys] → review before the reviewed mark, declared permissions shown, secrets only
-  to the server that declared them, plain warning for unreviewed ones; the proxy (D5 alternative) and signed indexes
-  are the next steps if abuse appears.
-- [An npm package is unpublished or replaced] → exact version + integrity; installs keep the verified cache, so an
-  installed integration keeps working; a missing version fails the registry's CI on the next change.
-- [An agent ignores the permission allowlist] → Codex runs some tools without asking (task 3.7 of
-  add-local-agents-and-onboarding); for those agents the details say their own settings decide, as the chat note does.
-- [Registry spam] → one integration per PR, review required for the reviewed mark, unreviewed ones listed below
-  reviewed ones and filtered out by default.
-- [Index grows] → 4 MB cap; at that point split the index by first letter (format 2).
+Each risk is followed by how it would be detected and what limits the damage.
+
+- **A tool server sends away files or keys.**
+  - Detected by: reports through SECURITY.md, review of the source at the pinned version, and the network hosts
+    declared on the details page.
+  - Limited by: the reviewed mark is bound to hashes, revocation (D9), secrets go only to the server that declared
+    them, tools need the person's Allow (D8), and unreviewed integrations carry a warning.
+- **An npm package version is unpublished or replaced.**
+  - Detected by: the registry's CI comparing integrity on every change, and the app's SHA-512 check on install.
+  - Limited by: installs keep the verified files, so an installed integration keeps working.
+- **An agent ignores the allowlist.**
+  - Detected by: the stand-in agent refusal suite, extended to an integration server that offers an undeclared tool.
+  - Limited by: the details say the agent's own settings decide, as the chat's note already does.
+- **macOS asks for keychain access when `ove` reads an item the app created.**
+  - Detected by: task 5.1 on a signed build.
+  - Fix: one keychain access group for both programs.
+- **Downloaded executables skip Gatekeeper and SmartScreen**, because the app's own download does not mark them as
+  coming from the internet.
+  - Detected by: the details state it.
+  - After v1: decide whether reviewed integrations must ship signed binaries.
+- **The registry repository is compromised.**
+  - Detected by: branch protection and audit alerts.
+  - Limited by: moving to a signed index with an offline key.
+- **Registry spam.**
+  - Detected by: review queue size.
+  - Limited by: one integration per pull request, reviewed entries listed first, and unreviewed ones hidden unless the
+    person shows them.
+- **The index grows.**
+  - Detected by: the CI size check, which fails at 3 MB (the app's cap is 4 MB).
+  - Fix: split the index (format 2).
 
 ## Migration Plan
 
-1. Ship the store, verification and CLI behind the Integrations section; the default registry address points to the
-   public repository, which starts with the template integration and the 3 starter skills as one skill-pack
-   integration.
-2. Migrate the skills catalog address setting on first start (D9).
-3. Rollback: removing the section leaves installed skills as catalog skills; tool servers stop being offered to chats.
+1. Build the registry repository first (task group 1): it changes no app code. It starts with the template, the 3
+   starter skills as one skill pack, and two tool integrations we build: one that needs no key (search over openly
+   licensed media) and one that needs a key, to exercise the secrets flow.
+2. Ship the store, verification, the serve command and the command line, then Settings → Integrations, in alpha.3
+   (not alpha.2).
+3. Migrate the skills catalog address on first start (D11).
+4. Rollback: removing the section leaves installed skills as catalog skills, and chats stop getting integration
+   servers.
 
 ## Open Questions
 
-- The npm cache layout (`_cacache`) is npm's internal format; if reading the integrity from it proves brittle across npm
-  versions, verify the package tarball's SHA-512 against `integrity` by downloading it once with `npm pack` instead.
-- Whether the registry's maintainers are the app's maintainers or a separate team (CODEOWNERS content): the owner's
-  call before the first outside submission.
+- Who the registry's maintainers are (CODEOWNERS), and the review time CONTRIBUTING promises: the owner's call before
+  the first outside submission.
+- "OpenVideoEditor" is a working name. The registry's address bakes it in publicly; a later rename relies on GitHub's
+  redirects.
