@@ -105,7 +105,9 @@ def main() -> int:
             print("STATUS.md is out of date: run python tools/status.py", file=sys.stderr)
             return 1
         return 0
-    STATUS.write_text(new, encoding="utf-8", newline="\n")
+    # open() rather than write_text(newline=...), which needs Python 3.10; macOS ships 3.9.
+    with STATUS.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(new)
     print(f"wrote {STATUS.relative_to(ROOT)}")
     return 0
 
