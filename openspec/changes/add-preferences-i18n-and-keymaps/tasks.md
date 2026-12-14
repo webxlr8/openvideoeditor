@@ -45,6 +45,11 @@
 
 - [ ] 4.1 Extract strings area by area (Home, Editor panels, Inspector, Settings, dialogs, onboarding, menus); verify
       per area an `en` screenshot diff with no change and an `en-XA` screenshot with no plain text.
+      Home done (2026-12-14): Home.tsx (sidebar, hero, chips, shelf, projects page, template dialog, project cards),
+      the essentials card and the Help entry's label; `Home.i18n.test.tsx` renders Home in en-XA and finds no plain
+      English (the product name, the person's project name and key names excepted); the existing UI tests check the
+      English text unchanged (a jsdom check in place of the screenshots). Open: Editor panels, Inspector, Settings,
+      dialogs, onboarding, menus; the template catalogue's names and descriptions (templates.ts).
 - [ ] 4.2 Move CSS to logical properties and set `dir` from the locale, with left-to-right islands for timeline, ruler,
       waveforms, timecodes and transport; verify `ar-XB` screenshots and a UI test that dragging right moves a clip later.
 

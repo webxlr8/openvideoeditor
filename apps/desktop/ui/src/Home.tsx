@@ -19,28 +19,29 @@ import {
 } from "./templates";
 import { Icon, type IconName } from "./icons";
 import { formatDuration, formatWhen } from "./timecode";
+import { type MessageKey, useT } from "./i18n";
 
-const NAV: { id: string; label: string; icon: IconName }[] = [
-  { id: "home", label: "Home", icon: "home" },
-  { id: "projects", label: "Projects", icon: "projects" },
+const NAV: { id: string; label: MessageKey; icon: IconName }[] = [
+  { id: "home", label: "home.nav.home", icon: "home" },
+  { id: "projects", label: "home.nav.projects", icon: "projects" },
 ];
-const NAV_2: { id: string; label: string; icon: IconName }[] = [
-  { id: "templates", label: "Templates", icon: "templates" },
+const NAV_2: { id: string; label: MessageKey; icon: IconName }[] = [
+  { id: "templates", label: "home.nav.templates", icon: "templates" },
 ];
-const FOOTER: { id: string; label: string; icon: IconName }[] = [
-  { id: "changelog", label: "Changelog", icon: "news" },
-  { id: "feedback", label: "Send feedback", icon: "flag" },
-  { id: "settings", label: "Settings", icon: "settings" },
+const FOOTER: { id: string; label: MessageKey; icon: IconName }[] = [
+  { id: "changelog", label: "home.nav.changelog", icon: "news" },
+  { id: "feedback", label: "home.nav.feedback", icon: "flag" },
+  { id: "settings", label: "home.nav.settings", icon: "settings" },
 ];
 /** Starting points for the prompt: a chip fills it in for the person to finish (nothing starts until they send). */
-export const CHIPS: { label: string; prompt: string }[] = [
-  { label: "Highlight reel", prompt: "Make a highlight reel of my footage: " },
-  { label: "Travel diary", prompt: "Make a travel diary from my clips: " },
-  { label: "Interview", prompt: "Cut an interview into a short video: " },
-  { label: "Tutorial", prompt: "Make a step-by-step tutorial: " },
-  { label: "Product tour", prompt: "Make a product tour: " },
-  { label: "Social teaser", prompt: "Make a vertical social teaser: " },
-  { label: "Announcement", prompt: "Make a short announcement video: " },
+export const CHIPS: { id: string; label: MessageKey; prompt: MessageKey }[] = [
+  { id: "highlight", label: "home.chip.highlight", prompt: "home.chip.highlight.prompt" },
+  { id: "travel", label: "home.chip.travel", prompt: "home.chip.travel.prompt" },
+  { id: "interview", label: "home.chip.interview", prompt: "home.chip.interview.prompt" },
+  { id: "tutorial", label: "home.chip.tutorial", prompt: "home.chip.tutorial.prompt" },
+  { id: "productTour", label: "home.chip.productTour", prompt: "home.chip.productTour.prompt" },
+  { id: "socialTeaser", label: "home.chip.socialTeaser", prompt: "home.chip.socialTeaser.prompt" },
+  { id: "announcement", label: "home.chip.announcement", prompt: "home.chip.announcement.prompt" },
 ];
 
 /** Projects whose name contains the search words. */
@@ -80,13 +81,14 @@ export function Home({
   /** Starts a project from a template with what the person filled in. */
   onTemplate?: (t: ProjectTemplate, values: TemplateValues) => void;
 }) {
+  const t = useT();
   const [chosen, setChosen] = useState<ProjectTemplate | null>(null);
   const [prompt, setPrompt] = useState("");
   const submit = () => {
-    const t = prompt.trim();
-    if (!t || !onPrompt) return;
+    const text = prompt.trim();
+    if (!text || !onPrompt) return;
     setPrompt("");
-    onPrompt(t);
+    onPrompt(text);
   };
   const [picked, setTab] = useState<"templates" | "projects" | null>(null);
   const tab = picked ?? (projects.length > 0 ? "projects" : "templates");
@@ -138,8 +140,8 @@ export function Home({
           <Icon name="search" size={15} />
           <input
             ref={searchRef}
-            placeholder="Search projects"
-            aria-label="Search projects"
+            placeholder={t("home.search")}
+            aria-label={t("home.search")}
             data-testid="home-search"
             value={query}
             onChange={(e) => search(e.target.value)}
@@ -161,7 +163,7 @@ export function Home({
                 setPage(n.id === "projects" ? "projects" : "home");
               }}
             >
-              <Icon name={n.icon} size={16} /> {n.label}
+              <Icon name={n.icon} size={16} /> {t(n.label)}
             </button>
           ))}
           <hr />
@@ -173,7 +175,7 @@ export function Home({
               data-testid={`nav-${n.id}`}
               onClick={() => setPage("templates")}
             >
-              <Icon name={n.icon} size={16} /> {n.label}
+              <Icon name={n.icon} size={16} /> {t(n.label)}
             </button>
           ))}
         </nav>
@@ -194,14 +196,14 @@ export function Home({
                 else setDialog(n.id === "changelog" ? "changelog" : "feedback");
               }}
             >
-              <Icon name={n.icon} size={16} /> {n.label}
+              <Icon name={n.icon} size={16} /> {t(n.label)}
             </button>
           ))}
           <div
             className="profile"
-            title="No account: your projects, settings and keys stay on this computer."
+            title={t("home.profile.title")}
           >
-            <span className="avatar">L</span> Local profile
+            <span className="avatar">L</span> {t("home.profile")}
           </div>
         </div>
       </aside>
@@ -226,11 +228,8 @@ export function Home({
         <main className="home-main projects-page" data-testid="templates-page">
           <header className="projects-head">
             <div>
-              <h2>Templates</h2>
-              <p className="muted">
-                Pick a starting point, add your details, and the assistant
-                builds the first cut with your media.
-              </p>
+              <h2>{t("home.nav.templates")}</h2>
+              <p className="muted">{t("home.templates.intro")}</p>
             </div>
           </header>
           <TemplateGrid templates={PROJECT_TEMPLATES} onPick={setChosen} />
@@ -252,16 +251,13 @@ export function Home({
             <div>
               <h2>
                 {query.trim()
-                  ? `Projects matching “${query.trim()}”`
-                  : "Your projects"}
+                  ? t("home.projects.matching", { query: query.trim() })
+                  : t("home.projects.title")}
               </h2>
-              <p className="muted">
-                Everything you make is saved here as you work — every change is
-                a revision you can go back to.
-              </p>
+              <p className="muted">{t("home.projects.intro")}</p>
             </div>
             <button className="btn primary" onClick={onBlank}>
-              <Icon name="plus" size={15} /> New project
+              <Icon name="plus" size={15} /> {t("home.newProject")}
             </button>
           </header>
           <ProjectGrid
@@ -271,28 +267,26 @@ export function Home({
           />
           {query.trim() && found.length === 0 && (
             <p className="muted" data-testid="search-empty">
-              No projects match “{query.trim()}”.
+              {t("home.projects.none", { query: query.trim() })}
             </p>
           )}
         </main>
       ) : (
         <main className="home-main">
           <section className="hero">
-            <h1>What are we cutting today?</h1>
-            <p className="muted">
-              Describe the video you want, or bring footage to start.
-            </p>
+            <h1>{t("home.hero.title")}</h1>
+            <p className="muted">{t("home.hero.subtitle")}</p>
             <div className="prompt-card">
               <button
                 className="drop-target"
-                title="Open a media file"
+                title={t("home.openFile")}
                 onClick={onOpenFile}
                 data-testid="home-open"
               >
                 <Icon name="upload" size={18} />
               </button>
               <textarea
-                placeholder="Describe your video, or drop footage…"
+                placeholder={t("home.prompt.placeholder")}
                 rows={2}
                 ref={promptRef}
                 value={prompt}
@@ -310,11 +304,11 @@ export function Home({
                 {onSample && (
                   <button
                     className="btn"
-                    title="Open a short sample project to try things on"
+                    title={t("home.sample.title")}
                     onClick={onSample}
                     data-testid="home-sample"
                   >
-                    Try the sample
+                    {t("home.sample")}
                   </button>
                 )}
                 <button
@@ -322,11 +316,11 @@ export function Home({
                   onClick={onBlank}
                   data-testid="home-blank"
                 >
-                  Blank project
+                  {t("home.blank")}
                 </button>
                 <button
                   className="send"
-                  title="Start a project with the assistant (Enter)"
+                  title={t("home.send.title")}
                   data-testid="home-send"
                   disabled={!prompt.trim() || !onPrompt}
                   onClick={submit}
@@ -338,22 +332,21 @@ export function Home({
             <div className="chips">
               {CHIPS.map((c) => (
                 <button
-                  key={c.label}
+                  key={c.id}
                   className="chip"
-                  title="Start the description; add your details, then send"
-                  data-testid={`chip-${c.label}`}
+                  title={t("home.chip.title")}
+                  data-testid={`chip-${c.id}`}
                   onClick={() => {
-                    setPrompt(c.prompt);
+                    const starter = t(c.prompt);
+                    setPrompt(starter);
                     const el = promptRef.current;
                     if (!el) return;
                     el.focus();
                     // The caret goes after the starter words once React has put them in.
-                    requestAnimationFrame(() =>
-                      el.setSelectionRange(c.prompt.length, c.prompt.length),
-                    );
+                    requestAnimationFrame(() => el.setSelectionRange(starter.length, starter.length));
                   }}
                 >
-                  {c.label}
+                  {t(c.label)}
                 </button>
               ))}
             </div>
@@ -367,7 +360,7 @@ export function Home({
                 className={tab === "templates" ? "on" : ""}
                 onClick={() => setTab("templates")}
               >
-                Templates
+                {t("home.nav.templates")}
               </button>
               <button
                 role="tab"
@@ -375,13 +368,11 @@ export function Home({
                 className={tab === "projects" ? "on" : ""}
                 onClick={() => setTab("projects")}
               >
-                Your projects
+                {t("home.projects.title")}
               </button>
             </div>
             <h3>
-              {tab === "templates"
-                ? "Start from a template"
-                : "Recent projects"}
+              {tab === "templates" ? t("home.shelf.templates") : t("home.shelf.recent")}
             </h3>
             {tab === "templates" ? (
               <TemplateGrid
@@ -430,7 +421,7 @@ function TemplateGrid({
 }
 
 function TemplateDialog({
-  template: t,
+  template: tpl,
   onClose,
   onStart,
 }: {
@@ -438,8 +429,9 @@ function TemplateDialog({
   onClose: () => void;
   onStart: (values: TemplateValues) => void;
 }) {
+  const t = useT();
   const [values, setValues] = useState<TemplateValues>(() =>
-    templateDefaults(t),
+    templateDefaults(tpl),
   );
   const [missing, setMissing] = useState<string[]>([]);
   const set = (id: string, v: string) => {
@@ -447,7 +439,7 @@ function TemplateDialog({
     setMissing([]);
   };
   const start = () => {
-    const m = missingFields(t, values);
+    const m = missingFields(tpl, values);
     if (m.length) return setMissing(m);
     onStart(values);
   };
@@ -456,31 +448,26 @@ function TemplateDialog({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={t.name}
+      aria-label={tpl.name}
       data-testid="template-dialog"
     >
       <div className="modal xp-modal">
         <header>
-          <h3>{t.name}</h3>
-          <button className="icon-btn" aria-label="Close" onClick={onClose}>
+          <h3>{tpl.name}</h3>
+          <button className="icon-btn" aria-label={t("home.template.close")} onClick={onClose}>
             <Icon name="close" size={16} />
           </button>
         </header>
-        <p>{t.description}</p>
+        <p>{tpl.description}</p>
         <p className="muted small">
-          {t.category} · {t.aspect} · {t.length}
+          {tpl.category} · {tpl.aspect} · {tpl.length}
         </p>
         <p className="small">
-          <strong>Bring:</strong> {t.bring}
+          <strong>{t("home.template.bring")}</strong> {tpl.bring}
         </p>
-        {t.generation && (
-          <p className="small xp-error">
-            Uses AI generation with your provider keys; the assistant tells you
-            the cost before spending.
-          </p>
-        )}
+        {tpl.generation && <p className="small xp-error">{t("home.template.generation")}</p>}
         <div className="template-fields" data-testid="template-fields">
-          {templateFields(t).map((f, i) => {
+          {templateFields(tpl).map((f, i) => {
             const bad = missing.includes(f.label);
             const common = {
               id: `tf-${f.id}`,
@@ -502,7 +489,7 @@ function TemplateDialog({
                       *
                     </span>
                   ) : (
-                    <span className="muted small"> (optional)</span>
+                    <span className="muted small"> {t("home.template.optional")}</span>
                   )}
                 </span>
                 {f.kind === "select" ? (
@@ -536,23 +523,20 @@ function TemplateDialog({
         </div>
         {missing.length > 0 && (
           <p className="field-error small" role="alert" data-testid="template-missing">
-            Fill in {missing.join(", ")} to start.
+            {t("home.template.missing", { fields: missing.join(", ") })}
           </p>
         )}
-        <p className="muted small">
-          A new project opens and the assistant starts the first cut; add your
-          media to it any time.
-        </p>
+        <p className="muted small">{t("home.template.note")}</p>
         <div className="xp-actions">
           <button className="btn" onClick={onClose}>
-            Cancel
+            {t("home.template.cancel")}
           </button>
           <button
             className="btn primary"
             onClick={start}
             data-testid="template-start"
           >
-            Start project
+            {t("home.template.start")}
           </button>
         </div>
       </div>
@@ -569,6 +553,7 @@ function ProjectGrid({
   onOpen: (bundle: string) => void;
   onBlank: () => void;
 }) {
+  const t = useT();
   return (
     <div className="project-grid" data-testid="project-grid">
       <button
@@ -577,7 +562,7 @@ function ProjectGrid({
         data-testid="project-new"
       >
         <Icon name="plus" size={22} />
-        <span>Blank project</span>
+        <span>{t("home.blank")}</span>
       </button>
       {projects.map((p) => (
         <button
@@ -593,7 +578,7 @@ function ProjectGrid({
           >
             {p.thumbnail && <img src={p.thumbnail} alt="" />}
             <span className="badge">
-              {p.damaged ? "damaged" : formatDuration(p.durationSeconds ?? 0)}
+              {p.damaged ? t("home.project.damaged") : formatDuration(p.durationSeconds ?? 0)}
             </span>
           </div>
           <div className="project-meta">
@@ -601,7 +586,11 @@ function ProjectGrid({
             <span className="muted small">
               {p.damaged
                 ? p.damaged
-                : `${p.itemCount} item${p.itemCount === 1 ? "" : "s"} · ${p.aspectRatio} · ${formatWhen(p.updatedAt ?? 0)}`}
+                : t("home.project.meta", {
+                    count: p.itemCount,
+                    aspect: p.aspectRatio,
+                    when: formatWhen(p.updatedAt ?? 0),
+                  })}
             </span>
           </div>
         </button>
