@@ -243,14 +243,27 @@ fn fetchable(u: &str) -> bool {
 /// Whether `c` is a character that could rewrite what a terminal or a text view shows: C0 and C1 controls (escape
 /// sequences, carriage return, bell) and the marks that reorder text (bidirectional overrides and isolates).
 pub fn hides_text(c: char) -> bool {
-    c.is_control() || matches!(c, '\u{200e}' | '\u{200f}' | '\u{061c}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    c.is_control()
+        || matches!(
+            c,
+            '\u{200e}' | '\u{200f}' | '\u{061c}' | '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
 }
 
 /// `s` with every [`hides_text`] character except a line break written out as an escape, for showing registry text.
 pub fn shown(s: &str) -> String {
-    s.chars()
-        .map(|c| if c != '\n' && hides_text(c) { c.escape_unicode().to_string() } else { c.to_string() })
-        .collect()
+    s.chars().map(|c| if c != '\n' && hides_text(c) { c.escape_unicode().to_string() } else { c.to_string() }).collect()
+}
+
+/// Every string in `v` (keys too) passed through [`shown`], for printing JSON built from registry text.
+pub fn shown_json(v: serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match v {
+        Value::String(s) => Value::String(shown(&s)),
+        Value::Array(a) => Value::Array(a.into_iter().map(shown_json).collect()),
+        Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (shown(&k), shown_json(v))).collect()),
+        other => other,
+    }
 }
 
 /// The first field of `m` (as a JSON path) holding a [`hides_text`] character.
@@ -447,8 +460,14 @@ pub fn parse_index(url: &str, bytes: &[u8]) -> Result<Registry, Fail> {
             Err(err) => skipped.push(format!("an entry the app cannot read: {err}")),
         }
     }
-    let revoked: Vec<Revoked> =
-        v.get("revoked").and_then(|r| serde_json::from_value(r.clone()).ok()).unwrap_or_default();
+    // A revocation always applies; its text is kept to one plain line.
+    let revoked: Vec<Revoked> = v
+        .get("revoked")
+        .and_then(|r| serde_json::from_value::<Vec<Revoked>>(r.clone()).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| Revoked { id: r.id, reason: shown(&r.reason.replace('\n', " ")) })
+        .collect();
     Ok(Registry { url: url.into(), entries, revoked, skipped, legacy: false })
 }
 

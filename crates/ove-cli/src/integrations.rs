@@ -138,11 +138,13 @@ fn details(e: &integ::Entry, node: bool) -> (Value, String) {
     (json!({"entry": e, "server": server}), t.join("\n"))
 }
 
-/// Registry text (names, descriptions, revocation reasons, errors) is shown with its control and text-direction
-/// characters written out, so nothing it holds can rewrite the terminal around what the person agrees to.
+/// Registry text (names, descriptions, revocation reasons, errors) is shown, as text and as JSON, with its control
+/// and text-direction characters written out, so nothing it holds can rewrite the terminal around what the person
+/// agrees to.
 pub fn run(cmd: &IntegrationsCmd) -> Out {
-    run_cmd(cmd).map(|(v, text)| (v, integ::shown(&text))).map_err(|mut f| {
+    run_cmd(cmd).map(|(v, text)| (integ::shown_json(v), integ::shown(&text))).map_err(|mut f| {
         f.message = integ::shown(&f.message);
+        f.details = integ::shown_json(std::mem::take(&mut f.details));
         f
     })
 }

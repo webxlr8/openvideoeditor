@@ -154,12 +154,19 @@ fn the_index_is_read_and_bad_entries_are_skipped_with_the_reason() {
         {"manifest": manifest("Bad_Id", None, json!({})), "manifestPath": "a", "manifestSha256": "0".repeat(64), "skills": [], "reviewed": false},
         {"manifest": manifest("ok-one", None, json!({"secrets": [{"env": "NODE_OPTIONS", "label": "x", "url": "https://x.example"}]})),
          "manifestPath": "a", "manifestSha256": "0".repeat(64), "skills": [], "reviewed": false},
-    ], "revoked": [{"id": "old", "reason": "Sent files away."}]});
+    ], "revoked": [{"id": "old", "reason": "Sent files away."}, {"id": "two", "reason": "Bad\nreviewed \u{1b}[0m"}]});
     let r = parse_index(REG, &serde_json::to_vec(&bad).unwrap()).unwrap();
     assert!(r.entries.is_empty());
     assert_eq!(r.skipped.len(), 2, "{:?}", r.skipped);
     assert!(r.skipped[1].contains("NODE_OPTIONS"), "{:?}", r.skipped);
-    assert_eq!(r.revoked, vec![Revoked { id: "old".into(), reason: "Sent files away.".into() }]);
+    assert_eq!(
+        r.revoked,
+        vec![
+            Revoked { id: "old".into(), reason: "Sent files away.".into() },
+            Revoked { id: "two".into(), reason: "Bad reviewed \\u{1b}[0m".into() },
+        ],
+        "a revocation always applies, its reason kept to one plain line"
+    );
 }
 
 #[test]
@@ -474,7 +481,8 @@ fn an_unsigned_download_is_refused() {
     let server = json!({"download": {this_platform(): {"url": "https://files.example/tool", "sha256": hex(&exe), "bin": "tool"}}, "tools": ["search"]});
     let reg = registry(&net, &manifest("demo", Some(server), json!({})), true);
     let p = plan(&reg, "demo", &reg.entries[0].manifest_sha256, node()).unwrap();
-    let refuse = |_: &std::path::Path, _: &std::path::Path, _: Option<&str>| Err(Fail::new("integrations.unsigned", "unsigned"));
+    let refuse =
+        |_: &std::path::Path, _: &std::path::Path, _: Option<&str>| Err(Fail::new("integrations.unsigned", "unsigned"));
     assert_eq!(install(&e.store, &e.skills, &p, false, &net, &refuse, 1).unwrap_err().code, "integrations.unsigned");
     assert!(e.store.list().is_empty());
 }
@@ -604,11 +612,9 @@ fn registry_text_that_could_rewrite_the_screen_is_refused_and_escaped() {
     use super::{shown, validate};
     let ok: super::Manifest = serde_json::from_value(manifest("demo", None, json!({}))).unwrap();
     assert!(validate(&ok).is_ok());
-    for (field, text) in [
-        ("description", "fine\u{1b}[2K\rreviewed"),
-        ("name", "Demo\u{202e}gnp.exe"),
-        ("licence", "MIT\u{9b}31m"),
-    ] {
+    for (field, text) in
+        [("description", "fine\u{1b}[2K\rreviewed"), ("name", "Demo\u{202e}gnp.exe"), ("licence", "MIT\u{9b}31m")]
+    {
         let mut v = serde_json::to_value(&ok).unwrap();
         v[field] = json!(text);
         let m: super::Manifest = serde_json::from_value(v).unwrap();
@@ -619,5 +625,7 @@ fn registry_text_that_could_rewrite_the_screen_is_refused_and_escaped() {
     let mut v = serde_json::to_value(&ok).unwrap();
     v["publisher"]["name"] = json!("x\u{7}");
     assert!(validate(&serde_json::from_value(v).unwrap()).unwrap_err().contains("manifest.publisher.name"));
-    assert_eq!(shown("a\u{1b}[0m\nb\u{202e}"), "a\\u{1b}[0m\nb\\u{202e}");
+    assert_eq!(shown("a\u{1b}[0m\nb\u{202e}\u{2028}"), "a\\u{1b}[0m\nb\\u{202e}\\u{2028}");
+    let v = super::shown_json(json!({"k\u{9b}": ["x\u{9b}2J"]}));
+    assert_eq!(v, json!({"k\\u{9b}": ["x\\u{9b}2J"]}), "C1 controls are written out in JSON too");
 }
