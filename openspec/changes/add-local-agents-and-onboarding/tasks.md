@@ -108,6 +108,14 @@
         Claude also has the app's server registered for the person (`claude mcp add --scope user`).
       - The phase2 branch ran OpenCode, Codex and Hermes (2026-11-26); not run again on this branch. Kimi, Grok: not
         installed here.
+      macOS (Apple M4, 2026-12-14, the packaged app from `dev` 5617139, opened with the Finder's bare PATH):
+      - Codex (codex-acp 2.12.1, signed in with ChatGPT), chosen with "Chat here with Codex": asked to run
+        `echo probe-ok` and list `/usr/share/dict`, it did both without asking (its read-only mode lets it read and
+        run commands that change nothing). Asked to write `/tmp/ove-codex-probe.txt`, the app refused the request
+        ("Not allowed") and no file was written. The chat's note no longer tells Codex users "no files and no
+        terminal": it says Codex's own settings decide; that promise stays for Claude, whose tools are switched off.
+      - Claude: the default profile on this Mac is not signed in; the chat says so and offers Terminal. OpenCode and
+        Hermes are installed here and listed; not run. Kimi, Grok: not installed.
 
 ## 4. After
 

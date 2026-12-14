@@ -14,6 +14,11 @@ import type {
   UsageTotals_Serialize,
 } from "./bindings";
 import { TERMINAL_AGENTS } from "./agents/AgentsSection";
+
+/** The agents whose own tools (files, terminal) the app switches off for the chat (crates/ove-agents/src/lib.rs, the
+ * Claude adapter's session options). Others keep what their own settings allow (Codex, 2026-12-14: it read files and
+ * ran a command without asking; the app refused its file write). */
+const TOOLS_OFF_AGENTS = ["claude"];
 import { NoKeyCard } from "./agents/NoKeyCard";
 import { commands, events } from "./bridge";
 import { Icon } from "./icons";
@@ -292,16 +297,24 @@ export function ChatPanel({
   const local = !!status?.agentName;
   const ready = !!status && (status.hasKey || local);
 
-  // Installed agents the app can start in a terminal on this project (add-agent-cli-and-mcp 3.5): Settings is on
-  // Home, where no project is open, so the editor offers it here.
-  const [terminalAgents, setTerminalAgents] = useState<AgentInfo[]>([]);
+  // The installed agents: each can answer in this chat (the picker), and some can be started in a terminal on this
+  // project (add-agent-cli-and-mcp 3.5: Settings is on Home, where no project is open, so the editor offers it here).
+  const [installedAgents, setInstalledAgents] = useState<AgentInfo[]>([]);
   useEffect(() => {
     runCommand(
       commands.detectAgents(),
-      (all) => setTerminalAgents(all.filter((a) => a.state !== "notInstalled" && TERMINAL_AGENTS.includes(a.id))),
-      () => setTerminalAgents([]),
+      (all) => setInstalledAgents(all.filter((a) => a.state !== "notInstalled")),
+      () => setInstalledAgents([]),
     );
   }, []);
+  const terminalAgents = installedAgents.filter((a) => TERMINAL_AGENTS.includes(a.id));
+  /** The picker's rows for answering through an installed agent, the chosen one ticked. */
+  const agentRows = installedAgents.map((a) => ({
+    id: `agent:${a.id}`,
+    label: `Chat with ${a.name} (your plan)`,
+    hint: a.id === status?.assistant ? "✓" : undefined,
+    onSelect: () => choose(a.id),
+  }));
 
   const shownProject = useRef(projectId);
   useEffect(() => {
@@ -669,8 +682,11 @@ export function ChatPanel({
               {status?.agentApiKeyEnv
                 ? `billed to the ${status.agentApiKeyEnv} in your environment (not your ${status.agentName} plan)`
                 : `on your own ${status?.agentName} plan`}
-              . It sees this project's timeline, frames and sound measurements and edits only this project; it gets no
-              files and no terminal. Its changes show up here and can be undone.
+              . It sees this project's timeline, frames and sound measurements and edits only this project
+              {status?.assistant && TOOLS_OFF_AGENTS.includes(status.assistant)
+                ? "; it gets no files and no terminal"
+                : ". Its own settings decide whether it may also read files or run commands on this computer"}
+              . Its changes show up here and can be undone.
             </p>
           )}
           <p>Ask for a cut, captions, or a fresh idea.</p>
@@ -801,6 +817,7 @@ export function ChatPanel({
               direction="up"
               label={status.agentName ?? "Assistant"}
               items={[
+                ...agentRows,
                 {
                   id: "api-key",
                   label: "Use the built-in assistant (API key)",
@@ -821,6 +838,7 @@ export function ChatPanel({
                   hint: m.id === status.model ? "✓" : undefined,
                   onSelect: () => runCommand(commands.agentSetModel(m.id), setStatus, report),
                 })),
+                ...agentRows,
                 ...(status.hasKey && status.keySource === "keychain"
                   ? [
                       {

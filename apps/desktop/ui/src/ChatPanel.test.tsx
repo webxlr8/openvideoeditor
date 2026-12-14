@@ -57,6 +57,23 @@ describe("ChatPanel", () => {
     expect(await screen.findByTestId("chat-here-claude")).toBeTruthy();
   });
 
+  it("switches from Claude to Codex in the picker, and says what each may do outside the app", async () => {
+    window.__oveMock!.agent.hasKey = false;
+    window.__oveMock!.localAgents = ["claude", "codex"];
+    window.__oveMock!.onboarding.assistant = "claude";
+    await openBlankProject();
+    if (!screen.queryByTestId("chat")) fireEvent.click(screen.getByTestId("toggle-chat"));
+    expect((await screen.findByTestId("chat-agent-note")).textContent).toContain("it gets no files and no terminal");
+    fireEvent.click(screen.getByTestId("agent-picker-button"));
+    expect(screen.getByTestId("agent-picker-item-agent:claude").textContent).toContain("✓");
+    fireEvent.click(screen.getByTestId("agent-picker-item-agent:codex"));
+    await waitFor(() => expect(screen.getByTestId("agent-picker-button").textContent).toContain("Codex"));
+    const note = screen.getByTestId("chat-agent-note").textContent;
+    expect(note).toContain("Codex answers here");
+    expect(note).toContain("Its own settings decide whether it may also read files or run commands");
+    expect(note).not.toContain("no terminal");
+  });
+
   it("asks for a sign-in with a button that opens the agent in Terminal", async () => {
     window.__oveMock!.agent.hasKey = false;
     window.__oveMock!.agent.needsSignIn = true;
