@@ -293,7 +293,8 @@ kbd {
 }
 .shelf {
   max-width: 1130px;
-  margin: 130px auto 0;
+  /* Like the hero's top: less space on short windows, so the recent projects' names stay in view. */
+  margin: clamp(32px, 9vh, 130px) auto 0;
   padding: 36px 40px;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -412,12 +413,14 @@ kbd {
 }
 .panel-search {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 10px 0 16px;
 }
+/* On a narrow panel the search field takes its own row rather than shrinking to nothing. */
 .panel-search .search {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 140px;
+  min-width: 140px;
 }
 .panel-search .btn {
   flex: none;
@@ -461,13 +464,14 @@ kbd {
   height: 100%;
   object-fit: cover;
 }
+/* The duration sits bottom left; "On timeline" top right and a warning top left, so a narrow card never stacks them. */
 .badge.added {
   left: auto;
   right: 7px;
+  top: 7px;
+  bottom: auto;
 }
 .badge.warn {
-  left: auto;
-  right: 7px;
   top: 7px;
   bottom: auto;
   background: rgba(160, 60, 40, 0.85);
@@ -561,7 +565,7 @@ kbd {
   pointer-events: auto;
 }
 .viewer-tools-left {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 0;
 }
 .project-bar {
@@ -578,6 +582,15 @@ kbd {
 @container viewer (max-width: 760px) {
   .project-bar .saved-rev {
     display: none;
+  }
+}
+/* Narrower: the Guides menu shows its icon only (its title names it) and the project name takes less room. */
+@container viewer (max-width: 560px) {
+  .viewer-tools .pill-label {
+    display: none;
+  }
+  .project-name {
+    max-width: 120px;
   }
 }
 .project-name {
@@ -731,6 +744,18 @@ kbd {
 @container editor-main (max-width: 860px) {
   .transport [data-testid="speed"] {
     display: none;
+  }
+}
+/* Narrower still (a 1024 px window with the chat open): the groups take two rows rather than overlap. */
+@container editor-main (max-width: 760px) {
+  .transport {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    height: auto;
+    min-height: 40px;
+    padding: 4px 8px;
+    row-gap: 4px;
   }
 }
 .transport .play {
@@ -2417,6 +2442,26 @@ button.preset-card:disabled {
   justify-content: space-between;
   align-items: center;
 }
+/* Settings → Generation → Model catalog: one field per row, labels above their fields. */
+.catalog-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+}
+.catalog-settings > label {
+  display: block;
+  margin-top: 6px;
+}
+.catalog-settings > label.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.catalog-settings > input:not([type="checkbox"]),
+.catalog-settings > textarea {
+  width: 100%;
+}
 .gen-key-head .badge {
   position: static;
   padding: 2px 6px;
@@ -2553,6 +2598,16 @@ pre.set-code {
 .set-table td {
   padding: 5px 8px 5px 0;
   border-bottom: 1px solid var(--line);
+}
+/* One table per group of shortcuts: fixed columns, so the keys line up from group to group. */
+.shortcut-table {
+  table-layout: fixed;
+}
+.shortcut-table td:first-child {
+  width: 55%;
+}
+.shortcut-table td:nth-child(2) {
+  width: 150px;
 }
 .kbd-btn {
   min-width: 90px;
