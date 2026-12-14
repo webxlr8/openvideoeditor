@@ -1409,12 +1409,14 @@ div.region-error {
 .crumbs strong {
   font-weight: 600;
 }
+/* The inspector's tabs share the row; on a narrow side panel (a 1024 px window) they wrap rather than stick out. */
 .insp-tabs {
   display: flex;
+  flex-wrap: wrap;
   width: 100%;
 }
 .insp-tabs button {
-  flex: 1;
+  flex: 1 1 auto;
 }
 .quick-actions {
   display: flex;
@@ -1570,6 +1572,11 @@ div.region-error {
 }
 .select-row select {
   margin-left: auto;
+  /* A select is as wide as its longest option: on a narrow panel it shrinks and the chosen value is cut short. */
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
   border: 0;
   background: transparent;
   color: var(--text);
