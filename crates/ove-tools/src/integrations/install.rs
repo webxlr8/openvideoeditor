@@ -17,8 +17,9 @@ use crate::skills::{Origin, SkillStore};
 pub type SignatureCheck<'a> = &'a dyn Fn(&Path, &Path, Option<&str>) -> Result<(), Fail>;
 
 /// The system's signature check (design "Security review" 7), for every program file of a downloaded server:
-/// - macOS: each Mach-O file must satisfy `anchor apple generic` (signed by Apple or a Developer ID, not ad hoc) and,
-///   when the manifest pins one, carry that team in its certificate;
+/// - macOS: each Mach-O file must be Apple's own or signed with a Developer ID Application certificate
+///   ([`DEVELOPER_ID`]: not ad hoc, not an Apple Development certificate anyone can get) and, when the manifest pins
+///   one, carry that team;
 /// - Windows: each `.exe` and `.dll` must have a valid Authenticode signature.
 ///
 /// `root` is the folder the server was unpacked into and `program` its program; every program file in `root`'s tree is
@@ -88,15 +89,21 @@ fn is_program(p: &Path) -> bool {
         )
 }
 
+/// The code requirement of a Developer ID Application signature: Apple's anchor, the Developer ID intermediate
+/// (`6.2.6`) and the Developer ID Application leaf (`6.1.13`).
+pub const DEVELOPER_ID: &str = "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists";
+
 fn check_one(program: &Path, team: Option<&str>) -> Result<(), Fail> {
     if cfg!(target_os = "macos") {
-        // A designated requirement: anchored at Apple (Apple or Developer ID), never ad hoc; with the pinned team.
+        // A designated requirement: a Developer ID Application signature, never ad hoc; with the pinned team.
         let req = match team {
             Some(t) if t.len() == 10 && t.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) => {
-                format!("=anchor apple generic and certificate leaf[subject.OU] = \"{t}\"")
+                format!("={DEVELOPER_ID} and certificate leaf[subject.OU] = \"{t}\"")
             }
             Some(t) => return Err(unsigned(program, format!("the pinned team {t:?} is not a team identifier"))),
-            None => "=anchor apple generic".to_string(),
+            // Apple's own code (`anchor apple`) cannot be had by a publisher; Apple Development certificates can, so
+            // `anchor apple generic` alone is not enough.
+            None => format!("=anchor apple or ({DEVELOPER_ID})"),
         };
         let out = std::process::Command::new("/usr/bin/codesign")
             .args(["--verify", "--strict", "-R"])
@@ -110,10 +117,14 @@ fn check_one(program: &Path, team: Option<&str>) -> Result<(), Fail> {
         return Ok(());
     }
     if cfg!(target_os = "windows") {
-        let script = "param($p) (Get-AuthenticodeSignature -LiteralPath $p).Status";
-        let out = std::process::Command::new("powershell.exe")
+        // The path goes in through the environment, never into the command text: `-Command` joins trailing arguments
+        // into the script, so a file name would be read as PowerShell.
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        let powershell = Path::new(&root).join("System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+        let script = "(Get-AuthenticodeSignature -LiteralPath $env:OVE_SIGNED_FILE).Status";
+        let out = std::process::Command::new(powershell)
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
-            .arg(program)
+            .env("OVE_SIGNED_FILE", program)
             .output()
             .map_err(|e| unsigned(program, format!("PowerShell could not run: {e}")))?;
         let status = String::from_utf8_lossy(&out.stdout).trim().to_string();
