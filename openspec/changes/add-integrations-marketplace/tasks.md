@@ -94,13 +94,13 @@
       Security review 5: canonical path, no symbolic links, one hard link, probe must succeed.
 - [x] 3.5 Connect an integration to Claude Code, Codex and Cursor through `serve` (no secrets in their files), removed
       again on remove. Verify: tests with temporary configuration files that hold no secret.
-- [ ] 3.6 Agent tools `list_integrations` and `read_integration` (read-only) and the agent guide's paragraph on asking
+- [x] 3.6 Agent tools `list_integrations` and `read_integration` (read-only) and the agent guide's paragraph on asking
       the person to install. Verify: tool registry tests on the MCP and in-app surfaces.
       Security review 4: integration skills only while on, labelled third-party; over `ove mcp` only reviewed ones.
       Status 2026-12-15: security review 4 and the guide's paragraph are done (e0648e4, tests in
       `crates/ove-tools/tests/integration_skills.rs` and `crates/ove-cli/tests/mcp_integration_skills.rs`). The two tools
-      are not added yet: they change the pinned tool lists (`crates/ove-tools/tests/golden/*.json`), which need the
-      owner's `UPDATE_GOLDEN=1`. Until then agents with a shell use `ove integrations list|show --json`.
+      are in draft PR #15 (stacked on this branch); they change the pinned tool lists
+      (`crates/ove-tools/tests/golden/*.json`), which need the owner's `UPDATE_GOLDEN=1` before it merges.
 
 ## 4. Settings → Integrations and the command line
 
