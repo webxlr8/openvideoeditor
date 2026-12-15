@@ -71,10 +71,15 @@ Skills from an integration are labelled "third-party" with the publisher's name.
 integration is on; agents that can run commands on your computer (over `ove mcp`) see only skills of reviewed
 integrations.
 
+Agents never get a tool to install integrations. An agent that can run commands on your computer could still run
+`ove integrations install … --yes`; your agent's own approval of its commands is what stops that, so read what it asks
+to run.
+
 ## Updates, off, removal
 
 When the registry has a newer version, the details offer **Update** with what changed: new network hosts, file
-access, secrets and tools. **Turn off** keeps an integration installed but gives its tools and skills to no agent.
+access, secrets and tools. **Turn off** keeps an integration installed but gives its tools and skills to no agent; a tool server that is running
+stops within a second.
 **Remove** deletes its files, its secrets and the skills it installed (skills you edited are kept as your own), and
 takes it out of the agents it was connected to.
 

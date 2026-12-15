@@ -119,7 +119,7 @@
 - [ ] 5.1 On macOS and Windows: install the template from the public registry, set the key integration's secret, ask
       the in-app chat to use a tool (Allow card), import its result, turn it off, update from a changed local registry,
       revoke it in a local registry, remove it. Record results, including any keychain prompt on macOS.
-- [ ] 5.2 Security review after group 3 and before release; record findings and fixes.
+- [x] 5.2 Security review after group 3 and before release; record findings and fixes.
 - [x] 5.3 Docs: `docs/integrations.md` (for people) linking the registry's builder's guide; release notes for alpha.3.
 
 ## Workflow follow-up

@@ -289,6 +289,44 @@ design; the tasks carry them.
 Stated plainly, not fixed: same-user processes are not isolated from each other, so one integration could rewrite
 another's files or the skill store. The install warning says integrations run with the person's rights.
 
+## Security review of the implementation (task 5.2, 2026-12-15)
+
+An independent review of the branch's code found 1 high, 3 medium and 6 low findings, plus three from automated
+reviews of single commits. Fixed, each with a test:
+
+- **H1** An integration's Allow was decided from the model-filled `rawInput` when Claude's `toolName` named another
+  tool (`Bash`, another server's), so a forged `server`/`tool` could pass through an integration's Allow or "Don't ask".
+  A `toolName` now decides alone; `rawInput` counts only without one and never when the call is a command.
+- **M1** `serve` checked the integration only at start: it now ends the server within a second of the integration being
+  turned off, revoked or removed.
+- **M2** The Windows Authenticode check never bound its path (`-Command` joins trailing arguments into the script): the
+  path now goes in through the environment, and PowerShell is run from System32.
+- **M3** macOS accepted any `anchor apple generic` signature, Apple Development certificates included: servers must be
+  Apple's own code or carry a Developer ID Application signature.
+- **L1** The chat's `add_media` imports the canonical path it checked, not the string it was given.
+- **L3** One revocation entry the app could not read dropped the whole list; revocations now apply entry by entry.
+- **L4** Ledger writes use a temporary name of their own per process and write.
+- **L6** Only a registry on this computer may serve tool servers over http.
+- **Item 13** Names and publishers that change under NFKC, mix Latin with another script, or use IPA, phonetic or
+  small-capital letters are refused, in the app and in the registry's checks; the app's own name (after folding
+  accents, confusable letters and digits) is kept for reviewed entries.
+- **Item 4** A skill mentioned to a local agent (with a shell) must come from a reviewed integration.
+- **Item 1** The details say on Windows that Credential Manager has no per-app access control.
+
+Accepted, stated plainly:
+
+- **L2** A same-user process can edit an integration's ledger (its Node.js path, its file hashes) and so receive that
+  integration's secrets when it next starts. This is the "same-user processes are not isolated" limit above; the
+  install warning says integrations run with the person's rights.
+- **L3** `serve` does not ask the registry itself, so an integration used only from Claude Code, Codex or Cursor is
+  revoked the next time the app's chat or Settings → Integrations, or an `ove integrations` command, reads the list.
+  Any registry the person points the app at can revoke any id (a denial of service only).
+- **L5** An agent with a shell can run `ove integrations install <id> --yes --sha256 <hash>` itself; its own command
+  approval is the gate. The docs say so.
+- **L6** The Allow card cuts arguments at 4,000 characters (it says so); stderr redaction does not catch secrets
+  shorter than 4 characters or split across lines; exporting a skill to other agents is the person's own action and is
+  not gated by review.
+
 ## Risks / Trade-offs
 
 Each risk is followed by how it would be detected and what limits the damage.
