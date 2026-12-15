@@ -30,6 +30,7 @@ pub mod i18n;
 pub mod interchange;
 pub mod keep_running;
 pub mod keyframes;
+pub mod integrations;
 pub mod local_agent;
 pub mod logging;
 pub mod markers;
@@ -377,6 +378,17 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             skills::skill_update_accept,
             skills::skill_export,
             skills::skill_draft,
+            // Settings → Integrations (add-integrations-marketplace).
+            integrations::integrations_view,
+            integrations::integrations_registry,
+            integrations::integration_details,
+            integrations::integration_install,
+            integrations::integration_remove,
+            integrations::integration_set_enabled,
+            integrations::integration_set_dont_ask,
+            integrations::integration_set_secret,
+            integrations::integration_connect,
+            integrations::integrations_set_registry,
             // Settings → Agents: Claude Desktop and Cursor (add-agent-skills-and-connectors).
             connectors::connectors,
             connectors::connector_connect,

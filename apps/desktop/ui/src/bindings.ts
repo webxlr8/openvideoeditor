@@ -577,6 +577,29 @@ export const commands = {
 	 *  editor; nothing is saved until the person saves it. `with_chat` includes the project's latest chat.
 	 */
 	skillDraft: (withChat: boolean) => typedError<string, AppError>(__TAURI_INVOKE("skill_draft", { withChat })),
+	/**  Installed integrations, the registry address, Node.js and the agents. Makes no request. */
+	integrationsView: () => typedError<IntegrationsView_Serialize, AppError>(__TAURI_INVOKE("integrations_view")),
+	/**  Fetches the registry's list (the person opened or refreshed it). */
+	integrationsRegistry: () => typedError<RegistryView_Serialize, AppError>(__TAURI_INVOKE("integrations_registry")),
+	/**  One integration's details from the registry, for the install confirmation or the update offer. */
+	integrationDetails: (id: string) => typedError<DetailsView_Serialize, AppError>(__TAURI_INVOKE("integration_details", { id })),
+	/**  Installs or updates an integration the person confirmed; refused when the registry changed since they saw it. */
+	integrationInstall: (id: string, sha256: string, skillsOnly: boolean) => typedError<InstalledRow_Serialize, AppError>(__TAURI_INVOKE("integration_install", { id, sha256, skillsOnly })),
+	/**  Removes an integration: from the agents it was added to, its files, secrets and the skills not edited. */
+	integrationRemove: (id: string) => typedError<RemoveOutcome, AppError>(__TAURI_INVOKE("integration_remove", { id })),
+	/**  Turns an integration on or off (a revoked one stays off). */
+	integrationSetEnabled: (id: string, on: boolean) => typedError<InstalledRow_Serialize, AppError>(__TAURI_INVOKE("integration_set_enabled", { id, on })),
+	/**  The "Don't ask" switch (refused for unreviewed integrations). */
+	integrationSetDontAsk: (id: string, on: boolean) => typedError<InstalledRow_Serialize, AppError>(__TAURI_INVOKE("integration_set_dont_ask", { id, on })),
+	/**  Stores a secret the integration declares in the keychain; an empty value removes it. The value is never logged. */
+	integrationSetSecret: (id: string, env: string, value: string) => typedError<null, AppError>(__TAURI_INVOKE("integration_set_secret", { id, env, value })),
+	/**
+	 *  Gives an installed agent the integration's tools (its configuration runs `ove integrations serve <id>`), or
+	 *  takes them away.
+	 */
+	integrationConnect: (id: string, agent: string, on: boolean) => typedError<InstalledRow_Serialize, AppError>(__TAURI_INVOKE("integration_connect", { id, agent, on })),
+	/**  Sets the registry address (https, http to this computer, or file://); empty: the public registry. Fetches nothing. */
+	integrationsSetRegistry: (url: string) => typedError<null, AppError>(__TAURI_INVOKE("integrations_set_registry", { url })),
 	/**  Claude Desktop and Cursor on this computer: installed, connected, and the manual configuration. */
 	connectors: () => typedError<ConnectorInfo_Serialize[], AppError>(__TAURI_INVOKE("connectors")),
 	/**  Connect: opens the client's install path (the person clicked Connect). The client then asks the person to confirm. */
@@ -811,6 +834,13 @@ export type AgentLimits_Serialize = {
 	maxRequests: number,
 	/**  Minutes per turn. */
 	maxMinutes: number,
+};
+
+/**  An installed agent the tools can be given to. */
+export type AgentRow = {
+	id: string,
+	name: string,
+	available: boolean,
 };
 
 export type AgentState = 
@@ -1387,6 +1417,47 @@ export type DenoiseStatus_Serialize = {
 	error: string | null,
 };
 
+/**  An integration's details, for the person to read before installing or updating. */
+export type DetailsView = DetailsView_Serialize | DetailsView_Deserialize;
+
+/**  An integration's details, for the person to read before installing or updating. */
+export type DetailsView_Deserialize = {
+	entry: EntryRow_Deserialize,
+	skills: string[],
+	tools: string[],
+	asksAlways: string[],
+	network: string[],
+	/**  `none`, `own` (its output folder) or `any`. */
+	files: string,
+	secrets: SecretRow[],
+	/**  How its tool server runs (`node`, `download`), when it has one. */
+	serverKind?: string | null,
+	/**  Why the tool server cannot be installed here (no Node.js, no download for this computer); skills still can. */
+	serverUnavailable?: string | null,
+	installed?: InstalledRow_Deserialize | null,
+	/**  Set when installed and the registry has another manifest. */
+	diff?: DiffView_Deserialize | null,
+};
+
+/**  An integration's details, for the person to read before installing or updating. */
+export type DetailsView_Serialize = {
+	entry: EntryRow_Serialize,
+	skills: string[],
+	tools: string[],
+	asksAlways: string[],
+	network: string[],
+	/**  `none`, `own` (its output folder) or `any`. */
+	files: string,
+	secrets: SecretRow[],
+	/**  How its tool server runs (`node`, `download`), when it has one. */
+	serverKind: string | null,
+	/**  Why the tool server cannot be installed here (no Node.js, no download for this computer); skills still can. */
+	serverUnavailable: string | null,
+	installed: InstalledRow_Serialize | null,
+	/**  Set when installed and the registry has another manifest. */
+	diff: DiffView_Serialize | null,
+};
+
 /**  Everything the diagnostics overlay shows. */
 export type Diagnostics = Diagnostics_Serialize | Diagnostics_Deserialize;
 
@@ -1436,6 +1507,35 @@ export type Diagnostics_Serialize = {
 	audioDevice: string | null,
 	/**  How many times playback moved to another output device. */
 	audioDeviceChanges: number,
+};
+
+/**  What changed in an update, for the offer. */
+export type DiffView = DiffView_Serialize | DiffView_Deserialize;
+
+/**  What changed in an update, for the offer. */
+export type DiffView_Deserialize = {
+	fromVersion: string,
+	addedHosts: string[],
+	removedHosts: string[],
+	/**  `[before, after]` when the file access changed. */
+	files?: [string, string] | null,
+	addedSecrets: string[],
+	addedTools: string[],
+	removedTools: string[],
+	serverChanged: boolean,
+};
+
+/**  What changed in an update, for the offer. */
+export type DiffView_Serialize = {
+	fromVersion: string,
+	addedHosts: string[],
+	removedHosts: string[],
+	/**  `[before, after]` when the file access changed. */
+	files: [string, string] | null,
+	addedSecrets: string[],
+	addedTools: string[],
+	removedTools: string[],
+	serverChanged: boolean,
 };
 
 /**  What a duck would change. */
@@ -1504,6 +1604,49 @@ export type EditRefusal = {
 	/**  Items to outline. */
 	culprits: string[],
 	message: string,
+};
+
+/**  One registry entry as the list shows it. */
+export type EntryRow = EntryRow_Serialize | EntryRow_Deserialize;
+
+/**  One registry entry as the list shows it. */
+export type EntryRow_Deserialize = {
+	id: string,
+	name: string,
+	version: string,
+	description: string,
+	publisher: string,
+	publisherUrl?: string | null,
+	homepage: string,
+	licence: string,
+	reviewed: boolean,
+	/**  `skills`, `tools` or `skillsAndTools`. */
+	kind: string,
+	manifestSha256: string,
+	/**  The installed version, when installed. */
+	installedVersion?: string | null,
+	/**  Installed, and the registry has another manifest. */
+	updateAvailable: boolean,
+};
+
+/**  One registry entry as the list shows it. */
+export type EntryRow_Serialize = {
+	id: string,
+	name: string,
+	version: string,
+	description: string,
+	publisher: string,
+	publisherUrl: string | null,
+	homepage: string,
+	licence: string,
+	reviewed: boolean,
+	/**  `skills`, `tools` or `skillsAndTools`. */
+	kind: string,
+	manifestSha256: string,
+	/**  The installed version, when installed. */
+	installedVersion: string | null,
+	/**  Installed, and the registry has another manifest. */
+	updateAvailable: boolean,
 };
 
 /**  Machine-readable error category. The UI switches on this; `message` is shown to the user. */
@@ -1892,6 +2035,80 @@ export type HistoryRow_Serialize = {
 	session: string | null,
 	turn: string | null,
 	actorName: string | null,
+};
+
+/**  An installed integration. */
+export type InstalledRow = InstalledRow_Serialize | InstalledRow_Deserialize;
+
+/**  An installed integration. */
+export type InstalledRow_Deserialize = {
+	id: string,
+	name: string,
+	version: string,
+	description: string,
+	publisher: string,
+	reviewed: boolean,
+	enabled: boolean,
+	dontAsk: boolean,
+	/**  The registry's reason, when it revoked the integration. */
+	revoked?: string | null,
+	/**  Its tool server is installed (not skills only). */
+	hasServer: boolean,
+	skills: string[],
+	tools: string[],
+	asksAlways: string[],
+	/**  The agents its tools were added to. */
+	connected: string[],
+	registry: string,
+};
+
+/**  An installed integration. */
+export type InstalledRow_Serialize = {
+	id: string,
+	name: string,
+	version: string,
+	description: string,
+	publisher: string,
+	reviewed: boolean,
+	enabled: boolean,
+	dontAsk: boolean,
+	/**  The registry's reason, when it revoked the integration. */
+	revoked: string | null,
+	/**  Its tool server is installed (not skills only). */
+	hasServer: boolean,
+	skills: string[],
+	tools: string[],
+	asksAlways: string[],
+	/**  The agents its tools were added to. */
+	connected: string[],
+	registry: string,
+};
+
+/**  What Settings → Integrations shows without asking the registry. */
+export type IntegrationsView = IntegrationsView_Serialize | IntegrationsView_Deserialize;
+
+/**  What Settings → Integrations shows without asking the registry. */
+export type IntegrationsView_Deserialize = {
+	/**  The address the list is fetched from. */
+	registryUrl: string,
+	/**  The address the person set; empty: the public registry. */
+	registrySetting: string,
+	defaultRegistry: string,
+	installed: InstalledRow_Deserialize[],
+	nodeFound: boolean,
+	agents: AgentRow[],
+};
+
+/**  What Settings → Integrations shows without asking the registry. */
+export type IntegrationsView_Serialize = {
+	/**  The address the list is fetched from. */
+	registryUrl: string,
+	/**  The address the person set; empty: the public registry. */
+	registrySetting: string,
+	defaultRegistry: string,
+	installed: InstalledRow_Serialize[],
+	nodeFound: boolean,
+	agents: AgentRow[],
 };
 
 /**  What the timeline needs to draw a clip's waveform and gain line. */
@@ -2902,6 +3119,35 @@ export type ProjectView_Serialize = {
 	timelines?: TimelineView[],
 };
 
+/**  The registry's list, fetched on the person's request. */
+export type RegistryView = RegistryView_Serialize | RegistryView_Deserialize;
+
+/**  The registry's list, fetched on the person's request. */
+export type RegistryView_Deserialize = {
+	url: string,
+	/**  Reviewed entries first, then by id. */
+	entries: EntryRow_Deserialize[],
+	/**  Entries the app cannot use, with the reason. */
+	skipped: string[],
+	/**  Installed integrations the registry revoked just now, turned off: `<id>: <reason>`. */
+	revokedNow: string[],
+	/**  An older skills catalog: its entries are skills only. */
+	legacy: boolean,
+};
+
+/**  The registry's list, fetched on the person's request. */
+export type RegistryView_Serialize = {
+	url: string,
+	/**  Reviewed entries first, then by id. */
+	entries: EntryRow_Serialize[],
+	/**  Entries the app cannot use, with the reason. */
+	skipped: string[],
+	/**  Installed integrations the registry revoked just now, turned off: `<id>: <reason>`. */
+	revokedNow: string[],
+	/**  An older skills catalog: its entries are skills only. */
+	legacy: boolean,
+};
+
 /**  A project was opened from the command line: the UI switches to the editor. */
 export type RemoteOpened = RemoteOpened_Serialize | RemoteOpened_Deserialize;
 
@@ -2910,6 +3156,15 @@ export type RemoteOpened_Deserialize = ProjectView_Deserialize;
 
 /**  A project was opened from the command line: the UI switches to the editor. */
 export type RemoteOpened_Serialize = ProjectView_Serialize;
+
+/**  What removing did. */
+export type RemoveOutcome = {
+	removedSkills: string[],
+	/**  Skills the person edited, kept as their own. */
+	keptSkills: string[],
+	/**  Agents the tools could not be removed from: `<agent>: <reason>`. */
+	notDisconnected: string[],
+};
 
 export type RemoveStatus = "removed" | 
 /**  A running job uses the model; it is removed when the job ends (`localModelsChanged` follows). */
@@ -2953,6 +3208,14 @@ export type ScopeFrame = {
 	height: number,
 	/**  `width × height` density bytes (0 empty … 255 fullest), row-major, base64. */
 	data: string,
+};
+
+/**  A secret an integration declares, and whether it is set (never its value). */
+export type SecretRow = {
+	env: string,
+	label: string,
+	url: string,
+	set: boolean,
 };
 
 export type SendResult = SendResult_Serialize | SendResult_Deserialize;

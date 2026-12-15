@@ -63,6 +63,11 @@ pub enum IntegrationsCmd {
     Secret { id: String, env: String },
     /// Start an integration's tool server (MCP on standard input and output). Agents' configurations run this.
     Serve { id: String },
+    /// The registry address in use; `--set <address>` changes it (empty: the public registry). Fetches nothing.
+    Registry {
+        #[arg(long)]
+        set: Option<String>,
+    },
     /// Add an integration's tools to an agent (claude, codex or cursor). Its configuration runs
     /// `ove integrations serve <id>` and holds no secret.
     Connect {
@@ -78,12 +83,6 @@ pub enum IntegrationsCmd {
     },
 }
 
-/// The agent's program (Claude Code, Codex), when installed; Cursor is found through its configuration folder.
-fn agent_program(agent: &str) -> Option<std::path::PathBuf> {
-    let spec = ove_agents::agent(agent)?;
-    ove_agents::find_program(spec.programs, &ove_agents::Env::from_process())
-}
-
 fn known_agent(agent: &str) -> Result<(), Fail> {
     if ove_agents::integrations::AGENTS.contains(&agent) {
         Ok(())
@@ -93,21 +92,6 @@ fn known_agent(agent: &str) -> Result<(), Fail> {
             format!("--agent must be one of {}", ove_agents::integrations::AGENTS.join(", ")),
         ))
     }
-}
-
-/// Removes the integration from the agents it was added to; returns what could not be removed.
-fn disconnect_everywhere(i: &integ::Installed) -> Vec<String> {
-    let env = ove_agents::clients::ClientEnv::from_process();
-    let limits = ove_agents::Limits::default();
-    let id = &i.manifest.id;
-    i.connected
-        .iter()
-        .filter_map(|a| {
-            ove_agents::integrations::disconnect(a, agent_program(a).as_deref(), &env, id, &limits)
-                .err()
-                .map(|e| format!("{a}: {e}"))
-        })
-        .collect()
 }
 
 fn store() -> Result<IntegrationStore, Fail> {
@@ -120,9 +104,19 @@ fn skills_store() -> Result<SkillStore, Fail> {
     Ok(SkillStore::of_library(&lib))
 }
 
+/// The address `ove` reads: `--registry`, else `OVE_INTEGRATIONS_REGISTRY`, the setting (with the skills catalog's
+/// address copied in once), `OVE_SKILLS_CATALOG`, the public registry.
+fn registry_address(addr: &Option<String>) -> String {
+    if let Some(a) = addr.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+        return a.to_string();
+    }
+    let setting = ove_tools::session::config_dir()
+        .and_then(|c| integ::settings::registry_setting(&c, skills_store().ok().as_ref()));
+    integ::registry_url(setting.as_deref())
+}
+
 fn registry(addr: &Option<String>) -> Result<Registry, Fail> {
-    let url = integ::registry_url(addr.as_deref());
-    integ::fetch_registry(&url, &Net)
+    integ::fetch_registry(&registry_address(addr), &Net)
 }
 
 fn conv(f: ove_tools::fail::Fail) -> Fail {
@@ -324,7 +318,7 @@ fn run_cmd(cmd: &IntegrationsCmd) -> Out {
         IntegrationsCmd::Remove { id } => {
             let i =
                 st.get(id).ok_or_else(|| Fail::new("integrations.notInstalled", format!("`{id}` is not installed")))?;
-            let left = disconnect_everywhere(&i);
+            let left = ove_agents::integrations::disconnect_all(&i.connected, id);
             let r = integ::remove(&st, &skills_store()?, &Keychain, id).map_err(conv)?;
             let kept = if r.kept_skills.is_empty() {
                 String::new()
@@ -352,7 +346,7 @@ fn run_cmd(cmd: &IntegrationsCmd) -> Out {
             let env = ove_agents::clients::ClientEnv::from_process();
             ove_agents::integrations::connect(
                 agent,
-                agent_program(agent).as_deref(),
+                ove_agents::integrations::program(agent).as_deref(),
                 &env,
                 &ove,
                 id,
@@ -368,7 +362,7 @@ fn run_cmd(cmd: &IntegrationsCmd) -> Out {
             let env = ove_agents::clients::ClientEnv::from_process();
             let removed = ove_agents::integrations::disconnect(
                 agent,
-                agent_program(agent).as_deref(),
+                ove_agents::integrations::program(agent).as_deref(),
                 &env,
                 id,
                 &ove_agents::Limits::default(),
@@ -396,6 +390,15 @@ fn run_cmd(cmd: &IntegrationsCmd) -> Out {
             std::io::stdin().read_to_string(&mut value).map_err(|e| Fail::new("io", e.to_string()))?;
             Keychain.set(id, env, value.trim()).map_err(conv)?;
             Ok((json!({"set": true}), format!("saved {env} for {id} in the keychain")))
+        }
+        IntegrationsCmd::Registry { set } => {
+            if let Some(url) = set {
+                let config = ove_tools::session::config_dir()
+                    .ok_or_else(|| Fail::new("integrations.config", "could not find the app's configuration folder"))?;
+                integ::settings::set_registry(&config, url).map_err(conv)?;
+            }
+            let url = registry_address(&None);
+            Ok((json!({"registry": url}), url))
         }
         IntegrationsCmd::Serve { .. } => Err(Fail::new("internal", "serve is started directly")),
     }

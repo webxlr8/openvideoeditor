@@ -102,6 +102,23 @@ pub fn disconnect(
     }
 }
 
+/// The agent's program (Claude Code, Codex) when installed; Cursor is reached through its configuration folder.
+pub fn program(agent: &str) -> Option<std::path::PathBuf> {
+    let spec = crate::agent(agent)?;
+    crate::find_program(spec.programs, &crate::Env::from_process())
+}
+
+/// Removes the integration `id` from each of `agents` (the ones it was added to); returns what could not be removed,
+/// as `agent: reason`.
+pub fn disconnect_all(agents: &[String], id: &str) -> Vec<String> {
+    let env = ClientEnv::from_process();
+    let limits = Limits::default();
+    agents
+        .iter()
+        .filter_map(|a| disconnect(a, program(a).as_deref(), &env, id, &limits).err().map(|e| format!("{a}: {e}")))
+        .collect()
+}
+
 /// The entry a JSON configuration holds for the integration, if any (for status and tests).
 pub fn json_entry(text: &str, id: &str) -> Option<Value> {
     serde_json::from_str::<Value>(text).ok()?.get("mcpServers")?.get(server_name(id)).cloned()

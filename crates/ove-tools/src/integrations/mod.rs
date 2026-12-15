@@ -12,6 +12,7 @@ pub mod extract;
 mod install;
 pub mod secrets;
 pub mod serve;
+pub mod settings;
 #[cfg(test)]
 mod tests;
 
