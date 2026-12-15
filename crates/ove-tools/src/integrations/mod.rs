@@ -299,6 +299,18 @@ fn fetchable(u: &str) -> bool {
     https(u) || (catalog::check_url(u).is_ok() && !u.contains(char::is_whitespace))
 }
 
+/// A registry on this computer (`file://`, or http to this computer): a builder's, whose servers may be served the
+/// same way. Any other registry's servers must be fetched over https (security review L6 of task 5.2).
+fn local_registry(url: &str) -> bool {
+    url.starts_with("file://") || (!https(url) && catalog::check_url(url).is_ok())
+}
+
+/// The addresses a manifest's tool server is fetched from.
+fn server_urls(m: &Manifest) -> Vec<&str> {
+    let Some(s) = &m.server else { return vec![] };
+    s.node.iter().map(|n| n.tarball.as_str()).chain(s.download.values().map(|d| d.url.as_str())).collect()
+}
+
 /// A manifest's own rules, the ones the app relies on (the registry checks the rest).
 /// Whether `c` is a character that could rewrite what a terminal or a text view shows: C0 and C1 controls (escape
 /// sequences, carriage return, bell) and the marks that reorder text (bidirectional overrides and isolates).
@@ -513,6 +525,11 @@ pub fn parse_index(url: &str, bytes: &[u8]) -> Result<Registry, Fail> {
                 Ok(()) if is_hex(&e.manifest_sha256, 64) && valid_rel_path(&e.manifest_path) => {
                     if entries.iter().any(|x: &Entry| x.manifest.id == e.manifest.id) {
                         skipped.push(format!("{}: listed twice", e.manifest.id));
+                    } else if !local_registry(url) && server_urls(&e.manifest).iter().any(|u| !https(u)) {
+                        skipped.push(format!(
+                            "{}: its server is fetched over http, which only a registry on this computer may do",
+                            e.manifest.id
+                        ));
                     } else if !e.reviewed
                         && (reserved_publisher(&e.manifest.publisher.name) || reserved_publisher(&e.manifest.name))
                     {
