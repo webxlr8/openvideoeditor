@@ -7,6 +7,7 @@
 //! - [`extract`] unpacks tool server archives under the strict rules of design "Security review" 2.
 //! - [`secrets`] keeps declared secrets in the system keychain.
 
+pub mod chat;
 pub mod extract;
 mod install;
 pub mod secrets;

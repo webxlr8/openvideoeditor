@@ -78,18 +78,18 @@
       agent's process tree.
       Security review 1, 10, 14: cleared environment, `--no-addons`, reserved secret names refused, exits with its input
       and parent, ends running instances on off/revoke, secrets removed from stderr.
-- [ ] 3.2 In-app chat: add `ove-int-<id>` servers (through `serve`) to `session/new` for installed, turned-on
+- [x] 3.2 In-app chat: add `ove-int-<id>` servers (through `serve`) to `session/new` for installed, turned-on
       integrations with their secrets set; `acp::Allow` holds `(server, tools, auto)` entries, auto only for the
       editor's server. Verify: tests that an integration tool is not run before the person allows it, runs after Allow
       for the rest of the chat, an undeclared tool is refused, `fetch`/`delete`/`move` kinds go through the same card,
       and a missing secret leaves the server out with a notice.
       Security review 9, 12: revoked list fetched before integration servers start; `ove-int-<id>-<8 hex>` names;
       structured tool names only.
-- [ ] 3.3 The Allow card and attribution in the chat; plain-words notice when a server fails to start; the "Don't ask"
+- [x] 3.3 The Allow card and attribution in the chat; plain-words notice when a server fails to start; the "Don't ask"
       switch. Verify: UI tests with the mock bridge; strings through `t()`.
       Security review 3: the card shows the call's arguments; `asks: always` tools ask every call; no "Don't ask" for
       unreviewed integrations.
-- [ ] 3.4 `add_media` in the chat accepts files inside installed integrations' output folders only (design D6).
+- [x] 3.4 `add_media` in the chat accepts files inside installed integrations' output folders only (design D6).
       Verify: tests that such a file imports as one revision and Undo removes it, and that a file elsewhere is refused.
       Security review 5: canonical path, no symbolic links, one hard link, probe must succeed.
 - [ ] 3.5 Connect an integration to Claude Code, Codex and Cursor through `serve` (no secrets in their files), removed

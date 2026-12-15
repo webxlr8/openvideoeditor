@@ -299,5 +299,17 @@
   "essentials.notNow": "Not now",
   "essentials.progress": "Downloading the essentials",
   "essentials.failed": "Could not download {id}: {error}",
-  "essentials.noSpace": "Not enough free space: these need {need} and {free} are free on the disk that holds them."
+  "essentials.noSpace": "Not enough free space: these need {need} and {free} are free on the disk that holds them.",
+
+  "integrations.ask.title": "{name} wants to use {tool}",
+  "integrations.ask.hosts": "It can reach: {hosts}",
+  "integrations.ask.arguments": "What it sends",
+  "integrations.ask.forChat": "Allowing it lets this chat use it again without asking.",
+  "integrations.ask.everyCall": "This tool asks every time: it can upload, publish or spend.",
+  "integrations.ask.unreviewed": "Not reviewed by the registry's maintainers: it runs its publisher's code on this computer.",
+  "integrations.ask.dontAsk": "Don't ask again for {name}",
+  "integrations.ask.allow": "Allow",
+  "integrations.ask.refuse": "Refuse",
+  "integrations.ask.allowed": "Allowed",
+  "integrations.ask.refused": "Refused"
 }

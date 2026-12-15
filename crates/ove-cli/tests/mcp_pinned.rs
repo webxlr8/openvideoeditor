@@ -47,6 +47,8 @@ impl Mcp {
             .arg("mcp")
             .args(extra)
             .env_remove("OVE_LIBRARY")
+            // Integrations and settings come from the test's own folder, never the person's.
+            .env("OVE_CONFIG_DIR", lib.parent().unwrap().join("config"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -178,7 +180,9 @@ fn a_session_of_the_apps_chat_offers_only_what_stays_inside_the_project() {
         .map(|t| t["name"].as_str().unwrap().to_string())
         .collect();
     assert!(names.contains(&"apply_timeline".to_string()) && names.contains(&"look".to_string()), "{names:?}");
-    for gone in ["add_media", "export_video", "open_in_app", "generate_image", "list_projects"] {
+    // add-integrations-marketplace D6: `add_media` is offered, for integrations' results only (tested below).
+    assert!(names.contains(&"add_media".to_string()), "{names:?}");
+    for gone in ["relink_media", "export_video", "open_in_app", "generate_image", "list_projects"] {
         assert!(!names.contains(&gone.to_string()), "{gone}: {names:?}");
     }
     let outside = d.path().join("outside.txt");
@@ -201,3 +205,72 @@ fn a_session_of_the_apps_chat_offers_only_what_stays_inside_the_project() {
     let names = other.request("tools/list", json!({}))["result"]["tools"].to_string();
     assert!(names.contains("\"add_media\""), "{names}");
 }
+
+/// An installed integration "demo" in the test's configuration folder; returns its output folder.
+fn install_demo(lib: &Path) -> PathBuf {
+    let dir = lib.parent().unwrap().join("config/integrations/demo");
+    std::fs::create_dir_all(dir.join("out")).unwrap();
+    let ledger = json!({
+        "manifest": {"id": "demo", "name": "Demo", "version": "1.0.0", "description": "A demonstration.",
+                     "publisher": {"name": "Example"}, "licence": "MIT", "homepage": "https://example.com"},
+        "manifestSha256": "0".repeat(64), "registry": "https://reg.example/index/v1.json", "installedMs": 1,
+        "enabled": true, "reviewed": true,
+    });
+    std::fs::write(dir.join("ledger.json"), serde_json::to_vec(&ledger).unwrap()).unwrap();
+    dir.join("out")
+}
+
+#[test]
+fn the_chat_imports_an_integrations_result_and_nothing_else() {
+    let (d, lib) = setup();
+    let out = install_demo(&lib);
+    let turn = format!("{}0123", ove_control::CHAT_TURN_PREFIX);
+    let mut s = Mcp::start(&lib, &["--project", "P", "--turn", &turn]);
+    let outside = d.path().join("private.wav");
+    std::fs::write(&outside, b"RIFF").unwrap();
+    let mut refused = vec![outside.clone()];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, out.join("link.wav")).unwrap();
+        std::fs::hard_link(&outside, out.join("hard.wav")).unwrap();
+        refused.extend([out.join("link.wav"), out.join("hard.wav")]);
+    }
+    // Not media at all, though inside the folder.
+    std::fs::write(out.join("notes.wav"), b"not a sound").unwrap();
+    refused.push(out.join("notes.wav"));
+    for f in &refused {
+        let r = s.request("tools/call", json!({"name": "add_media", "arguments": {"paths": [f]}}));
+        assert_eq!(r["error"]["data"]["code"], "tool.unavailable", "{}: {r}", f.display());
+    }
+    // One allowed and one refused path: nothing is imported.
+    let before = history(&lib, "P").len();
+    let r =
+        s.request("tools/call", json!({"name": "add_media", "arguments": {"paths": [out.join("notes.wav"), outside]}}));
+    assert_eq!(r["error"]["data"]["code"], "tool.unavailable", "{r}");
+    assert_eq!(history(&lib, "P").len(), before);
+    imports_a_real_result(&mut s, &lib, &out);
+}
+
+/// With media support and an ffmpeg to make the sound: an integration's track passes the chat's limit and goes to the
+/// app, the only way a chat session edits (with no app here, it stops there and nothing is written). The import as
+/// one revision and its Undo are the app's own edit path, checked in the built app.
+#[cfg(feature = "media")]
+fn imports_a_real_result(s: &mut Mcp, lib: &Path, out: &Path) {
+    let ffmpeg = std::env::var("OVE_FIXTURE_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
+    let track = out.join("rain.wav");
+    let made = Command::new(&ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1"])
+        .arg(&track)
+        .status();
+    if !made.is_ok_and(|s| s.success()) {
+        eprintln!("skipped the import: no ffmpeg CLI to make the sound (set OVE_FIXTURE_FFMPEG)");
+        return;
+    }
+    let before = history(lib, "P").len();
+    let r = s.call("add_media", json!({"paths": [track]}));
+    assert_eq!(r["structuredContent"]["error"]["code"], "app.noProject", "past the limit, to the app: {r}");
+    assert_eq!(history(lib, "P").len(), before, "nothing was written on disk");
+}
+
+#[cfg(not(feature = "media"))]
+fn imports_a_real_result(_: &mut Mcp, _: &Path, _: &Path) {}

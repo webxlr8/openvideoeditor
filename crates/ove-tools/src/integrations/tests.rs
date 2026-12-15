@@ -629,3 +629,130 @@ fn registry_text_that_could_rewrite_the_screen_is_refused_and_escaped() {
     let v = super::shown_json(json!({"k\u{9b}": ["x\u{9b}2J"]}));
     assert_eq!(v, json!({"k\\u{9b}": ["x\\u{9b}2J"]}), "C1 controls are written out in JSON too");
 }
+
+// 3.2 ---------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_chat_gets_runnable_integrations_with_their_secrets_and_a_notice_for_the_rest() {
+    use super::chat::{chat_servers, check_revocations};
+    let (e, net) = (env(), FakeNet::default());
+    let mut server = node_server(&net, &package());
+    server["tools"] = json!(["search", "upload"]);
+    server["asksAlways"] = json!(["upload"]);
+    let extra = json!({
+        "secrets": [{"env": "DEMO_KEY", "label": "Demo API key", "url": "https://demo.example/keys"}],
+        "permissions": {"network": ["api.demo.example"], "files": "own"},
+    });
+    let reg = registry(&net, &manifest("demo", Some(server), extra), true);
+    let p = plan(&reg, "demo", &reg.entries[0].manifest_sha256, node()).unwrap();
+    install(&e.store, &e.skills, &p, false, &net, &signed, 1).unwrap();
+    let secrets = Memory::default();
+    let ove = std::path::Path::new("/Applications/OpenVideoEditor.app/Contents/MacOS/ove");
+    let mut n = 0u32;
+    let mut suffix = || {
+        n += 1;
+        format!("{n:08x}")
+    };
+
+    // No secret yet: left out, and the person is told what it needs.
+    let c = chat_servers(&e.store, &secrets, ove, &mut suffix);
+    assert!(c.servers.is_empty() && c.allow.is_empty());
+    assert!(c.notices[0].contains("Demo API key"), "{:?}", c.notices);
+
+    secrets.set("demo", "DEMO_KEY", "k-123456").unwrap();
+    let c = chat_servers(&e.store, &secrets, ove, &mut suffix);
+    assert!(c.notices.is_empty(), "{:?}", c.notices);
+    assert_eq!(c.servers.len(), 1);
+    let s = &c.servers[0];
+    assert_eq!(s.name, "ove-int-demo-00000001");
+    assert_eq!(
+        (s.command.as_path(), s.args.as_slice()),
+        (ove, &["integrations".into(), "serve".into(), "demo".into()][..])
+    );
+    assert!(!s.args.iter().any(|a| a.contains("k-123456")), "no secret on the command line");
+    let a = &c.allow[0];
+    assert_eq!((a.server.as_str(), a.id.as_str()), (s.name.as_str(), "demo"));
+    assert_eq!(a.tools, ["search", "upload"]);
+    assert_eq!(a.asks_always, ["upload"]);
+    assert_eq!(a.hosts, ["api.demo.example"]);
+    assert!(a.reviewed && !a.dont_ask);
+
+    set_dont_ask(&e.store, "demo", true).unwrap();
+    assert!(chat_servers(&e.store, &secrets, ove, &mut suffix).allow[0].dont_ask);
+    set_enabled(&e.store, "demo", false).unwrap();
+    assert!(chat_servers(&e.store, &secrets, ove, &mut suffix).servers.is_empty(), "an integration that is off");
+    set_enabled(&e.store, "demo", true).unwrap();
+
+    // The revoked list is read before servers start; a registry that cannot be reached is said, and does not stop it.
+    let offline = FakeNet::default();
+    let notes = check_revocations(&e.store, &offline);
+    assert!(notes[0].contains("could not be reached"), "{notes:?}");
+    assert_eq!(chat_servers(&e.store, &secrets, ove, &mut suffix).servers.len(), 1);
+    net.put(
+        REG,
+        serde_json::to_vec(
+            &json!({"format": 1, "integrations": [], "revoked": [{"id": "demo", "reason": "Harmful."}]}),
+        )
+        .unwrap(),
+    );
+    let notes = check_revocations(&e.store, &net);
+    assert!(notes[0].contains("Harmful."), "{notes:?}");
+    assert!(chat_servers(&e.store, &secrets, ove, &mut suffix).servers.is_empty(), "a revoked integration");
+    assert!(check_revocations(&e.store, &offline).is_empty(), "nothing left to start, nothing fetched");
+}
+
+#[test]
+fn a_long_id_keeps_the_servers_name_short() {
+    let (e, net) = (env(), FakeNet::default());
+    let id = "a-very-long-integration-name-for-sounds";
+    let reg = registry(&net, &manifest(id, Some(node_server(&net, &package())), json!({})), false);
+    let p = plan(&reg, id, &reg.entries[0].manifest_sha256, node()).unwrap();
+    install(&e.store, &e.skills, &p, false, &net, &signed, 1).unwrap();
+    let c = super::chat::chat_servers(&e.store, &Memory::default(), std::path::Path::new("/x/ove"), &mut || {
+        "0a1b2c3d".into()
+    });
+    assert_eq!(c.servers[0].name, "ove-int-a-very-long-integration-0a1b2c3d");
+    assert!(format!("mcp__{}__search", c.servers[0].name).len() <= 64);
+    assert_eq!(c.servers[0].args[2], id, "serve gets the whole id");
+}
+
+// 3.4 ---------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn the_chat_imports_only_plain_files_in_an_integrations_output_folder() {
+    use super::chat::chat_import_allowed;
+    let (e, net) = (env(), FakeNet::default());
+    let reg = registry(&net, &manifest("demo", None, json!({})), true);
+    let p = plan(&reg, "demo", &reg.entries[0].manifest_sha256, node()).unwrap();
+    install(&e.store, &e.skills, &p, false, &net, &signed, 1).unwrap();
+    let out = e.store.out_dir("demo");
+    std::fs::create_dir_all(out.join("tracks")).unwrap();
+    let track = out.join("tracks/rain.wav");
+    std::fs::write(&track, b"RIFF").unwrap();
+    let ok = chat_import_allowed(&e.store, track.to_str().unwrap()).unwrap();
+    assert_eq!(ok, dunce::canonicalize(&track).unwrap());
+
+    let code = |p: &std::path::Path| chat_import_allowed(&e.store, p.to_str().unwrap()).unwrap_err().code;
+    // Elsewhere, or the folder itself, or a path that climbs out of it.
+    let outside = e._dir.path().join("private.txt");
+    std::fs::write(&outside, b"secret").unwrap();
+    assert_eq!(code(&outside), "tool.unavailable");
+    assert_eq!(code(&out), "tool.unavailable");
+    assert_eq!(code(&out.join("../ledger.json")), "tool.unavailable");
+    assert_eq!(code(&out.join("missing.wav")), "tool.unavailable");
+    #[cfg(unix)]
+    {
+        // A link in the folder to a private file, a linked folder, and a second hard link of a private file.
+        std::os::unix::fs::symlink(&outside, out.join("link.wav")).unwrap();
+        assert_eq!(code(&out.join("link.wav")), "tool.unavailable");
+        std::os::unix::fs::symlink(e._dir.path(), out.join("dir")).unwrap();
+        assert_eq!(code(&out.join("dir/private.txt")), "tool.unavailable");
+        std::fs::hard_link(&outside, out.join("hard.wav")).unwrap();
+        assert_eq!(code(&out.join("hard.wav")), "tool.unavailable");
+    }
+    // Once the integration is removed, its folder is no longer a source.
+    remove(&e.store, &e.skills, &Memory::default(), "demo").unwrap();
+    std::fs::create_dir_all(track.parent().unwrap()).unwrap();
+    std::fs::write(&track, b"RIFF").unwrap();
+    assert!(chat_import_allowed(&e.store, track.to_str().unwrap()).is_err());
+}

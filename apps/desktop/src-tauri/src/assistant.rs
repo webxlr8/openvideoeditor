@@ -367,6 +367,26 @@ pub enum AgentUiEvent {
     Status {
         message: String,
     },
+    /// Something the person should know about this chat (an integration left out, or turned off).
+    Notice {
+        message: String,
+    },
+    /// An installed agent asks to use an integration's tool (add-integrations-marketplace D8): the card waits for
+    /// `answer_integration_ask`.
+    #[serde(rename_all = "camelCase")]
+    IntegrationAsk {
+        id: String,
+        integration: String,
+        name: String,
+        tool: String,
+        /// The call's arguments as indented JSON (shortened), shown on the card.
+        arguments: String,
+        hosts: Vec<String>,
+        /// The tool asks on every call: the card offers no "for this chat".
+        every_call: bool,
+        /// Only a reviewed integration's card offers "Don't ask again".
+        reviewed: bool,
+    },
     Error {
         code: String,
         message: String,

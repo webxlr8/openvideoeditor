@@ -225,6 +225,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             voice_clone::clone_voice,
             // Agents spend only after a person approves the price (unify-agent-tool-layer).
             spend::answer_spend,
+            local_agent::answer_integration_ask,
             spend::spend_cap,
             spend::set_spend_cap,
             interchange::timeline_formats,

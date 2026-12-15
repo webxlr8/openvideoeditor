@@ -247,8 +247,12 @@ fn the_apps_chat_offers_the_pinned_tools_that_stay_inside_the_project() {
     for name in ["print_timeline", "apply_timeline", "edit_timeline", "undo_timeline", "look", "grab_frame"] {
         assert!(chat.contains(&name), "{name}: {chat:?}");
     }
-    for name in ["list_projects", "add_media", "export_video", "generate_image", "send_feedback"] {
+    for name in ["list_projects", "relink_media", "export_video", "generate_image", "send_feedback"] {
         assert!(!chat.contains(&name), "{name}: {chat:?}");
+    }
+    // add-integrations-marketplace D6: offered with limits the chat's session checks.
+    for name in ove_tools::CHAT_LIMITED {
+        assert!(chat.contains(name), "{name}: {chat:?}");
     }
     assert!(ove_tools::TOOLS.iter().filter(|t| t.annotations.spends).all(|t| !ove_tools::in_chat(t)));
 }

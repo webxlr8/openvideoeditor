@@ -276,7 +276,9 @@ design; the tasks carry them.
 11. *Programs found by search.* `serve` and the programs written into other apps' configurations are absolute paths. On
     Windows only a real `node.exe` is accepted, never a `.cmd` or `.bat` shim.
 12. *Predictable server names and loose title matching.* Servers are named `ove-int-<id>-<8 hex per session>`, and
-    integration tools are matched only by their structured name, without the title fallback.
+    integration tools are matched only by their structured name, without the title fallback. The name keeps at most
+    the id's first 24 characters, so `mcp__<server>__<tool>` stays within the 64 characters agents allow for a tool
+    name; the session maps the name back to the whole id.
 
 **Low**
 13. *Publisher text is shown as given.* Manifest fields render as text, only https links open, and ids and publisher

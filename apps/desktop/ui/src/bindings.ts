@@ -177,6 +177,11 @@ export const commands = {
 	cloneVoice: (name: string, mediaId: string, start: number | null, end: number | null, consent: boolean) => typedError<string, AppError>(__TAURI_INVOKE("clone_voice", { name, mediaId, start, end, consent })),
 	/**  The person's answer to a price card. */
 	answerSpend: (quoteId: string, approved: boolean) => typedError<null, AppError>(__TAURI_INVOKE("answer_spend", { quoteId, approved })),
+	/**
+	 *  The person's answer to an integration card. `dont_ask` (only with `allow`, for a reviewed integration's tool that
+	 *  does not ask every time) also turns on the integration's "Don't ask" for later chats.
+	 */
+	answerIntegrationAsk: (id: string, allow: boolean, dontAsk: boolean) => typedError<null, AppError>(__TAURI_INVOKE("answer_integration_ask", { id, allow, dontAsk })),
 	/**  The most an agent session may spend on generation (USD). */
 	spendCap: () => __TAURI_INVOKE<number | null>("spend_cap"),
 	/**
@@ -862,7 +867,20 @@ plan?: string | null;
 /**  With `plan`: billed to the API key in this environment variable instead of the plan. */
 apiKeyEnv?: string | null } | 
 /**  What the assistant is doing when it shows nothing else yet (an installed agent starting). */
-{ kind: "status"; message: string } | { kind: "error"; code: string; message: string } | 
+{ kind: "status"; message: string } | 
+/**  Something the person should know about this chat (an integration left out, or turned off). */
+{ kind: "notice"; message: string } | 
+/**
+ *  An installed agent asks to use an integration's tool (add-integrations-marketplace D8): the card waits for
+ *  `answer_integration_ask`.
+ */
+{ kind: "integrationAsk"; id: string; integration: string; name: string; tool: string; 
+/**  The call's arguments as indented JSON (shortened), shown on the card. */
+arguments: string; hosts: string[]; 
+/**  The tool asks on every call: the card offers no "for this chat". */
+everyCall: boolean; 
+/**  Only a reviewed integration's card offers "Don't ask again". */
+reviewed: boolean } | { kind: "error"; code: string; message: string } | 
 /**  The assistant asked to show a timeline time. */
 { kind: "seek"; seconds: number | null };
 
@@ -873,7 +891,20 @@ plan: string | null;
 /**  With `plan`: billed to the API key in this environment variable instead of the plan. */
 apiKeyEnv: string | null } | 
 /**  What the assistant is doing when it shows nothing else yet (an installed agent starting). */
-{ kind: "status"; message: string } | { kind: "error"; code: string; message: string } | 
+{ kind: "status"; message: string } | 
+/**  Something the person should know about this chat (an integration left out, or turned off). */
+{ kind: "notice"; message: string } | 
+/**
+ *  An installed agent asks to use an integration's tool (add-integrations-marketplace D8): the card waits for
+ *  `answer_integration_ask`.
+ */
+{ kind: "integrationAsk"; id: string; integration: string; name: string; tool: string; 
+/**  The call's arguments as indented JSON (shortened), shown on the card. */
+arguments: string; hosts: string[]; 
+/**  The tool asks on every call: the card offers no "for this chat". */
+everyCall: boolean; 
+/**  Only a reviewed integration's card offers "Don't ask again". */
+reviewed: boolean } | { kind: "error"; code: string; message: string } | 
 /**  The assistant asked to show a timeline time. */
 { kind: "seek"; seconds: number | null };
 
