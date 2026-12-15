@@ -408,5 +408,5 @@ fn run_cmd(cmd: &IntegrationsCmd) -> Out {
 pub fn serve(id: &str) -> Result<i32, Fail> {
     let st = store()?;
     let l = integ::serve::launch(&st, &Keychain, id).map_err(conv)?;
-    integ::serve::run(&l).map_err(conv)
+    integ::serve::run_while_on(&l, &st, id).map_err(conv)
 }

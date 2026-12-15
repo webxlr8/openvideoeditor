@@ -120,6 +120,19 @@ fn parent_gone(original: u32) -> bool {
 
 /// Starts the server and waits for it; returns its exit code. Stdin and stdout are the server's own (MCP).
 pub fn run(l: &Launch) -> Result<i32, Fail> {
+    run_inner(l, None)
+}
+
+/// How often a running server's integration is checked for being turned off, revoked or removed.
+pub const WATCH_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// [`run`], ending the server within [`WATCH_EVERY`] once integration `id` in `store` is turned off, revoked or
+/// removed (design "Security review" 10): chats and connected agents keep no server of an integration that is off.
+pub fn run_while_on(l: &Launch, store: &IntegrationStore, id: &str) -> Result<i32, Fail> {
+    run_inner(l, Some((store.clone(), id.to_string())))
+}
+
+fn run_inner(l: &Launch, watch: Option<(IntegrationStore, String)>) -> Result<i32, Fail> {
     let mut cmd = Command::new(&l.program);
     cmd.args(&l.args)
         .env_clear()
@@ -157,7 +170,33 @@ pub fn run(l: &Launch) -> Result<i32, Fail> {
             }
         });
     }
-    let status = child.wait().map_err(|e| Fail::new("integrations.start", e.to_string()))?;
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    if let Some((store, id)) = watch {
+        let k = killer.clone();
+        let done = done.clone();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(WATCH_EVERY);
+                if done.load(std::sync::atomic::Ordering::SeqCst) {
+                    break;
+                }
+                let why = match store.get(&id) {
+                    None => Some("it was removed"),
+                    Some(i) if i.revoked.is_some() => Some("the registry revoked it"),
+                    Some(i) if !i.enabled => Some("it was turned off"),
+                    Some(_) => None,
+                };
+                if let Some(why) = why {
+                    eprintln!("ove: stopped the {id} tool server: {why}");
+                    k.kill();
+                    break;
+                }
+            }
+        });
+    }
+    let status = child.wait().map_err(|e| Fail::new("integrations.start", e.to_string()));
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let status = status?;
     killer.kill();
     Ok(status.code().unwrap_or(1))
 }
