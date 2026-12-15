@@ -70,3 +70,18 @@ These failed on CI and looked like load. Each had a cause in the code; both stay
   line in the app log of that run and fix the cause.
 - **Review date:** 2027-02-27.
 
+
+## `ove-playback` `tests/media_seek.rs`: a seek to frame 100 after one to the last frame showed 107 (CI runners)
+
+- **What happened:** on 2026-12-14 and 2026-12-15 the test failed once per run in CI, first on the Windows runner
+  (run 49355124072) and then on the macOS runner (run 49507019034), both times with "round 4 cfr: seek to 100 after 599
+  showed 107, want 100" (1 of 920 checks wrong). The clip is the long-GOP (60) H.264 with B-frames.
+- **Not repeated locally:** four runs with `--features media` on an Apple M4 passed (50–116 s each).
+- **What is known:** the playback side is not the cause. `DecodeWorker::seek` resets the skip time, bumps the
+  generation and drains the queue, and events of older generations are dropped. Nothing else sets the skip time on
+  this path. So the decoder's own seek returns a frame seven frames late. The likely cause is a reordered B-frame
+  after the earlier seek reached the end of the file (the decoder had been drained).
+- **Status:** a real bug until shown otherwise, not a timing limit to loosen. Next step: log the decoder's flush and
+  drop decisions in `ove-media`'s precise seek on the runner, and reproduce under CPU load
+  (`stress`-style background load).
+- **Review date:** 2027-02-27.
