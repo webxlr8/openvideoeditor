@@ -19,6 +19,7 @@ pub mod export_range;
 pub mod feedback;
 pub mod generate;
 pub mod geometry;
+pub mod integrations;
 pub mod keyframes;
 pub mod markers;
 pub mod media;
