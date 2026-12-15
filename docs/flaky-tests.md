@@ -89,3 +89,17 @@ These failed on CI and looked like load. Each had a cause in the code; both stay
   without timestamps. Not reproduced locally (8.1.1 clips, also under CPU load), so CI confirms it.
 - **Status:** if it fails again after the fix, log the decoder's timestamps around the seek on the runner.
 - **Review date:** 2027-02-27.
+
+## App e2e "background 200 files": committed private bytes over the 900 MB limit (CI runner)
+
+- **What happened:** run 49507019034 (2026-12-15) measured 941.6 MB of committed private bytes after the 200-file flow,
+  over `COMMIT_LIMIT_MB` (900, set from 782.6 MB plus 15 percent).
+- **The same measurement on other runs:** 501.6 MB (run 49355124072, the same branch one commit earlier, CSS-only
+  difference), 759.6 MB (run 49285728575), 700.5 and 782.6 MB (the runs the limit came from). The resident private
+  memory moved far less (323.9 → 408.1 MB) and the Rust heap not at all (13.4–13.5 MB). Committed memory on the
+  runner (software GPU) varies by more than the limit's margin, so this one value does not show a leak.
+- **Status:** under watch, the limit unchanged. If it fails again, compare `appPrivateMb` and the Rust heap of that run
+  with these; a rise in those is a regression, a rise in committed bytes alone points at the software GPU's
+  reservations. A Windows machine with a real GPU is needed to decide whether the limit should measure resident
+  memory instead.
+- **Review date:** 2027-02-27.
