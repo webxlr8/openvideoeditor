@@ -7,13 +7,15 @@ can submit to. To build one, read its [builder's guide](https://github.com/webxl
 
 ## Find and install
 
-Settings → Integrations lists what is installed. **Browse** fetches the registry's list: reviewed integrations come
-first, and you can search and filter by kind (skills, tools, or both). The app asks the registry only when you open or
-refresh that list or a details page, never at start.
+Settings → Integrations lists what is installed and, when you open it, the registry's list: reviewed integrations
+come first, and you can search and filter by kind (skills, tools, or both). The app asks the registry only when you
+open that section, press Refresh or Try again, or open a details page; never at start or in the background. Offline,
+the installed integrations are still listed and keep working.
 
 Each integration's details show, before you install:
 
-- who publishes it, its licence and home page, and whether the registry's maintainers reviewed it;
+- who publishes it, its licence and home page, and whether the registry's maintainers reviewed it (names that imitate
+  another publisher with lookalike letters, or use the app's own name without review, are not listed);
 - its skills and its tools; tools marked "asks every time" ask before each call (uploads, publishing, spending);
 - what its tool server may reach: network hosts, and files (none, its own output folder, or any);
 - the secrets it needs (API keys) and where to get them;

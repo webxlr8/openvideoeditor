@@ -198,6 +198,25 @@ fn is_hex(s: &str, len: usize) -> bool {
 }
 
 /// Lowercase letters, digits and single hyphens, 2–64 characters.
+/// Scripts whose letters pass for Latin ones (Greek, Cyrillic, Armenian, Cherokee) and full-width forms.
+fn lookalike_letter(c: char) -> bool {
+    matches!(c as u32, 0x0370..=0x03FF | 0x0400..=0x052F | 0x0530..=0x058F | 0x13A0..=0x13FF | 0xFF00..=0xFFEF)
+}
+
+/// A name that mixes Latin letters with letters that look like them (design "Security review" 13), or uses
+/// full-width forms: `Ехample` with a Cyrillic `Е` passes for `Example`.
+pub fn lookalike(s: &str) -> bool {
+    let latin = s.chars().any(|c| c.is_ascii_alphabetic());
+    s.chars().any(|c| (c as u32) >= 0xFF00 && (c as u32) <= 0xFFEF)
+        || (latin && s.chars().any(|c| c.is_alphabetic() && lookalike_letter(c)))
+}
+
+/// Publisher names only the registry's maintainers may use (on reviewed entries): the app's own name.
+pub fn reserved_publisher(name: &str) -> bool {
+    let n: String = name.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    matches!(n.as_str(), "openvideoeditor" | "ove" | "openvideoeditorteam" | "openvideoeditorofficial")
+}
+
 pub fn valid_id(id: &str) -> bool {
     (2..=64).contains(&id.len())
         && id.split('-').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()))
@@ -294,6 +313,11 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
     }
     if !valid_id(&m.id) {
         return bad(format!("id `{}` is not lowercase letters, digits and hyphens", m.id));
+    }
+    for (what, text) in [("name", &m.name), ("publisher", &m.publisher.name)] {
+        if lookalike(text) {
+            return bad(format!("its {what} mixes Latin letters with lookalike letters from another script"));
+        }
     }
     let semver = |v: &str| {
         let core = v.split('-').next().unwrap_or("");
@@ -450,6 +474,8 @@ pub fn parse_index(url: &str, bytes: &[u8]) -> Result<Registry, Fail> {
                 Ok(()) if is_hex(&e.manifest_sha256, 64) && valid_rel_path(&e.manifest_path) => {
                     if entries.iter().any(|x: &Entry| x.manifest.id == e.manifest.id) {
                         skipped.push(format!("{}: listed twice", e.manifest.id));
+                    } else if !e.reviewed && reserved_publisher(&e.manifest.publisher.name) {
+                        skipped.push(format!("{}: its publisher name is reserved for reviewed entries", e.manifest.id));
                     } else if e.skills.iter().any(|s| !is_hex(&s.sha256, 64) || !valid_rel_path(&s.path)) {
                         skipped.push(format!("{}: a skill is not pinned", e.manifest.id));
                     } else {
