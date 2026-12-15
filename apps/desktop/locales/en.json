@@ -392,6 +392,7 @@
   "integrations.settings.secretSaved": "Saved {env} in the system keychain.",
   "integrations.settings.secretCleared": "Removed {env} from the system keychain.",
   "integrations.settings.secretAfterInstall": "Enter it after installing; it is kept in the system keychain, never in a file.",
+  "integrations.settings.secretsWindows": "On Windows, Credential Manager has no per-app access control: other programs you run can read these secrets.",
   "integrations.settings.diffTitle": "What changes from {from}",
   "integrations.settings.diff.addedHosts": "New network hosts: {list}",
   "integrations.settings.diff.removedHosts": "Hosts no longer reached: {list}",

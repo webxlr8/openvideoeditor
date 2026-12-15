@@ -283,6 +283,7 @@ export type MessageKey =
   | "integrations.settings.secretSaved"
   | "integrations.settings.secretSet"
   | "integrations.settings.secretsHead"
+  | "integrations.settings.secretsWindows"
   | "integrations.settings.server.download"
   | "integrations.settings.server.node"
   | "integrations.settings.serverUnavailable"

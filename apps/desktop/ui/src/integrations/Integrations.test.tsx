@@ -269,6 +269,39 @@ describe("settings: integrations", () => {
     expect(screen.queryByTestId("integration-details-music-library")).toBeNull();
   });
 
+  it("warns on Windows that other programs can read the secrets, and only there", async () => {
+    integ().registry = [voice];
+    const real = Object.getOwnPropertyDescriptor(Navigator.prototype, "platform");
+    const open = async () => {
+      await openIntegrations();
+      await browse();
+      fireEvent.click(screen.getByTestId("integration-details-voice-studio-open"));
+      return screen.findByTestId("integration-details-voice-studio");
+    };
+    try {
+      Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
+      const d = await open();
+      expect(within(d).getByTestId("int-secrets-windows").textContent).toContain("Credential Manager");
+    } finally {
+      delete (navigator as { platform?: string }).platform;
+      if (real) Object.defineProperty(Navigator.prototype, "platform", real);
+    }
+  });
+
+  it("does not show the Windows warning elsewhere", async () => {
+    integ().registry = [voice];
+    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+    try {
+      await openIntegrations();
+      await browse();
+      fireEvent.click(screen.getByTestId("integration-details-voice-studio-open"));
+      const d = await screen.findByTestId("integration-details-voice-studio");
+      expect(within(d).queryByTestId("int-secrets-windows")).toBeNull();
+    } finally {
+      delete (navigator as { platform?: string }).platform;
+    }
+  });
+
   it("saves a secret without showing its value", async () => {
     integ().installed = [mockInstalled(voice)];
     integ().registry = [voice];

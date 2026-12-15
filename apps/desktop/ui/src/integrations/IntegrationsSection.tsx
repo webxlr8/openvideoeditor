@@ -38,6 +38,8 @@ const FILES_LABEL: Record<string, MessageKey> = {
 };
 
 const NODE_URL = "https://nodejs.org";
+/** Windows' Credential Manager has no per-app access control (design "Security review" 1): the details say so. */
+const onWindows = () => typeof navigator !== "undefined" && /^win/i.test(navigator.platform);
 
 /** Whether a manifest's address may be opened: https only (Security review 13). */
 export function isHttps(url: string): boolean {
@@ -332,6 +334,11 @@ function Details({
               />
             ))}
           </ul>
+          {onWindows() && (
+            <p className="muted small" data-testid="int-secrets-windows">
+              {t("integrations.settings.secretsWindows")}
+            </p>
+          )}
         </>
       )}
       {revoked !== null && (
