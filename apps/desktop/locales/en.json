@@ -238,6 +238,7 @@
   "home.profile": "Local profile",
   "home.profile.title": "No account: your projects, settings and keys stay on this computer.",
   "home.templates.intro": "Pick a starting point, add your details, and the assistant builds the first cut with your media.",
+  "home.templates.bring": "Bring: {what}",
   "home.projects.title": "Your projects",
   "home.projects.matching": "Projects matching “{query}”",
   "home.projects.intro": "Everything you make is saved here as you work — every change is a revision you can go back to.",

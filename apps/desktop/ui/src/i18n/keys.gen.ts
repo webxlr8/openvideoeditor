@@ -179,6 +179,7 @@ export type MessageKey =
   | "home.template.note"
   | "home.template.optional"
   | "home.template.start"
+  | "home.templates.bring"
   | "home.templates.intro"
   | "keymap.cancel"
   | "keymap.category.general"
