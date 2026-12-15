@@ -136,6 +136,9 @@
   color: var(--text-dim, var(--text-1));
   white-space: nowrap;
 }
+.meter-numbers-quiet {
+  visibility: hidden;
+}
 
 .duck-popover {
   display: flex;

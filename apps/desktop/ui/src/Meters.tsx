@@ -82,6 +82,8 @@ export function Meters() {
     setNumbers((o) => ({ ...o, tp: METER_FLOOR_DB }));
   };
 
+  const quiet = numbers.tp <= METER_FLOOR_DB && (numbers.m ?? METER_FLOOR_DB) <= METER_FLOOR_DB && (numbers.s ?? METER_FLOOR_DB) <= METER_FLOOR_DB;
+
   return (
     <div className="meters" data-testid="meters" title="Levels (dBFS), true peak and loudness">
       <div className="meter-bars">
@@ -101,7 +103,9 @@ export function Meters() {
           </div>
         ))}
       </div>
-      <div className="meter-numbers small">
+      {/* No reading yet (nothing has played): the numbers stay hidden instead of showing "– dBTP – M – S"; the column
+          keeps its width so the viewer does not move when playback starts. */}
+      <div className={`meter-numbers small${quiet ? " meter-numbers-quiet" : ""}`} data-testid="meter-numbers">
         <span data-testid="meter-tp" title="Highest true peak">{fmt(numbers.tp, "dBTP")}</span>
         <span data-testid="meter-m" title="Momentary loudness (400 ms)">{fmt(numbers.m, "M")}</span>
         <span data-testid="meter-s" title="Short-term loudness (3 s)">{fmt(numbers.s, "S")}</span>
