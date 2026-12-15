@@ -5,7 +5,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProjectSummary_Serialize } from "./bindings";
 import { App } from "./App";
-import { CHIPS, Home, matchProjects } from "./Home";
+import { Home, matchProjects } from "./Home";
 import { rebindAction } from "./keymap/live";
 import { COMING_LATER, ContextMenu } from "./Menu";
 import { Shortcuts } from "./Shortcuts";
@@ -45,11 +45,10 @@ describe("Home", () => {
         onPrompt={onPrompt}
       />,
     );
-    fireEvent.click(screen.getByTestId("chip-Travel diary"));
+    fireEvent.click(screen.getByTestId("chip-travel"));
     const prompt = screen.getByTestId<HTMLTextAreaElement>("home-prompt");
-    expect(prompt.value).toBe(
-      CHIPS.find((c) => c.label === "Travel diary")!.prompt,
-    );
+    expect(screen.getByTestId("chip-travel").textContent).toBe("Travel diary");
+    expect(prompt.value).toBe("Make a travel diary from my clips: ");
     expect(document.activeElement).toBe(prompt);
     expect(onPrompt).not.toHaveBeenCalled();
     fireEvent.change(prompt, { target: { value: `${prompt.value}Lisbon` } });

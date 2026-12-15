@@ -169,7 +169,7 @@ export function ShortcutsSettings() {
         return (
           <div key={cat}>
             <h4>{t(`keymap.category.${cat}` as MessageKey)}</h4>
-            <table className="set-table" data-testid="shortcut-table">
+            <table className="set-table shortcut-table" data-testid="shortcut-table">
               <tbody>
                 {rows.map((a) => {
                   const chord = chords.get(a.id) ?? null;

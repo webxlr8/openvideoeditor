@@ -18,6 +18,8 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 # Native path for the program: Windows paths under Git Bash, unchanged elsewhere.
 native() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+# Its own export queue, so the exports below do not show in the person's Exports panel.
+export OVE_EXPORT_QUEUE_DIR="$(native "$WORK/export-queue")"
 mkdir -p "$WORK/lib"
 LIB="$(native "$WORK/lib")"
 P="Smoke test"

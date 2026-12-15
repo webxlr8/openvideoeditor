@@ -38,7 +38,28 @@ pub struct AdapterSummary {
 
 impl std::fmt::Display for AdapterSummary {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} ({}, {}, driver {})", self.name, self.backend, self.device_type, self.driver)
+        // Metal gives no driver name: say nothing rather than "driver )".
+        match self.driver.trim() {
+            "" => write!(f, "{} ({}, {})", self.name, self.backend, self.device_type),
+            driver => write!(f, "{} ({}, {}, driver {driver})", self.name, self.backend, self.device_type),
+        }
+    }
+}
+
+#[cfg(test)]
+mod summary_tests {
+    use super::AdapterSummary;
+
+    #[test]
+    fn an_empty_driver_name_is_left_out() {
+        let s = |driver: &str| AdapterSummary {
+            name: "Apple M4".into(),
+            backend: "Metal".into(),
+            device_type: "IntegratedGpu".into(),
+            driver: driver.into(),
+        };
+        assert_eq!(s("").to_string(), "Apple M4 (Metal, IntegratedGpu)");
+        assert_eq!(s("31.0.1").to_string(), "Apple M4 (Metal, IntegratedGpu, driver 31.0.1)");
     }
 }
 

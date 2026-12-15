@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { commands } from "../bridge";
 import type { AppError, ModelCatalogView } from "../bindings";
+import { MOD } from "../keys";
 import { runCommand } from "../notify";
+
+/** An example path in this system's own form. */
+const CATALOG_EXAMPLE = MOD === "⌘" ? "/Users/you/catalog.json" : "C:\\path\\to\\catalog.json";
 
 /**
  * Settings → Generation → Model catalog (extend-ai-generation-actions D1): the app ships its model list; a newer one
@@ -70,7 +74,7 @@ export function CatalogSettings({
       <input
         id="catalog-file"
         data-testid="catalog-file"
-        placeholder="C:\\path\\to\\catalog.json (with catalog.json.sig beside it)"
+        placeholder={`${CATALOG_EXAMPLE} (with catalog.json.sig beside it)`}
         defaultValue={s.file}
         onBlur={(e) =>
           e.target.value !== s.file && save({ file: e.target.value })
@@ -103,6 +107,7 @@ export function CatalogSettings({
       <div className="gen-key-row">
         <button
           type="button"
+          className="btn"
           data-testid="catalog-check"
           onClick={() =>
             runCommand(

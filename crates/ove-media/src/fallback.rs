@@ -16,13 +16,22 @@ pub struct FallbackDecoder {
     current: Box<dyn VideoDecoder>,
     software: Option<Factory>,
     last_pts: Option<Micros>,
+    /// The last seek's target until a frame after it is delivered: a fallback before that frame resumes there.
+    seek_to: Option<Micros>,
     fallbacks: u32,
     last_reason: Option<String>,
 }
 
 impl FallbackDecoder {
     pub fn new(primary: Box<dyn VideoDecoder>, software: Factory) -> Self {
-        FallbackDecoder { current: primary, software: Some(software), last_pts: None, fallbacks: 0, last_reason: None }
+        FallbackDecoder {
+            current: primary,
+            software: Some(software),
+            last_pts: None,
+            seek_to: None,
+            fallbacks: 0,
+            last_reason: None,
+        }
     }
 
     /// How many times the decoder switched to software after a hardware failure.
@@ -57,6 +66,10 @@ impl FallbackDecoder {
                 }
             }
         } else {
+            // Nothing delivered since the last seek (or ever): start where that seek asked, not at the file's start.
+            if let Some(t) = self.seek_to {
+                sw.seek(t)?;
+            }
             self.current = sw;
         }
         self.fallbacks += 1;
@@ -71,6 +84,7 @@ impl VideoDecoder for FallbackDecoder {
             Ok(f) => {
                 if let Some(f) = &f {
                     self.last_pts = Some(f.pts_us);
+                    self.seek_to = None;
                 }
                 Ok(f)
             }
@@ -87,6 +101,7 @@ impl VideoDecoder for FallbackDecoder {
             Ok(f) => {
                 if let Some(f) = &f {
                     self.last_pts = Some(f.pts_us);
+                    self.seek_to = None;
                 }
                 Ok(f)
             }
@@ -100,6 +115,7 @@ impl VideoDecoder for FallbackDecoder {
 
     fn seek(&mut self, t_us: Micros) -> Result<()> {
         self.last_pts = None;
+        self.seek_to = Some(t_us);
         match self.current.seek(t_us) {
             Err(MediaError::Hardware(reason)) => {
                 self.switch_to_software(reason)?;

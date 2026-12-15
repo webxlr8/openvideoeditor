@@ -131,7 +131,7 @@ export function GuidesMenu({
         onClick={() => setOpen((o) => !o)}
       >
         <Icon name="layout" size={14} />
-        Guides
+        <span className="pill-label">Guides</span>
       </button>
       {open && (
         <div className="menu menu-right menu-down guides-panel" data-testid={`${testId}-menu`}>

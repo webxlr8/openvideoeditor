@@ -91,3 +91,22 @@ confirmed: a ripple moved the item close to 0 s and the agent's edit then moved 
 would be negative; the store refuses that (correctly) and the test treats every refusal as a failure, although the
 sequential model would be invalid too. No edit was lost. Not changed: whether the test should accept a refusal when
 its own model is invalid is the owner's call (changing a test's oracle).
+
+## `ove-playback` `tests/media_seek.rs`: a seek to frame 100 after one to the last frame showed 107 (CI runners)
+
+- **What happened:** on 2026-12-14 and 2026-12-15 the test failed once per run in CI, first on the Windows runner
+  (run 49355124072) and then on the macOS runner (run 49507019034), both times with "round 4 cfr: seek to 100 after 599
+  showed 107, want 100" (1 of 920 checks wrong). The clip is the long-GOP (60) H.264 with B-frames.
+- **Not repeated locally:** four runs with `--features media` on an Apple M4 passed (50–116 s each).
+- **What is known:** the playback side is not the cause. `DecodeWorker::seek` resets the skip time, bumps the
+  generation and drains the queue, and events of older generations are dropped. Nothing else sets the skip time on
+  this path. So the decoder's own seek returns a frame seven frames late. The likely cause is a reordered B-frame
+  after the earlier seek reached the end of the file (the decoder had been drained).
+- **Likely cause, fixed 2026-12-15:** CI makes the test clips with Homebrew's and Chocolatey's FFmpeg 9.1, this
+  machine with 8.1.1, so the B-frame layout differs. The failures were always a few frames late, the B-frame reorder
+  depth (seek to 180 showed 184 on another run). `ove-media` labelled each frame with FFmpeg's
+  `best_effort_timestamp`, which switches to the decode timestamp when its heuristic decides the presentation
+  timestamps are faulty. It now uses the frame's own presentation timestamp and keeps the guess only for streams
+  without timestamps. Not reproduced locally (8.1.1 clips, also under CPU load), so CI confirms it.
+- **Status:** if it fails again after the fix, log the decoder's timestamps around the seek on the runner.
+- **Review date:** 2027-02-27.

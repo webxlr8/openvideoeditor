@@ -67,15 +67,15 @@ export function HelpMenu({
     <div className={`dropdown help-menu help-${variant}`} ref={root}>
       <button
         className={variant === "nav" ? "nav-item" : `icon-btn${open ? " on" : ""}`}
-        title={variant === "icon" ? "Help" : undefined}
-        aria-label="Help"
+        title={variant === "icon" ? t("help.title") : undefined}
+        aria-label={t("help.title")}
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid="help"
         onClick={() => setOpen((o) => !o)}
       >
         <Icon name="help" size={16} />
-        {variant === "nav" && " Help"}
+        {variant === "nav" && ` ${t("help.title")}`}
       </button>
       {open && (
         <div
