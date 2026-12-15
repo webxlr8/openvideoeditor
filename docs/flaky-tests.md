@@ -81,7 +81,11 @@ These failed on CI and looked like load. Each had a cause in the code; both stay
   generation and drains the queue, and events of older generations are dropped. Nothing else sets the skip time on
   this path. So the decoder's own seek returns a frame seven frames late. The likely cause is a reordered B-frame
   after the earlier seek reached the end of the file (the decoder had been drained).
-- **Status:** a real bug until shown otherwise, not a timing limit to loosen. Next step: log the decoder's flush and
-  drop decisions in `ove-media`'s precise seek on the runner, and reproduce under CPU load
-  (`stress`-style background load).
+- **Likely cause, fixed 2026-12-15:** CI makes the test clips with Homebrew's and Chocolatey's FFmpeg 9.1, this
+  machine with 8.1.1, so the B-frame layout differs. The failures were always a few frames late, the B-frame reorder
+  depth (seek to 180 showed 184 on another run). `ove-media` labelled each frame with FFmpeg's
+  `best_effort_timestamp`, which switches to the decode timestamp when its heuristic decides the presentation
+  timestamps are faulty. It now uses the frame's own presentation timestamp and keeps the guess only for streams
+  without timestamps. Not reproduced locally (8.1.1 clips, also under CPU load), so CI confirms it.
+- **Status:** if it fails again after the fix, log the decoder's timestamps around the seek on the runner.
 - **Review date:** 2027-02-27.
