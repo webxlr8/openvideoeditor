@@ -124,7 +124,8 @@ fn opening_the_section_makes_no_request() {
 fn install_what_was_seen_then_list_details_and_an_update_offer() {
     let e = env();
     let net = FakeNet::default();
-    let reg = registry(&net, &[(manifest("zeta", "1.0.0", &[]), false), (manifest("alpha", "1.0.0", &[]), true)], json!([]));
+    let reg =
+        registry(&net, &[(manifest("zeta", "1.0.0", &[]), false), (manifest("alpha", "1.0.0", &[]), true)], json!([]));
 
     // Reviewed entries first.
     let list = registry_view(&e.store, &reg);

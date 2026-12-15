@@ -533,7 +533,8 @@ pub fn parse_index(url: &str, bytes: &[u8]) -> Result<Registry, Fail> {
                     } else if !e.reviewed
                         && (reserved_publisher(&e.manifest.publisher.name) || reserved_publisher(&e.manifest.name))
                     {
-                        skipped.push(format!("{}: its name or publisher is reserved for reviewed entries", e.manifest.id));
+                        skipped
+                            .push(format!("{}: its name or publisher is reserved for reviewed entries", e.manifest.id));
                     } else if e.skills.iter().any(|s| !is_hex(&s.sha256, 64) || !valid_rel_path(&s.path)) {
                         skipped.push(format!("{}: a skill is not pinned", e.manifest.id));
                     } else {

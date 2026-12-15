@@ -238,7 +238,8 @@ pub fn entry_row(e: &Entry, installed: Option<&Installed>) -> EntryRow {
         kind: kind(e).into(),
         manifest_sha256: e.manifest_sha256.clone(),
         installed_version: installed.map(|i| i.manifest.version.clone()),
-        update_available: installed.is_some_and(|i| !e.manifest_sha256.is_empty() && i.manifest_sha256 != e.manifest_sha256),
+        update_available: installed
+            .is_some_and(|i| !e.manifest_sha256.is_empty() && i.manifest_sha256 != e.manifest_sha256),
     }
 }
 
@@ -302,9 +303,9 @@ pub fn details(
     id: &str,
     secrets: &dyn SecretStore,
 ) -> Result<DetailsView, ove_tools::Fail> {
-    let e = reg
-        .entry(id)
-        .ok_or_else(|| ove_tools::Fail::new("integrations.unknown", format!("the registry has no integration `{id}`")))?;
+    let e = reg.entry(id).ok_or_else(|| {
+        ove_tools::Fail::new("integrations.unknown", format!("the registry has no integration `{id}`"))
+    })?;
     let m = &e.manifest;
     let installed = store.get(id);
     let envs: Vec<String> = m.secrets.iter().map(|s| s.env.clone()).collect();
@@ -475,7 +476,8 @@ pub async fn integration_set_dont_ask(id: String, on: bool) -> AppResult<Install
 #[specta::specta]
 pub async fn integration_set_secret(id: String, env: String, value: String) -> AppResult<()> {
     worker::blocking("integration_set_secret", move || {
-        let i = store()?.get(&id).ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("{id} is not installed.")))?;
+        let i =
+            store()?.get(&id).ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("{id} is not installed.")))?;
         if !i.manifest.secrets.iter().any(|s| s.env == env) {
             return Err(AppError::new(ErrorCode::InvalidArgument, format!("{id} declares no secret {env}.")));
         }
@@ -520,10 +522,8 @@ pub async fn integration_connect(id: String, agent: String, on: bool) -> AppResu
 #[tauri::command]
 #[specta::specta]
 pub async fn integrations_set_registry(url: String) -> AppResult<()> {
-    worker::blocking("integrations_set_registry", move || {
-        integ::settings::set_registry(&config()?, &url).map_err(fail)
-    })
-    .await
+    worker::blocking("integrations_set_registry", move || integ::settings::set_registry(&config()?, &url).map_err(fail))
+        .await
 }
 
 #[cfg(test)]

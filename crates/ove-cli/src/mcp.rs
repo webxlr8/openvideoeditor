@@ -171,9 +171,8 @@ fn chat_imports(args: &serde_json::Map<String, Value>) -> Result<serde_json::Map
         // The file must read as media ("Security review" 5): an image is not let through unprobed here.
         ove_tools::tools::media::probe_json(&file)
             .map_err(|f| Fail::new("tool.unavailable", format!("{p} does not read as media: {}", f.message)))?;
-        let text = file
-            .to_str()
-            .ok_or_else(|| Fail::new("tool.unavailable", format!("{p} has a name that is not text")))?;
+        let text =
+            file.to_str().ok_or_else(|| Fail::new("tool.unavailable", format!("{p} has a name that is not text")))?;
         checked.push(Value::String(text.to_string()));
     }
     let mut out = args.clone();

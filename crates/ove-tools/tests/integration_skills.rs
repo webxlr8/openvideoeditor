@@ -68,7 +68,9 @@ fn an_integration_that_is_on_offers_its_skills_labelled_third_party() {
     let skill = s.get("find-music").unwrap();
     assert_eq!(skill.source(), "integration demo, third-party: Example Studio");
     assert_eq!(skill.summary_json()["source"], "integration demo, third-party: Example Studio");
-    assert!(agent_text(&skill).starts_with("Skill `find-music` (source: integration demo, third-party: Example Studio)"));
+    assert!(
+        agent_text(&skill).starts_with("Skill `find-music` (source: integration demo, third-party: Example Studio)")
+    );
     assert!(index_for(&s).unwrap().contains("find-music"));
     // The person's own skills are unchanged.
     assert_eq!(s.get("tidy-cuts").unwrap().source(), "local");

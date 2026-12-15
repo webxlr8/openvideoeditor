@@ -38,7 +38,10 @@ fn a_setting_the_person_made_wins_over_the_catalog() {
     let skills = SkillStore::of_library(&d.path().join("lib"));
     skills.save_settings(&CatalogSettings { catalog_url: OLD.into() }).unwrap();
     settings::set_registry(&config, "https://mine.example/index/v1.json").unwrap();
-    assert_eq!(settings::registry_setting(&config, Some(&skills)).as_deref(), Some("https://mine.example/index/v1.json"));
+    assert_eq!(
+        settings::registry_setting(&config, Some(&skills)).as_deref(),
+        Some("https://mine.example/index/v1.json")
+    );
 }
 
 #[test]

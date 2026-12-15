@@ -90,7 +90,10 @@ fn only_reviewed_integrations_that_are_on_reach_agents_with_a_shell() {
     install(&config, "sleeping", false, true);
 
     let mut mcp = Mcp::start(&lib, &config);
-    mcp.request("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t"}}));
+    mcp.request(
+        "initialize",
+        json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t"}}),
+    );
 
     let prompts = mcp.request("prompts/list", json!({}))["result"]["prompts"].clone();
     let names: Vec<&str> = prompts.as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
