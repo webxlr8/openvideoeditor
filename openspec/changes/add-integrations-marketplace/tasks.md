@@ -102,7 +102,7 @@
 
 - [x] 4.1 Tauri commands over the core (list, details, install, update, remove, on/off, set secret, registry address).
       Verify: command tests; bindings regenerated.
-- [ ] 4.2 Settings → Integrations: list with search, kind filter, reviewed first; details with permissions, tools,
+- [x] 4.2 Settings → Integrations: list with search, kind filter, reviewed first; details with permissions, tools,
       skills, secrets, which agents get the tools, Node.js need; install confirmation (unreviewed warning); update offers
       with the diff; offline and revoked states. Verify: UI tests for each scenario of specs/integrations; the e2e layout
       scan includes the section; strings through `t()`.
