@@ -113,9 +113,9 @@ Skills from an integration show `third-party: <publisher>` as their source; trea
 write. You only see them while the integration is on, and agents with a shell only see those of reviewed integrations.
 
 You never install, turn on or remove an integration. When the person's request needs one, tell them its name and that
-they can install it in Settings → Integrations (or `ove integrations install <id>`, which asks them to confirm). Before
-you suggest one, `ove integrations list --json` shows what is installed and `ove integrations show <id>` what an
-integration contains. An integration's tools are offered to you only after the person allows them in the chat.
+they can install it in Settings → Integrations (or `ove integrations install <id>`, which asks them to confirm).
+`list_integrations` shows what is installed and `read_integration` one integration's details, without asking the
+registry (`ove integrations list --json` and `ove integrations show <id>` on the command line). An integration's tools are offered to you only after the person allows them in the chat.
 
 ## Rules of thumb
 

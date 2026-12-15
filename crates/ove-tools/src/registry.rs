@@ -8,8 +8,8 @@ use crate::spec::{
 };
 use crate::tools::{
     analyze, app, audio, audio_intel, captions, code, color, deadair, docs, edit, exchange, export, export_queue,
-    export_range, feedback, generate, geometry, keyframes, markers, media, models, multicam, organize, package,
-    project, search, skills, speakers, tasks, timeline, timelines, transcript, versions,
+    export_range, feedback, generate, geometry, integrations, keyframes, markers, media, models, multicam, organize,
+    package, project, search, skills, speakers, tasks, timeline, timelines, transcript, versions,
 };
 
 pub(crate) const PROJECT: Arg = arg(
@@ -1049,6 +1049,26 @@ pub static TOOLS: &[ToolSpec] = &[
         annotations: READ,
         surfaces: AGENTS,
         run: skills::list_skills,
+        model: ModelText::Text,
+    },
+    ToolSpec {
+        name: "list_integrations",
+        aliases: &[],
+        about: "List the installed integrations (add-ons with skills and tools from the public registry): id, name, publisher, reviewed, on/off/revoked, skills, tools. Read-only: you never install or turn one on; tell the person to use Settings → Integrations.",
+        args: &[],
+        annotations: READ,
+        surfaces: AGENTS,
+        run: integrations::list_integrations,
+        model: ModelText::Text,
+    },
+    ToolSpec {
+        name: "read_integration",
+        aliases: &[],
+        about: "One installed integration's details, by id: description, network hosts and file access, the secrets it needs (names only), skills and tools. Refused with integrations.notInstalled for an id that is not installed.",
+        args: &[req("id", Str, "Integration id (from list_integrations)")],
+        annotations: READ,
+        surfaces: AGENTS,
+        run: integrations::read_integration,
         model: ModelText::Text,
     },
     ToolSpec {
