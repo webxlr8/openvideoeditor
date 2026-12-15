@@ -529,14 +529,21 @@ pub fn parse_index(url: &str, bytes: &[u8]) -> Result<Registry, Fail> {
             Err(err) => skipped.push(format!("an entry the app cannot read: {err}")),
         }
     }
-    // A revocation always applies; its text is kept to one plain line.
+    // A revocation always applies, entry by entry: one the app cannot fully read still revokes its id (security
+    // review L3 of task 5.2). Its text is kept to one plain line.
     let revoked: Vec<Revoked> = v
         .get("revoked")
-        .and_then(|r| serde_json::from_value::<Vec<Revoked>>(r.clone()).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|r| Revoked { id: r.id, reason: shown(&r.reason.replace('\n', " ")) })
-        .collect();
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|r| {
+                    let id = r.get("id").and_then(Value::as_str).filter(|id| valid_id(id))?;
+                    let reason = r.get("reason").and_then(Value::as_str).unwrap_or("no reason was given");
+                    Some(Revoked { id: id.to_string(), reason: shown(&reason.replace('\n', " ")) })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     Ok(Registry { url: url.into(), entries, revoked, skipped, legacy: false })
 }
 
@@ -620,9 +627,13 @@ impl IntegrationStore {
 }
 
 pub(crate) fn write_json(path: &Path, v: &impl Serialize) -> Result<(), Fail> {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let bytes = serde_json::to_vec_pretty(v).map_err(|e| Fail::new("integrations.io", e.to_string()))?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, bytes)
-        .and_then(|()| std::fs::rename(&tmp, path))
-        .map_err(|e| Fail::new("integrations.io", format!("could not write {}: {e}", path.display())))
+    // A temporary name of its own per process and write, so the app and `ove` writing at once never mix their files.
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = path.with_extension(format!("json.{}.{n}.tmp", std::process::id()));
+    std::fs::write(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, path)).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        Fail::new("integrations.io", format!("could not write {}: {e}", path.display()))
+    })
 }
