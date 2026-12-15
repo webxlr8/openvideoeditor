@@ -92,7 +92,7 @@
 - [x] 3.4 `add_media` in the chat accepts files inside installed integrations' output folders only (design D6).
       Verify: tests that such a file imports as one revision and Undo removes it, and that a file elsewhere is refused.
       Security review 5: canonical path, no symbolic links, one hard link, probe must succeed.
-- [ ] 3.5 Connect an integration to Claude Code, Codex and Cursor through `serve` (no secrets in their files), removed
+- [x] 3.5 Connect an integration to Claude Code, Codex and Cursor through `serve` (no secrets in their files), removed
       again on remove. Verify: tests with temporary configuration files that hold no secret.
 - [ ] 3.6 Agent tools `list_integrations` and `read_integration` (read-only) and the agent guide's paragraph on asking
       the person to install. Verify: tool registry tests on the MCP and in-app surfaces.

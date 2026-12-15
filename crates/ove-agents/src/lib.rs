@@ -15,6 +15,7 @@
 pub mod acp;
 pub mod clients;
 mod detect;
+pub mod integrations;
 mod run;
 pub mod tree;
 

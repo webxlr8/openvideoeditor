@@ -27,7 +27,7 @@ use crate::skills::catalog::{self, Fetch};
 
 pub use install::{
     Installed, ManifestDiff, Plan, RemoveReport, SignatureCheck, apply_revocations, check_signature, diff, install,
-    plan, remove, server_program, set_dont_ask, set_enabled, update,
+    plan, remove, server_program, set_connected, set_dont_ask, set_enabled, update,
 };
 
 /// The index format this app reads.

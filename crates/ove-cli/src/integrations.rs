@@ -63,6 +63,51 @@ pub enum IntegrationsCmd {
     Secret { id: String, env: String },
     /// Start an integration's tool server (MCP on standard input and output). Agents' configurations run this.
     Serve { id: String },
+    /// Add an integration's tools to an agent (claude, codex or cursor). Its configuration runs
+    /// `ove integrations serve <id>` and holds no secret.
+    Connect {
+        id: String,
+        #[arg(long)]
+        agent: String,
+    },
+    /// Remove an integration's tools from an agent (claude, codex or cursor).
+    Disconnect {
+        id: String,
+        #[arg(long)]
+        agent: String,
+    },
+}
+
+/// The agent's program (Claude Code, Codex), when installed; Cursor is found through its configuration folder.
+fn agent_program(agent: &str) -> Option<std::path::PathBuf> {
+    let spec = ove_agents::agent(agent)?;
+    ove_agents::find_program(spec.programs, &ove_agents::Env::from_process())
+}
+
+fn known_agent(agent: &str) -> Result<(), Fail> {
+    if ove_agents::integrations::AGENTS.contains(&agent) {
+        Ok(())
+    } else {
+        Err(Fail::new(
+            "argument.invalid",
+            format!("--agent must be one of {}", ove_agents::integrations::AGENTS.join(", ")),
+        ))
+    }
+}
+
+/// Removes the integration from the agents it was added to; returns what could not be removed.
+fn disconnect_everywhere(i: &integ::Installed) -> Vec<String> {
+    let env = ove_agents::clients::ClientEnv::from_process();
+    let limits = ove_agents::Limits::default();
+    let id = &i.manifest.id;
+    i.connected
+        .iter()
+        .filter_map(|a| {
+            ove_agents::integrations::disconnect(a, agent_program(a).as_deref(), &env, id, &limits)
+                .err()
+                .map(|e| format!("{a}: {e}"))
+        })
+        .collect()
 }
 
 fn store() -> Result<IntegrationStore, Fail> {
@@ -277,13 +322,64 @@ fn run_cmd(cmd: &IntegrationsCmd) -> Out {
             Ok((json!({"installed": done}), text))
         }
         IntegrationsCmd::Remove { id } => {
+            let i =
+                st.get(id).ok_or_else(|| Fail::new("integrations.notInstalled", format!("`{id}` is not installed")))?;
+            let left = disconnect_everywhere(&i);
             let r = integ::remove(&st, &skills_store()?, &Keychain, id).map_err(conv)?;
             let kept = if r.kept_skills.is_empty() {
                 String::new()
             } else {
                 format!("; kept your edited skills: {}", r.kept_skills.join(", "))
             };
-            Ok((json!(r), format!("removed {id}{kept}")))
+            let left_text = if left.is_empty() {
+                String::new()
+            } else {
+                format!("\nstill in an agent's configuration (remove it there): {}", left.join("; "))
+            };
+            Ok((json!({"removed": r, "notDisconnected": left}), format!("removed {id}{kept}{left_text}")))
+        }
+        IntegrationsCmd::Connect { id, agent } => {
+            known_agent(agent)?;
+            let i =
+                st.get(id).ok_or_else(|| Fail::new("integrations.notInstalled", format!("`{id}` is not installed")))?;
+            if i.revoked.is_some() || i.server_bin.is_none() {
+                return Err(Fail::new(
+                    "integrations.noServer",
+                    format!("`{id}` has no tool server that can run here (revoked, or skills only)"),
+                ));
+            }
+            let ove = std::env::current_exe().map_err(|e| Fail::new("io", e.to_string()))?;
+            let env = ove_agents::clients::ClientEnv::from_process();
+            ove_agents::integrations::connect(
+                agent,
+                agent_program(agent).as_deref(),
+                &env,
+                &ove,
+                id,
+                &ove_agents::Limits::default(),
+            )
+            .map_err(|e| Fail::new("integrations.connect", e))?;
+            integ::set_connected(&st, id, agent, true).map_err(conv)?;
+            let name = ove_agents::integrations::server_name(id);
+            Ok((json!({"agent": agent, "server": name}), format!("added {id} to {agent} as {name}")))
+        }
+        IntegrationsCmd::Disconnect { id, agent } => {
+            known_agent(agent)?;
+            let env = ove_agents::clients::ClientEnv::from_process();
+            let removed = ove_agents::integrations::disconnect(
+                agent,
+                agent_program(agent).as_deref(),
+                &env,
+                id,
+                &ove_agents::Limits::default(),
+            )
+            .map_err(|e| Fail::new("integrations.connect", e))?;
+            if st.get(id).is_some() {
+                integ::set_connected(&st, id, agent, false).map_err(conv)?;
+            }
+            let text =
+                if removed { format!("removed {id} from {agent}") } else { format!("{agent} did not have {id}") };
+            Ok((json!({"agent": agent, "removed": removed}), text))
         }
         IntegrationsCmd::Off { id } | IntegrationsCmd::On { id } => {
             let on = matches!(cmd, IntegrationsCmd::On { .. });

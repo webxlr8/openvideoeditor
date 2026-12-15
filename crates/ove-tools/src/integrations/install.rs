@@ -159,6 +159,9 @@ pub struct Installed {
     /// Every file of the tool server (relative to the integration's folder) with its SHA-256, checked before each start.
     #[serde(default)]
     pub server_files: std::collections::BTreeMap<String, String>,
+    /// The agents its tool server was added to (`claude`, `codex`, `cursor`): removing it removes it from these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub connected: Vec<String>,
 }
 
 impl Installed {
@@ -452,6 +455,7 @@ pub fn install(
             revoked: None,
             node: plan.node.clone(),
             server_files: hash_tree(&staging, &staging.join("server"))?,
+            connected: vec![],
         };
         write_json(&staging.join("ledger.json"), &installed)?;
         std::fs::rename(&staging, &dir).map_err(|e| Fail::new("integrations.io", e.to_string()))?;
@@ -565,6 +569,8 @@ pub fn update(
             revoked: None,
             node: plan.node.clone(),
             server_files: hash_tree(&staging, &staging.join("server"))?,
+            // Agents keep running `ove integrations serve <id>`, which starts the updated server.
+            connected: old.connected.clone(),
         };
         write_json(&staging.join("ledger.json"), &installed)?;
         std::fs::rename(&dir, &previous).map_err(|e| Fail::new("integrations.io", e.to_string()))?;
@@ -630,6 +636,16 @@ fn change(store: &IntegrationStore, id: &str, f: impl FnOnce(&mut Installed)) ->
     f(&mut i);
     store.save(&i)?;
     Ok(i)
+}
+
+/// Records that the integration's server was added to (`on`) or removed from `agent`.
+pub fn set_connected(store: &IntegrationStore, id: &str, agent: &str, on: bool) -> Result<Installed, Fail> {
+    change(store, id, |i| {
+        i.connected.retain(|a| a != agent);
+        if on {
+            i.connected.push(agent.to_string());
+        }
+    })
 }
 
 /// Turns an integration on or off (a revoked one stays off).
