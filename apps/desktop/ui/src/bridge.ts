@@ -71,6 +71,7 @@ import {
   mockThumbnail,
 } from "./motionMock";
 import { type MockSkills, createSkillsMock, initialSkills } from "./skills/skillsMock";
+import { type MockIntegrations, createIntegrationsMock, initialIntegrations } from "./integrations/integrationsMock";
 import { type MockConnectors, createConnectorsMock, initialConnectors } from "./agents/connectorsMock";
 import { mockGeometry, mockPick } from "./overlay/overlayMock";
 import { PLAYBACK_RATES } from "./overlay/rates";
@@ -203,6 +204,8 @@ export interface MockControl {
   onboarding: OnboardingState;
   /** Settings → Skills: the skill store, the community catalog and the agents skills export to. */
   skills: MockSkills;
+  /** Settings → Integrations: the registry, the installed integrations, the keychain and the agents. */
+  integrations: MockIntegrations;
   /** Settings → Agents: the desktop clients (Claude Desktop, Cursor) and what Connect does there. */
   connectors: MockConnectors;
   /** The preferences file as the native side keeps it (`preferences.json`). */
@@ -966,6 +969,7 @@ function createMock(): {
       emit("preferences-changed", structuredClone(control.preferences));
     },
     skills: initialSkills(),
+    integrations: initialIntegrations(),
     connectors: initialConnectors(),
     mediaSearch: {
       result: { moments: [], spoken: [], timelines: [], files: [], index: { visual: "ready", indexed: 0, total: 0 } },
@@ -1843,6 +1847,7 @@ function createMock(): {
 
   const commands: Commands = {
     ...createSkillsMock(() => control.skills, ok, fail, track),
+    ...createIntegrationsMock(() => control.integrations, ok, fail, track),
     ...createConnectorsMock(() => control.connectors, ok, fail, track),
     appInfo: () =>
       ok<AppInfo_Serialize>({
