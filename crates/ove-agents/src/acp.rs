@@ -220,6 +220,11 @@ pub struct Allow {
     pub integrations: Vec<IntegrationAllow>,
 }
 
+/// `tool` of integration `i`: allowed when it declared it, refused otherwise.
+fn declared(i: &IntegrationAllow, tool: String) -> Option<Result<(&IntegrationAllow, String), String>> {
+    Some(if i.tools.contains(&tool) { Ok((i, tool)) } else { Err(format!("{}'s undeclared tool {tool}", i.name)) })
+}
+
 /// An integration's server in a chat session (add-integrations-marketplace D8).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IntegrationAllow {
@@ -264,30 +269,37 @@ impl Allow {
     /// The integration server and declared tool a permission request names, by the agent's structured tool name only:
     /// Claude's `_meta.claudeCode.toolName` (`mcp__<server>__<tool>`) or Codex's `rawInput` server and tool. `Err`
     /// holds an undeclared tool of an integration's server (refused).
+    ///
+    /// As in [`Allow::permits`], a `toolName` decides alone: a call that names another tool (`Bash`, another server's)
+    /// is never an integration's, whatever its input says. `rawInput` counts only when no call has a `toolName`, and
+    /// never for a command (`execute`), since a command's input is the model's to fill.
     pub fn integration_call(
         &self,
         tool_call: &Value,
         earlier: Option<&Value>,
     ) -> Option<Result<(&IntegrationAllow, String), String>> {
         let calls = [Some(tool_call), earlier];
+        if let Some(name) =
+            calls.iter().flatten().find_map(|c| c.pointer("/_meta/claudeCode/toolName").and_then(Value::as_str))
+        {
+            let (i, tool) = self
+                .integrations
+                .iter()
+                .find_map(|i| name.strip_prefix(&format!("mcp__{}__", i.server)).map(|t| (i, t.to_string())))?;
+            return declared(i, tool);
+        }
+        if tool_call.get("kind").and_then(Value::as_str) == Some("execute") {
+            return None;
+        }
         for c in calls.iter().flatten() {
-            let named = c.pointer("/_meta/claudeCode/toolName").and_then(Value::as_str).and_then(|n| {
-                self.integrations
-                    .iter()
-                    .find_map(|i| n.strip_prefix(&format!("mcp__{}__", i.server)).map(|t| (i, t.to_string())))
-            });
-            let raw = c.get("rawInput").and_then(|input| {
-                let server = input.get("server").and_then(Value::as_str)?;
-                let tool = input.get("tool").and_then(Value::as_str)?;
-                self.integrations.iter().find(|i| i.server == server).map(|i| (i, tool.to_string()))
-            });
-            if let Some((i, tool)) = named.or(raw) {
-                return Some(if i.tools.contains(&tool) {
-                    Ok((i, tool))
-                } else {
-                    Err(format!("{}'s undeclared tool {tool}", i.name))
-                });
-            }
+            let Some(input) = c.get("rawInput") else { continue };
+            let (Some(server), Some(tool)) =
+                (input.get("server").and_then(Value::as_str), input.get("tool").and_then(Value::as_str))
+            else {
+                continue;
+            };
+            let i = self.integrations.iter().find(|i| i.server == server)?;
+            return declared(i, tool.to_string());
         }
         None
     }
