@@ -388,6 +388,10 @@ fn fetch_all(
             .and_then(|s| s.to_str())
             .unwrap_or("skill")
             .to_string();
+        // A copy of a skill the app ships (the registry's starter pack) is not written again: it would show twice.
+        if crate::skills::builtins().iter().any(|b| b.id == base && b.text == text) {
+            continue;
+        }
         skills.push((base, text));
     }
     let server_bin = if with_server { fetch_server(&e.manifest, &staging.join("server"), net, verify)? } else { None };
