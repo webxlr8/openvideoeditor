@@ -97,6 +97,10 @@
 - [ ] 3.6 Agent tools `list_integrations` and `read_integration` (read-only) and the agent guide's paragraph on asking
       the person to install. Verify: tool registry tests on the MCP and in-app surfaces.
       Security review 4: integration skills only while on, labelled third-party; over `ove mcp` only reviewed ones.
+      Status 2026-12-15: security review 4 and the guide's paragraph are done (e0648e4, tests in
+      `crates/ove-tools/tests/integration_skills.rs` and `crates/ove-cli/tests/mcp_integration_skills.rs`). The two tools
+      are not added yet: they change the pinned tool lists (`crates/ove-tools/tests/golden/*.json`), which need the
+      owner's `UPDATE_GOLDEN=1`. Until then agents with a shell use `ove integrations list|show --json`.
 
 ## 4. Settings → Integrations and the command line
 
