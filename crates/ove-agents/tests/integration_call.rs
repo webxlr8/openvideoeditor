@@ -59,4 +59,8 @@ fn the_integrations_own_calls_are_still_recognised() {
     // But never a command's input.
     let command = json!({"kind": "execute", "rawInput": {"command": "ls", "server": SERVER, "tool": "search"}});
     assert!(a.integration_call(&command, None).is_none());
+    // A request that leaves out its kind still refers to the command it announced.
+    let announced = json!({"kind": "execute", "rawInput": {"command": "ls"}});
+    let bare = json!({"rawInput": {"server": SERVER, "tool": "search"}});
+    assert!(a.integration_call(&bare, Some(&announced)).is_none());
 }

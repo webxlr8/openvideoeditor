@@ -288,7 +288,7 @@ impl Allow {
                 .find_map(|i| name.strip_prefix(&format!("mcp__{}__", i.server)).map(|t| (i, t.to_string())))?;
             return declared(i, tool);
         }
-        if tool_call.get("kind").and_then(Value::as_str) == Some("execute") {
+        if calls.iter().flatten().any(|c| c.get("kind").and_then(Value::as_str) == Some("execute")) {
             return None;
         }
         for c in calls.iter().flatten() {
