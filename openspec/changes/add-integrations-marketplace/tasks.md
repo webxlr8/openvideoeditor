@@ -123,6 +123,14 @@
 - [ ] 5.1 On macOS and Windows: install the template from the public registry, set the key integration's secret, ask
       the in-app chat to use a tool (Allow card), import its result, turn it off, update from a changed local registry,
       revoke it in a local registry, remove it. Record results, including any keychain prompt on macOS.
+      macOS results 2026-12-15 (Apple M4, release build of this branch, throwaway library and config, the live public
+      registry): `ove integrations install wikimedia-commons` and `starter-skills` verified every hash and installed;
+      `ove integrations serve wikimedia-commons` started the server and a live `search_media` call returned results in
+      0.9 s. The built app's Settings → Integrations listed both installed integrations and the registry's four, with
+      reviewed marks, tools, Don't ask, Connect and details (permissions, hosts, secrets, Node.js); two display bugs
+      found there were fixed (skill paths shown instead of names; "skills and tools" on a skills-only integration), and
+      the starter pack no longer installs copies of the built-in skills. Not done: the Allow card with a signed-in agent,
+      a key in the keychain (no test key), the in-app install click (the UI driver needs the window in front), Windows.
 - [x] 5.2 Security review after group 3 and before release; record findings and fixes.
 - [x] 5.3 Docs: `docs/integrations.md` (for people) linking the registry's builder's guide; release notes for alpha.3.
 
