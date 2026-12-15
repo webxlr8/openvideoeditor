@@ -124,9 +124,11 @@ pub trait ToolCtx {
     fn progress(&mut self, _percent: i64, _detail: &Value) {}
     /// A long call that reported progress finished.
     fn progress_done(&mut self) {}
-    /// The skill store: the library's `.skills` folder.
+    /// The skill store: the library's `.skills` folder, as agents with a shell see it (integration skills only of
+    /// reviewed integrations that are on).
     fn skills(&mut self) -> Result<crate::skills::SkillStore, Fail> {
-        Ok(crate::skills::SkillStore::of_library(&self.library()?.root))
+        Ok(crate::skills::SkillStore::of_library(&self.library()?.root)
+            .for_agents(crate::skills::AgentGate::shared(true)))
     }
     /// The session's state kept between calls (quotes, spend, recent tools). `None`: this context has no session, so
     /// generation and feedback are not available.

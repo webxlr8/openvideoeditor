@@ -157,7 +157,8 @@ impl ToolCtx for AppCtx<'_> {
     fn skills(&mut self) -> Result<crate::skills::SkillStore, Fail> {
         match self.host.skills() {
             Some(s) => Ok(s),
-            None => Ok(crate::skills::SkillStore::of_library(&self.library()?.root)),
+            None => Ok(crate::skills::SkillStore::of_library(&self.library()?.root)
+                .for_agents(crate::skills::AgentGate::shared(true))),
         }
     }
 }

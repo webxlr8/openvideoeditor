@@ -523,7 +523,7 @@ impl ove_tools::AppHost for DesktopApp<'_> {
             .map_err(|e| ove_tools::Fail::new("worker.failed", e))
     }
     fn skills(&mut self) -> Option<ove_tools::skills::SkillStore> {
-        skill_store(&self.host.app)
+        assistant_skill_store(&self.host.app)
     }
     /// The assistant's reads show live on the timeline.
     fn notify(&mut self, actor: Option<&ove_core::revision::Actor>, activity: &ove_tools::activity::Activity) {
@@ -535,6 +535,12 @@ impl ove_tools::AppHost for DesktopApp<'_> {
 pub(crate) fn skill_store(app: &AppHandle) -> Option<ove_tools::skills::SkillStore> {
     let state = app.state::<AppState>();
     crate::projects::with_library(&state.projects, |l| Ok(ove_tools::skills::SkillStore::of_library(&l.root))).ok()
+}
+
+/// The skill store as the in-app assistant sees it: integration skills of every installed integration that is on
+/// (the assistant has no shell), labelled third-party (add-integrations-marketplace, security review 4).
+fn assistant_skill_store(app: &AppHandle) -> Option<ove_tools::skills::SkillStore> {
+    skill_store(app).map(|s| s.for_agents(ove_tools::skills::AgentGate::shared(false)))
 }
 
 /// The question card's answer that approves a spend.
@@ -1267,7 +1273,7 @@ fn send(app: AppHandle, chat_id: Option<String>, text: String, refs: Vec<Mention
                         max_cost_usd: limits.turn_cap_usd,
                         project_cap,
                         // Read each turn: a skill installed between turns shows in the next one.
-                        skill_index: skill_store(&app2).and_then(|s| ove_tools::skills::index_for(&s)),
+                        skill_index: assistant_skill_store(&app2).and_then(|s| ove_tools::skills::index_for(&s)),
                         // Replies follow the interface language (add-preferences-i18n-and-keymaps 2.4).
                         reply_language: app2
                             .try_state::<crate::i18n::NativeLanguage>()
