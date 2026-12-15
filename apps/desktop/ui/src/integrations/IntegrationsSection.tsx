@@ -38,6 +38,14 @@ const FILES_LABEL: Record<string, MessageKey> = {
 };
 
 const NODE_URL = "https://nodejs.org";
+
+/** A skill as its manifest names it (`skills/<name>/SKILL.md`): the folder's name, the id it installs under. */
+export function skillName(path: string): string {
+  const parts = path.split("/");
+  const file = parts[parts.length - 1] ?? path;
+  if (file === "SKILL.md" && parts.length > 1) return parts[parts.length - 2] ?? path;
+  return file.replace(/\.md$/i, "");
+}
 /** Windows' Credential Manager has no per-app access control (design "Security review" 1): the details say so. */
 const onWindows = () => typeof navigator !== "undefined" && /^win/i.test(navigator.platform);
 
@@ -274,7 +282,7 @@ function Details({
           <ExternalLink url={e.homepage} testId="integration-homepage" />
         </dd>
         <dt>{t("integrations.settings.skillsHead")}</dt>
-        <dd data-testid="integration-skills">{list(details.skills)}</dd>
+        <dd data-testid="integration-skills">{list(details.skills.map(skillName))}</dd>
         <dt>{t("integrations.settings.toolsHead")}</dt>
         <dd data-testid="integration-tools">
           {details.tools.length === 0
@@ -492,7 +500,7 @@ function InstalledCard({
               data-testid={`integration-enabled-${row.id}`}
               onChange={(e) => runCommand(commands.integrationSetEnabled(row.id, e.target.checked), ok, fail)}
             />{" "}
-            {t("integrations.settings.enabled")}
+            {t(row.hasServer ? "integrations.settings.enabled" : "integrations.settings.enabledSkills")}
           </label>
         )}
         {row.reviewed && row.hasServer && !row.revoked && (

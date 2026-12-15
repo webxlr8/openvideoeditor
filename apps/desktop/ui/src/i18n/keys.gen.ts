@@ -226,6 +226,7 @@ export type MessageKey =
   | "integrations.settings.dontAsk"
   | "integrations.settings.dontAskNote"
   | "integrations.settings.enabled"
+  | "integrations.settings.enabledSkills"
   | "integrations.settings.fetching"
   | "integrations.settings.files"
   | "integrations.settings.files.any"

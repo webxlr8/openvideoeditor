@@ -302,6 +302,24 @@ describe("settings: integrations", () => {
     }
   });
 
+  it("names skills by their folder, as they install, not by their file path", async () => {
+    integ().registry = [{ ...music, skills: ["skills/scoring/SKILL.md", "notes.md"] }];
+    await openIntegrations();
+    await browse();
+    fireEvent.click(screen.getByTestId("integration-details-music-library-open"));
+    const d = await screen.findByTestId("integration-details-music-library");
+    expect(within(d).getByTestId("integration-skills").textContent).toBe("scoring, notes");
+  });
+
+  it("says a skills-only integration gives agents its skills, not tools", async () => {
+    integ().installed = [mockInstalled(starter), mockInstalled(music)];
+    await openIntegrations();
+    const label = (id: string) => screen.getByTestId(`integration-enabled-${id}`).closest("label")?.textContent ?? "";
+    await waitFor(() => expect(label("starter-skills")).toContain("On: agents get its skills"));
+    expect(label("starter-skills")).not.toContain("tools");
+    expect(label("music-library")).toContain("skills and tools");
+  });
+
   it("saves a secret without showing its value", async () => {
     integ().installed = [mockInstalled(voice)];
     integ().registry = [voice];

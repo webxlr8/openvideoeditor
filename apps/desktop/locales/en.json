@@ -327,6 +327,7 @@
   "integrations.settings.tools": "Tools: {list}",
   "integrations.settings.asksAlways": "Asks every time: {list}",
   "integrations.settings.enabled": "On: agents get its skills and tools",
+  "integrations.settings.enabledSkills": "On: agents get its skills",
   "integrations.settings.dontAsk": "Don't ask before its tools run",
   "integrations.settings.dontAskNote": "Tools that ask every time (uploads, publishing, spending) still ask before each call.",
   "integrations.settings.connectTitle": "Give its tools to an agent outside the app:",
