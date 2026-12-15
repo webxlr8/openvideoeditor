@@ -198,23 +198,55 @@ fn is_hex(s: &str, len: usize) -> bool {
 }
 
 /// Lowercase letters, digits and single hyphens, 2–64 characters.
-/// Scripts whose letters pass for Latin ones (Greek, Cyrillic, Armenian, Cherokee) and full-width forms.
-fn lookalike_letter(c: char) -> bool {
-    matches!(c as u32, 0x0370..=0x03FF | 0x0400..=0x052F | 0x0530..=0x058F | 0x13A0..=0x13FF | 0xFF00..=0xFFEF)
+/// A letter of the Latin script (ASCII, Latin-1, Latin Extended A–E, IPA, Latin Extended Additional).
+fn latin_letter(c: char) -> bool {
+    matches!(c as u32,
+        0x41..=0x5A | 0x61..=0x7A | 0xAA | 0xBA | 0xC0..=0xD6 | 0xD8..=0xF6 | 0xF8..=0x2AF
+        | 0x1D00..=0x1D7F | 0x1E00..=0x1EFF | 0x2C60..=0x2C7F | 0xA720..=0xA7FF | 0xAB30..=0xAB6F)
 }
 
-/// A name that mixes Latin letters with letters that look like them (design "Security review" 13), or uses
-/// full-width forms: `Ехample` with a Cyrillic `Е` passes for `Example`.
+/// A name that could pass for another (design "Security review" 13): it changes under NFKC (full-width, mathematical,
+/// enclosed or letterlike forms), or it mixes Latin letters with letters of another script (`Ехample` with a
+/// Cyrillic `Е`). A name wholly in one other script is allowed.
 pub fn lookalike(s: &str) -> bool {
-    let latin = s.chars().any(|c| c.is_ascii_alphabetic());
-    s.chars().any(|c| (c as u32) >= 0xFF00 && (c as u32) <= 0xFFEF)
-        || (latin && s.chars().any(|c| c.is_alphabetic() && lookalike_letter(c)))
+    use unicode_normalization::UnicodeNormalization;
+    if s.nfkc().collect::<String>() != s {
+        return true;
+    }
+    s.chars().any(|c| c.is_ascii_alphabetic()) && s.chars().any(|c| c.is_alphabetic() && !latin_letter(c))
 }
 
-/// Publisher names only the registry's maintainers may use (on reviewed entries): the app's own name.
+/// Folds a name for comparing against reserved names: NFKC, lowercase, common Cyrillic and Greek lookalikes and
+/// digits read as letters (`0`→o, `1`→l, `3`→e, `5`→s), then letters only.
+fn fold(name: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    name.nfkc()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'а' | 'α' | '@' => 'a',
+            'с' | 'ϲ' => 'c',
+            'е' | 'ε' | '3' => 'e',
+            'і' | 'ι' | 'ı' | '1' | '|' | '!' => 'l',
+            'о' | 'ο' | 'σ' | '0' => 'o',
+            'р' | 'ρ' => 'p',
+            'ѕ' | '5' | '$' => 's',
+            'ν' | 'ѵ' => 'v',
+            'у' | 'γ' => 'y',
+            'х' | 'χ' => 'x',
+            'ԁ' => 'd',
+            'т' | 'τ' => 't',
+            other => other,
+        })
+        .map(|c| if c == 'i' { 'l' } else { c })
+        .filter(|c| c.is_alphanumeric())
+        .collect()
+}
+
+/// Names only the registry's maintainers may use (on reviewed entries): anything containing the app's own name, or
+/// exactly its short name, as a publisher or an integration name.
 pub fn reserved_publisher(name: &str) -> bool {
-    let n: String = name.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
-    matches!(n.as_str(), "openvideoeditor" | "ove" | "openvideoeditorteam" | "openvideoeditorofficial")
+    let n = fold(name);
+    n.contains(&fold("openvideoeditor")) || n == fold("ove")
 }
 
 pub fn valid_id(id: &str) -> bool {
@@ -474,8 +506,10 @@ pub fn parse_index(url: &str, bytes: &[u8]) -> Result<Registry, Fail> {
                 Ok(()) if is_hex(&e.manifest_sha256, 64) && valid_rel_path(&e.manifest_path) => {
                     if entries.iter().any(|x: &Entry| x.manifest.id == e.manifest.id) {
                         skipped.push(format!("{}: listed twice", e.manifest.id));
-                    } else if !e.reviewed && reserved_publisher(&e.manifest.publisher.name) {
-                        skipped.push(format!("{}: its publisher name is reserved for reviewed entries", e.manifest.id));
+                    } else if !e.reviewed
+                        && (reserved_publisher(&e.manifest.publisher.name) || reserved_publisher(&e.manifest.name))
+                    {
+                        skipped.push(format!("{}: its name or publisher is reserved for reviewed entries", e.manifest.id));
                     } else if e.skills.iter().any(|s| !is_hex(&s.sha256, 64) || !valid_rel_path(&s.path)) {
                         skipped.push(format!("{}: a skill is not pinned", e.manifest.id));
                     } else {

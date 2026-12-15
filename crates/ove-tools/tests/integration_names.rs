@@ -18,7 +18,17 @@ fn lookalike_names_are_recognised() {
     assert!(!lookalike("Example Studio"));
     assert!(!lookalike("Студия"), "a name wholly in another script is fine");
     assert!(!lookalike("Café Müller"), "Latin letters with accents are fine");
+    assert!(lookalike("\u{1D404}xample"), "mathematical bold E");
+    assert!(lookalike("\u{24BA}xample"), "circled E");
+    assert!(lookalike("Ex\u{0561}mple"), "Armenian letter");
+    assert!(lookalike("Exa\u{A4DF}ple"), "Lisu letter (no fixed list of scripts)");
     assert!(reserved_publisher("OpenVideoEditor"));
+    assert!(reserved_publisher("Official OpenVideoEditor Plugins"), "contains the name");
+    assert!(reserved_publisher("0penV1de0Ed1tor"), "digits read as letters");
+    assert!(reserved_publisher("Оpen Video Editor"), "Cyrillic О");
+    assert!(reserved_publisher("ＯｐｅｎＶｉｄｅｏＥｄｉｔｏｒ"), "full-width");
+    assert!(reserved_publisher("OVE"));
+    assert!(!reserved_publisher("Ove Studio"));
     assert!(reserved_publisher("Open Video Editor"));
     assert!(reserved_publisher("open-video-editor team"));
     assert!(!reserved_publisher("Open Video Tools"));
