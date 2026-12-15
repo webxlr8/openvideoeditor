@@ -349,6 +349,9 @@ enum Incoming {
 }
 
 /// A running agent with one session.
+/// Reads an integration's "Don't ask" now, by id.
+type DontAskCheck = Box<dyn Fn(&str) -> bool + Send>;
+
 pub struct Session {
     child: Child,
     killer: Killer,
@@ -367,6 +370,9 @@ pub struct Session {
     allow: Allow,
     /// Integration tools the person allowed for this chat: (server, tool).
     allowed_for_chat: std::collections::HashSet<(String, String)>,
+    /// Whether an integration's "Don't ask" is still on (by id), read at each call: turning it off in Settings applies
+    /// to running chats at once. `None`: the value the chat started with stands.
+    dont_ask_now: Option<DontAskCheck>,
     /// Tool calls the agent announced, by id (a permission request may refer to one).
     tool_calls: HashMap<String, Value>,
     /// The session's working folder (empty; removed with the session).
@@ -441,6 +447,12 @@ fn thread(name: &str, f: impl FnOnce() + Send + 'static) -> Result<(), AcpError>
 }
 
 impl Session {
+    /// Reads an integration's "Don't ask" at each call (see the field): it applies only while it was on when the chat
+    /// started and still is, so it can be turned off for running chats but never turned on behind the person's back.
+    pub fn set_dont_ask_check(&mut self, f: impl Fn(&str) -> bool + Send + 'static) {
+        self.dont_ask_now = Some(Box::new(f));
+    }
+
     /// Starts the agent, initialises the protocol and opens a session in a new empty folder with `server` as its
     /// only MCP server, then puts the session in a permission mode that asks. `limit` bounds each step of the
     /// start; setting `cancel` ends the start ([`AcpError::Cancelled`]).
@@ -545,6 +557,7 @@ impl Session {
             mode: None,
             allow,
             allowed_for_chat: std::collections::HashSet::new(),
+            dont_ask_now: None,
             tool_calls: HashMap::new(),
             cwd: Some(cwd),
         };
@@ -771,7 +784,8 @@ impl Session {
                         Ok((i, t)) => {
                             let every_call = i.asks_always.contains(&t);
                             let key = (i.server.clone(), t.clone());
-                            if !every_call && (i.dont_ask || self.allowed_for_chat.contains(&key)) {
+                            let dont_ask = i.dont_ask && self.dont_ask_now.as_ref().is_none_or(|f| f(&i.id));
+                            if !every_call && (dont_ask || self.allowed_for_chat.contains(&key)) {
                                 true
                             } else {
                                 let (tx, rx) = std::sync::mpsc::channel();

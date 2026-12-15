@@ -660,6 +660,11 @@ fn start_session(
         },
         r => r?,
     };
+    let mut session = session;
+    // "Don't ask" turned off in Settings applies to this chat at its next integration call.
+    if let Some(store) = IntegrationStore::shared() {
+        session.set_dont_ask_check(move |id| store.get(id).is_some_and(|i| i.dont_ask && i.reviewed && i.runnable()));
+    }
     tracing::info!(agent = spec.id, session = %session.session_id, name = %session.agent_name, mode = ?session.mode, integrations = integrations.servers.len(), "local agent session started");
     Ok((
         Live {
