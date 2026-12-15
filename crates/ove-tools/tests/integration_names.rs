@@ -27,6 +27,10 @@ fn lookalike_names_are_recognised() {
     assert!(reserved_publisher("0penV1de0Ed1tor"), "digits read as letters");
     assert!(reserved_publisher("Оpen Video Editor"), "Cyrillic О");
     assert!(reserved_publisher("ＯｐｅｎＶｉｄｅｏＥｄｉｔｏｒ"), "full-width");
+    assert!(reserved_publisher("Ópen Vídeo Edítor"), "accents");
+    assert!(lookalike("\u{1D0F}ve Studio"), "small capital o");
+    assert!(lookalike("V\u{026A}deo"), "small capital i");
+    assert!(lookalike("\u{1D0F}\u{1D20}\u{1D07}"), "small capitals alone");
     assert!(reserved_publisher("OVE"));
     assert!(!reserved_publisher("Ove Studio"));
     assert!(reserved_publisher("Open Video Editor"));

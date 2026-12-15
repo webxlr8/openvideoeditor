@@ -198,11 +198,15 @@ fn is_hex(s: &str, len: usize) -> bool {
 }
 
 /// Lowercase letters, digits and single hyphens, 2–64 characters.
-/// A letter of the Latin script (ASCII, Latin-1, Latin Extended A–E, IPA, Latin Extended Additional).
+/// A letter used in Latin-script names: ASCII, Latin-1, Latin Extended-A and -B, and Latin Extended Additional
+/// (accented letters). IPA, phonetic and small-capital letters are left out: they pass for ASCII ones (`ᴏ`, `ɪ`).
 fn latin_letter(c: char) -> bool {
-    matches!(c as u32,
-        0x41..=0x5A | 0x61..=0x7A | 0xAA | 0xBA | 0xC0..=0xD6 | 0xD8..=0xF6 | 0xF8..=0x2AF
-        | 0x1D00..=0x1D7F | 0x1E00..=0x1EFF | 0x2C60..=0x2C7F | 0xA720..=0xA7FF | 0xAB30..=0xAB6F)
+    matches!(c as u32, 0x41..=0x5A | 0x61..=0x7A | 0xC0..=0xD6 | 0xD8..=0xF6 | 0xF8..=0x24F | 0x1E00..=0x1EFF)
+}
+
+/// IPA, phonetic, small-capital and other Latin letters that pass for ASCII ones; never in a name.
+fn phonetic_letter(c: char) -> bool {
+    matches!(c as u32, 0x250..=0x2AF | 0x1D00..=0x1DBF | 0x2C60..=0x2C7F | 0xA720..=0xA7FF | 0xAB30..=0xAB6F)
 }
 
 /// A name that could pass for another (design "Security review" 13): it changes under NFKC (full-width, mathematical,
@@ -213,14 +217,17 @@ pub fn lookalike(s: &str) -> bool {
     if s.nfkc().collect::<String>() != s {
         return true;
     }
-    s.chars().any(|c| c.is_ascii_alphabetic()) && s.chars().any(|c| c.is_alphabetic() && !latin_letter(c))
+    s.chars().any(phonetic_letter)
+        || (s.chars().any(|c| c.is_ascii_alphabetic()) && s.chars().any(|c| c.is_alphabetic() && !latin_letter(c)))
 }
 
 /// Folds a name for comparing against reserved names: NFKC, lowercase, common Cyrillic and Greek lookalikes and
 /// digits read as letters (`0`→o, `1`→l, `3`→e, `5`→s), then letters only.
 fn fold(name: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
-    name.nfkc()
+    // NFKD, then accents dropped (`Ópen` is `Open`).
+    name.nfkd()
+        .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
         .flat_map(char::to_lowercase)
         .map(|c| match c {
             'а' | 'α' | '@' => 'a',
