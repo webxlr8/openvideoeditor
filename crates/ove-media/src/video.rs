@@ -327,11 +327,7 @@ impl FfmpegVideoDecoder {
                         let p = f.as_ptr();
                         ((*p).best_effort_timestamp, (*p).duration, (*p).format)
                     };
-                    // The frame's own timestamp when it has one. `best_effort_timestamp` is FFmpeg's guess and switches
-                    // to the decode timestamp when its heuristic finds the presentation timestamps faulty; with
-                    // B-frames that is the reorder delay off (CI's clips from a newer x264: a seek to frame 180 showed
-                    // frame 184). The guess is only for streams without timestamps.
-                    let ts = f.pts().or((best != NOPTS).then_some(best));
+                    let ts = if best != NOPTS { Some(best) } else { f.pts() };
                     let pts_us = match ts {
                         Some(ts) => ts_to_us(ts - self.start_ts, self.tb),
                         None => self.last_pts.map(|p| p + 1).unwrap_or(0),

@@ -81,13 +81,17 @@ These failed on CI and looked like load. Each had a cause in the code; both stay
   generation and drains the queue, and events of older generations are dropped. Nothing else sets the skip time on
   this path. So the decoder's own seek returns a frame seven frames late. The likely cause is a reordered B-frame
   after the earlier seek reached the end of the file (the decoder had been drained).
-- **Likely cause, fixed 2026-12-15:** CI makes the test clips with Homebrew's and Chocolatey's FFmpeg 9.1, this
-  machine with 8.1.1, so the B-frame layout differs. The failures were always a few frames late, the B-frame reorder
-  depth (seek to 180 showed 184 on another run). `ove-media` labelled each frame with FFmpeg's
-  `best_effort_timestamp`, which switches to the decode timestamp when its heuristic decides the presentation
-  timestamps are faulty. It now uses the frame's own presentation timestamp and keeps the guess only for streams
-  without timestamps. Not reproduced locally (8.1.1 clips, also under CPU load), so CI confirms it.
-- **Status:** if it fails again after the fix, log the decoder's timestamps around the seek on the runner.
+- **Seen again** with other frames: "seek to 180 showed 184" (run 49530410144) and "seek to 133 showed 140" (run
+  49556133978); always 4 to 7 frames late, on both runners, which decode in software (Windows has no GPU; macOS VMs
+  are switched to software since ed80f06).
+- **Tried, did not help:** labelling frames with their own pts instead of FFmpeg's `best_effort_timestamp` (cba526f,
+  reverted): run 49556133978 failed with it in place.
+- **Not reproduced on an Apple M4** with any of: software decoding (`OVE_HWACCEL=off`), clips made by FFmpeg 9.1 as
+  on CI (`OVE_FIXTURE_FFMPEG`), the decoder limited to 3 threads as on a 3-core runner, and 16 busy processes; 15
+  runs, all passing.
+- **Status:** a real bug until shown otherwise, not a timing limit to loosen. Next step: on the runner, log each
+  seek's target, the decoded frames' pts and codes, and the worker generation (a debug build of the test with that
+  output), and compare where the wrong frame comes from.
 - **Review date:** 2027-02-27.
 
 ## App e2e "background 200 files": committed private bytes over the 900 MB limit (CI runner)
