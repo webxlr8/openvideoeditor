@@ -100,7 +100,7 @@
 
 ## 4. Settings → Integrations and the command line
 
-- [ ] 4.1 Tauri commands over the core (list, details, install, update, remove, on/off, set secret, registry address).
+- [x] 4.1 Tauri commands over the core (list, details, install, update, remove, on/off, set secret, registry address).
       Verify: command tests; bindings regenerated.
 - [ ] 4.2 Settings → Integrations: list with search, kind filter, reviewed first; details with permissions, tools,
       skills, secrets, which agents get the tools, Node.js need; install confirmation (unreviewed warning); update offers
@@ -110,7 +110,7 @@
       manifest text rendered as text, https links only, lookalike ids and publishers refused.
 - [x] 4.3 `ove integrations list|show|install|update|remove|off|on|serve` with `--yes` for install and update, `--json`.
       Verify: CLI integration tests against a local registry.
-- [ ] 4.4 Registry address setting, `OVE_INTEGRATIONS_REGISTRY`, migration of the skills catalog address. Verify:
+- [x] 4.4 Registry address setting, `OVE_INTEGRATIONS_REGISTRY`, migration of the skills catalog address. Verify:
       migration test; the old catalog format test; a test that the app makes no registry request at start (the release
       check "no network connection without a key" unchanged).
 
@@ -120,7 +120,7 @@
       the in-app chat to use a tool (Allow card), import its result, turn it off, update from a changed local registry,
       revoke it in a local registry, remove it. Record results, including any keychain prompt on macOS.
 - [ ] 5.2 Security review after group 3 and before release; record findings and fixes.
-- [ ] 5.3 Docs: `docs/integrations.md` (for people) linking the registry's builder's guide; release notes for alpha.3.
+- [x] 5.3 Docs: `docs/integrations.md` (for people) linking the registry's builder's guide; release notes for alpha.3.
 
 ## Workflow follow-up
 
