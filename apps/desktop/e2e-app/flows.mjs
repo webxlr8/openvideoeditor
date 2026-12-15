@@ -430,6 +430,12 @@ for (const bar of document.querySelectorAll(".transport, .viewer-toolbar")) {
           groups[i][1].bottom > groups[j][1].top + 1 && groups[j][1].bottom > groups[i][1].top + 1)
         out.push(name(groups[i][0]) + " overlaps " + name(groups[j][0]));
 }
+// The viewer's toolbar may wrap on a narrow viewer, but the picture sits below it, never under it.
+const pic = document.querySelector("[data-testid='viewer-rect']");
+for (const bar of document.querySelectorAll(".viewer-toolbar")) {
+  const b = bar.getBoundingClientRect(), p = pic && pic.getBoundingClientRect();
+  if (p && p.height > 0 && b.height > 0 && b.bottom > p.top + 1) out.push("div.viewer-toolbar covers the picture by " + Math.round(b.bottom - p.top) + " px");
+}
 return [...new Set(out)].slice(0, 12);
 `;
 
@@ -3227,7 +3233,7 @@ export const FLOWS = [
     },
   },
   {
-    name: "layout: at 1280x800 and 1920x1080 nothing sticks out of its panel or overlaps; long install paths wrap",
+    name: "layout: at 1024x640 (the smallest window), 1280x800 and 1920x1080 nothing sticks out of its panel or overlaps; long install paths wrap",
     async run(ctx) {
       const { app } = ctx;
       const d = app.driver;
@@ -3235,6 +3241,7 @@ export const FLOWS = [
       const problems = [];
       try {
         for (const [w, h] of [
+          [1024, 640],
           [1280, 800],
           [1920, 1080],
         ]) {

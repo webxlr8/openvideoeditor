@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../App";
 import { commands } from "../bridge";
 import { getPreferences, initPreferences } from "../prefs/store";
-import { dragSize, maximisedLayout, shouldSuggestVertical, sizesFor, toggleMaximise, withSize } from "./layout";
+import { cssSizes, dragSize, maximisedLayout, shouldSuggestVertical, sizesFor, toggleMaximise, withSize } from "./layout";
 
 async function openEditor() {
   render(<App />);
@@ -79,6 +79,16 @@ describe("layout presets and splitters (1.1)", () => {
     expect(screen.queryByTestId("chat")).toBeNull();
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     await waitFor(() => expect(editor.getAttribute("data-preset")).toBe("edit"));
+  });
+});
+
+describe("region sizes on small windows", () => {
+  it("keeps the side panel and chat at their old widths from 1280 px up and shrinks them below", () => {
+    const css = cssSizes({ panel: 200, chat: 250, timeline: 300 });
+    // 25vw and 30vw are exactly 320 px and 384 px on a 1280 px window; on 1024 px they leave the viewer room.
+    expect(css["--panel-w"]).toBe("max(min(320px, 25vw), 20vw)");
+    expect(css["--chat-w"]).toBe("max(min(384px, 30vw), 25vw)");
+    expect(css["--timeline-h"]).toBe("max(120px, 30vh)");
   });
 });
 

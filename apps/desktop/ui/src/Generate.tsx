@@ -240,7 +240,7 @@ export function KeyEntry({
       )}
       <p className="muted small">
         Kept in your system's credential store; sent only to {status.label}.
-        Create one at <span className="mono">{status.keyUrl}</span>.
+        Create one at <span className="mono url">{status.keyUrl}</span>.
       </p>
     </div>
   );

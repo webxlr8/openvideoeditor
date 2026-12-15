@@ -292,8 +292,10 @@ pub fn to_timeline(item: &Item, source: &[f64]) -> Vec<f64> {
         .iter()
         .filter(|s| **s >= trim - 1e-9 && **s <= trim + used + 1e-9)
         .map(|s| if reverse { start + (trim + used - s) / speed } else { start + (s - trim) / speed })
-        .filter(|t| *t >= start - 1e-9 && *t < end - 1e-9)
+        // Rounded to the microsecond first, then kept inside the item: a beat just before the end must not round
+        // onto it (the end is the next item's frame).
         .map(|t| (t * 1e6).round() / 1e6)
+        .filter(|t| *t >= start - 1e-9 && *t < end - 1e-9)
         .collect();
     out.sort_by(f64::total_cmp);
     out
