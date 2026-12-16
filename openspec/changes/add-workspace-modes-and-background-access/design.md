@@ -254,6 +254,12 @@ WebView2 driver switches stay), in a separate target folder that was deleted aft
   misses any reasonable bar: the Windows stream backend copies each 4K frame (33 MB RGBA) to the web view canvas. The
   design's mitigation (a lower preview resolution in full screen when drops pass a threshold) is not built in this
   batch; preview performance is the B-PERF batch's gate.
+- 8.2b (macOS, Apple M4 MacBook Air, 2026-12-14, packaged release candidate): `tests/media/files/h264_4k60.mp4`
+  (3840×2160, 60 fps H.264, 1 s) placed eight times on a 30 fps timeline; full-screen viewer, native presenter
+  (`nativeBelow`, Metal), surface 2844×1598 px, composited at 1920×1080 on the GPU (2 ms/frame); counters from the
+  diagnostics overlay (⌘⇧D). 1×, 6 s: **177 presented, 0 dropped**; 1.5× (set in the transport's rate menu), 4 s of
+  wall time covering 6 s of timeline: **180 presented, 0 dropped**. The overlay showed 569 MB of app memory during the
+  4K playback (the memory budget is deferred).
 - 8.2a re-measured after the B-PERF changes (2026-12-04, same flow, an optimized build with debug assertions on, stream
   backend, no rustc running at the start): 1×, 6 s: **180 presented, 0 dropped**; 1.5×, 6 s: **271 presented, 0
   dropped**; a second run: 181 / 0 and 273 / 0. The build before the engine's 2 ms playback tick (the frame pipeline changes only): 181
