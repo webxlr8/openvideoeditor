@@ -36,6 +36,10 @@ tempfile = "3"
 mimalloc = { version = "0.1", default-features = false }
 
 [dev-dependencies]
+# tests/integrations.rs: package files and their pins.
+base64 = "0.22"
+flate2 = "1.1"
+sha2 = "0.10"
 ove-tasks = { path = "../ove-tasks" }
 ove-transcribe = { path = "../ove-transcribe", default-features = false }
 png = "0.18"

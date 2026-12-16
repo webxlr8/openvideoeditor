@@ -19,6 +19,7 @@ mod docs;
 mod edit;
 mod export;
 mod generate;
+mod integrations;
 mod markers;
 mod mcp;
 mod media;
@@ -225,6 +226,11 @@ enum Cmd {
     Agents {
         #[command(subcommand)]
         cmd: Option<AgentsCmd>,
+    },
+    /// Integrations from the public registry: list, show, install (with --yes), update, remove, off, on, secret, serve.
+    Integrations {
+        #[command(subcommand)]
+        cmd: integrations::IntegrationsCmd,
     },
     /// Local machine-learning models: list, install (models over 50 MB need --yes), remove.
     Models {
@@ -438,6 +444,7 @@ fn run(cli: &Cli, source: Source) -> Out {
         Cmd::Agents { cmd: None | Some(AgentsCmd::List) } => return docs::agents_list(),
         Cmd::Agents { cmd: Some(AgentsCmd::Connect { agent }) } => return docs::agents_connect(agent),
         Cmd::Models { cmd } => return models::run(cmd, source),
+        Cmd::Integrations { cmd } => return integrations::run(cmd),
         Cmd::Export(c) if c.args.worker => return export::worker(),
         Cmd::ModelWorker { .. } => return Err(Fail::new("argument.invalid", "the model worker is started by the app")),
         Cmd::Mcp { .. } => return Err(Fail::new("mcp.nested", "already serving MCP")),
@@ -534,6 +541,7 @@ fn run(cli: &Cli, source: Source) -> Out {
         | Cmd::Skills { .. }
         | Cmd::Agents { .. }
         | Cmd::Models { .. }
+        | Cmd::Integrations { .. }
         | Cmd::ModelWorker { .. }
         | Cmd::Mcp { .. } => Err(Fail::new("internal", "this command does not use a library")),
     }
@@ -551,6 +559,15 @@ fn main() -> ExitCode {
     ove_tools::tools::backend::install_provider();
     if let Cmd::ModelWorker { idle_secs } = cli.cmd {
         return model_worker::main(idle_secs);
+    }
+    if let Cmd::Integrations { cmd: integrations::IntegrationsCmd::Serve { id } } = &cli.cmd {
+        return match integrations::serve(id) {
+            Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+            Err(e) => {
+                eprintln!("error: {}", e.message);
+                ExitCode::from(1)
+            }
+        };
     }
     if let Cmd::Mcp { project, turn } = &cli.cmd {
         ove_generate::catalog::init(ove_tools::session::config_dir().as_deref());

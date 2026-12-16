@@ -25,11 +25,13 @@ use std::time::{Duration, Instant};
 
 use ove_agent::{ChatStore, Mention, Record};
 use ove_agents::acp::{self, AcpError, Allow, Event, McpServer, Session, Stop};
+use ove_tools::integrations::{self as integ, IntegrationStore};
 use serde_json::json;
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event as _;
 
 use crate::assistant::AgentUiEvent;
+use crate::error::{AppError, AppResult, ErrorCode};
 use crate::worker::relock;
 
 /// An agent session nobody chatted with for this long ends.
@@ -62,6 +64,29 @@ pub struct LocalAgents {
     running: Mutex<HashMap<String, ove_agents::Killer>>,
     /// Agents whose last start failed for sign-in (by id), until a session starts.
     needs_sign_in: Mutex<HashSet<String>>,
+    /// Integration cards waiting for the person, by card id.
+    asks: Mutex<HashMap<String, Waiting>>,
+}
+
+/// An integration card waiting for the person's answer.
+struct Waiting {
+    chat: String,
+    integration: String,
+    every_call: bool,
+    reply: std::sync::mpsc::Sender<bool>,
+}
+
+/// Most characters of a call's arguments shown on a card.
+const ARGUMENTS_SHOWN: usize = 4000;
+
+/// A call's arguments as the card shows them: indented, shortened, with anything that could hide text written out.
+fn shown_arguments(v: &serde_json::Value) -> String {
+    let text = serde_json::to_string_pretty(v).unwrap_or_default();
+    let mut out: String = text.chars().take(ARGUMENTS_SHOWN).collect();
+    if out.len() < text.len() {
+        out.push_str("\n…");
+    }
+    integ::shown(&out)
 }
 
 impl LocalAgents {
@@ -329,8 +354,11 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
             }
             emit(app, AgentUiEvent::Status { message: starting(spec) });
             match start_session(spec, &t.bundle, &t.cancel) {
-                Ok(live) => {
+                Ok((live, notices)) => {
                     relock(&agents.needs_sign_in).remove(spec.id);
+                    for message in notices {
+                        emit(app, AgentUiEvent::Notice { message });
+                    }
                     live
                 }
                 Err(AcpError::Cancelled) => {
@@ -388,6 +416,32 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
             emit(app, AgentUiEvent::ToolResult { id, ok, summary: if ok { String::new() } else { "failed".into() } });
         }
         Event::ToolStatus { .. } | Event::Plan(_) => {}
+        Event::Ask(ask) => {
+            let id = format!("ask-{}", ove_agent::agent::new_turn_id());
+            relock(&agents.asks).insert(
+                id.clone(),
+                Waiting {
+                    chat: t.chat_id.clone(),
+                    integration: ask.integration.clone(),
+                    every_call: ask.every_call,
+                    reply: ask.reply,
+                },
+            );
+            tracing::info!(integration = %ask.integration, tool = %ask.tool, "asking the person about an integration tool");
+            emit(
+                app,
+                AgentUiEvent::IntegrationAsk {
+                    id,
+                    integration: ask.integration,
+                    name: ask.name,
+                    tool: ask.tool,
+                    arguments: shown_arguments(&ask.arguments),
+                    hosts: ask.hosts,
+                    every_call: ask.every_call,
+                    reviewed: ask.reviewed,
+                },
+            );
+        }
         Event::Refused { what } => {
             let id = format!("refused-{}", ove_agent::agent::new_turn_id());
             let label = format!("Not allowed: {what}");
@@ -398,8 +452,9 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
         }
     });
 
-    // The turn is over: no more edits for it.
+    // The turn is over: no more edits for it, and its unanswered cards are refused.
     let revs = guard.end();
+    relock(&agents.asks).retain(|_, w| w.chat != t.chat_id);
     // Only a turn that ended normally keeps its session: after Stop, a limit or an error a tool call may still be on
     // its way, and with a new session (and turn id) it can never count for the next turn.
     let keep = matches!(result, Ok(Stop::Reason(_))) && !over_limit;
@@ -431,8 +486,35 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
     done.finish(&text, note, stopped);
 }
 
+/// The person's answer to an integration card. `dont_ask` (only with `allow`, for a reviewed integration's tool that
+/// does not ask every time) also turns on the integration's "Don't ask" for later chats.
+#[tauri::command]
+#[specta::specta]
+pub fn answer_integration_ask(
+    agents: tauri::State<'_, LocalAgents>,
+    id: String,
+    allow: bool,
+    dont_ask: bool,
+) -> AppResult<()> {
+    let gone = || AppError::new(ErrorCode::InvalidArgument, "That question is no longer waiting.");
+    let w = relock(&agents.asks).remove(&id).ok_or_else(gone)?;
+    if allow && dont_ask && !w.every_call {
+        let store = IntegrationStore::shared()
+            .ok_or_else(|| AppError::new(ErrorCode::Io, "The app has no configuration folder on this computer."))?;
+        integ::set_dont_ask(&store, &w.integration, true)
+            .map_err(|f| AppError::new(ErrorCode::InvalidArgument, f.message))?;
+    }
+    w.reply.send(allow).map_err(|_| gone())
+}
+
 /// The chip text for an agent's tool call: the app's own tools read as the built-in assistant words them.
 fn tool_label(allow: &Allow, title: &str) -> String {
+    // An integration's tool says whose it is.
+    if let Some(i) = allow.integrations.iter().find(|i| title.contains(&i.server)) {
+        let tool = title.rsplit(['_', ' ', '.', ':']).next().unwrap_or(title);
+        let tool = i.tools.iter().find(|t| title.ends_with(t.as_str())).map_or(tool, String::as_str);
+        return format!("{}: {tool}", i.name);
+    }
     match allow.tool_in_title(title) {
         Some(tool) => ove_agent::tools::label(tool, &json!({})),
         None => title.to_string(),
@@ -518,16 +600,34 @@ impl Done<'_> {
     }
 }
 
-fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBool) -> Result<Live, AcpError> {
+/// The integrations a new session gets (design D8): the revoked list is read first; what is left out is said.
+fn integrations_for_chat(ove: &Path) -> integ::chat::ChatServers {
+    let Some(store) = IntegrationStore::shared() else { return integ::chat::ChatServers::default() };
+    let notices = integ::chat::check_revocations(&store, &integ::Net);
+    let mut chat = integ::chat::chat_servers(&store, &integ::secrets::Keychain, ove, &mut || {
+        let n = ove_control::new_chat_turn();
+        n[ove_control::CHAT_TURN_PREFIX.len()..][..8].to_string()
+    });
+    chat.notices.splice(0..0, notices);
+    chat
+}
+
+fn start_session(
+    spec: &ove_agents::AgentSpec,
+    bundle: &Path,
+    cancel: &AtomicBool,
+) -> Result<(Live, Vec<String>), AcpError> {
     let launch = launch_for(spec).map_err(AcpError::Start)?;
     let library = ove_store::library::resolve_library(None).map_err(|e| AcpError::Start(e.to_string()))?;
     let token = ove_control::new_chat_turn();
     // The session's own server name, never the one the person may have registered with the agent.
     let name = ove_control::new_chat_turn();
     let name = format!("ove-chat-{}", &name[ove_control::CHAT_TURN_PREFIX.len()..][..8]);
+    let ove = crate::agents::ove_program(&ove_agents::Env::from_process());
+    let integrations = integrations_for_chat(&ove);
     let server = McpServer {
         name: name.clone(),
-        command: crate::agents::ove_program(&ove_agents::Env::from_process()),
+        command: ove,
         args: vec![
             "--library".into(),
             library.display().to_string(),
@@ -538,9 +638,10 @@ fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBoo
             token.clone(),
         ],
     };
-    let allow = Allow { server: name, tools: app_tools() };
+    let allow = Allow { server: name, tools: app_tools(), integrations: integrations.allow };
     // Starting may download an adapter the first time (npx), so the start gets more time than a step.
-    let start = || Session::start(&launch, &server, allow.clone(), Duration::from_secs(180), cancel);
+    let start =
+        || Session::start(&launch, &server, &integrations.servers, allow.clone(), Duration::from_secs(180), cancel);
     let session = match start() {
         Err(AcpError::Exited { stderr }) => match acp::start_problem(&stderr) {
             // A half-written download of the connector in npm's cache (`_npx/<hash>` without its package.json, usually
@@ -559,16 +660,24 @@ fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBoo
         },
         r => r?,
     };
-    tracing::info!(agent = spec.id, session = %session.session_id, name = %session.agent_name, mode = ?session.mode, "local agent session started");
-    Ok(Live {
-        agent_id: spec.id.into(),
-        bundle: bundle.to_path_buf(),
-        token,
-        allow,
-        session,
-        turns: 0,
-        last_used: Instant::now(),
-    })
+    let mut session = session;
+    // "Don't ask" turned off in Settings applies to this chat at its next integration call.
+    if let Some(store) = IntegrationStore::shared() {
+        session.set_dont_ask_check(move |id| store.get(id).is_some_and(|i| i.dont_ask && i.reviewed && i.runnable()));
+    }
+    tracing::info!(agent = spec.id, session = %session.session_id, name = %session.agent_name, mode = ?session.mode, integrations = integrations.servers.len(), "local agent session started");
+    Ok((
+        Live {
+            agent_id: spec.id.into(),
+            bundle: bundle.to_path_buf(),
+            token,
+            allow,
+            session,
+            turns: 0,
+            last_used: Instant::now(),
+        },
+        integrations.notices,
+    ))
 }
 
 #[cfg(test)]
@@ -624,7 +733,7 @@ mod tests {
 
     #[test]
     fn tool_titles_read_like_the_built_in_assistants() {
-        let allow = Allow { server: "ove-chat-1a2b3c4d".into(), tools: app_tools() };
+        let allow = Allow { server: "ove-chat-1a2b3c4d".into(), tools: app_tools(), ..Allow::default() };
         for t in [
             "mcp__ove-chat-1a2b3c4d__print_timeline",
             "ove-chat-1a2b3c4d: print_timeline",
@@ -636,7 +745,33 @@ mod tests {
         assert_eq!(tool_label(&allow, "Something else"), "Something else");
         // Another server's tool, or one the chat's server does not offer, keeps the agent's own title.
         assert_eq!(tool_label(&allow, "openvideoeditor: print_timeline"), "openvideoeditor: print_timeline");
-        assert_eq!(tool_label(&allow, "mcp__ove-chat-1a2b3c4d__add_media"), "mcp__ove-chat-1a2b3c4d__add_media");
+        assert_eq!(tool_label(&allow, "mcp__ove-chat-1a2b3c4d__relink_media"), "mcp__ove-chat-1a2b3c4d__relink_media");
+        // add-integrations-marketplace D6: offered (for integrations' results), so it reads like the others.
+        assert_eq!(tool_label(&allow, "mcp__ove-chat-1a2b3c4d__add_media"), "Importing media");
+    }
+
+    #[test]
+    fn an_integrations_tool_says_whose_it_is() {
+        let mut allow = Allow { server: "ove-chat-1a2b3c4d".into(), tools: app_tools(), ..Allow::default() };
+        allow.integrations.push(acp::IntegrationAllow {
+            server: "ove-int-sounds-0a1b2c3d".into(),
+            name: "Sounds".into(),
+            tools: vec!["search_sounds".into()],
+            ..acp::IntegrationAllow::default()
+        });
+        for t in ["mcp__ove-int-sounds-0a1b2c3d__search_sounds", "ove-int-sounds-0a1b2c3d: search_sounds"] {
+            assert_eq!(tool_label(&allow, t), "Sounds: search_sounds", "{t}");
+        }
+        assert_eq!(tool_label(&allow, "mcp__ove-chat-1a2b3c4d__print_timeline"), "Reading the timeline");
+    }
+
+    #[test]
+    fn a_cards_arguments_are_shortened_and_cannot_hide_text() {
+        let long = "x".repeat(ARGUMENTS_SHOWN * 2);
+        let shown = shown_arguments(&json!({"q": long}));
+        assert!(shown.chars().count() <= ARGUMENTS_SHOWN + 2 && shown.ends_with('…'), "{}", shown.len());
+        let shown = shown_arguments(&json!({"q": "a\u{202e}b"}));
+        assert!(shown.contains("\\u{202e}") && !shown.contains('\u{202e}'), "{shown}");
     }
 
     #[test]
@@ -645,7 +780,9 @@ mod tests {
         for t in ["print_timeline", "apply_timeline", "look", "app_context"] {
             assert!(tools.iter().any(|x| x == t), "{t} is one of the app's tools: {tools:?}");
         }
-        for t in ["list_projects", "add_media", "export_video", "open_project", "save_version"] {
+        // add-integrations-marketplace D6: `add_media` is offered; its session imports integrations' results only.
+        assert!(tools.iter().any(|x| x == "add_media"), "{tools:?}");
+        for t in ["list_projects", "relink_media", "export_video", "open_project", "save_version"] {
             assert!(!tools.iter().any(|x| x == t), "{t} is not offered to an agent in the chat");
         }
     }

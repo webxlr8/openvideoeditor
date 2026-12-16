@@ -13,6 +13,7 @@ pub mod bundle;
 pub mod ctx;
 pub mod edits;
 pub mod fail;
+pub mod integrations;
 pub mod receipt;
 pub mod registry;
 pub mod session;
@@ -45,8 +46,9 @@ pub fn tools_on(surface: Surface) -> impl Iterator<Item = &'static ToolSpec> {
 /// 3): they read or write files by path outside the project's revisions (importing, relinking, exporting,
 /// interchange files, saving a range as a file), write to the project without going through the app (saving a
 /// named version), open other projects in the app, send data elsewhere, or stop the person's own jobs. The person does these in the app. Tools that spend money are left out too ([`in_chat`]).
+///
+/// `add_media` is offered, limited to the results of installed integrations ([`CHAT_LIMITED`]).
 pub const NOT_IN_CHAT: &[&str] = &[
-    "add_media",
     "relink_media",
     "export_video",
     "export_timeline_file",
@@ -60,6 +62,10 @@ pub const NOT_IN_CHAT: &[&str] = &[
     "cancel_task",
     "cancel_generation",
 ];
+
+/// Tools the app's chat offers with limits its session checks (add-integrations-marketplace D6): `add_media` imports
+/// only files in an installed integration's output folder (`integrations::chat::chat_import_allowed`).
+pub const CHAT_LIMITED: &[&str] = &["add_media"];
 
 /// True when the app's chat offers `t` to an installed agent: a pinned tool that spends nothing and is not in
 /// [`NOT_IN_CHAT`]. `ove mcp --project … --turn <chat turn>` offers only these, and the chat grants an agent's

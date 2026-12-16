@@ -94,6 +94,12 @@ Defence in depth; each layer holds without the others.
 Text that arrives from media (file names, captions, metadata) is data. With no shell, file or network tool on offer,
 the most such text can cause is a timeline edit, which is a revision.
 
+Amended by add-integrations-marketplace (2026-12-14, its design D8): the chat may also offer tools of integrations the
+person installed. Layer 2 grants them only after the person allows that integration's tool in that chat (never
+automatically), and only tools the integration's manifest declares; undeclared tools are still refused. Such tools may
+reach the network, so with an integration allowed, injected text can do more than a timeline edit: this is why each
+integration tool needs the person's Allow per chat.
+
 A stand-in agent that tries a shell command, a file write, a file read outside the session folder, a network request
 and a second project is part of the test suite on every platform; each attempt must be refused and logged.
 

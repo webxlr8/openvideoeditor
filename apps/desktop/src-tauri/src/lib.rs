@@ -27,6 +27,7 @@ pub mod generation;
 pub mod heap;
 pub mod history;
 pub mod i18n;
+pub mod integrations;
 pub mod interchange;
 pub mod keep_running;
 pub mod keyframes;
@@ -225,6 +226,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             voice_clone::clone_voice,
             // Agents spend only after a person approves the price (unify-agent-tool-layer).
             spend::answer_spend,
+            local_agent::answer_integration_ask,
             spend::spend_cap,
             spend::set_spend_cap,
             interchange::timeline_formats,
@@ -376,6 +378,17 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             skills::skill_update_accept,
             skills::skill_export,
             skills::skill_draft,
+            // Settings → Integrations (add-integrations-marketplace).
+            integrations::integrations_view,
+            integrations::integrations_registry,
+            integrations::integration_details,
+            integrations::integration_install,
+            integrations::integration_remove,
+            integrations::integration_set_enabled,
+            integrations::integration_set_dont_ask,
+            integrations::integration_set_secret,
+            integrations::integration_connect,
+            integrations::integrations_set_registry,
             // Settings → Agents: Claude Desktop and Cursor (add-agent-skills-and-connectors).
             connectors::connectors,
             connectors::connector_connect,

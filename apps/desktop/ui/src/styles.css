@@ -1171,6 +1171,13 @@ kbd {
   flex-wrap: wrap;
   gap: 6px;
 }
+.integration-ask-args pre {
+  margin: 6px 0 0;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .question-input,
 .key-card input {
   height: 32px;

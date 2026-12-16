@@ -23,6 +23,10 @@ Current state:
 - Running code from skills. Skills are text only.
 - A marketplace, ratings or accounts.
 
+Amended by add-integrations-marketplace (2026-12-14): a marketplace of integrations (skill packs and MCP tool servers)
+is now planned there. Skills stay text only; an integration's code runs as a separate tool server, never from a skill.
+Its skill packs install through this change's store with the same hash and update rules.
+
 ## Decisions
 
 ### D1. Skill store layout

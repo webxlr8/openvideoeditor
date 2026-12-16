@@ -25,6 +25,8 @@ beforeEach(() => {
   agent.keyWorks = true;
   agent.turnCost = undefined;
   agent.needsSignIn = false;
+  agent.integrationAsk = undefined;
+  agent.integrationAnswers = [];
 });
 
 describe("ChatPanel", () => {
@@ -233,6 +235,41 @@ describe("ChatPanel", () => {
     await screen.findByTestId("chat-footer", {}, { timeout: 3000 });
     expect(screen.getByTestId("msg-user").textContent).toBe("A travel diary from Lisbon");
     expect(screen.getByTestId("project-name").textContent).toContain("A travel diary from Lisbon");
+  });
+
+  it("asks before an integration's tool runs, shows what it sends, and offers Don't ask only when reviewed", async () => {
+    window.__oveMock!.agent.integrationAsk = { reviewed: true, everyCall: false };
+    type(await openBlankProject(), "Find rain sounds");
+    const card = await screen.findByTestId("integration-ask", {}, { timeout: 3000 });
+    expect(card.textContent).toContain("Wikimedia Commons wants to use search_media");
+    expect(card.textContent).toContain("commons.wikimedia.org");
+    expect(screen.getByTestId("integration-ask-arguments").textContent).toContain('"query": "rain"');
+    expect(screen.queryByTestId("integration-ask-unreviewed")).toBeNull();
+    // An integration left out of the chat says why.
+    expect(screen.getAllByText(/Freesound is not in this chat/).length).toBe(1);
+    // The tool has not run before the answer.
+    expect(screen.queryByText("Wikimedia Commons: search_media")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect((await screen.findByTestId("integration-ask-answer")).textContent).toBe("Allowed");
+    expect(await screen.findByText("Wikimedia Commons: search_media", {}, { timeout: 3000 })).toBeTruthy();
+    expect(window.__oveMock!.agent.integrationAnswers).toEqual(["ask-1:true:true"]);
+    // The turn finishes before the next test starts one.
+    await screen.findByTestId("turn-usage", {}, { timeout: 3000 });
+  });
+
+  it("an unreviewed or ask-every-time tool offers no Don't ask; Refuse keeps it from running", async () => {
+    window.__oveMock!.agent.integrationAsk = { reviewed: false, everyCall: true };
+    type(await openBlankProject(), "Find rain sounds");
+    const card = await screen.findByTestId("integration-ask", {}, { timeout: 3000 });
+    expect(screen.getByTestId("integration-ask-unreviewed")).toBeTruthy();
+    expect(card.textContent).toContain("asks every time");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Refuse" }));
+    expect((await screen.findByTestId("integration-ask-answer")).textContent).toBe("Refused");
+    await screen.findByTestId("turn-usage", {}, { timeout: 3000 });
+    expect(screen.queryByText("Wikimedia Commons: search_media")).toBeNull();
+    expect(window.__oveMock!.agent.integrationAnswers).toEqual(["ask-1:false:false"]);
   });
 });
 

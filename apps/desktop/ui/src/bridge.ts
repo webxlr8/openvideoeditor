@@ -71,6 +71,7 @@ import {
   mockThumbnail,
 } from "./motionMock";
 import { type MockSkills, createSkillsMock, initialSkills } from "./skills/skillsMock";
+import { type MockIntegrations, createIntegrationsMock, initialIntegrations } from "./integrations/integrationsMock";
 import { type MockConnectors, createConnectorsMock, initialConnectors } from "./agents/connectorsMock";
 import { mockGeometry, mockPick } from "./overlay/overlayMock";
 import { PLAYBACK_RATES } from "./overlay/rates";
@@ -144,6 +145,10 @@ export interface MockControl {
     hasKey: boolean;
     stepMs: number;
     ask: boolean;
+    /** The turn asks to use an integration's tool first (add-integrations-marketplace D8). */
+    integrationAsk?: { reviewed: boolean; everyCall: boolean };
+    /** The answers to integration cards: `id:allow:dontAsk`. */
+    integrationAnswers?: string[];
     keyWorks?: boolean;
     /** The installed agent's last start failed because it needs its person to sign in. */
     needsSignIn?: boolean;
@@ -199,6 +204,8 @@ export interface MockControl {
   onboarding: OnboardingState;
   /** Settings → Skills: the skill store, the community catalog and the agents skills export to. */
   skills: MockSkills;
+  /** Settings → Integrations: the registry, the installed integrations, the keychain and the agents. */
+  integrations: MockIntegrations;
   /** Settings → Agents: the desktop clients (Claude Desktop, Cursor) and what Connect does there. */
   connectors: MockConnectors;
   /** The preferences file as the native side keeps it (`preferences.json`). */
@@ -962,6 +969,7 @@ function createMock(): {
       emit("preferences-changed", structuredClone(control.preferences));
     },
     skills: initialSkills(),
+    integrations: initialIntegrations(),
     connectors: initialConnectors(),
     mediaSearch: {
       result: { moments: [], spoken: [], timelines: [], files: [], index: { visual: "ready", indexed: 0, total: 0 } },
@@ -1595,7 +1603,7 @@ function createMock(): {
     string,
     { title: string; updatedAt: number; items: ChatItem_Serialize[] }
   >();
-  let turn: { stop: boolean; answer?: (a: string) => void } | null = null;
+  let turn: { stop: boolean; answer?: (a: string) => void; answerAsk?: (allow: boolean) => void } | null = null;
   // The chips of the message being sent (agentSendContext hands them to agentSend).
   let pendingMentions: MentionChip[] = [];
   /** Whether a new terminal finds `ove` (Settings → Agents & command line). */
@@ -1726,6 +1734,27 @@ function createMock(): {
       "Read the timeline",
       () => `${project?.items.length ?? 0} items`,
     );
+    const ia = control.agent.integrationAsk;
+    if (ia && !t.stop) {
+      agentEvent({
+        kind: "notice",
+        message: "Freesound is not in this chat: it needs its Freesound API key (Settings → Integrations).",
+      });
+      agentEvent({
+        kind: "integrationAsk",
+        id: "ask-1",
+        integration: "wikimedia-commons",
+        name: "Wikimedia Commons",
+        tool: "search_media",
+        arguments: JSON.stringify({ query: "rain", license: "cc-by" }, null, 2),
+        hosts: ["commons.wikimedia.org", "upload.wikimedia.org"],
+        everyCall: ia.everyCall,
+        reviewed: ia.reviewed,
+      });
+      const allowed = await new Promise<boolean>((r) => (t.answerAsk = r));
+      t.answerAsk = undefined;
+      if (allowed) await tool("tu_int", "search_media", "Wikimedia Commons: search_media", () => "3 results");
+    }
     if (control.agent.ask && !t.stop) {
       const q = item("question", "Which style should the title use?", "tu_ask");
       q.options = ["Bold", "Minimal"];
@@ -1818,6 +1847,7 @@ function createMock(): {
 
   const commands: Commands = {
     ...createSkillsMock(() => control.skills, ok, fail, track),
+    ...createIntegrationsMock(() => control.integrations, ok, fail, track),
     ...createConnectorsMock(() => control.connectors, ok, fail, track),
     appInfo: () =>
       ok<AppInfo_Serialize>({
@@ -3638,7 +3668,14 @@ function createMock(): {
       if (turn) {
         turn.stop = true;
         turn.answer?.("(stopped)");
+        turn.answerAsk?.(false);
       }
+      return ok(null);
+    },
+    answerIntegrationAsk: (id: string, allow: boolean, dontAsk: boolean) => {
+      if (!turn?.answerAsk) return fail("invalid_argument", "That question is no longer waiting.");
+      (control.agent.integrationAnswers ??= []).push(`${id}:${allow}:${dontAsk}`);
+      turn.answerAsk(allow);
       return ok(null);
     },
     agentAnswer: (_questionId: string, answer: string) => {

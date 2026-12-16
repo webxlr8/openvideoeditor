@@ -66,9 +66,13 @@ fn main() {
     };
     // The pinned server's main tools (the app takes the full list from the tool registry, which this package does not
     // depend on).
-    let allow = Allow { server: PROBE_SERVER.into(), tools: PROBE_TOOLS.iter().map(|s| s.to_string()).collect() };
+    let allow = Allow {
+        server: PROBE_SERVER.into(),
+        tools: PROBE_TOOLS.iter().map(|s| s.to_string()).collect(),
+        ..Allow::default()
+    };
     let t = Instant::now();
-    let mut s = match Session::start(&launch, &server, allow, Duration::from_secs(180), &AtomicBool::new(false)) {
+    let mut s = match Session::start(&launch, &server, &[], allow, Duration::from_secs(180), &AtomicBool::new(false)) {
         Ok(s) => s,
         Err(e) => {
             println!("start failed after {:.1} s: {e}", t.elapsed().as_secs_f64());

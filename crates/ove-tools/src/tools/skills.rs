@@ -9,7 +9,7 @@ use crate::skills::{Skill, agent_text};
 use crate::spec::Args;
 
 fn line(s: &Skill) -> String {
-    format!("{}\t{}\t({})", s.id, s.description, s.origin.label())
+    format!("{}\t{}\t({})", s.id, s.description, s.source())
 }
 
 /// The valid skills: id, name, description and source.
