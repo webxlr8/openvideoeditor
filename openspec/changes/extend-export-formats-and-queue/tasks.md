@@ -94,22 +94,31 @@
       expected and decodes without errors; Windows' own player (Media Foundation, `e2e-app/os-play.ps1`) plays H.264,
       HEVC 10-bit, VP9, AV1 with picture and the WAV. Windows has no ProRes or DNxHR decoder: those files play their
       sound only, which no stock Windows can change.
-- [ ] 6.1b (macOS) In the built app on macOS and Windows: export ProRes 422 HQ, DNxHR HQ, HEVC 10-bit (where an
+- [x] 6.1b (macOS) In the built app on macOS and Windows: export ProRes 422 HQ, DNxHR HQ, HEVC 10-bit (where an
       encoder exists), VP9 WebM, ProRes 4444 with alpha and 24-bit WAV from the sample project; verify each file plays
       in the OS player and probes as expected.
-      Open: needs the macOS build and machine.
+      Done (macOS, Apple M4, 2026-12-14, packaged release candidate, `ove export --preset` on the sample project,
+      checked with AVFoundation, QuickTime Player's engine): ProRes 422 HQ (`apch`, VideoToolbox, 3.4 s for 6.4 s),
+      ProRes 4444 with alpha (`ap4h`, depth 32), 24-bit WAV play. HEVC 10-bit (VideoToolbox, 1.5 s) was NOT playable:
+      tagged `hev1`; fixed (the writer tags HEVC in MP4/MOV `hvc1`; the format test checks it) and re-checked:
+      plays. DNxHR HQ (`AVdh`, 4.8 s) and VP9 WebM (libvpx, 14.0 s) probe as expected; stock macOS has no player for
+      either (DNxHR needs Apple's Pro Video Formats; WebM plays in browsers), as expected.
 - [x] 6.2a (Windows) In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record
       encode speed (× realtime) per codec at 1080p in design.md Results.
       Done (Windows): e2e flow "export queue"; debug-build speeds in design.md Results.
-- [ ] 6.2b (macOS) In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record
+- [x] 6.2b (macOS) In the built app on both OSes: queue three exports, quit, reopen; verify all finish, and record
       encode speed (× realtime) per codec at 1080p in design.md Results.
-      Open: macOS not available here.
+      Done (macOS, 2026-12-14): three queued, the app stopped mid-queue and reopened; all three finished, the
+      interrupted one was redone and its `.partial` removed. Speeds in design.md Results.
 - [x] 6.3a (Windows) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on
       both OSes.
       Done (Windows): e2e flow "agent export".
-- [ ] 6.3b (macOS) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on
+- [x] 6.3b (macOS) Agent path: an MCP client queues an export, polls `job_status`, and cancels a second one; verify on
       both OSes.
-      Open: macOS not available here.
+      Done (macOS, 2026-12-14, packaged release candidate's `ove mcp`, a stdio client named "mac-check-agent"):
+      `export_video` queued ProRes 422 HQ (152 ms) and H.264 1080p (2 ms); `cancel_job` cancelled the H.264 one while
+      queued (0 ms; no file, no `.partial`); `job_status {wait: true}` returned when ProRes was done (3.8 s; the file
+      plays in AVFoundation); an unknown id gives `job.unknown`.
 
 ## 7. Hardware encoder probe (batch B9f)
 

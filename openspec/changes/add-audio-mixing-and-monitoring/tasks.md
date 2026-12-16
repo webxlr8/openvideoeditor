@@ -82,5 +82,7 @@
       FFmpeg ebur128 measures I = -14.0 LUFS for both, true peak -11.8 dBFS.
 - [x] 7.3a (Windows) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all
       CI targets.
-- [ ] 7.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI
+- [x] 7.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI
       targets.
+      Done (2026-12-14): CI run 49123345327 on PR #8 (head f6d4896) green on macOS and Windows: fmt, clippy -D warnings,
+      the whole workspace's tests, the timing-sensitive serial step, UI typecheck/lint/tests, cargo deny.

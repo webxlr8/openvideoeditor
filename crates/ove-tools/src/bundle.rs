@@ -428,11 +428,15 @@ impl LinkCtx {
         &self.inner.root
     }
 
+    /// The bundle of the project the running app has open, if it runs and has one.
+    fn app_project(&self) -> Option<PathBuf> {
+        let v = ove_control::call(&self.inner.root, "context", json!({}), Duration::from_secs(5));
+        v.ok().and_then(|v| v.pointer("/project/bundle").and_then(Value::as_str).map(PathBuf::from))
+    }
+
     /// The bundle the running app has open, when it is `bundle`.
     fn app_holds(&self, bundle: &Path) -> bool {
-        let v = ove_control::call(&self.inner.root, "context", json!({}), Duration::from_secs(5));
-        let open = v.ok().and_then(|v| v.pointer("/project/bundle").and_then(Value::as_str).map(PathBuf::from));
-        open.is_some_and(|b| same_bundle(&b, bundle))
+        self.app_project().is_some_and(|b| same_bundle(&b, bundle))
     }
 }
 
@@ -453,6 +457,14 @@ impl ToolCtx for LinkCtx {
         self.app_only
     }
     fn bundle(&mut self, project: Option<&str>) -> Result<PathBuf, Fail> {
+        // A call naming no project in a session that set none works on the project open in the running app, as the
+        // tools describe it (`use_project` and `--project` still win).
+        if project.is_none()
+            && self.inner.binding.project.is_none()
+            && let Some(open) = self.app_project()
+        {
+            return Ok(open);
+        }
         self.inner.resolve(project)
     }
     fn use_project(&mut self, bundle: &Path) -> Result<(), Fail> {

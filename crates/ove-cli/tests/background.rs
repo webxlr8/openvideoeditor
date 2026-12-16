@@ -195,3 +195,55 @@ fn app_start_reports_a_running_app_and_a_missing_one() {
     let out = ove(&lib, &["app", "start", "--background"]);
     assert!(String::from_utf8_lossy(&out.stdout).contains("already running in the background"));
 }
+
+/// One `ove mcp` call: starts the server, initialises, calls `tool` with `args`, returns the call's result.
+fn mcp_call(lib: &Path, tool: &str, args: Value) -> Value {
+    use std::io::{BufRead, BufReader, Write};
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ove"))
+        .arg("--library")
+        .arg(lib)
+        .arg("mcp")
+        .env_remove("OVE_LIBRARY")
+        .env("OVE_APP_BIN", lib.join("no-such-app"))
+        .env("OVE_MCP_HOLD_MS", "0")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let mut result = Value::Null;
+    for (id, (method, params)) in [
+        ("initialize", json!({"protocolVersion": "2025-06-18", "clientInfo": {"name": "bg-test"}})),
+        ("tools/call", json!({"name": tool, "arguments": args})),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let stdin = child.stdin.as_mut().unwrap();
+        writeln!(stdin, "{}", json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})).unwrap();
+        stdin.flush().unwrap();
+        let mut reply = String::new();
+        out.read_line(&mut reply).unwrap();
+        result = serde_json::from_str::<Value>(&reply).unwrap()["result"].clone();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    result
+}
+
+#[test]
+fn an_agent_call_without_a_project_works_on_the_one_open_in_the_app() {
+    let (_d, lib) = setup();
+    let (_server, _app) = fake_app(&lib, false);
+    // Nothing open in the app: the call must name a project.
+    let r = mcp_call(&lib, "print_timeline", json!({}));
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(r.to_string().contains("argument.missing"), "{r}");
+    // With Demo open in the app (window closed, as in background mode), the same call works on it, as the tools'
+    // description says ("optional when the session has a project: the open one in the app").
+    json_out(&ove(&lib, &["app", "open", "Demo", "--background", "--json"]));
+    let r = mcp_call(&lib, "print_timeline", json!({}));
+    assert_eq!(r["isError"], false, "{r}");
+    assert!(r.to_string().contains("Title"), "{r}");
+}
