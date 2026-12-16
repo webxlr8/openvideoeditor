@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import type { AppError, SpendRequested } from "../bindings";
 import { commands, events } from "../bridge";
+import { useT } from "../i18n";
 import { fire, logError, runCommand } from "../notify";
 import "./spend.css";
 
@@ -81,6 +82,7 @@ export function SpendCards() {
 
 /** Settings → Generation: the most one agent session may spend on generation. */
 export function SpendCapField({ onError }: { onError: (e: AppError) => void }) {
+  const t = useT();
   const [value, setValue] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -93,7 +95,7 @@ export function SpendCapField({ onError }: { onError: (e: AppError) => void }) {
   const save = () => {
     const n = Number(value.trim().replace(/^\$/, ""));
     if (!value.trim() || !Number.isFinite(n) || n < 0)
-      return setProblem("The limit is an amount in dollars, $0 or more.");
+      return setProblem(t("settings.spend.cap.invalid"));
     setProblem(null);
     runCommand(
       commands.setSpendCap(n),
@@ -110,13 +112,9 @@ export function SpendCapField({ onError }: { onError: (e: AppError) => void }) {
   return (
     <div className="spend-cap" data-testid="spend-cap">
       <label htmlFor="spend-cap-input">
-        Spending limit per agent session ($)
+        {t("settings.spend.cap")}
         <br />
-        <span className="muted small">
-          Agents (the assistant, or one connected over MCP) ask you to approve
-          each request&apos;s price. One session never spends more than this in
-          total; $0 stops agents from generating.
-        </span>
+        <span className="muted small">{t("settings.spend.cap.hint")}</span>
       </label>
       <div className="gen-key-row">
         <input
@@ -130,7 +128,7 @@ export function SpendCapField({ onError }: { onError: (e: AppError) => void }) {
           }}
         />
         <button className="btn" onClick={save} data-testid="spend-cap-save">
-          {saved ? "Saved" : "Save"}
+          {saved ? t("settings.saved") : t("settings.save")}
         </button>
       </div>
       {problem && <p className="key-error">{problem}</p>}

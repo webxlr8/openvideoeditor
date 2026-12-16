@@ -6,10 +6,13 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { StorageView_Serialize } from "../bindings";
 import { commands } from "../bridge";
+import { useT } from "../i18n";
+import { tRich } from "../i18n/rich";
 import { type ErrorSink, runCommand } from "../notify";
 import { sizeText } from "./ModelsSection";
 
 export function CachesSection({ onError }: { onError: ErrorSink }) {
+  const t = useT();
   const [view, setView] = useState<StorageView_Serialize | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [clearing, setClearing] = useState<string | null>(null);
@@ -29,13 +32,10 @@ export function CachesSection({ onError }: { onError: ErrorSink }) {
       (r) => {
         setClearing(null);
         setView(r.view);
-        const stopped =
-          r.cancelledTasks > 0
-            ? ` ${r.cancelledTasks} running task${r.cancelledTasks === 1 ? " was" : "s were"} cancelled first.`
-            : "";
-        const left =
-          r.left > 0 ? ` ${r.left} file${r.left === 1 ? " is" : "s are"} in use and stay for now.` : "";
-        setMessage(`${label} cleared: ${sizeText(r.freedBytes)} freed.${stopped}${left}`);
+        const sentences = [t("caches.cleared", { label, size: sizeText(r.freedBytes) })];
+        if (r.cancelledTasks > 0) sentences.push(t("caches.cancelled", { count: r.cancelledTasks }));
+        if (r.left > 0) sentences.push(t("caches.inUse", { count: r.left }));
+        setMessage(sentences.join(" "));
       },
       (e) => {
         setClearing(null);
@@ -51,32 +51,22 @@ export function CachesSection({ onError }: { onError: ErrorSink }) {
   const project = view?.project ?? null;
   return (
     <div data-testid="caches-section">
-      <p className="muted small">
-        Thumbnails, skim sheets, proxies, transcripts and waveforms are made
-        from your media and kept in each project. Clearing one frees its space;
-        it is made again when needed. Your media files and the project itself
-        are never touched.
-      </p>
-      {view === null && <p className="muted small">Measuring…</p>}
+      <p className="muted small">{t("caches.intro")}</p>
+      {view === null && <p className="muted small">{t("caches.measuring")}</p>}
       <ul className="gen-jobs" data-testid="caches-list">
         {(view?.rows ?? []).map((r) => (
           <li key={r.kind} className="gen-job" data-testid={`cache-${r.kind}`}>
             <div className="gen-job-text">
               <span className="gen-job-prompt">{r.label}</span>
               <span className="muted small">
-                {project !== null && (
-                  <>
-                    This project:{" "}
-                    <span data-testid={`cache-size-${r.kind}`}>
-                      {sizeText(r.projectBytes)}
-                    </span>{" "}
-                    ·{" "}
-                  </>
-                )}
-                All projects:{" "}
-                <span data-testid={`cache-total-${r.kind}`}>
-                  {sizeText(r.totalBytes)}
-                </span>
+                {project !== null
+                  ? tRich("caches.sizes", {
+                      project: <span data-testid={`cache-size-${r.kind}`}>{sizeText(r.projectBytes)}</span>,
+                      total: <span data-testid={`cache-total-${r.kind}`}>{sizeText(r.totalBytes)}</span>,
+                    })
+                  : tRich("caches.sizes.total", {
+                      total: <span data-testid={`cache-total-${r.kind}`}>{sizeText(r.totalBytes)}</span>,
+                    })}
               </span>
               {r.kind === "proxies" && project !== null && (
                 <label className="gen-check small">
@@ -86,9 +76,7 @@ export function CachesSection({ onError }: { onError: ErrorSink }) {
                     onChange={(e) => setProxies(e.target.checked)}
                     data-testid="use-proxies"
                   />{" "}
-                  Use proxies in “{project}”: 4K, 10-bit and slow-to-decode
-                  clips play from 1080p copies. Export always uses the
-                  originals.
+                  {t("caches.useProxies", { project })}
                 </label>
               )}
             </div>
@@ -99,14 +87,14 @@ export function CachesSection({ onError }: { onError: ErrorSink }) {
                 onClick={() => clear(r.kind, r.label)}
                 data-testid={`cache-clear-${r.kind}`}
               >
-                {clearing === r.kind ? "Clearing…" : "Clear"}
+                {clearing === r.kind ? t("caches.clearing") : t("caches.clear")}
               </button>
             )}
           </li>
         ))}
       </ul>
       {view !== null && project === null && (
-        <p className="muted small">Open a project to clear its stored data.</p>
+        <p className="muted small">{t("caches.noProject")}</p>
       )}
       {message && (
         <p className="small" data-testid="caches-message">
