@@ -994,14 +994,16 @@ kbd {
   border: 2px solid var(--text-12);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
-/* A long name ends with an ellipsis inside the clip instead of being cut mid-letter at its edge. */
+/* A long name ends with an ellipsis inside the clip instead of being cut mid-letter at its edge. Only as wide as its
+   text (inline-block, at most the clip): a block would cover the gain line across the clip, and the label must keep
+   taking presses on its text, which move the clip. */
 .clip-label {
   position: relative;
-  display: block;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
   overflow: hidden;
   text-overflow: ellipsis;
-  /* A block across the clip: pointer events go through to what lies under it (the gain line, the clip). */
-  pointer-events: none;
   text-shadow: var(--clip-label-shadow, 0 1px 2px rgba(0, 0, 0, 0.8));
 }
 .timeline-empty {
