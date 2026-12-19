@@ -730,7 +730,7 @@ export function App() {
                 }}
                 data-testid="open-export"
               >
-                Export
+                {t("editor.export")}
               </button>
             </>
           }

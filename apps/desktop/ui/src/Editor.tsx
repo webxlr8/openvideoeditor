@@ -20,6 +20,7 @@ import { commands } from "./bridge";
 import { ChatPanel } from "./ChatPanel";
 import { onAssistantRequest } from "./chat/handoff";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { type MessageKey, formatIn, useT } from "./i18n";
 import { Icon, type IconName } from "./icons";
 import { COMING_LATER, Dropdown } from "./Menu";
 import { fire, runCommand } from "./notify";
@@ -70,18 +71,18 @@ import {
   type TabState,
 } from "./timelines";
 
-export const RAIL: { id: string; label: string; icon: IconName }[] = [
-  { id: "media", label: "Media", icon: "media" },
-  { id: "layout", label: "Layout", icon: "layout" },
-  { id: "audio", label: "Audio", icon: "audio" },
-  { id: "captions", label: "Captions", icon: "captions" },
-  { id: "transcript", label: "Transcript", icon: "scissors" },
-  { id: "text", label: "Text", icon: "text" },
-  { id: "motion", label: "Motion", icon: "templates" },
-  { id: "transitions", label: "Transitions", icon: "transitions" },
-  { id: "effects", label: "Effects", icon: "effects" },
-  { id: "generate", label: "Generate", icon: "spark" },
-  { id: "exports", label: "Exports", icon: "upload" },
+export const RAIL: { id: string; label: MessageKey; icon: IconName }[] = [
+  { id: "media", label: "rail.media", icon: "media" },
+  { id: "layout", label: "rail.layout", icon: "layout" },
+  { id: "audio", label: "rail.audio", icon: "audio" },
+  { id: "captions", label: "rail.captions", icon: "captions" },
+  { id: "transcript", label: "rail.transcript", icon: "scissors" },
+  { id: "text", label: "rail.text", icon: "text" },
+  { id: "motion", label: "rail.motion", icon: "templates" },
+  { id: "transitions", label: "rail.transitions", icon: "transitions" },
+  { id: "effects", label: "rail.effects", icon: "effects" },
+  { id: "generate", label: "rail.generate", icon: "spark" },
+  { id: "exports", label: "rail.exports", icon: "upload" },
 ];
 
 export interface Layout {
@@ -156,6 +157,7 @@ export function Editor({
   /** Extra controls at the end of the project bar. */
   barExtras?: ReactNode;
 }) {
+  const t = useT();
   const [panel, setPanel] = useState("media");
   const [zoom, setZoom] = useState<number | null>(null);
   // Open timeline tabs and each tab's zoom: view state, never a revision (add-timelines-nesting-and-multicam).
@@ -211,9 +213,9 @@ export function Editor({
   /** "Save range as media" or "Render in place" in progress. */
   const [rangeMedia, setRangeMedia] = useState<{ start: number; end: number; replace: boolean } | null>(null);
   const rangeMenu = (start: number, end: number): MenuItem[] => [
-    { id: "export-range", label: "Export range…", onSelect: () => openExport([start, end]) },
-    { id: "save-range", label: "Save range as media", onSelect: () => setRangeMedia({ start, end, replace: false }) },
-    { id: "render-in-place", label: "Render in place…", onSelect: () => setRangeMedia({ start, end, replace: true }) },
+    { id: "export-range", label: t("editor.range.export"), onSelect: () => openExport([start, end]) },
+    { id: "save-range", label: t("editor.range.saveAsMedia"), onSelect: () => setRangeMedia({ start, end, replace: false }) },
+    { id: "render-in-place", label: t("editor.range.renderInPlace"), onSelect: () => setRangeMedia({ start, end, replace: true }) },
   ];
   const [historyOpen, setHistoryOpen] = useState(false);
   /** Items an assistant turn changed, highlighted on the timeline while its "Show" is on (in the project it was
@@ -308,7 +310,7 @@ export function Editor({
     (op: "insert" | "overwrite") => {
       const src = project?.media.find((m) => media && m.path === media.path);
       if (!project || !src || timelineMode) {
-        onError({ code: "invalid_argument", message: "Show a clip from the project in the viewer first (its source), then insert or overwrite it." });
+        onError({ code: "invalid_argument", message: t("editor.placeSourceFirst") });
         return;
       }
       const audio = src.kind === "audio";
@@ -322,7 +324,7 @@ export function Editor({
         items: [{ type: audio ? "audio" : "video", mediaItemId: src.id, name: src.name, startTime: 0, endTime: len }],
       });
     },
-    [project, media, timelineMode, playhead, plan, onError],
+    [project, media, timelineMode, playhead, plan, onError, t],
   );
 
   /** A Moment, Spoken result, subclip or media card dropped on a track: a clip playing that source range, placed over
@@ -542,9 +544,9 @@ export function Editor({
       />
       <span
         className="muted small saved-rev"
-        title="Saved continuously; every change is a revision"
+        title={t("editor.savedTitle")}
       >
-        Saved · rev {String(project.rev ?? 0).slice(-6)}
+        {t("editor.saved", { rev: String(project.rev ?? 0).slice(-6) })}
       </span>
       <AgentAccessToggle />
       {barExtras}
@@ -564,10 +566,10 @@ export function Editor({
         <div
           className={`editor-top${panes.viewerOpen ? "" : " viewer-collapsed"}`}
         >
-          <nav className="rail" aria-label="Editor panels">
+          <nav className="rail" aria-label={t("editor.rail")}>
             <button
               className="rail-home"
-              title="Home"
+              title={t("editor.home")}
               onClick={onHome}
               data-testid="go-home"
             >
@@ -577,8 +579,8 @@ export function Editor({
               <button
                 key={r.id}
                 className={`rail-item${panel === r.id && panes.panelOpen ? " active" : ""}`}
-                title={r.label}
-                aria-label={r.label}
+                title={t(r.label)}
+                aria-label={t(r.label)}
                 data-testid={`rail-${r.id}`}
                 onClick={() => {
                   if (inspecting) {
@@ -615,7 +617,8 @@ export function Editor({
           ) : (
             panes.panelOpen && (
               <ErrorBoundary
-                region={`The ${RAIL.find((r) => r.id === panel)?.label ?? ""} panel`}
+                // The error card is still English: it names the panel in English too.
+                region={`The ${formatIn("en", RAIL.find((r) => r.id === panel)?.label ?? "rail.media")} panel`}
                 className="side-panel"
                 resetKeys={[panel]}
               >
@@ -779,6 +782,7 @@ function ProjectName({
   name: string;
   onRename: (n: string) => void;
 }) {
+  const t = useT();
   const [editing, setEditing] = useState<string | null>(null);
   if (editing !== null)
     return (
@@ -786,7 +790,7 @@ function ProjectName({
         className="project-name-input"
         autoFocus
         value={editing}
-        aria-label="Project name"
+        aria-label={t("editor.projectName")}
         onChange={(e) => setEditing(e.target.value)}
         onBlur={() => setEditing(null)}
         onKeyDown={(e) => {
@@ -801,7 +805,7 @@ function ProjectName({
   return (
     <button
       className="project-name"
-      title={`${name} (click to rename)`}
+      title={t("editor.rename", { name })}
       onClick={() => setEditing(name)}
       data-testid="project-name"
     >
@@ -828,14 +832,16 @@ function SidePanel({
   onCollapse: () => void;
   onPick: (m: MediaView_Serialize) => void;
 }) {
-  const label = RAIL.find((r) => r.id === id)?.label ?? "";
+  const t = useT();
+  const key = RAIL.find((r) => r.id === id)?.label;
+  const label = key ? t(key) : "";
   return (
     <aside className="side-panel" data-testid="side-panel">
       <header className="panel-header">
         <h2>{label}</h2>
         <button
           className="icon-btn"
-          title="Collapse panel"
+          title={t("editor.collapsePanel")}
           onClick={onCollapse}
           data-testid="collapse-panel"
         >
@@ -864,9 +870,7 @@ function SidePanel({
           {id === "exports" && <ExportsPanel onError={panelProps.onError} />}
         </div>
       ) : (
-        <p className="muted panel-placeholder">
-          Open a project to use {label.toLowerCase()} tools.
-        </p>
+        <p className="muted panel-placeholder">{t("editor.noProject", { panel: id })}</p>
       )}
     </aside>
   );
@@ -879,6 +883,7 @@ function TimecodeField({
   playback: PlaybackState;
   onTransport: (c: TransportCommand) => void;
 }) {
+  const t = useT();
   const [editing, setEditing] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   if (editing !== null) {
@@ -888,7 +893,7 @@ function TimecodeField({
         autoFocus
         value={editing}
         data-testid="timecode-input"
-        aria-label="Go to timecode"
+        aria-label={t("transport.goToTimecode")}
         onChange={(e) => {
           setEditing(e.target.value);
           setInvalid(false);
@@ -916,7 +921,7 @@ function TimecodeField({
     <button
       className="timecode"
       data-testid="timecode"
-      title="Click to enter a timecode"
+      title={t("transport.timecodeTitle")}
       onClick={() =>
         setEditing(formatTimecode(playback.frame, playback.frameRate))
       }
@@ -969,6 +974,7 @@ function TransportBar({
   help?: HelpActions;
   onHistory: () => void;
 }) {
+  const t = useT();
   const pps = zoom ?? fitPps;
   const volume = playback.volume ?? 1;
   const setVolume = (v: number, muted: boolean) =>
@@ -986,8 +992,8 @@ function TransportBar({
           className="icon-btn"
           title={
             project?.undoSummary
-              ? `Undo ${project.undoSummary} (${MOD} Z)`
-              : `Undo (${MOD} Z)`
+              ? t("transport.undoWhat", { summary: project.undoSummary, shortcut: `${MOD} Z` })
+              : t("transport.undo", { shortcut: `${MOD} Z` })
           }
           disabled={!project?.canUndo}
           data-testid="undo"
@@ -997,7 +1003,7 @@ function TransportBar({
         </button>
         <button
           className="icon-btn"
-          title={`Redo (⇧${MOD} Z)`}
+          title={t("transport.redo", { shortcut: `⇧${MOD} Z` })}
           disabled={!project?.canRedo}
           data-testid="redo"
           onClick={() => onEdit(commands.redo())}
@@ -1006,8 +1012,8 @@ function TransportBar({
         </button>
         <button
           className="icon-btn"
-          title="History: every change, and who made it"
-          aria-label="History"
+          title={t("transport.historyTitle")}
+          aria-label={t("transport.history")}
           disabled={!project}
           data-testid="history"
           onClick={onHistory}
@@ -1016,19 +1022,19 @@ function TransportBar({
         </button>
         <button
           className="icon-btn"
-          title={`Split the selected clip at the playhead (${shortcutOf("split")})`}
+          title={t("transport.split", { shortcut: shortcutOf("split") })}
           disabled={!canSplit}
           data-testid="split"
           onClick={onSplit}
         >
           <Icon name="scissors" size={16} />
         </button>
-        <span className="tool-group" role="group" aria-label="Timeline tool">
+        <span className="tool-group" role="group" aria-label={t("transport.tool")}>
           {(
             [
-              ["select", `Select tool: move and trim (${shortcutOf("toolSelect")})`, "V"],
-              ["blade", `Blade tool: click a clip to cut it (${shortcutOf("toolBlade")})`, "B"],
-              ["trim", `Trim tool: drag to slip, Alt-drag to slide, drag an edit point to roll (${shortcutOf("toolTrim")})`, "T"],
+              ["select", t("transport.toolSelect", { shortcut: shortcutOf("toolSelect") }), "V"],
+              ["blade", t("transport.toolBlade", { shortcut: shortcutOf("toolBlade") }), "B"],
+              ["trim", t("transport.toolTrim", { shortcut: shortcutOf("toolTrim") }), "T"],
             ] as const
           ).map(([id, title, label]) => (
             <button
@@ -1045,7 +1051,7 @@ function TransportBar({
         </span>
         <button
           className={`icon-btn${snap ? " on" : ""}`}
-          title={`${snap ? "Snapping on" : "Snapping off"} (${shortcutOf("toggleSnapping")})`}
+          title={snap ? t("transport.snappingOn", { shortcut: shortcutOf("toggleSnapping") }) : t("transport.snappingOff", { shortcut: shortcutOf("toggleSnapping") })}
           aria-pressed={snap}
           data-testid="snap-toggle"
           onClick={() => setSnap(!snap)}
@@ -1056,16 +1062,16 @@ function TransportBar({
       <div className="transport-center">
         <button
           className="icon-btn"
-          title="Go to start (Home)"
-          aria-label="Go to start"
+          title={t("transport.toStartTitle")}
+          aria-label={t("transport.toStart")}
           onClick={() => onTransport({ kind: "goToStart" })}
         >
           <Icon name="toStart" size={16} />
         </button>
         <button
           className="icon-btn"
-          title="Previous frame (←)"
-          aria-label="Previous frame"
+          title={t("transport.prevFrameTitle")}
+          aria-label={t("transport.prevFrame")}
           onClick={() => onTransport({ kind: "step", frames: -1 })}
         >
           <Icon name="stepBack" size={16} />
@@ -1073,31 +1079,31 @@ function TransportBar({
         <button
           className="icon-btn play"
           data-testid="play"
-          title="Play/Pause (Space)"
-          aria-label={playback.playing ? "Pause" : "Play"}
+          title={t("transport.playPauseTitle")}
+          aria-label={playback.playing ? t("transport.pause") : t("transport.play")}
           onClick={() => onTransport({ kind: "togglePlay" })}
         >
           <Icon name={playback.playing ? "pause" : "play"} size={18} />
         </button>
         <button
           className="icon-btn"
-          title="Next frame (→)"
-          aria-label="Next frame"
+          title={t("transport.nextFrameTitle")}
+          aria-label={t("transport.nextFrame")}
           onClick={() => onTransport({ kind: "step", frames: 1 })}
         >
           <Icon name="stepForward" size={16} />
         </button>
         <button
           className="icon-btn"
-          title="Go to end (End)"
-          aria-label="Go to end"
+          title={t("transport.toEndTitle")}
+          aria-label={t("transport.toEnd")}
           onClick={() => onTransport({ kind: "goToEnd" })}
         >
           <Icon name="toEnd" size={16} />
         </button>
         <button
           className={`icon-btn${playback.looping ? " on" : ""}`}
-          title="Loop"
+          title={t("transport.loop")}
           aria-pressed={playback.looping}
           data-testid="loop"
           onClick={() =>
@@ -1118,7 +1124,7 @@ function TransportBar({
         <div className="zoom-group" data-testid="timeline-zoom">
           <button
             className="icon-btn"
-            title="Zoom out (−)"
+            title={t("transport.zoomOut")}
             onClick={() => setZoom(Math.max(2, pps / 1.5))}
           >
             <Icon name="zoomOut" size={15} />
@@ -1129,30 +1135,30 @@ function TransportBar({
             min={0}
             max={1}
             step={0.01}
-            aria-label="Timeline zoom"
+            aria-label={t("transport.zoom")}
             value={Math.log(pps / 2) / Math.log(200)}
             onChange={(e) => setZoom(2 * Math.pow(200, Number(e.target.value)))}
           />
           <button
             className="icon-btn"
-            title="Zoom in (+)"
+            title={t("transport.zoomIn")}
             onClick={() => setZoom(Math.min(400, pps * 1.5))}
           >
             <Icon name="zoomIn" size={15} />
           </button>
           <button
             className={`chip-sm${zoom === null ? " on" : ""}`}
-            title={`Fit the timeline (${MOD} 0)`}
+            title={t("transport.fitTitle", { shortcut: `${MOD} 0` })}
             data-testid="zoom-fit"
             onClick={() => setZoom(null)}
           >
-            Fit
+            {t("transport.fit")}
           </button>
         </div>
         <span className="sep" />
         <button
           className="icon-btn"
-          title={playback.muted ? "Unmute" : "Mute"}
+          title={playback.muted ? t("transport.unmute") : t("transport.mute")}
           data-testid="mute"
           onClick={() => setVolume(volume, !playback.muted)}
         >
@@ -1165,14 +1171,14 @@ function TransportBar({
           max={1}
           step={0.01}
           value={playback.muted ? 0 : volume}
-          aria-label="Volume"
+          aria-label={t("transport.volume")}
           onChange={(e) => setVolume(Number(e.target.value), false)}
         />
         <span className="sep" />
         {layoutMenu}
         <button
           className={`icon-btn${layout.viewerOpen ? "" : " on"}`}
-          title="Expand timeline (hide viewer)"
+          title={t("transport.expandTimeline")}
           data-testid="toggle-viewer"
           onClick={() => toggle("viewerOpen")}
         >
@@ -1180,7 +1186,7 @@ function TransportBar({
         </button>
         <button
           className={`icon-btn${layout.timelineOpen ? " on" : ""}`}
-          title="Show timeline"
+          title={t("transport.showTimeline")}
           data-testid="toggle-timeline"
           onClick={() => toggle("timelineOpen")}
         >
@@ -1188,7 +1194,7 @@ function TransportBar({
         </button>
         <button
           className={`icon-btn${layout.chatOpen ? " on" : ""}`}
-          title="Show assistant"
+          title={t("transport.showAssistant")}
           data-testid="toggle-chat"
           onClick={() => toggle("chatOpen")}
         >

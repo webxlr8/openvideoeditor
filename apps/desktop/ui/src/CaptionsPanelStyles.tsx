@@ -83,11 +83,7 @@ export const animationLabel = (id: string) => {
   return key ? t(key) : id;
 };
 
-/** Behind-subject styles need subject masks, which the renderer doesn't make yet: they draw in front of everything.
- * English; the inspector reads it until its text moves to the locale file (`behindSubjectNote` is the message). */
-export const BEHIND_SUBJECT_NOTE = "draws in front until subject masks arrive";
-
-/** `BEHIND_SUBJECT_NOTE` in the interface language. */
+/** Behind-subject styles need subject masks, which the renderer doesn't make yet: they draw in front of everything. */
 export const behindSubjectNote = () => t("captions.behindSubjectNote");
 
 export const behindSubject = (p: CaptionPreset) => p.composition === "behind-subject";

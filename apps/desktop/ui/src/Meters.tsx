@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./audio.css";
 import { events } from "./bridge";
+import { useT } from "./i18n";
 import { HeardReadings, METER_FLOOR_DB, type MeterState, idleMeters, resetClip, stepMeters } from "./meterBallistics";
 
 /** Bar position (0–1) for a level in dB. */
@@ -13,11 +14,13 @@ export function meterFraction(db: number): number {
   return Math.min(1, Math.max(0, (db - METER_FLOOR_DB) / -METER_FLOOR_DB));
 }
 
-function fmt(v: number | null, unit: string): string {
-  return v === null || v <= METER_FLOOR_DB ? `– ${unit}` : `${v.toFixed(1)} ${unit}`;
+/** A reading's number, or a dash when there is nothing to read; the message puts the unit with it. */
+function fmt(v: number | null): string {
+  return v === null || v <= METER_FLOOR_DB ? "–" : v.toFixed(1);
 }
 
 export function Meters() {
+  const t = useT();
   const state = useRef<MeterState>(idleMeters());
   const heard = useRef(new HeardReadings());
   const bars = useRef<(HTMLDivElement | null)[]>([]);
@@ -83,7 +86,7 @@ export function Meters() {
   };
 
   return (
-    <div className="meters" data-testid="meters" title="Levels (dBFS), true peak and loudness">
+    <div className="meters" data-testid="meters" title={t("meters.title")}>
       <div className="meter-bars">
         {[0, 1].map((c) => (
           <div className="meter-channel" key={c}>
@@ -91,7 +94,7 @@ export function Meters() {
               type="button"
               className={`meter-clip${clip[c] ? " lit" : ""}`}
               data-testid={`meter-clip-${c}`}
-              aria-label={clip[c] ? "Clipped: click to reset" : "No clipping"}
+              aria-label={clip[c] ? t("meters.clipped") : t("meters.noClipping")}
               onClick={clear}
             />
             <div className="meter-track">
@@ -102,9 +105,9 @@ export function Meters() {
         ))}
       </div>
       <div className="meter-numbers small">
-        <span data-testid="meter-tp" title="Highest true peak">{fmt(numbers.tp, "dBTP")}</span>
-        <span data-testid="meter-m" title="Momentary loudness (400 ms)">{fmt(numbers.m, "M")}</span>
-        <span data-testid="meter-s" title="Short-term loudness (3 s)">{fmt(numbers.s, "S")}</span>
+        <span data-testid="meter-tp" title={t("meters.truePeakTitle")}>{t("meters.truePeak", { value: fmt(numbers.tp) })}</span>
+        <span data-testid="meter-m" title={t("meters.momentaryTitle")}>{t("meters.momentary", { value: fmt(numbers.m) })}</span>
+        <span data-testid="meter-s" title={t("meters.shortTermTitle")}>{t("meters.shortTerm", { value: fmt(numbers.s) })}</span>
       </div>
     </div>
   );

@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 import type { ItemView_Serialize, ProjectView_Serialize } from "./bindings";
 import { commands } from "./bridge";
 import {
-  BEHIND_SUBJECT_NOTE,
   CaptionSample,
   type CaptionSegment,
   DEFAULT_CAPTION_PRESET,
@@ -32,6 +31,7 @@ import {
   ShaderEditor,
   TransitionEditor,
 } from "./FxControls";
+import { type MessageKey, useT } from "./i18n";
 import { Icon } from "./icons";
 import { fire } from "./notify";
 import { shortcutOf } from "./keymap/live";
@@ -57,15 +57,49 @@ const TABS: Record<string, Tab[]> = {
   code: ["code", "general"],
   shader: ["shader", "general"],
 };
-const TAB_LABEL: Record<Tab, string> = {
-  general: "General",
-  color: "Color",
-  effects: "Effects",
-  shader: "Shader",
-  audio: "Audio",
-  text: "Text",
-  caption: "Caption",
-  code: "Code",
+const TAB_LABEL: Record<Tab, MessageKey> = {
+  general: "inspector.tab.general",
+  color: "inspector.tab.color",
+  effects: "inspector.tab.effects",
+  shader: "inspector.tab.shader",
+  audio: "inspector.tab.audio",
+  text: "inspector.tab.text",
+  caption: "inspector.tab.caption",
+  code: "inspector.tab.code",
+};
+
+const CROP_LABEL: Record<"top" | "right" | "bottom" | "left", MessageKey> = {
+  top: "inspector.crop.top",
+  right: "inspector.crop.right",
+  bottom: "inspector.crop.bottom",
+  left: "inspector.crop.left",
+};
+
+const GRADING_LABEL: Record<
+  | "brightness"
+  | "contrast"
+  | "highlights"
+  | "shadows"
+  | "saturation"
+  | "vibrance"
+  | "temperature"
+  | "tint",
+  MessageKey
+> = {
+  brightness: "inspector.adjust.brightness",
+  contrast: "inspector.adjust.contrast",
+  highlights: "inspector.adjust.highlights",
+  shadows: "inspector.adjust.shadows",
+  saturation: "inspector.adjust.saturation",
+  vibrance: "inspector.adjust.vibrance",
+  temperature: "inspector.adjust.temperature",
+  tint: "inspector.adjust.tint",
+};
+
+const ALIGN_LABEL: Record<"left" | "center" | "right", MessageKey> = {
+  left: "inspector.font.alignLeft",
+  center: "inspector.font.alignCenter",
+  right: "inspector.font.alignRight",
 };
 
 const num = (v: unknown, d: number) =>
@@ -275,7 +309,18 @@ const BLENDS = [
   "soft-light",
   "hard-light",
   "difference",
-];
+] as const;
+const BLEND_LABEL: Record<(typeof BLENDS)[number], MessageKey> = {
+  normal: "inspector.blend.normal",
+  multiply: "inspector.blend.multiply",
+  screen: "inspector.blend.screen",
+  overlay: "inspector.blend.overlay",
+  darken: "inspector.blend.darken",
+  lighten: "inspector.blend.lighten",
+  "soft-light": "inspector.blend.softLight",
+  "hard-light": "inspector.blend.hardLight",
+  difference: "inspector.blend.difference",
+};
 
 export function Inspector({
   project,
@@ -293,6 +338,7 @@ export function Inspector({
   /** Timeline time of the playhead, seconds (colour match reference, scopes). */
   playhead?: number;
 }) {
+  const t = useT();
   const [detail, setDetail] = useState<Fields | null>(null);
   const catalog = useCatalog();
   const tabs = TABS[item.kind] ?? ["general"];
@@ -324,12 +370,14 @@ export function Inspector({
   const crop = obj(d.crop);
   const grading = obj(d.colorGrading);
 
+  // `label` is shown; `name` names the transition in the revision summary, which stays English (agents read it).
   const transitionRow = (
     key: "transitionIn" | "transitionOut",
     label: string,
+    name: string,
   ) => {
-    const t = obj(d[key]);
-    const type = str(t.type, "none");
+    const tr = obj(d[key]);
+    const type = str(tr.type, "none");
     return (
       <div className="transition-row">
         <span>{label}</span>
@@ -338,16 +386,16 @@ export function Inspector({
           data-testid={`insp-${key}`}
           onChange={(e) =>
             e.target.value === "none"
-              ? unset([key], `remove ${label.toLowerCase()} transition`)
+              ? unset([key], `remove ${name} transition`)
               : set(
                   {
                     [key]: {
-                      ...t,
+                      ...tr,
                       type: e.target.value,
-                      duration: num(t.duration, 0.5),
+                      duration: num(tr.duration, 0.5),
                     },
                   },
-                  `${label.toLowerCase()} transition`,
+                  `${name} transition`,
                 )
           }
         >
@@ -361,9 +409,9 @@ export function Inspector({
           <NumberField
             label=""
             unit="s"
-            value={num(t.duration, 0.5)}
+            value={num(tr.duration, 0.5)}
             onCommit={(v) =>
-              set({ [key]: { ...t, duration: Math.max(0.05, v) } })
+              set({ [key]: { ...tr, duration: Math.max(0.05, v) } })
             }
           />
         )}
@@ -376,18 +424,21 @@ export function Inspector({
       <header className="insp-head">
         <div>
           <div className="crumbs">
-            <span className="muted">{track?.name ?? "Track"}</span> /{" "}
+            <span className="muted">{track?.name ?? t("inspector.track")}</span> /{" "}
             <strong>{item.name}</strong>
           </div>
           <div className="muted small">
-            {item.kind[0].toUpperCase() + item.kind.slice(1)} ·{" "}
-            {duration.toFixed(1)}s
+            {t("inspector.kindDuration", {
+              kind: item.kind,
+              name: item.kind[0].toUpperCase() + item.kind.slice(1),
+              seconds: duration.toFixed(1),
+            })}
           </div>
         </div>
         <span className="insp-head-tools">
           <button
             className="icon-btn"
-            title="Collapse panel"
+            title={t("inspector.collapse")}
             onClick={onCollapse}
             data-testid="collapse-panel"
           >
@@ -395,7 +446,7 @@ export function Inspector({
           </button>
           <button
             className="icon-btn"
-            title="Close properties"
+            title={t("inspector.close")}
             onClick={onClose}
             data-testid="close-inspector"
           >
@@ -405,16 +456,16 @@ export function Inspector({
       </header>
       {tabs.length > 1 && (
         <div className="tabs insp-tabs" role="tablist">
-          {tabs.map((t) => (
+          {tabs.map((k) => (
             <button
-              key={t}
+              key={k}
               role="tab"
-              className={t === tab ? "on" : ""}
-              aria-selected={t === tab}
-              data-testid={`insp-tab-${t}`}
-              onClick={() => setTab(t)}
+              className={k === tab ? "on" : ""}
+              aria-selected={k === tab}
+              data-testid={`insp-tab-${k}`}
+              onClick={() => setTab(k)}
             >
-              {TAB_LABEL[t]}
+              {t(TAB_LABEL[k])}
             </button>
           ))}
         </div>
@@ -422,7 +473,7 @@ export function Inspector({
       <div className="quick-actions">
         <button
           className={`icon-btn${item.hidden ? " on" : ""}`}
-          title={item.hidden ? "Show" : "Hide"}
+          title={item.hidden ? t("inspector.show") : t("inspector.hide")}
           data-testid="insp-hide"
           onClick={() =>
             set({ hidden: !item.hidden }, item.hidden ? "show" : "hide")
@@ -432,7 +483,7 @@ export function Inspector({
         </button>
         <button
           className="icon-btn"
-          title={`Duplicate (${shortcutOf("duplicate")})`}
+          title={t("inspector.duplicate", { shortcut: shortcutOf("duplicate") })}
           data-testid="insp-duplicate"
           onClick={() => onEdit(commands.duplicateItems([item.id]))}
         >
@@ -441,7 +492,7 @@ export function Inspector({
         {(item.kind === "video" || item.kind === "audio") && (
           <button
             className={`icon-btn${item.muted ? " on" : ""}`}
-            title={item.muted ? "Unmute" : "Mute"}
+            title={item.muted ? t("inspector.unmute") : t("inspector.mute")}
             data-testid="insp-mute"
             onClick={() =>
               set({ muted: !item.muted }, item.muted ? "unmute" : "mute")
@@ -452,7 +503,7 @@ export function Inspector({
         )}
         <button
           className="icon-btn danger"
-          title="Delete"
+          title={t("inspector.delete")}
           data-testid="insp-delete"
           onClick={() => onEdit(commands.removeItems([item.id]))}
         >
@@ -460,11 +511,11 @@ export function Inspector({
         </button>
       </div>
       <div className="insp-body">
-        {detail === null && <p className="muted">Loading…</p>}
+        {detail === null && <p className="muted">{t("inspector.loading")}</p>}
         {detail !== null && tab === "general" && (
           <>
             {(item.kind === "video" || item.kind === "image" || item.kind === "audio") && (
-              <Section title="AI">
+              <Section title={t("inspector.ai")}>
                 <AiSection
                   itemId={item.id}
                   itemName={item.name || item.id}
@@ -474,10 +525,10 @@ export function Inspector({
               </Section>
             )}
             {(item.kind === "video" || item.kind === "audio") && (
-              <Section title="Playback">
+              <Section title={t("inspector.playback")}>
                 {item.kind === "video" && (
                   <Toggle
-                    label="Reverse"
+                    label={t("inspector.reverse")}
                     on={d.playbackDirection === "reverse"}
                     testId="insp-reverse"
                     onChange={(v) =>
@@ -488,7 +539,7 @@ export function Inspector({
                   />
                 )}
                 <Slider
-                  label="Speed"
+                  label={t("inspector.speed")}
                   value={num(d.playbackSpeed, 1)}
                   min={0.25}
                   max={4}
@@ -513,33 +564,33 @@ export function Inspector({
             {item.kind !== "audio" && (
               <>
                 <Section
-                  title="Transform"
+                  title={t("inspector.transform")}
                   aside={
                     <button
                       className="link"
                       onClick={() => unset(["transform"], "reset transform")}
                     >
-                      Reset
+                      {t("inspector.reset")}
                     </button>
                   }
                 >
                   <div className="grid2">
                     <NumberField
-                      label="X"
+                      label={t("inspector.x")}
                       unit="px"
                       value={num(transform.x, 0)}
                       testId="insp-x"
                       onCommit={(v) => setIn("transform", "x", v, "move")}
                     />
                     <NumberField
-                      label="Y"
+                      label={t("inspector.y")}
                       unit="px"
                       value={num(transform.y, 0)}
                       testId="insp-y"
                       onCommit={(v) => setIn("transform", "y", v, "move")}
                     />
                     <NumberField
-                      label="Scale"
+                      label={t("inspector.scale")}
                       value={num(transform.scale, 1)}
                       step={0.05}
                       testId="insp-scale"
@@ -548,7 +599,7 @@ export function Inspector({
                       }
                     />
                     <NumberField
-                      label="Rotation"
+                      label={t("inspector.rotation")}
                       unit="°"
                       value={num(transform.rotation, 0)}
                       testId="insp-rotation"
@@ -558,14 +609,14 @@ export function Inspector({
                     />
                   </div>
                   <Toggle
-                    label="Flip horizontally"
+                    label={t("inspector.flipX")}
                     on={transform.flipX === true}
                     onChange={(v) => setIn("transform", "flipX", v, "flip")}
                   />
                 </Section>
-                <Section title="Look">
+                <Section title={t("inspector.look")}>
                   <Slider
-                    label="Opacity"
+                    label={t("inspector.opacity")}
                     value={num(d.opacity, 1)}
                     min={0}
                     max={1}
@@ -575,7 +626,7 @@ export function Inspector({
                     onCommit={(v) => set({ opacity: v }, "opacity")}
                   />
                   <label className="select-row">
-                    <span>Blend</span>
+                    <span>{t("inspector.blend")}</span>
                     <select
                       value={str(d.blendMode, "normal")}
                       data-testid="insp-blend"
@@ -585,20 +636,20 @@ export function Inspector({
                     >
                       {BLENDS.map((b) => (
                         <option key={b} value={b}>
-                          {b}
+                          {t(BLEND_LABEL[b])}
                         </option>
                       ))}
                     </select>
                   </label>
                   <Slider
-                    label="Corner radius"
+                    label={t("inspector.cornerRadius")}
                     value={num(d.borderRadius, 0)}
                     min={0}
                     max={200}
                     onCommit={(v) => set({ borderRadius: v }, "corner radius")}
                   />
                   <Slider
-                    label="Blur"
+                    label={t("inspector.blur")}
                     value={num(d.gaussianBlur, 0)}
                     min={0}
                     max={50}
@@ -607,13 +658,13 @@ export function Inspector({
                 </Section>
                 {(item.kind === "video" || item.kind === "image") && (
                   <Section
-                    title="Crop"
+                    title={t("inspector.crop")}
                     aside={
                       <button
                         className="link"
                         onClick={() => unset(["crop"], "reset crop")}
                       >
-                        Reset
+                        {t("inspector.reset")}
                       </button>
                     }
                   >
@@ -622,7 +673,7 @@ export function Inspector({
                         (k) => (
                           <NumberField
                             key={k}
-                            label={k[0].toUpperCase() + k.slice(1)}
+                            label={t(CROP_LABEL[k])}
                             unit="%"
                             value={num(crop[k], 0)}
                             onCommit={(v) =>
@@ -641,14 +692,14 @@ export function Inspector({
                 )}
               </>
             )}
-            <Section title="Transitions">
+            <Section title={t("inspector.transitions")}>
               {catalog ? (
                 <>
                   <TransitionEditor
                     catalog={catalog}
                     fields={d}
                     field="transitionIn"
-                    title="In"
+                    title={t("inspector.transitionIn")}
                     set={set}
                     unset={unset}
                   />
@@ -656,15 +707,15 @@ export function Inspector({
                     catalog={catalog}
                     fields={d}
                     field="transitionOut"
-                    title="Out"
+                    title={t("inspector.transitionOut")}
                     set={set}
                     unset={unset}
                   />
                 </>
               ) : (
                 <>
-                  {transitionRow("transitionIn", "In")}
-                  {transitionRow("transitionOut", "Out")}
+                  {transitionRow("transitionIn", t("inspector.transitionIn"), "in")}
+                  {transitionRow("transitionOut", t("inspector.transitionOut"), "out")}
                 </>
               )}
             </Section>
@@ -673,20 +724,20 @@ export function Inspector({
                 item.kind === "image" ||
                 item.kind === "text") && (
                 <Section
-                  title="Layout"
+                  title={t("inspector.layout")}
                   aside={
                     d.layout !== undefined ? (
                       <button
                         className="link"
                         onClick={() => unset(["layout"], "leave layout")}
                       >
-                        Remove
+                        {t("inspector.remove")}
                       </button>
                     ) : undefined
                   }
                 >
                   <label className="select-row">
-                    <span>Preset</span>
+                    <span>{t("inspector.preset")}</span>
                     <select
                       value={str(obj(d.layout).preset, "")}
                       data-testid="insp-layout"
@@ -705,7 +756,7 @@ export function Inspector({
                           : unset(["layout"], "leave layout")
                       }
                     >
-                      <option value="">None (free placement)</option>
+                      <option value="">{t("inspector.layoutNone")}</option>
                       {catalog.layouts.map((l) => (
                         <option key={l.id} value={l.id}>
                           {l.label}
@@ -728,7 +779,7 @@ export function Inspector({
                             setIn("layout", "slot", i, "layout slot")
                           }
                         >
-                          Slot {i + 1}
+                          {t("inspector.slot", { n: i + 1 })}
                         </button>
                       ))}
                     </div>
@@ -738,24 +789,24 @@ export function Inspector({
           </>
         )}
         {detail !== null && tab === "effects" && catalog && (
-          <Section title="Effects">
+          <Section title={t("inspector.effects")}>
             <EffectStackEditor catalog={catalog} fields={d} set={set} sampling={{ itemId: item.id, time: playhead ?? 0 }} />
           </Section>
         )}
         {detail !== null && tab === "shader" && catalog && (
-          <Section title="Shader">
+          <Section title={t("inspector.shader")}>
             <ShaderEditor catalog={catalog} fields={d} set={set} />
           </Section>
         )}
         {detail !== null && tab === "color" && catalog && (
           <Section
-            title="Grade"
+            title={t("inspector.grade")}
             aside={
               <button
                 className="link"
                 onClick={() => unset(["colorGrade"], "reset grade")}
               >
-                Reset
+                {t("inspector.reset")}
               </button>
             }
           >
@@ -771,18 +822,18 @@ export function Inspector({
         )}
         {detail !== null && tab === "color" && (
           <Section
-            title="Adjust"
+            title={t("inspector.adjust")}
             aside={
               <button
                 className="link"
                 onClick={() => unset(["colorGrading"], "reset color")}
               >
-                Reset
+                {t("inspector.reset")}
               </button>
             }
           >
             <Slider
-              label="Exposure"
+              label={t("inspector.adjust.exposure")}
               value={num(grading.exposure, 0)}
               min={-3}
               max={3}
@@ -804,7 +855,7 @@ export function Inspector({
             ).map((k) => (
               <Slider
                 key={k}
-                label={k[0].toUpperCase() + k.slice(1)}
+                label={t(GRADING_LABEL[k])}
                 value={num(grading[k], 0)}
                 min={-100}
                 max={100}
@@ -814,7 +865,7 @@ export function Inspector({
             ))}
             {item.kind === "adjustment" && (
               <Slider
-                label="Strength"
+                label={t("inspector.strength")}
                 value={num(d.lutIntensity, 1)}
                 min={0}
                 max={1}
@@ -827,9 +878,9 @@ export function Inspector({
         )}
         {detail !== null && tab === "audio" && (
           <>
-            <Section title="Volume">
+            <Section title={t("inspector.volume")}>
               <Slider
-                label="Volume"
+                label={t("inspector.volume")}
                 value={num(d.volume, 100)}
                 min={0}
                 max={200}
@@ -838,20 +889,20 @@ export function Inspector({
                 onCommit={(v) => set({ volume: v }, "volume")}
               />
               <Toggle
-                label="Mute"
+                label={t("inspector.mute")}
                 on={d.muted === true}
                 testId="insp-mute-toggle"
                 onChange={(v) => set({ muted: v }, v ? "mute" : "unmute")}
               />
             </Section>
             {(item.kind === "video" || item.kind === "audio") && (
-              <Section title="Speech clean-up">
+              <Section title={t("inspector.speechCleanup")}>
                 <Slider
-                  label="Denoise"
+                  label={t("inspector.denoise")}
                   value={num(d.denoise, 0)}
                   min={0}
                   max={100}
-                  format={(v) => (v > 0 ? `${Math.round(v)}` : "Off")}
+                  format={(v) => (v > 0 ? `${Math.round(v)}` : t("inspector.off"))}
                   testId="insp-denoise"
                   onCommit={(v) =>
                     v > 0
@@ -862,9 +913,9 @@ export function Inspector({
                 <DenoiseChip itemId={item.id} amount={num(d.denoise, 0)} rev={project.rev ?? 0} />
               </Section>
             )}
-            <Section title="Fades">
+            <Section title={t("inspector.fades")}>
               <Slider
-                label="Fade in"
+                label={t("inspector.fadeIn")}
                 value={num(obj(d.audioFadeIn).duration, 0)}
                 min={0}
                 max={5}
@@ -878,7 +929,7 @@ export function Inspector({
                 }
               />
               <Slider
-                label="Fade out"
+                label={t("inspector.fadeOut")}
                 value={num(obj(d.audioFadeOut).duration, 0)}
                 min={0}
                 max={5}
@@ -893,7 +944,7 @@ export function Inspector({
               />
             </Section>
             {item.kind === "audio" && (
-              <Section title="Speed">
+              <Section title={t("inspector.speed")}>
                 <div className="chips-row">
                   {SPEEDS.map((s) => (
                     <button
@@ -911,7 +962,7 @@ export function Inspector({
         )}
         {detail !== null && tab === "text" && (
           <>
-            <Section title="Content">
+            <Section title={t("inspector.content")}>
               <TextArea
                 value={str(d.textContent, "")}
                 testId="insp-text"
@@ -923,14 +974,14 @@ export function Inspector({
                 }
               />
             </Section>
-            <Section title="Font">
+            <Section title={t("inspector.font")}>
               <FontPicker
                 value={str(d.fontFamily, "Inter")}
                 onChange={(f) => set({ fontFamily: f }, "font")}
               />
               <div className="grid2">
                 <NumberField
-                  label="Size"
+                  label={t("inspector.size")}
                   unit="px"
                   value={num(d.fontSize, 64)}
                   testId="insp-font-size"
@@ -939,7 +990,7 @@ export function Inspector({
                   }
                 />
                 <label className="select-row compact">
-                  <span>Weight</span>
+                  <span>{t("inspector.weight")}</span>
                   <select
                     value={
                       typeof d.fontWeight === "number" ||
@@ -967,7 +1018,7 @@ export function Inspector({
                     data-testid={`insp-align-${a}`}
                     onClick={() => set({ textAlign: a }, "align")}
                   >
-                    {a}
+                    {t(ALIGN_LABEL[a])}
                   </button>
                 ))}
                 <button
@@ -978,16 +1029,16 @@ export function Inspector({
                       : set({ fontStyle: "italic" }, "italic")
                   }
                 >
-                  <em>italic</em>
+                  <em>{t("inspector.italic")}</em>
                 </button>
               </div>
               <ColorField
-                label="Color"
+                label={t("inspector.color")}
                 value={str(d.color, "#ffffff")}
                 onCommit={(v) => set({ color: v }, "text color")}
               />
               <Slider
-                label="Line height"
+                label={t("inspector.lineHeight")}
                 value={num(d.lineHeight, 1.2)}
                 min={0.6}
                 max={3}
@@ -995,7 +1046,7 @@ export function Inspector({
                 onCommit={(v) => set({ lineHeight: v }, "line height")}
               />
               <Slider
-                label="Letter spacing"
+                label={t("inspector.letterSpacing")}
                 value={num(d.letterSpacing, 0)}
                 min={-10}
                 max={40}
@@ -1004,7 +1055,7 @@ export function Inspector({
               />
             </Section>
             <Section
-              title="Background"
+              title={t("inspector.background")}
               aside={
                 <button
                   className="link"
@@ -1019,12 +1070,12 @@ export function Inspector({
                     )
                   }
                 >
-                  None
+                  {t("inspector.none")}
                 </button>
               }
             >
               <ColorField
-                label="Color"
+                label={t("inspector.color")}
                 value={str(d.backgroundColor, "#000000")}
                 onCommit={(v) =>
                   set(
@@ -1037,7 +1088,7 @@ export function Inspector({
                 }
               />
               <Slider
-                label="Opacity"
+                label={t("inspector.opacity")}
                 value={num(d.backgroundOpacity, 0)}
                 min={0}
                 max={1}
@@ -1054,7 +1105,7 @@ export function Inspector({
                 }
               />
               <Slider
-                label="Padding"
+                label={t("inspector.padding")}
                 value={num(d.backgroundPadding, 0)}
                 min={0}
                 max={80}
@@ -1063,9 +1114,9 @@ export function Inspector({
                 }
               />
             </Section>
-            <Section title="Outline & shadow">
+            <Section title={t("inspector.outlineShadow")}>
               <ColorField
-                label="Outline"
+                label={t("inspector.outline")}
                 value={str(d.strokeColor, "#000000")}
                 onCommit={(v) =>
                   set(
@@ -1075,7 +1126,7 @@ export function Inspector({
                 }
               />
               <Slider
-                label="Outline width"
+                label={t("inspector.outlineWidth")}
                 value={num(d.strokeWidth, 0)}
                 min={0}
                 max={20}
@@ -1083,7 +1134,7 @@ export function Inspector({
                 onCommit={(v) => set({ strokeWidth: v }, "outline width")}
               />
               <ColorField
-                label="Shadow"
+                label={t("inspector.shadow")}
                 value={str(d.shadowColor, "#000000")}
                 onCommit={(v) =>
                   set(
@@ -1093,7 +1144,7 @@ export function Inspector({
                 }
               />
               <Slider
-                label="Shadow blur"
+                label={t("inspector.shadowBlur")}
                 value={num(d.shadowBlur, 0)}
                 min={0}
                 max={40}
@@ -1128,6 +1179,7 @@ function CaptionEditor({
   set: (f: Fields, summary?: string) => void;
   onStyle: (presetId: string) => void;
 }) {
+  const t = useT();
   const segments: Segment[] = Array.isArray(detail.captionSegments)
     ? (detail.captionSegments as Segment[])
     : [];
@@ -1143,9 +1195,9 @@ function CaptionEditor({
     presets.find((p) => p.id === DEFAULT_CAPTION_PRESET);
   return (
     <>
-      <Section title="Style">
+      <Section title={t("inspector.caption.style")}>
         <label className="select-row">
-          Style
+          {t("inspector.caption.style")}
           <select
             value={preset?.id ?? presetId}
             data-testid="insp-caption-style"
@@ -1153,7 +1205,7 @@ function CaptionEditor({
           >
             {presets.map((p) => (
               <option key={p.id} value={p.id}>
-                {presetLabel(p)} — {animationLabel(p.animation)}
+                {t("inspector.caption.option", { name: presetLabel(p), animation: animationLabel(p.animation) })}
               </option>
             ))}
           </select>
@@ -1165,17 +1217,16 @@ function CaptionEditor({
         )}
         {preset && behindSubject(preset) && (
           <p className="muted small" data-testid="insp-caption-caveat">
-            This style is meant to sit behind the speaker; it{" "}
-            {BEHIND_SUBJECT_NOTE}.
+            {t("inspector.caption.behindSubject")}
           </p>
         )}
         <ColorField
-          label="Text"
+          label={t("inspector.caption.text")}
           value={str(detail.captionTextColor, preset?.textColor ?? "#ffffff")}
           onCommit={(v) => set({ captionTextColor: v }, "caption color")}
         />
         <ColorField
-          label="Highlight"
+          label={t("inspector.caption.highlight")}
           value={str(
             detail.captionHighlightColor,
             preset?.highlightColor ?? "#ffd84d",
@@ -1185,14 +1236,14 @@ function CaptionEditor({
           }
         />
         <label className="select-row">
-          Font
+          {t("inspector.font")}
           <FontPicker
             value={str(detail.captionFontFamily, preset?.fontFamily ?? "Inter")}
             onChange={(f) => set({ captionFontFamily: f }, "caption font")}
           />
         </label>
         <NumberField
-          label="Size"
+          label={t("inspector.size")}
           unit="px"
           value={num(detail.captionFontSize, preset?.fontSize ?? 56)}
           onCommit={(v) =>
@@ -1200,7 +1251,7 @@ function CaptionEditor({
           }
         />
         <label className="select-row">
-          Position
+          {t("inspector.caption.position")}
           <select
             value={str(detail.captionPosition, preset?.position ?? "bottom")}
             data-testid="insp-caption-position"
@@ -1208,20 +1259,17 @@ function CaptionEditor({
               set({ captionPosition: e.target.value }, "caption position")
             }
           >
-            <option value="top">Top</option>
-            <option value="center">Center</option>
-            <option value="bottom">Bottom</option>
+            <option value="top">{t("inspector.caption.top")}</option>
+            <option value="center">{t("inspector.caption.center")}</option>
+            <option value="bottom">{t("inspector.caption.bottom")}</option>
           </select>
         </label>
       </Section>
-      <Section title="Word styles">
+      <Section title={t("inspector.caption.wordStyles")}>
         <WordStyles detail={detail} set={set} />
       </Section>
-      <Section title="Transcript">
-        <p className="muted small">
-          Generate captions from the sound in the Captions panel, or type the
-          words here.
-        </p>
+      <Section title={t("inspector.caption.transcript")}>
+        <p className="muted small">{t("inspector.caption.transcriptHint")}</p>
         {segments.map((s, i) => (
           <div
             className="segment"
@@ -1261,7 +1309,7 @@ function CaptionEditor({
               />
               <button
                 className="icon-btn"
-                title="Remove segment"
+                title={t("inspector.caption.removeSegment")}
                 onClick={() =>
                   save(
                     segments.filter((_, j) => j !== i),
@@ -1304,7 +1352,7 @@ function CaptionEditor({
             );
           }}
         >
-          <Icon name="plus" size={14} /> Add line
+          <Icon name="plus" size={14} /> {t("inspector.caption.addLine")}
         </button>
       </Section>
     </>

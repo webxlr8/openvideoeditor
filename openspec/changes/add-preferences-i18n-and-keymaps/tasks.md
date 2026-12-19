@@ -68,10 +68,24 @@
       the project (agents read them). Still English as data: the core's catalogues (effect, transition, LUT, layout and
       caption style names, easing and direction ids, effect parameter names, motion templates), the built-in presets
       of edit.ts (text styles and samples, looks, aspect names), native progress and error text, the Ask-the-assistant
-      menu's prepared requests (chat/prompts.ts), and the History panel's full date (system locale format). The
-      inspector still reads the English `BEHIND_SUBJECT_NOTE` and passes English transition titles to the editors.
-      Open: Inspector, dialogs, onboarding, menus; the template catalogue's names and descriptions (templates.ts); the
-      preset and catalogue names above.
+      menu's prepared requests (chat/prompts.ts), and the History panel's full date (system locale format).
+      Inspector, timeline and viewer done (2026-12-19): Inspector.tsx (every tab, the caption editor, the AI section),
+      the transition editors' titles (the revision summary names the edge in English from the field, whatever the
+      title), Timeline.tsx (track tools, badges, clip and lane menus, snap to beats), Meters, Generate (kinds, hints,
+      example prompts, prices, estimate, jobs, voice cloning), the viewer (empty state, zoom, context menu, full screen
+      controls, guides menu, timeline/source switch, key sampler, angle grid, waveform error) and Editor.tsx (rail,
+      project bar, side-panel header, transport bar, range menu). The caption caveat is a whole sentence of its own;
+      the English `BEHIND_SUBJECT_NOTE` is gone. `Inspector.i18n.test.tsx` renders each inspector tab for a video, text,
+      audio and caption clip, the timeline with a clip selected and its clip and lane menus, the meters, the viewer
+      with its guides and zoom menu, the transport bar, the rail and the Generate panel in en-XA and finds no plain
+      English (project data, timecodes, catalogues, AI action labels and provider data from the core, fonts, built-in
+      guide zone names, key names and the px unit excepted); the existing UI tests check the English text unchanged.
+      Left English on purpose: default item text written into the project ("Your text", "New line"), revision
+      summaries. Still English: the diagnostics overlay (developer tool), the error card (ErrorBoundary, named regions
+      included), `COMING_LATER` (Menu.tsx) and the "Export frame" notice built from it, the core's sync summary and
+      waveform error text.
+      Open: dialogs (export, range media, error card), onboarding, menus; the template catalogue's names and
+      descriptions (templates.ts); the preset and catalogue names above.
 - [ ] 4.2 Move CSS to logical properties and set `dir` from the locale, with left-to-right islands for timeline, ruler,
       waveforms, timecodes and transport; verify `ar-XB` screenshots and a UI test that dragging right moves a clip later.
 

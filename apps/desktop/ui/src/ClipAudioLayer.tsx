@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ItemView_Serialize, PeakRangeView } from "./bindings";
 import "./audio.css";
 import { events } from "./bridge";
+import { useT } from "./i18n";
 import { speakerColorAt, speakerTint, useLatestSpeakers } from "./speakers";
 import type { EditResult } from "./edit";
 import { updateItem } from "./edit";
@@ -93,6 +94,7 @@ type GainDrag =
   | { kind: "point"; index: number; startX: number; startY: number; key: VolumeKey; moved: boolean };
 
 export function ClipAudioLayer({ item, width, height, onEdit, onClickAt }: ClipAudioLayerProps) {
+  const t = useT();
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const version = useAnalysisVersion();
@@ -285,7 +287,7 @@ export function ClipAudioLayer({ item, width, height, onEdit, onClickAt }: ClipA
   return (
     <div className="clip-audio" ref={root} data-testid="clip-audio" data-wave={status}>
       {status === "pending" && <span className="wave-placeholder" data-testid="wave-placeholder" />}
-      {status === "error" && <span className="wave-error" data-testid="wave-error" title={peaks?.message ?? "No waveform"} />}
+      {status === "error" && <span className="wave-error" data-testid="wave-error" title={peaks?.message ?? t("timeline.noWaveform")} />}
       {status === "ready" && (
         <canvas
           ref={canvas}

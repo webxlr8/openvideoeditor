@@ -2,6 +2,7 @@
 // layer ignores the pointer; it sits under the handles. Nothing here reaches the project or an export.
 
 import { useEffect, useRef, useState } from "react";
+import { type MessageKey, useT } from "../i18n";
 import { Icon } from "../icons";
 import {
   ACTION_SAFE,
@@ -87,6 +88,13 @@ export function GuideLayer({
 }
 
 /** The guides menu of the viewer toolbar, with the platform preset editor. */
+const SIDE_LABEL: Record<"top" | "right" | "bottom" | "left", MessageKey> = {
+  top: "guides.side.top",
+  right: "guides.side.right",
+  bottom: "guides.side.bottom",
+  left: "guides.side.left",
+};
+
 export function GuidesMenu({
   guides,
   presets,
@@ -100,6 +108,7 @@ export function GuidesMenu({
   onPresets: (p: Preset[]) => void;
   testId?: string;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -127,23 +136,23 @@ export function GuidesMenu({
         data-testid={`${testId}-button`}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="Guides, safe areas and format masks (never exported)"
+        title={t("guides.title")}
         onClick={() => setOpen((o) => !o)}
       >
         <Icon name="layout" size={14} />
-        <span className="pill-label">Guides</span>
+        <span className="pill-label">{t("guides.label")}</span>
       </button>
       {open && (
         <div className="menu menu-right menu-down guides-panel" data-testid={`${testId}-menu`}>
-          {check("thirds", "Rule of thirds", guides.thirds, () => set({ thirds: !guides.thirds }))}
+          {check("thirds", t("guides.thirds"), guides.thirds, () => set({ thirds: !guides.thirds }))}
           <label className="guide-option">
-            Grid
+            {t("guides.grid")}
             <select
               data-testid={`${testId}-grid`}
               value={guides.grid}
               onChange={(e) => set({ grid: Number(e.target.value) })}
             >
-              <option value={0}>Off</option>
+              <option value={0}>{t("guides.off")}</option>
               {[2, 3, 4, 5].map((n) => (
                 <option key={n} value={n}>
                   {n} × {n}
@@ -151,17 +160,17 @@ export function GuidesMenu({
               ))}
             </select>
           </label>
-          {check("action", "Action safe (93 %)", guides.actionSafe, () => set({ actionSafe: !guides.actionSafe }))}
-          {check("title", "Title safe (90 %)", guides.titleSafe, () => set({ titleSafe: !guides.titleSafe }))}
-          {check("centre", "Centre cross", guides.centre, () => set({ centre: !guides.centre }))}
+          {check("action", t("guides.actionSafe"), guides.actionSafe, () => set({ actionSafe: !guides.actionSafe }))}
+          {check("title", t("guides.titleSafe"), guides.titleSafe, () => set({ titleSafe: !guides.titleSafe }))}
+          {check("centre", t("guides.centre"), guides.centre, () => set({ centre: !guides.centre }))}
           <label className="guide-option">
-            Format mask
+            {t("guides.mask")}
             <select
               data-testid={`${testId}-mask`}
               value={guides.mask ?? ""}
               onChange={(e) => set({ mask: (e.target.value || null) as Mask | null })}
             >
-              <option value="">Off</option>
+              <option value="">{t("guides.off")}</option>
               {MASKS.map((m) => (
                 <option key={m} value={m}>
                   {m}
@@ -170,13 +179,13 @@ export function GuidesMenu({
             </select>
           </label>
           <label className="guide-option">
-            Platform zone
+            {t("guides.platform")}
             <select
               data-testid={`${testId}-platform`}
               value={guides.platform ?? ""}
               onChange={(e) => set({ platform: e.target.value || null })}
             >
-              <option value="">Off</option>
+              <option value="">{t("guides.off")}</option>
               {presets.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -186,26 +195,26 @@ export function GuidesMenu({
           </label>
           <div className="guide-actions">
             <button className="chip-sm" data-testid={`${testId}-edit-presets`} onClick={() => setEditing((e) => !e)}>
-              {editing ? "Done" : "Edit zones…"}
+              {editing ? t("guides.done") : t("guides.editZones")}
             </button>
             <button className="chip-sm" data-testid={`${testId}-off`} onClick={() => onChange(NO_GUIDES)}>
-              All off
+              {t("guides.allOff")}
             </button>
           </div>
           {editing && (
             <div className="guide-presets" data-testid={`${testId}-presets`}>
-              <div className="muted">Percent of the frame the platform's interface covers on each side.</div>
+              <div className="muted">{t("guides.zonesHint")}</div>
               {presets.map((p, i) => (
                 <div className="guide-preset" key={p.id}>
                   <input
-                    aria-label="Zone name"
+                    aria-label={t("guides.zoneName")}
                     data-testid={`${testId}-preset-name-${i}`}
                     value={p.name}
                     onChange={(e) => editPreset(i, { name: e.target.value })}
                   />
                   {(["top", "right", "bottom", "left"] as const).map((side) => (
                     <label key={side}>
-                      {side}
+                      {t(SIDE_LABEL[side])}
                       <input
                         type="number"
                         min={0}
@@ -219,8 +228,8 @@ export function GuidesMenu({
                   ))}
                   <button
                     className="icon-btn"
-                    title="Remove this zone"
-                    aria-label="Remove this zone"
+                    title={t("guides.removeZone")}
+                    aria-label={t("guides.removeZone")}
                     onClick={() => onPresets(presets.filter((_, j) => j !== i))}
                   >
                     <Icon name="close" size={12} />
@@ -237,7 +246,7 @@ export function GuidesMenu({
                   ])
                 }
               >
-                Add zone
+                {t("guides.addZone")}
               </button>
             </div>
           )}

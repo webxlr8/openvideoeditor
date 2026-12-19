@@ -13,6 +13,7 @@ import type {
   TimelineExportReport,
 } from "./bindings";
 import { commands } from "./bridge";
+import { useT } from "./i18n";
 import { Icon } from "./icons";
 import { fire, runCommand } from "./notify";
 import "./export.css";
@@ -27,11 +28,12 @@ export function PreviewModeToggle({
   mode: PreviewMode;
   onChange: (m: PreviewMode) => void;
 }) {
+  const t = useT();
   return (
     <div
       className="xp-seg"
       role="radiogroup"
-      aria-label="Viewer shows"
+      aria-label={t("viewer.mode")}
       data-testid="preview-mode"
     >
       {(["timeline", "source"] as const).map((m) => (
@@ -42,13 +44,13 @@ export function PreviewModeToggle({
           className={mode === m ? "on" : ""}
           title={
             m === "timeline"
-              ? "Play the whole timeline as it will export"
-              : "Play the selected clip's source file"
+              ? t("viewer.modeTimelineTitle")
+              : t("viewer.modeSourceTitle")
           }
           onClick={() => onChange(m)}
           data-testid={`preview-${m}`}
         >
-          {m === "timeline" ? "Timeline" : "Source"}
+          {m === "timeline" ? t("viewer.modeTimeline") : t("viewer.modeSource")}
         </button>
       ))}
     </div>

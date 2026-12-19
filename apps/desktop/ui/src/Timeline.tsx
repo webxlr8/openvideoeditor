@@ -18,7 +18,7 @@ import { useCutPreview } from "./cutPreview";
 import { beginTwoUp, endTwoUp, requestTwoUp } from "./twoUpStore";
 import { resetScrub, scrubAudio } from "./scrubAudio";
 import type { Tool } from "./keys";
-import { t as tr } from "./i18n";
+import { useT } from "./i18n";
 import { shortcutOf } from "./keymap/live";
 import { useActionRequest } from "./keymap/actions";
 import { clipKindOf } from "./theme/clipColors";
@@ -84,6 +84,7 @@ function fmtTick(s: number) {
 }
 
 export function Timeline(props: TimelineProps) {
+  const tr = useT();
   const { project, selection, playhead, zoom, snap, onSelect, onScrub, onEdit, onCopy, onPaste, canPaste, onFitWidth, highlight } = props;
   const tool = props.tool ?? "select";
   const range = props.range ?? { in: null, out: null };
@@ -419,13 +420,13 @@ export function Timeline(props: TimelineProps) {
       { id: "copy", label: tr("clipMenu.copy"), hint: shortcutOf("copy"), onSelect: () => onCopy(ids) },
       ...(canPaste ? [{ id: "paste", label: tr("clipMenu.paste"), hint: shortcutOf("paste"), onSelect: () => onPaste(playhead) }] : []),
       ...(sound ? [{ id: "mute", label: tr(item.muted ? "clipMenu.unmute" : "clipMenu.mute"), hint: shortcutOf("muteSelected"), onSelect: () => onEdit(updateItem(item.id, { muted: !item.muted }, [], item.muted ? "unmute" : "mute")) }] : []),
-      { id: "hide", label: item.hidden ? "Show" : "Hide", onSelect: () => onEdit(updateItem(item.id, { hidden: !item.hidden }, [], item.hidden ? "show" : "hide")) },
+      { id: "hide", label: tr(item.hidden ? "clipMenu.show" : "clipMenu.hide"), onSelect: () => onEdit(updateItem(item.id, { hidden: !item.hidden }, [], item.hidden ? "show" : "hide")) },
       { id: "delete", label: tr("clipMenu.delete", { count: ids.length }), hint: shortcutOf("deleteSelected"), danger: true, onSelect: () => onEdit(commands.removeItems(ids)) },
-      { id: "nest", label: ids.length > 1 ? `Nest ${ids.length} items` : "Nest", onSelect: () => onEdit(commands.timelineNest(ids, null)) },
-      ...(item.nested && props.onOpenTimeline ? [{ id: "open-nested", label: "Open timeline", onSelect: () => props.onOpenTimeline?.(item.nested!) }] : []),
-      ...(item.kind === "nest" ? [{ id: "flatten", label: "Flatten", onSelect: () => onEdit(commands.timelineFlatten(item.id)) }] : []),
-      ...(syncable(item, ids).length > 0 ? [{ id: "sync", label: "Synchronise selection", onSelect: () => synchronise(item, ids) }] : []),
-      ...(item.kind === "video" || item.kind === "image" || item.kind === "audio" ? [{ id: "ai", label: "AI…", onSelect: () => aiMenu(at, item) }] : []),
+      { id: "nest", label: tr("clipMenu.nest", { count: ids.length }), onSelect: () => onEdit(commands.timelineNest(ids, null)) },
+      ...(item.nested && props.onOpenTimeline ? [{ id: "open-nested", label: tr("clipMenu.openTimeline"), onSelect: () => props.onOpenTimeline?.(item.nested!) }] : []),
+      ...(item.kind === "nest" ? [{ id: "flatten", label: tr("clipMenu.flatten"), onSelect: () => onEdit(commands.timelineFlatten(item.id)) }] : []),
+      ...(syncable(item, ids).length > 0 ? [{ id: "sync", label: tr("clipMenu.sync"), onSelect: () => synchronise(item, ids) }] : []),
+      ...(item.kind === "video" || item.kind === "image" || item.kind === "audio" ? [{ id: "ai", label: tr("clipMenu.ai"), onSelect: () => aiMenu(at, item) }] : []),
     ];
     setMenu({ at: { x: e.clientX, y: e.clientY }, items: list });
   };
@@ -451,18 +452,18 @@ export function Timeline(props: TimelineProps) {
     e.preventDefault();
     const t = snapToFrame(timeAt(e.clientX));
     const list: MenuItem[] = [];
-    if (canPaste) list.push({ id: "paste", label: "Paste here", onSelect: () => onPaste(t) });
+    if (canPaste) list.push({ id: "paste", label: tr("laneMenu.paste"), onSelect: () => onPaste(t) });
     if (trackKind === "video")
       list.push({
         id: "add-text",
-        label: "Add text here",
+        label: tr("laneMenu.addText"),
         onSelect: () =>
           onEdit(addItems([{ trackId, type: "text", startTime: t, endTime: t + 3, name: "Text", textContent: "Your text", fontSize: 96, fontWeight: 700, color: "#ffffff" }], "add text")),
       });
     if (trackKind === "caption")
       list.push({
         id: "add-caption",
-        label: "Add caption here",
+        label: tr("laneMenu.addCaption"),
         onSelect: () =>
           onEdit(
             addItems(
@@ -471,7 +472,7 @@ export function Timeline(props: TimelineProps) {
             ),
           ),
       });
-    if (list.length === 0) list.push({ id: "none", label: "Nothing to add here" });
+    if (list.length === 0) list.push({ id: "none", label: tr("laneMenu.nothing") });
     setMenu({ at: { x: e.clientX, y: e.clientY }, items: list });
   };
 
@@ -541,7 +542,7 @@ export function Timeline(props: TimelineProps) {
                       <button
                         className={`tiny kf-toggle${expanded.includes(t.id) ? " on" : ""}`}
                         data-testid={`kf-toggle-${t.name}`}
-                        title={expanded.includes(t.id) ? "Hide keyframe lanes" : "Show keyframe lanes"}
+                        title={expanded.includes(t.id) ? tr("timeline.hideKeyframes") : tr("timeline.showKeyframes")}
                         onClick={() => setExpanded((e) => (e.includes(t.id) ? e.filter((x) => x !== t.id) : [...e, t.id]))}
                       >
                         ◆
@@ -550,7 +551,7 @@ export function Timeline(props: TimelineProps) {
                     {t.kind !== "caption" && (
                       <button
                         className={`tiny${t.muted ? " on" : ""}`}
-                        title={t.muted ? "Unmute track" : "Mute track"}
+                        title={t.muted ? tr("timeline.unmuteTrack") : tr("timeline.muteTrack")}
                         onClick={() => onEdit(commands.setTrackFlag(t.id, "muted", !t.muted))}
                       >
                         M
@@ -558,8 +559,8 @@ export function Timeline(props: TimelineProps) {
                     )}
                     <button
                       className={`tiny${t.visible ? "" : " on"}`}
-                      aria-label="Visibility"
-                      title={t.visible ? "Hide track" : "Show track"}
+                      aria-label={tr("timeline.visibility")}
+                      title={t.visible ? tr("timeline.hideTrack") : tr("timeline.showTrack")}
                       onClick={() => onEdit(commands.setTrackFlag(t.id, "visible", !t.visible))}
                     >
                       <Icon name="eye" size={14} />
@@ -634,12 +635,12 @@ export function Timeline(props: TimelineProps) {
                             {(i.speed ?? 1) !== 1 && <em className="speed-tag"> {i.speed}×</em>}
                           </span>
                           {i.link && (linkCount.get(i.link) ?? 0) > 1 && (
-                            <span className="link-badge" data-testid="link-badge" title="Linked: moves, trims and deletes with its partner (Alt edits this side only)">
+                            <span className="link-badge" data-testid="link-badge" title={tr("timeline.linked")}>
                               <Icon name="link" size={11} />
                             </span>
                           )}
                           {drift.has(i.id) && (
-                            <span className="drift-chip" data-testid="drift-chip" title="Out of sync with the items it is linked to">
+                            <span className="drift-chip" data-testid="drift-chip" title={tr("timeline.drift")}>
                               {drift.get(i.id)! > 0 ? "+" : ""}
                               {drift.get(i.id)}f
                             </span>
@@ -658,7 +659,7 @@ export function Timeline(props: TimelineProps) {
               {expanded.includes(t.id) && <KeyframeLanes items={items.filter((i) => i.trackId === t.id)} pps={pps} headerW={HEADER_W} onEdit={onEdit} />}
               </Fragment>
             ))}
-            {!items.length && <div className="timeline-empty muted">Import media to start your timeline.</div>}
+            {!items.length && <div className="timeline-empty muted">{tr("timeline.empty")}</div>}
           </div>
           {cutPreview.map((r) => (
             <div
@@ -679,10 +680,10 @@ export function Timeline(props: TimelineProps) {
         data-testid="snap-beats"
         title={
           beatData?.modelMissing
-            ? "Snap to beats: the beat model is not installed, so only music with detected beats snaps"
+            ? tr("timeline.snapBeatsNoModel")
             : snapBeats
-              ? "Snap to beats on: edges snap to beats, downbeats first"
-              : "Snap to beats"
+              ? tr("timeline.snapBeatsOn")
+              : tr("timeline.snapBeats")
         }
         onClick={() => setSnapBeats(!snapBeats)}
       >
@@ -691,7 +692,7 @@ export function Timeline(props: TimelineProps) {
       {syncNote && (
         <div className="sync-summary" role="status" data-testid="sync-summary">
           <span>{syncNote}</span>
-          <button className="ghost" onClick={() => setSyncNote(null)} aria-label="Dismiss" data-testid="sync-summary-close">
+          <button className="ghost" onClick={() => setSyncNote(null)} aria-label={tr("timeline.dismiss")} data-testid="sync-summary-close">
             ×
           </button>
         </div>

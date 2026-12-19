@@ -298,6 +298,8 @@ export function TransitionEditor({
   const known = catalog.transitions.some((x) => x.id === type);
   const spec = catalog.transitions.find((x) => x.id === type);
   const put = (patch: Fields, summary: string) => set({ [field]: { duration: 0.5, ...tr, ...patch } }, summary);
+  // The revision summary names the transition in English (agents read it), whatever language `title` is in.
+  const edge = field === "transitionIn" ? "in" : "out";
   return (
     <div className="transition-edit" data-testid={`insp-${field}-editor`}>
       <div className="transition-row">
@@ -306,7 +308,7 @@ export function TransitionEditor({
           value={type || "none"}
           data-testid={`insp-${field}`}
           onChange={(e) =>
-            e.target.value === "none" ? unset([field], `remove ${title.toLowerCase()} transition`) : put({ type: e.target.value }, `${title.toLowerCase()} transition`)
+            e.target.value === "none" ? unset([field], `remove ${edge} transition`) : put({ type: e.target.value }, `${edge} transition`)
           }
         >
           <option value="none">{t("fx.transition.none")}</option>
