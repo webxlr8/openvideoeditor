@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import type { AgentInfo } from "../bindings";
 import { commands } from "../bridge";
+import { useT } from "../i18n";
 import { type ErrorSink, logError, runCommand } from "../notify";
 import { AgentsSection } from "./AgentsSection";
 
@@ -18,6 +19,7 @@ export function NoKeyCard({
   /** Chat here with this installed agent. */
   onChoose?: (id: string) => void;
 }) {
+  const t = useT();
   const [agents, setAgents] = useState<AgentInfo[] | null>(null);
   const [useKey, setUseKey] = useState(false);
   useEffect(() => {
@@ -38,32 +40,26 @@ export function NoKeyCard({
     };
   }, []);
 
-  if (agents === null) return <p className="muted small chat-looking">Looking for assistants on this computer…</p>;
+  if (agents === null) return <p className="muted small chat-looking">{t("noKey.looking")}</p>;
   const installed = agents.filter((a) => a.state !== "notInstalled");
   if (useKey || installed.length === 0) return <>{children}</>;
   return (
     <div className="key-card" data-testid="agents-card">
-      <h3>Use an assistant you already have</h3>
+      <h3>{t("noKey.title")}</h3>
       {onChoose && (
         <div className="chat-here" data-testid="chat-here">
-          <p className="muted">
-            Chat with it here, on your own plan with it. It sees and edits only this project, through the app's tools;
-            each turn shows what changed and can be undone.
-          </p>
+          <p className="muted">{t("noKey.chatHere.intro")}</p>
           {installed.map((a) => (
             <button key={a.id} className="btn" data-testid={`chat-here-${a.id}`} onClick={() => onChoose(a.id)}>
-              Chat here with {a.name}
+              {t("noKey.chatHere", { name: a.name })}
             </button>
           ))}
         </div>
       )}
-      <p className="muted">
-        {onChoose ? "Or connect" : "Connect"} one, start it in its own window and ask it to edit this project. Every
-        change shows up here as it is made, and can be undone.
-      </p>
+      <p className="muted">{t("noKey.connect", { chatHere: onChoose ? "yes" : "no" })}</p>
       <AgentsSection onError={onError} agents={installed} />
       <button className="btn" data-testid="use-api-key" onClick={() => setUseKey(true)}>
-        Use an API key instead
+        {t("noKey.useKey")}
       </button>
     </div>
   );

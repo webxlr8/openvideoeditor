@@ -10,6 +10,8 @@ import type {
   ProjectView_Serialize,
 } from "../bindings";
 import { commands, skimUrl } from "../bridge";
+import { t, useT } from "../i18n";
+import { tRich } from "../i18n/rich";
 import { Icon } from "../icons";
 import { PanelHint } from "../onboarding/PanelHint";
 import type { PanelProps } from "../Panels";
@@ -27,11 +29,11 @@ const STATUS_POLL_MS = 3000;
 export const CLIP_DRAG_TYPE = "application/x-ove-clip";
 
 export const SCOPES = [
-  { id: "all", label: "All" },
-  { id: "moments", label: "Moments" },
-  { id: "spoken", label: "Spoken" },
-  { id: "timelines", label: "Timelines" },
-  { id: "files", label: "Files" },
+  { id: "all", label: "media.scope.all" },
+  { id: "moments", label: "media.scope.moments" },
+  { id: "spoken", label: "media.scope.spoken" },
+  { id: "timelines", label: "media.scope.timelines" },
+  { id: "files", label: "media.scope.files" },
 ] as const;
 export type Scope = (typeof SCOPES)[number]["id"];
 
@@ -104,11 +106,11 @@ export function pillText(s: MediaIndexStatus | null): { text: string; tasks: boo
   // Not offered in this build (the model's licence is under review): no pill at all.
   if (s.available === false) return null;
   if (!s.modelInstalled)
-    return { text: `Visual search not installed · ${sizeText(s.downloadBytes)}`, tasks: false };
+    return { text: t("media.pill.notInstalled", { size: sizeText(s.downloadBytes) }), tasks: false };
   if (s.total === 0) return null;
   if (s.indexed < s.total)
-    return { text: `Indexing ${s.indexed} of ${s.total}`, tasks: true };
-  return { text: `${s.total} indexed`, tasks: false };
+    return { text: t("media.pill.indexing", { indexed: s.indexed, total: s.total }), tasks: true };
+  return { text: t("media.pill.indexed", { total: s.total }), tasks: false };
 }
 
 function dragProps(d: ClipDrag) {
@@ -156,6 +158,7 @@ export function MediaPanel({
   onImportTimeline?: () => void;
   onPick: (m: MediaView_Serialize) => void;
 }) {
+  useT();
   const [query, setQuery] = useState("");
   const [stock, setStock] = useState(false);
   const [debounced, setDebounced] = useState("");
@@ -259,28 +262,28 @@ export function MediaPanel({
         <label className="search">
           <Icon name="search" size={15} />
           <input
-            placeholder="Search media…"
-            title="Search footage, speech and names"
+            placeholder={t("media.search.placeholder")}
+            title={t("media.search.title")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             data-testid="media-search"
-            aria-label="Search media"
+            aria-label={t("media.search.label")}
           />
         </label>
         <button className="btn" onClick={onImport} data-testid="import">
-          <Icon name="plus" size={15} /> Import
+          <Icon name="plus" size={15} /> {t("media.import")}
         </button>
         {project && (
-          <button className="btn" onClick={() => setStock(true)} title="Free stock photos and video from Pexels" data-testid="stock-open">
-            Stock
+          <button className="btn" onClick={() => setStock(true)} title={t("media.stock.title")} data-testid="stock-open">
+            {t("media.stock")}
           </button>
         )}
         {onImportTimeline && (
           <button
             className="icon-btn"
             onClick={onImportTimeline}
-            title="Import a timeline (FCPXML, Premiere XML, EDL, OpenTimelineIO)"
-            aria-label="Import timeline"
+            title={t("media.importTimeline.title")}
+            aria-label={t("media.importTimeline")}
             data-testid="import-timeline"
           >
             <Icon name="timeline" size={15} />
@@ -290,7 +293,7 @@ export function MediaPanel({
       <div className="ms-bar">
         {project && project.media.length > 0 && <AskAssistant panel="media" project={project} selection={[]} />}
         {searchingNow && (
-          <div className="ms-chips" role="group" aria-label="Search scope">
+          <div className="ms-chips" role="group" aria-label={t("media.scope.label")}>
             {SCOPES.filter((s) => s.id !== "moments" || visual).map((s) => (
               <button
                 key={s.id}
@@ -299,15 +302,15 @@ export function MediaPanel({
                 onClick={() => setScope(s.id)}
                 data-testid={`scope-${s.id}`}
               >
-                {s.label}
+                {t(s.label)}
               </button>
             ))}
           </div>
         )}
         {!searchingNow && folders.length > 0 && (
-          <div className="ms-chips" role="group" aria-label="Folder">
+          <div className="ms-chips" role="group" aria-label={t("media.folder")}>
             <button className={`ms-chip${folder === null ? " on" : ""}`} onClick={() => setFolder(null)}>
-              All media
+              {t("media.allMedia")}
             </button>
             {folders.map((f) => (
               <button
@@ -330,26 +333,28 @@ export function MediaPanel({
                 ? window.dispatchEvent(new CustomEvent("ove:open-tasks"))
                 : !status?.modelInstalled && setConfirmInstall(true)
             }
-            title={pill.tasks ? "Show background tasks" : undefined}
+            title={pill.tasks ? t("media.pill.showTasks") : undefined}
           >
             {pill.text}
           </button>
         )}
       </div>
       {confirmInstall && visual && status && (
-        <div className="ms-install" role="dialog" aria-label="Install visual search" data-testid="install-offer">
+        <div className="ms-install" role="dialog" aria-label={t("media.install.label")} data-testid="install-offer">
           <p>
-            Visual search finds shots by what they show, on this computer. It needs the model{" "}
-            <strong data-testid="install-model">{status.modelName}</strong> (licence{" "}
-            <span data-testid="install-licence">{status.licence}</span>), a {sizeText(status.downloadBytes)} download
-            from <span className="mono">{status.host}</span>, and the inference runtime if it is not installed yet.
+            {tRich("media.install.body", {
+              model: <strong data-testid="install-model">{status.modelName}</strong>,
+              licence: <span data-testid="install-licence">{status.licence}</span>,
+              size: sizeText(status.downloadBytes),
+              host: <span className="mono">{status.host}</span>,
+            })}
           </p>
           <div className="ms-install-actions">
             <button className="btn primary" onClick={install} data-testid="install-confirm">
-              Download {sizeText(status.downloadBytes)}
+              {t("media.install.download", { size: sizeText(status.downloadBytes) })}
             </button>
             <button className="btn" onClick={() => setConfirmInstall(false)}>
-              Not now
+              {t("media.install.notNow")}
             </button>
           </div>
         </div>
@@ -359,17 +364,21 @@ export function MediaPanel({
         <div className="ms-results" data-testid="media-results" aria-busy={searched !== debounced}>
           {want("moments") && (
             <section className="ms-section" data-testid="section-moments">
-              <h3>Moments</h3>
+              <h3>{t("media.scope.moments")}</h3>
               {result?.index?.visual === "notInstalled" ? (
                 <p className="muted small" data-testid="moments-not-installed">
-                  Visual search is not installed ({sizeText(result.index.downloadBytes ?? 0)}).{" "}
-                  <button className="link" onClick={() => setConfirmInstall(true)}>
-                    Install…
-                  </button>
+                  {tRich("media.moments.notInstalled", {
+                    size: sizeText(result.index.downloadBytes ?? 0),
+                    install: (
+                      <button className="link" onClick={() => setConfirmInstall(true)}>
+                        {t("media.moments.install")}
+                      </button>
+                    ),
+                  })}
                 </p>
               ) : (result?.moments ?? []).length === 0 ? (
                 <p className="muted small" data-testid="moments-empty">
-                  No visual matches.
+                  {t("media.moments.empty")}
                 </p>
               ) : (
                 <ul className="ms-list">
@@ -387,7 +396,7 @@ export function MediaPanel({
                           {secs(h.in)}–{secs(h.out)} · {Math.round(h.confidence * 100)}%
                         </span>
                       </span>
-                      <button className="icon-btn" title="Save as subclip" onClick={() => saveSubclip(h)} data-testid="save-subclip">
+                      <button className="icon-btn" title={t("media.saveSubclip")} onClick={() => saveSubclip(h)} data-testid="save-subclip">
                         <Icon name="plus" size={13} />
                       </button>
                     </li>
@@ -398,9 +407,9 @@ export function MediaPanel({
           )}
           {want("spoken") && (
             <section className="ms-section" data-testid="section-spoken">
-              <h3>Spoken</h3>
+              <h3>{t("media.scope.spoken")}</h3>
               {(result?.spoken ?? []).length === 0 ? (
-                <p className="muted small">No spoken matches.</p>
+                <p className="muted small">{t("media.spoken.empty")}</p>
               ) : (
                 <ul className="ms-list">
                   {result!.spoken!.map((h) => (
@@ -417,7 +426,7 @@ export function MediaPanel({
                           {h.name} · {secs(h.in)}–{secs(h.out)}
                         </span>
                       </span>
-                      <button className="icon-btn" title="Save as subclip" onClick={() => saveSubclip(h)}>
+                      <button className="icon-btn" title={t("media.saveSubclip")} onClick={() => saveSubclip(h)}>
                         <Icon name="plus" size={13} />
                       </button>
                     </li>
@@ -426,23 +435,26 @@ export function MediaPanel({
               )}
               {(result?.index?.untranscribed ?? 0) > 0 && (
                 <p className="muted small" data-testid="untranscribed">
-                  {result!.index!.untranscribed} file{result!.index!.untranscribed === 1 ? " is" : "s are"} not
-                  transcribed.{" "}
-                  <button
-                    className="link"
-                    onClick={() => window.dispatchEvent(new CustomEvent("ove:open-panel", { detail: "transcript" }))}
-                  >
-                    Transcribe
-                  </button>
+                  {tRich("media.untranscribed", {
+                    count: result!.index!.untranscribed,
+                    transcribe: (
+                      <button
+                        className="link"
+                        onClick={() => window.dispatchEvent(new CustomEvent("ove:open-panel", { detail: "transcript" }))}
+                      >
+                        {t("media.transcribe")}
+                      </button>
+                    ),
+                  })}
                 </p>
               )}
             </section>
           )}
           {want("timelines") && (
             <section className="ms-section" data-testid="section-timelines">
-              <h3>Timelines</h3>
+              <h3>{t("media.scope.timelines")}</h3>
               {(result?.timelines ?? []).length === 0 ? (
-                <p className="muted small">No timeline matches.</p>
+                <p className="muted small">{t("media.timelines.empty")}</p>
               ) : (
                 <ul className="ms-list">
                   {result!.timelines!.map((h) => (
@@ -461,9 +473,9 @@ export function MediaPanel({
           )}
           {want("files") && (
             <section className="ms-section" data-testid="section-files">
-              <h3>Files</h3>
+              <h3>{t("media.scope.files")}</h3>
               {(result?.files ?? []).length === 0 ? (
-                <p className="muted small">No files match.</p>
+                <p className="muted small">{t("media.files.empty")}</p>
               ) : (
                 <ul className="ms-list">
                   {result!.files!.map((h) => {
@@ -509,16 +521,16 @@ export function MediaPanel({
                     <Icon name={m.kind === "audio" ? "audio" : "media"} size={22} />
                   )}
                   <span className="badge">{m.durationSeconds != null ? secs(m.durationSeconds) : ""}</span>
-                  {m.status !== "online" && <span className="badge warn">{m.status}</span>}
-                  {used.has(m.id) && <span className="badge added">On timeline</span>}
+                  {m.status !== "online" && <span className="badge warn">{t("media.status", { status: m.status })}</span>}
+                  {used.has(m.id) && <span className="badge added">{t("media.onTimeline")}</span>}
                 </div>
                 <div className="media-name">
                   <Icon name={m.kind === "audio" ? "audio" : "play"} size={12} /> {m.name}
                 </div>
                 {m.tags.length > 0 && <div className="ms-tags muted small">{m.tags.join(" · ")}</div>}
                 {m.timecode && (
-                  <div className="media-tc" data-testid="media-timecode" title="Source timecode">
-                    TC {m.timecode}
+                  <div className="media-tc" data-testid="media-timecode" title={t("media.timecode.title")}>
+                    {t("media.timecode", { timecode: m.timecode })}
                   </div>
                 )}
               </button>
@@ -539,11 +551,10 @@ export function MediaPanel({
           ))}
           {shown.length === 0 &&
             (folder ? (
-              <p className="muted">This folder is empty.</p>
+              <p className="muted">{t("media.folderEmpty")}</p>
             ) : (
-              <PanelHint panel="media" action="Import media" onAction={onImport}>
-                The video, sound and picture files of this project are kept here. You can also drop files on the
-                window.
+              <PanelHint panel="media" action={t("panels.hint.import")} onAction={onImport}>
+                {t("media.hint")}
               </PanelHint>
             ))}
         </div>
