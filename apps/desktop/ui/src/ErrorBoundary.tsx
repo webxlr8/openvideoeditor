@@ -3,9 +3,10 @@
 // onCaughtError / onUncaughtError handlers (main.tsx).
 
 import { Component, Fragment, type ReactNode } from "react";
+import { type MessageKey, useT } from "./i18n";
 
 interface Props {
-  /** What the person calls this part of the window, e.g. "The timeline". */
+  /** What the person calls this part of the window, in the interface language, e.g. "The timeline". */
   region: string;
   /** Class of the region's own root, so the card takes the region's place in the layout. */
   className?: string;
@@ -13,7 +14,8 @@ interface Props {
   resetKeys?: unknown[];
   /** Shown as a second button when the region can be closed (dialogs). */
   onClose?: () => void;
-  reloadLabel?: string;
+  /** The reload button's text, when it reloads more than the panel. */
+  reloadLabel?: MessageKey;
   children: ReactNode;
 }
 
@@ -50,38 +52,65 @@ export class ErrorBoundary extends Component<Props, State> {
       return <Fragment key={generation}>{this.props.children}</Fragment>;
     const { region, className, onClose, reloadLabel } = this.props;
     return (
-      <div
-        className={`region-error${className ? ` ${className}` : ""}`}
-        role="alert"
-        data-testid="region-error"
-        data-region={region}
-      >
-        <div className="region-error-card">
-          <strong>{region} ran into a problem.</strong>
-          <p className="muted small">
-            Your project is saved. The rest of the window still works.
-          </p>
-          <p className="region-error-detail small" title={error.message}>
-            {error.message}
-          </p>
-          <div className="region-error-actions">
-            {onClose && (
-              <button className="btn" onClick={onClose}>
-                Close
-              </button>
-            )}
-            <button
-              className="btn primary"
-              onClick={this.reload}
-              data-testid="region-reload"
-            >
-              {reloadLabel ?? "Reload this panel"}
-            </button>
-          </div>
-        </div>
-      </div>
+      <ErrorCard
+        region={region}
+        className={className}
+        error={error}
+        onClose={onClose}
+        onReload={this.reload}
+        reloadLabel={reloadLabel}
+      />
     );
   }
+}
+
+/** The card that takes a failed region's place. */
+function ErrorCard({
+  region,
+  className,
+  error,
+  onClose,
+  onReload,
+  reloadLabel,
+}: {
+  region: string;
+  className?: string;
+  error: Error;
+  onClose?: () => void;
+  onReload: () => void;
+  reloadLabel?: MessageKey;
+}) {
+  const t = useT();
+  return (
+    <div
+      className={`region-error${className ? ` ${className}` : ""}`}
+      role="alert"
+      data-testid="region-error"
+      data-region={region}
+    >
+      <div className="region-error-card">
+        <strong>{t("errorCard.title", { region })}</strong>
+        <p className="muted small">{t("errorCard.saved")}</p>
+        <p className="region-error-detail small" title={error.message}>
+          {error.message}
+        </p>
+        <div className="region-error-actions">
+          {onClose && (
+            <button className="btn" onClick={onClose}>
+              {t("errorCard.close")}
+            </button>
+          )}
+          <button
+            className="btn primary"
+            onClick={onReload}
+            data-testid="region-reload"
+          >
+            {t(reloadLabel ?? "errorCard.reloadPanel")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** Logs a render error with the component stack (the backend has no UI log command). */

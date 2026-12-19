@@ -651,7 +651,7 @@ export function App() {
   return (
     <div className={`app${checklistOpen ? " has-checklist" : ""}`}>
       {route === "home" ? (
-        <ErrorBoundary region="Home" className="home">
+        <ErrorBoundary region={t("errorCard.region.home")} className="home">
           <Home
             projects={projects}
             onLibraryChanged={() => fire(refreshProjects())}
@@ -754,7 +754,7 @@ export function App() {
       {sendFeedbackOpen && <FeedbackDialog onClose={() => setSendFeedbackOpen(false)} onError={showError} />}
       {exporting && project && (
         <ErrorBoundary
-          region="Export"
+          region={t("errorCard.region.export")}
           className="modal-backdrop"
           onClose={() => setExporting(false)}
         >
@@ -774,7 +774,7 @@ export function App() {
       )}
       {onboarding.welcomeOpen && (
         <ErrorBoundary
-          region="The welcome"
+          region={t("errorCard.region.welcome")}
           className="welcome"
           onClose={onboarding.skipWelcome}
         >

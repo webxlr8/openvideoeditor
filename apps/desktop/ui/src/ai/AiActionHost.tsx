@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { commands } from "../bridge";
 import type { AppError } from "../bindings";
 import { usd } from "../Generate";
+import { useT } from "../i18n";
 import { fire, reportError } from "../notify";
 import { type AiActionAsk, actionRequest, onAiAction } from "./aiActions";
 
@@ -58,6 +59,7 @@ function AiActionCard({
   onClose: () => void;
   onError?: (e: AppError) => void;
 }) {
+  const t = useT();
   const kind = ask.action.kind;
   const fail = (e: AppError) => (onError ? onError(e) : reportError(e));
   const [model, setModel] = useState(ask.action.models[0] ?? "");
@@ -140,7 +142,7 @@ function AiActionCard({
     setConsent(false);
     if (r.status === "error") return fail(r.error);
     const v = JSON.parse(r.data) as { name: string };
-    setDone(`“${v.name}” was added to your ElevenLabs account.`);
+    setDone(v.name);
   };
 
   return (
@@ -157,12 +159,9 @@ function AiActionCard({
         </h3>
         {kind === "voiceclone" ? (
           <>
-            <p className="muted small">
-              The clip&apos;s sound is sent to ElevenLabs only, and the new
-              voice is added to your ElevenLabs account.
-            </p>
+            <p className="muted small">{t("aiAction.clone.about")}</p>
             <label>
-              <span>Name</span>
+              <span>{t("aiAction.clone.name")}</span>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -176,10 +175,7 @@ function AiActionCard({
                 onChange={(e) => setConsent(e.target.checked)}
                 data-testid="ai-clone-consent"
               />
-              <span>
-                I am this speaker, or I have their permission to clone their
-                voice.
-              </span>
+              <span>{t("aiAction.clone.consent")}</span>
             </label>
             {done && (
               <p
@@ -187,12 +183,12 @@ function AiActionCard({
                 role="status"
                 data-testid="ai-clone-done"
               >
-                {done}
+                {t("aiAction.clone.done", { name: done })}
               </p>
             )}
             <div className="xp-actions">
               <button className="btn" onClick={onClose}>
-                Close
+                {t("aiAction.close")}
               </button>
               <button
                 className="btn primary"
@@ -200,7 +196,7 @@ function AiActionCard({
                 onClick={() => fire(clone(), fail)}
                 data-testid="ai-clone-start"
               >
-                Clone voice
+                {t("aiAction.clone.start")}
               </button>
             </div>
           </>
@@ -208,7 +204,7 @@ function AiActionCard({
           <>
             {ask.action.models.length > 1 && (
               <label>
-                <span>Model</span>
+                <span>{t("aiAction.model")}</span>
                 <select
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
@@ -228,7 +224,7 @@ function AiActionCard({
               kind === "reframe") && (
               <label>
                 <span>
-                  {kind === "edit" ? "What to change" : "Prompt (optional)"}
+                  {kind === "edit" ? t("aiAction.whatToChange") : t("aiAction.prompt")}
                 </span>
                 <input
                   value={prompt}
@@ -239,7 +235,7 @@ function AiActionCard({
             )}
             {kind === "reframe" && (
               <label>
-                <span>New aspect</span>
+                <span>{t("aiAction.aspect")}</span>
                 <select
                   value={aspect}
                   onChange={(e) => setAspect(e.target.value)}
@@ -253,7 +249,7 @@ function AiActionCard({
             )}
             {kind === "dub" && (
               <label>
-                <span>Language</span>
+                <span>{t("aiAction.language")}</span>
                 <input
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
@@ -263,18 +259,18 @@ function AiActionCard({
             )}
             {kind === "voicechange" && (
               <label>
-                <span>Voice</span>
+                <span>{t("aiAction.voice")}</span>
                 <input
                   value={voice}
                   onChange={(e) => setVoice(e.target.value)}
-                  placeholder="Voice name or id"
+                  placeholder={t("aiAction.voicePlaceholder")}
                   data-testid="ai-voice"
                 />
               </label>
             )}
             {kind === "lipsync" && (
               <label>
-                <span>New speech</span>
+                <span>{t("aiAction.speech")}</span>
                 <select
                   value={audioMedia}
                   onChange={(e) => setAudioMedia(e.target.value)}
@@ -296,10 +292,7 @@ function AiActionCard({
                   onChange={(e) => setReplace(e.target.checked)}
                   data-testid="ai-replace"
                 />
-                <span>
-                  Replace the clip&apos;s media when done (keeps its speed,
-                  position, effects and volume)
-                </span>
+                <span>{t("aiAction.replace")}</span>
               </label>
             )}
             {SOURCED.includes(kind) && (
@@ -310,33 +303,35 @@ function AiActionCard({
                   onChange={(e) => setWholeMedia(!e.target.checked)}
                   data-testid="ai-range-only"
                 />
-                <span>Use the trimmed range only</span>
+                <span>{t("aiAction.rangeOnly")}</span>
               </label>
             )}
             {SOURCED.includes(kind) && plan && (
               <p className="muted small" data-testid="ai-upload-note">
-                The clip is uploaded to{" "}
-                {plan.model.provider === "fal" ? "fal.ai" : plan.model.provider}{" "}
-                with your key.
+                {t("aiAction.upload", {
+                  provider: plan.model.provider === "fal" ? "fal.ai" : plan.model.provider,
+                })}
               </p>
             )}
             {problem && <p className="xp-error small">{problem}</p>}
             {plan && (
               <p className="gen-estimate" data-testid="ai-estimate">
-                {usd(plan.estimateUsd)} with {plan.model.label}
-                {plan.model.priceAsOf &&
-                  ` · prices as of ${plan.model.priceAsOf}`}{" "}
-                · an estimate, not the provider&apos;s bill
+                {t("aiAction.estimate", {
+                  cost: usd(plan.estimateUsd),
+                  model: plan.model.label,
+                  hasAsOf: plan.model.priceAsOf ? "yes" : "no",
+                  asOf: plan.model.priceAsOf ?? "",
+                })}
               </p>
             )}
             {over.length > 0 && (
               <p className="key-error small" data-testid="ai-over-budget">
-                Over budget: {over.join("; ")}.
+                {t("aiAction.overBudget", { reasons: over.join("; ") })}
               </p>
             )}
             <div className="xp-actions">
               <button className="btn" onClick={onClose}>
-                Cancel
+                {t("aiAction.cancel")}
               </button>
               <button
                 className={`btn primary${confirming ? " warn" : ""}`}
@@ -346,9 +341,9 @@ function AiActionCard({
               >
                 {confirming
                   ? over.length > 0
-                    ? `Spend anyway: ${usd(plan?.estimateUsd)}`
-                    : `Confirm: spend ${usd(plan?.estimateUsd)}`
-                  : "Start"}
+                    ? t("aiAction.spendAnyway", { cost: usd(plan?.estimateUsd) })
+                    : t("aiAction.confirm", { cost: usd(plan?.estimateUsd) })
+                  : t("aiAction.start")}
               </button>
             </div>
           </>

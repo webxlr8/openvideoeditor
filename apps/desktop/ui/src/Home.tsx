@@ -236,7 +236,7 @@ export function Home({
         </main>
       ) : page === "settings" ? (
         <main className="home-main settings-page">
-          <ErrorBoundary region="Settings" className="settings">
+          <ErrorBoundary region={t("errorCard.region.settings")} className="settings">
             <Settings
               key={settings.asked}
               initialSection={settings.section}

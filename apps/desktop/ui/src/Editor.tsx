@@ -20,7 +20,7 @@ import { commands } from "./bridge";
 import { ChatPanel } from "./ChatPanel";
 import { onAssistantRequest } from "./chat/handoff";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { type MessageKey, formatIn, useT } from "./i18n";
+import { type MessageKey, useT } from "./i18n";
 import { Icon, type IconName } from "./icons";
 import { COMING_LATER, Dropdown } from "./Menu";
 import { fire, runCommand } from "./notify";
@@ -600,7 +600,7 @@ export function Editor({
           </nav>
           {inspecting && item && project ? (
             <ErrorBoundary
-              region="The inspector"
+              region={t("errorCard.region.inspector")}
               className="side-panel"
               resetKeys={[item.id]}
             >
@@ -617,8 +617,7 @@ export function Editor({
           ) : (
             panes.panelOpen && (
               <ErrorBoundary
-                // The error card is still English: it names the panel in English too.
-                region={`The ${formatIn("en", RAIL.find((r) => r.id === panel)?.label ?? "rail.media")} panel`}
+                region={t("errorCard.region.panel", { panel: t(RAIL.find((r) => r.id === panel)?.label ?? "rail.media") })}
                 className="side-panel"
                 resetKeys={[panel]}
               >
@@ -638,7 +637,7 @@ export function Editor({
             )
           )}
           {(inspecting || panes.panelOpen) && panes.viewerOpen && ws.splitter("panel", 1)}
-          <ErrorBoundary region="The viewer" className="viewer-area">
+          <ErrorBoundary region={t("errorCard.region.viewer")} className="viewer-area">
             <Viewer
               media={media}
               frame={playback.frame}
@@ -682,7 +681,7 @@ export function Editor({
           onHistory={() => setHistoryOpen(true)}
         />
         {panes.timelineOpen ? (
-          <ErrorBoundary region="The timeline" className="timeline">
+          <ErrorBoundary region={t("errorCard.region.timeline")} className="timeline">
             {project && (
               <TimelineTabs project={project} tabs={liveTabs} onActivate={showTab} onClose={hideTab} onNew={newTimeline} />
             )}
@@ -728,7 +727,7 @@ export function Editor({
       {panes.chatOpen && !ws.maximised && ws.splitter("chat", -1)}
       {panes.chatOpen && (
         <ErrorBoundary
-          region="The assistant"
+          region={t("errorCard.region.assistant")}
           className="chat"
           onClose={() => toggle("chatOpen")}
         >
