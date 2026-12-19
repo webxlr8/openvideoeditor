@@ -400,6 +400,7 @@ function TemplateGrid({
   templates: ProjectTemplate[];
   onPick: (t: ProjectTemplate) => void;
 }) {
+  const tr = useT();
   return (
     <div className="cards template-cards" data-testid="template-grid">
       {templates.map((t, i) => (
@@ -409,11 +410,14 @@ function TemplateGrid({
           onClick={() => onPick(t)}
           data-testid={`template-${t.id}`}
         >
-          <span className="card-label">{t.name}</span>
           <span className="template-meta">
             {t.aspect} · {t.length}
             {t.generation ? " · AI" : ""}
           </span>
+          <span className="template-frame" style={{ aspectRatio: t.aspect.replace(":", " / ") }} aria-hidden="true" />
+          <span className="card-label">{t.name}</span>
+          <span className="template-desc">{t.description}</span>
+          <span className="template-bring">{tr("home.templates.bring", { what: t.bring })}</span>
         </button>
       ))}
     </div>
