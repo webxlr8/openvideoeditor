@@ -6,13 +6,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CaptionJobProgress, CaptionModel, ItemView_Serialize } from "./bindings";
 import { commands, events } from "./bridge";
 import {
-  BEHIND_SUBJECT_NOTE,
   CAPTION_LANGUAGES,
   CaptionSample,
   type CaptionSegment,
   DEFAULT_CAPTION_PRESET,
   animationLabel,
   behindSubject,
+  behindSubjectNote,
   presetLabel,
   retimeSegment,
   useCaptionPresets,
@@ -24,16 +24,18 @@ import { fire, runCommand, unlisten } from "./notify";
 import { PanelHint } from "./onboarding/PanelHint";
 import "./CaptionsPanel.css";
 import { AskAssistant } from "./chat/AskAssistant";
+import { useT } from "./i18n";
 
 type Job = { stage: string; fraction: number; message: string } | null;
 
-const fmt = (t: number) => {
-  const m = Math.floor(t / 60);
-  const s = t - m * 60;
+const fmt = (time: number) => {
+  const m = Math.floor(time / 60);
+  const s = time - m * 60;
   return `${m}:${s.toFixed(1).padStart(4, "0")}`;
 };
 
 export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, onError, onImport }: PanelProps) {
+  const t = useT();
   const presets = useCaptionPresets();
   const [models, setModels] = useState<CaptionModel[]>([]);
   const [model, setModel] = useState("base");
@@ -66,17 +68,20 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
       }
       setJob(null);
       refreshModels();
-      if (p.cancelled) setResult({ ok: false, text: "Stopped." });
+      if (p.cancelled) setResult({ ok: false, text: t("captions.stopped") });
       else if (p.error) setResult({ ok: false, text: p.error });
       else if (p.captions != null)
         setResult({
           ok: p.captions > 0,
-          text: p.captions > 0 ? `Added ${p.captions} caption${p.captions === 1 ? "" : "s"}${p.language ? ` (${p.language})` : ""}.` : p.message || "No speech was found.",
+          text:
+            p.captions > 0
+              ? t("captions.added", { count: p.captions, language: p.language || "none" })
+              : p.message || t("captions.noSpeech"),
         });
-      else setResult({ ok: true, text: "Speech model ready." });
+      else setResult({ ok: true, text: t("captions.modelReady") });
     });
     return () => unlisten(off);
-  }, [refreshModels]);
+  }, [refreshModels, t]);
 
   const captions = useMemo(
     () => project.items.filter((i) => i.kind === "caption").sort((a, b) => (a.start ?? 0) - (b.start ?? 0)),
@@ -107,14 +112,14 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
       },
     });
     if (r.status === "error") setResult({ ok: false, text: r.error.message });
-    else setJob({ stage: "start", fraction: 0, message: "Starting…" });
+    else setJob({ stage: "start", fraction: 0, message: t("captions.starting") });
   };
 
   const download = async () => {
     setResult(null);
     const r = await commands.downloadCaptionModel(model);
     if (r.status === "error") setResult({ ok: false, text: r.error.message });
-    else setJob({ stage: "download", fraction: 0, message: "Starting the download…" });
+    else setJob({ stage: "download", fraction: 0, message: t("captions.startingDownload") });
   };
 
   const track = firstTrack(project, "caption", "t_captions");
@@ -124,46 +129,46 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
       {captions.length === 0 && !busy && (
         <PanelHint
           panel="captions"
-          action={hasClips ? "Make captions" : "Import media"}
+          action={hasClips ? t("captions.hintAction") : t("panels.hint.import")}
           onAction={hasClips ? () => fire(generate(), onError) : onImport}
         >
-          Captions put the spoken words on screen, in time with the sound.
+          {t("captions.hint")}
         </PanelHint>
       )}
       <section className="cap-auto" data-testid="caption-auto">
-        <h5 className="panel-sub">Auto captions</h5>
-        <p className="muted panel-note">Transcribed on this computer: your audio never leaves it.</p>
+        <h5 className="panel-sub">{t("captions.auto")}</h5>
+        <p className="muted panel-note">{t("captions.autoNote")}</p>
         <label className="select-row">
-          Clips
+          {t("captions.clips")}
           <select data-testid="caption-source" value={useSelection && selectedClips.length ? "selected" : "main"} onChange={(e) => setUseSelection(e.target.value === "selected")} disabled={busy}>
-            <option value="main">Main track</option>
+            <option value="main">{t("captions.mainTrack")}</option>
             <option value="selected" disabled={selectedClips.length === 0}>
-              Selected clips{selectedClips.length ? ` (${selectedClips.length})` : ""}
+              {t("captions.selectedClips", { count: selectedClips.length })}
             </option>
           </select>
         </label>
         <label className="select-row">
-          Language
+          {t("captions.language")}
           <select data-testid="caption-language" value={language} onChange={(e) => setLanguage(e.target.value)} disabled={busy}>
             {CAPTION_LANGUAGES.map(([id, label]) => (
               <option key={id} value={id}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </select>
         </label>
         <label className="select-row">
-          Accuracy
+          {t("captions.accuracy")}
           <select data-testid="caption-model" value={model} onChange={(e) => setModel(e.target.value)} disabled={busy}>
             {models.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.label} · {m.sizeMb} MB{m.installed ? " ✓" : ""}
+                {t("captions.modelOption", { label: m.label, size: String(m.sizeMb), installed: m.installed ? "yes" : "no" })}
               </option>
             ))}
           </select>
         </label>
         <label className="select-row">
-          Style
+          {t("captions.style")}
           <select data-testid="caption-new-style" value={style} onChange={(e) => setStyle(e.target.value)} disabled={busy}>
             {presets.map((p) => (
               <option key={p.id} value={p.id}>
@@ -175,21 +180,21 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
         <div className="cap-limits" data-testid="caption-limits">
           {(
             [
-              ["words", "Words", "1"],
-              ["chars", "Characters", "1"],
-              ["lines", "Lines", "1"],
-              ["gap", "Close gaps (s)", "0.1"],
+              ["words", "captions.limit.words", "1"],
+              ["chars", "captions.limit.chars", "1"],
+              ["lines", "captions.limit.lines", "1"],
+              ["gap", "captions.limit.gap", "0.1"],
             ] as const
           ).map(([k, label, step]) => (
             <label key={k} className="cap-limit">
-              {label}
+              {t(label)}
               <input
                 type="number"
                 min={k === "gap" ? 0 : 1}
                 max={k === "gap" ? 2 : undefined}
                 step={step}
                 value={limits[k]}
-                placeholder="no limit"
+                placeholder={t("captions.limit.none")}
                 disabled={busy}
                 data-testid={`caption-limit-${k}`}
                 onChange={(e) => setLimits((l) => ({ ...l, [k]: e.target.value }))}
@@ -197,23 +202,23 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
             </label>
           ))}
           <label className="cap-limit">
-            Case
+            {t("captions.case")}
             <select data-testid="caption-case" value={limits.case} disabled={busy} onChange={(e) => setLimits((l) => ({ ...l, case: e.target.value }))}>
-              <option value="asWritten">As spoken</option>
-              <option value="sentence">Sentence case</option>
-              <option value="upper">UPPER CASE</option>
-              <option value="lower">lower case</option>
+              <option value="asWritten">{t("captions.case.asWritten")}</option>
+              <option value="sentence">{t("captions.case.sentence")}</option>
+              <option value="upper">{t("captions.case.upper")}</option>
+              <option value="lower">{t("captions.case.lower")}</option>
             </select>
           </label>
         </div>
         <button className={`toggle-row${replace ? " on" : ""}`} onClick={() => setReplace(!replace)} disabled={busy} data-testid="caption-replace">
-          Replace captions already there <span className="switch" />
+          {t("captions.replace")} <span className="switch" />
         </button>
         {current && !current.installed && !busy && (
           <p className="muted panel-note cap-model-note" data-testid="caption-model-note">
-            The {current.label.toLowerCase()} speech model ({current.sizeMb} MB) downloads the first time.{" "}
+            {t("captions.modelNote", { model: current.label.toLowerCase(), size: String(current.sizeMb) })}{" "}
             <button className="link-btn" onClick={() => fire(download(), onError)} data-testid="caption-download">
-              Download now
+              {t("captions.download")}
             </button>
           </p>
         )}
@@ -225,16 +230,16 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
             <div className="cap-job-row">
               <span className="small">{job.message}</span>
               <button className="chip-sm" onClick={() => runCommand(commands.cancelCaptions(), undefined, onError)} data-testid="caption-cancel">
-                Cancel
+                {t("captions.cancel")}
               </button>
             </div>
           </div>
         ) : (
           <button className="btn wide primary" data-testid="caption-generate" disabled={!hasClips} onClick={() => fire(generate(), onError)}>
-            <Icon name="captions" size={15} /> Generate captions
+            <Icon name="captions" size={15} /> {t("captions.generate")}
           </button>
         )}
-        {!hasClips && !busy && <p className="muted panel-note">Add a clip with sound to caption it.</p>}
+        {!hasClips && !busy && <p className="muted panel-note">{t("captions.needClip")}</p>}
         {result && (
           <p className={`panel-note cap-result ${result.ok ? "ok" : "err"}`} data-testid="caption-result">
             {result.text}
@@ -244,13 +249,13 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
 
       <section>
         <div className="cap-head">
-          <h5 className="panel-sub">Styles</h5>
+          <h5 className="panel-sub">{t("captions.styles")}</h5>
           <div className="chips-row">
             <button className={`chip-sm${styleScope === "auto" && selectedCaptions.length ? " on" : ""}`} disabled={selectedCaptions.length === 0} onClick={() => setStyleScope("auto")}>
-              Selected{selectedCaptions.length ? ` (${selectedCaptions.length})` : ""}
+              {t("captions.selected", { count: selectedCaptions.length })}
             </button>
             <button className={`chip-sm${styleScope === "all" || selectedCaptions.length === 0 ? " on" : ""}`} onClick={() => setStyleScope("all")} data-testid="caption-style-all">
-              All captions
+              {t("captions.all")}
             </button>
           </div>
         </div>
@@ -261,7 +266,12 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
               className="preset-card"
               data-testid={`caption-style-${p.id}`}
               disabled={captions.length === 0}
-              title={`${p.label}: ${animationLabel(p.animation)}, ${p.position}${behindSubject(p) ? ` — meant to sit behind the speaker; ${BEHIND_SUBJECT_NOTE}` : ""}`}
+              title={t("captions.styleTitle", {
+                name: p.label,
+                animation: animationLabel(p.animation),
+                position: p.position,
+                behind: behindSubject(p) ? "yes" : "no",
+              })}
               onClick={() => {
                 setStyle(p.id);
                 onEdit(commands.applyCaptionStyle(p.id, styleTargets));
@@ -275,7 +285,7 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
                 <em>{animationLabel(p.animation)}</em>
                 {behindSubject(p) && (
                   <em className="cap-style-caveat" data-testid="cap-style-caveat">
-                    {BEHIND_SUBJECT_NOTE}
+                    {behindSubjectNote()}
                   </em>
                 )}
               </span>
@@ -286,7 +296,7 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
 
       <section>
         <div className="cap-head">
-          <h5 className="panel-sub">Subtitle files</h5>
+          <h5 className="panel-sub">{t("captions.files")}</h5>
           <div className="chips-row">
             <button
               className="chip-sm"
@@ -301,7 +311,7 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
                   .catch(() => undefined);
               }}
             >
-              Import SRT/VTT…
+              {t("captions.import")}
             </button>
             {(["srt", "vtt"] as const).map((f) => (
               <button
@@ -314,18 +324,18 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
                     .exportSubtitlesFile(f, null, f === "vtt")
                     .then((r) => {
                       if (r.status === "error") onError?.(r.error);
-                      else if (r.data) setResult({ ok: true, text: `Saved ${r.data}.` });
+                      else if (r.data) setResult({ ok: true, text: t("captions.saved", { path: r.data }) });
                     })
                     .catch(() => undefined);
                 }}
               >
-                Export {f.toUpperCase()}
+                {t("captions.export", { format: f.toUpperCase() })}
               </button>
             ))}
           </div>
         </div>
         <div className="cap-head">
-          <h5 className="panel-sub">Transcript</h5>
+          <h5 className="panel-sub">{t("captions.transcript")}</h5>
           <button
             className="chip-sm"
             data-testid="caption-add"
@@ -351,10 +361,10 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
               )
             }
           >
-            <Icon name="plus" size={13} /> Add at playhead
+            <Icon name="plus" size={13} /> {t("captions.addAtPlayhead")}
           </button>
         </div>
-        {captions.length === 0 && <p className="muted panel-note">No captions yet. Generate them from the sound, or add one and type it.</p>}
+        {captions.length === 0 && <p className="muted panel-note">{t("captions.empty")}</p>}
         <div className="cap-transcript" data-testid="caption-transcript">
           {captions.map((c) => (
             <TranscriptRow key={c.id} item={c} selected={selection.some((s) => s.id === c.id)} onSelect={() => onSelect(c)} onEdit={onEdit} />
@@ -366,6 +376,7 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
 }
 
 function TranscriptRow({ item, selected, onSelect, onEdit }: { item: ItemView_Serialize; selected: boolean; onSelect: () => void; onEdit: PanelProps["onEdit"] }) {
+  const t = useT();
   // The text being typed; null shows the caption's own text.
   const [draft, setDraft] = useState<string | null>(null);
   const text = draft ?? item.text ?? "";
@@ -381,7 +392,7 @@ function TranscriptRow({ item, selected, onSelect, onEdit }: { item: ItemView_Se
   };
   return (
     <div className={`cap-line${selected ? " on" : ""}`} data-testid="caption-line">
-      <button className="cap-time" onClick={onSelect} title="Open this caption in the inspector">
+      <button className="cap-time" onClick={onSelect} title={t("captions.openInInspector")}>
         {fmt(item.start ?? 0)}
       </button>
       <textarea

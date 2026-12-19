@@ -11,6 +11,7 @@ import type { PanelProps } from "./Panels";
 import { PanelHint } from "./onboarding/PanelHint";
 import "./TranscriptPanel.css";
 import { AskAssistant } from "./chat/AskAssistant";
+import { useT } from "./i18n";
 
 export type Word = {
   id: string;
@@ -88,6 +89,7 @@ export function TranscriptPanel({
   onSeek,
   onImport,
 }: PanelProps) {
+  const t = useT();
   const [words, setWords] = useState<Word[] | null>(null);
   const [untranscribed, setUntranscribed] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -119,9 +121,9 @@ export function TranscriptPanel({
 
   const refresh = useCallback(() => {
     query<{ words: Word[]; untranscribed: string[] }>("get_transcript", {})
-      .then((t) => {
-        setWords(t.words);
-        setUntranscribed(t.untranscribed);
+      .then((r) => {
+        setWords(r.words);
+        setUntranscribed(r.untranscribed);
       })
       .catch(fail);
   }, [fail]);
@@ -175,7 +177,7 @@ export function TranscriptPanel({
         speechFound?: boolean;
         message?: string;
       }>(tool, args);
-      if (!r.ranges?.length) setMessage(r.message ?? "Nothing to cut.");
+      if (!r.ranges?.length) setMessage(r.message ?? t("transcript.nothing"));
       else
         setPreview({
           tool,
@@ -209,7 +211,7 @@ export function TranscriptPanel({
       fail(r.error);
       return;
     }
-    setMessage(`Done: ${preview.summary}. Undo puts it back.`);
+    setMessage(t("transcript.done", { summary: preview.summary }));
     setPreview(null);
     setSelected([]);
     setFillers(null);
@@ -263,24 +265,24 @@ export function TranscriptPanel({
     >
       {project.items.length > 0 && <AskAssistant panel="transcript" project={project} selection={selection} />}
       {project.items.length === 0 && (
-        <PanelHint panel="transcript" action="Import media" onAction={onImport}>
-          Edit by text: cut words, pauses and fillers from what was said.
+        <PanelHint panel="transcript" action={t("panels.hint.import")} onAction={onImport}>
+          {t("transcript.hint")}
         </PanelHint>
       )}
       <form className="transcript-search" onSubmit={search}>
         <input
           className="input"
           type="search"
-          placeholder="Search what was said"
+          placeholder={t("transcript.searchPlaceholder")}
           value={phrase}
           onChange={(e) => setPhrase(e.target.value)}
           data-testid="transcript-search"
-          aria-label="Search the transcript"
+          aria-label={t("transcript.searchLabel")}
         />
       </form>
       {hits && (
         <ul className="transcript-hits" data-testid="transcript-hits">
-          {hits.length === 0 && <li className="muted small">No match.</li>}
+          {hits.length === 0 && <li className="muted small">{t("transcript.noMatch")}</li>}
           {hits.map((h) => (
             <li key={h.wordIds[0]}>
               <button
@@ -289,10 +291,9 @@ export function TranscriptPanel({
                 disabled={!h.uses.length}
                 data-testid={`transcript-hit-${h.wordIds[0]}`}
               >
-                “{h.text}”{" "}
                 {h.uses.length
-                  ? `at ${time(h.uses[0].start)}`
-                  : "(not on the timeline)"}
+                  ? t("transcript.hitAt", { text: h.text, time: time(h.uses[0].start) })
+                  : t("transcript.hitOff", { text: h.text })}
               </button>
             </li>
           ))}
@@ -305,10 +306,7 @@ export function TranscriptPanel({
           onClick={cutSelected}
           data-testid="transcript-cut"
         >
-          Cut{" "}
-          {selected.length
-            ? `${selected.length} word${selected.length === 1 ? "" : "s"}`
-            : "words"}
+          {t("transcript.cutWords", { count: selected.length })}
         </button>
         <button
           className="btn"
@@ -318,7 +316,7 @@ export function TranscriptPanel({
           }}
           data-testid="transcript-pauses"
         >
-          Remove pauses
+          {t("transcript.pauses")}
         </button>
         <button
           className="btn"
@@ -326,7 +324,7 @@ export function TranscriptPanel({
           onClick={reviewFillers}
           data-testid="transcript-fillers"
         >
-          Remove fillers
+          {t("transcript.fillers")}
         </button>
       </div>
       {message && (
@@ -339,11 +337,10 @@ export function TranscriptPanel({
           className="transcript-preview"
           data-testid="transcript-preview"
           role="dialog"
-          aria-label="Preview the cut"
+          aria-label={t("transcript.previewLabel")}
         >
           <p className="small">
-            <strong>{preview.summary}</strong> · {preview.ranges.length} cut
-            {preview.ranges.length === 1 ? "" : "s"}
+            <strong>{preview.summary}</strong> · {t("transcript.cuts", { count: preview.ranges.length })}
           </p>
           <ul
             className="transcript-ranges small"
@@ -359,7 +356,7 @@ export function TranscriptPanel({
           </ul>
           {preview.diff && (
             <details>
-              <summary className="small">timeline.tsx change</summary>
+              <summary className="small">{t("transcript.diff", { file: "timeline.tsx" })}</summary>
               <pre className="transcript-diff" data-testid="transcript-diff">
                 {preview.diff}
               </pre>
@@ -374,14 +371,14 @@ export function TranscriptPanel({
               disabled={busy}
               data-testid="transcript-apply"
             >
-              Cut
+              {t("transcript.cut")}
             </button>
             <button
               className="btn"
               onClick={() => setPreview(null)}
               data-testid="transcript-cancel"
             >
-              Cancel
+              {t("transcript.cancel")}
             </button>
           </div>
         </div>
@@ -389,7 +386,7 @@ export function TranscriptPanel({
       {fillers && !preview && (
         <div className="transcript-review" data-testid="transcript-filler-list">
           {fillers.length === 0 && (
-            <p className="muted small">No fillers found.</p>
+            <p className="muted small">{t("transcript.noFillers")}</p>
           )}
           <ul>
             {fillers.map((f, i) => (
@@ -410,15 +407,15 @@ export function TranscriptPanel({
                     }
                     data-testid={`transcript-filler-${f.id ?? i}`}
                   />{" "}
-                  {f.text || "(voiced sound)"}{" "}
+                  {f.text || t("transcript.voiced")}{" "}
                   {f.context && (
-                    <span className="muted">· depends on context</span>
+                    <span className="muted">· {t("transcript.context")}</span>
                   )}
                 </label>{" "}
                 <button
                   className="link small"
                   onClick={() => onSeek?.(f.start)}
-                  aria-label="Play from here"
+                  aria-label={t("transcript.playFromHere")}
                 >
                   {time(f.start)}
                 </button>
@@ -438,20 +435,20 @@ export function TranscriptPanel({
               }}
               data-testid="transcript-fillers-cut"
             >
-              Cut {fillers.filter((f) => f.checked && f.id).length} selected
+              {t("transcript.cutSelected", { count: fillers.filter((f) => f.checked && f.id).length })}
             </button>
             <button className="btn" onClick={() => setFillers(null)}>
-              Close
+              {t("transcript.close")}
             </button>
           </div>
         </div>
       )}
-      {words === null && <p className="muted small">Reading the transcript…</p>}
+      {words === null && <p className="muted small">{t("transcript.reading")}</p>}
       {words && words.length === 0 && (
         <p className="muted small panel-note" data-testid="transcript-empty">
           {untranscribed.length
-            ? "No words yet: transcribe the clips first (Captions panel, or “ove transcript transcribe”)."
-            : "There is no clip with speech on the timeline."}
+            ? t("transcript.untranscribed", { command: "ove transcript transcribe" })
+            : t("transcript.noSpeech")}
         </p>
       )}
       <div

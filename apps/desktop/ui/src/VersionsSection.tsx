@@ -6,6 +6,7 @@ import "./versions.css";
 import type { AppError, VersionChange, VersionView_Serialize as VersionView } from "./bindings";
 import { commands } from "./bridge";
 import type { EditResult } from "./edit";
+import { useT } from "./i18n";
 import { runCommand } from "./notify";
 import { formatWhen } from "./timecode";
 
@@ -19,6 +20,7 @@ export function VersionsSection({
   onEdit: (p: EditResult) => void;
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const [versions, setVersions] = useState<VersionView[] | null>(null);
   const [name, setName] = useState("");
   const [compared, setCompared] = useState<{ name: string; changes: VersionChange[] } | null>(null);
@@ -42,7 +44,7 @@ export function VersionsSection({
 
   return (
     <section className="versions" data-testid="versions">
-      <h4>Versions</h4>
+      <h4>{t("versions.title")}</h4>
       <form
         className="version-save"
         onSubmit={(e) => {
@@ -53,12 +55,12 @@ export function VersionsSection({
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Name this version, e.g. client v2"
-          aria-label="Version name"
+          placeholder={t("versions.namePlaceholder")}
+          aria-label={t("versions.nameLabel")}
           data-testid="version-name"
         />
         <button className="btn" type="submit" disabled={!name.trim()} data-testid="version-save">
-          Save version
+          {t("versions.save")}
         </button>
       </form>
       {versions && versions.length > 0 && (
@@ -80,16 +82,16 @@ export function VersionsSection({
                       : runCommand(commands.versionDiff(v.name, null), (changes) => setCompared({ name: v.name, changes }), onError)
                   }
                 >
-                  {compared?.name === v.name ? "Hide changes" : "Compare with now"}
+                  {compared?.name === v.name ? t("versions.hide") : t("versions.compare")}
                 </button>
                 <button className="btn" data-testid="version-restore" onClick={() => onEdit(commands.versionRestore(v.name))}>
-                  Restore
+                  {t("versions.restore")}
                 </button>
               </span>
               {compared?.name === v.name && (
                 <ul className="version-changes" data-testid="version-changes">
                   {compared.changes.length === 0 ? (
-                    <li className="muted small">The timeline is the same as this version.</li>
+                    <li className="muted small">{t("versions.same")}</li>
                   ) : (
                     compared.changes.map((c) => (
                       <li key={`${c.entity}-${c.id}`} className={`change-${c.class}`} data-testid="version-change">

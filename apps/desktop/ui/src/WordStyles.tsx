@@ -3,6 +3,8 @@
 // (bold). Each change is one revision of the item's `textSpans`; word animations still apply on top.
 
 import { useState } from "react";
+import { useT } from "./i18n";
+import { tRich } from "./i18n/rich";
 
 type Fields = Record<string, unknown>;
 
@@ -21,6 +23,7 @@ const spansOf = (detail: Fields): Span[] => (Array.isArray(detail.textSpans) ? (
 const own = (spans: Span[], i: number) => spans.find((s) => s.from === i && (s.to ?? s.from) === i);
 
 export function WordStyles({ detail, set }: { detail: Fields; set: (f: Fields, summary?: string) => void }) {
+  const t = useT();
   const words = (typeof detail.captionText === "string" ? detail.captionText : "").split(/\s+/).filter(Boolean);
   const spans = spansOf(detail);
   const [picked, setPicked] = useState<number | null>(null);
@@ -37,7 +40,7 @@ export function WordStyles({ detail, set }: { detail: Fields; set: (f: Fields, s
   const bold = span?.fontWeight !== undefined && (span.fontWeight === "bold" || Number(span.fontWeight) >= 600);
   return (
     <div className="word-styles" data-testid="word-styles">
-      <p className="muted small">Click a word to give it its own colour, size or emphasis.</p>
+      <p className="muted small">{t("wordStyles.intro")}</p>
       <div className="chips-row">
         {words.map((w, i) => (
           <button
@@ -53,41 +56,50 @@ export function WordStyles({ detail, set }: { detail: Fields; set: (f: Fields, s
       {picked !== null && picked < words.length && (
         <div className="word-style-row" data-testid="word-style">
           <label className="small">
-            Colour{" "}
-            <input
-              type="color"
-              value={span?.color ?? "#ffffff"}
-              data-testid="word-color"
-              onChange={(e) => put(picked, { color: e.target.value }, `style word "${words[picked]}"`)}
-            />
+            {tRich("wordStyles.colour", {
+              input: (
+                <input
+                  type="color"
+                  value={span?.color ?? "#ffffff"}
+                  data-testid="word-color"
+                  onChange={(e) => put(picked, { color: e.target.value }, `style word "${words[picked]}"`)}
+                />
+              ),
+            })}
           </label>
           <label className="small">
-            Size{" "}
-            <input
-              type="number"
-              min={0.1}
-              max={10}
-              step={0.1}
-              value={span?.scale ?? 1}
-              data-testid="word-scale"
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                if (Number.isFinite(v) && v >= 0.1 && v <= 10)
-                  put(picked, { scale: v === 1 ? undefined : v }, `style word "${words[picked]}"`);
-              }}
-            />
+            {tRich("wordStyles.size", {
+              input: (
+                <input
+                  type="number"
+                  min={0.1}
+                  max={10}
+                  step={0.1}
+                  value={span?.scale ?? 1}
+                  data-testid="word-scale"
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (Number.isFinite(v) && v >= 0.1 && v <= 10)
+                      put(picked, { scale: v === 1 ? undefined : v }, `style word "${words[picked]}"`);
+                  }}
+                />
+              ),
+            })}
           </label>
           <label className="small">
-            <input
-              type="checkbox"
-              checked={bold}
-              data-testid="word-emphasis"
-              onChange={(e) => put(picked, { fontWeight: e.target.checked ? 700 : undefined }, `style word "${words[picked]}"`)}
-            />{" "}
-            Emphasis
+            {tRich("wordStyles.emphasis", {
+              input: (
+                <input
+                  type="checkbox"
+                  checked={bold}
+                  data-testid="word-emphasis"
+                  onChange={(e) => put(picked, { fontWeight: e.target.checked ? 700 : undefined }, `style word "${words[picked]}"`)}
+                />
+              ),
+            })}
           </label>
           <button className="chip-sm" disabled={!span} data-testid="word-clear" onClick={() => put(picked, null, `clear word style "${words[picked]}"`)}>
-            Clear
+            {t("wordStyles.clear")}
           </button>
         </div>
       )}

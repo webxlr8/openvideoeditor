@@ -5,34 +5,38 @@ import { useEffect, useState } from "react";
 
 import type { DenoiseStatus_Serialize as DenoiseStatus } from "./bindings";
 import { commands, events } from "./bridge";
+import { t, useT } from "./i18n";
 import { runCommand, unlisten } from "./notify";
 
 /** What the chip says for a status; `null` when there is nothing to show (no amount). */
 export function denoiseChipText(s: DenoiseStatus): string | null {
   switch (s.state) {
     case "ready":
-      return "Cleaned sound ready";
+      return t("denoise.ready");
     case "cleaning":
-      return `Cleaning sound${s.progress != null ? ` ${Math.round(s.progress * 100)}%` : ""}: original sound until ready`;
+      return s.progress != null
+        ? t("denoise.cleaningProgress", { percent: String(Math.round(s.progress * 100)) })
+        : t("denoise.cleaning");
     case "waiting":
-      return "Waiting to clean the sound: original sound until ready";
+      return t("denoise.waiting");
     case "failed":
-      return `Could not clean the sound${s.error ? `: ${s.error}` : ""}`;
+      return s.error ? t("denoise.failedWith", { error: s.error }) : t("denoise.failedNoReason");
     case "unavailable":
-      return "The sound cannot be cleaned until the media file is online";
+      return t("denoise.unavailable");
     default:
       return null;
   }
 }
 
 export function DenoiseChip({ itemId, amount, rev }: { itemId: string; amount: number; rev: number }) {
+  useT();
   const [status, setStatus] = useState<DenoiseStatus | null>(null);
   // Bumped by background task changes, so the chip follows the bake's progress.
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (amount <= 0) return;
-    const off = events.tasksChanged.listen(() => setTick((t) => t + 1));
+    const off = events.tasksChanged.listen(() => setTick((n) => n + 1));
     return () => unlisten(off);
   }, [amount]);
 
@@ -62,7 +66,7 @@ export function DenoiseChip({ itemId, amount, rev }: { itemId: string; amount: n
           data-testid="denoise-retry"
           onClick={() => runCommand(commands.retryDenoise(itemId), setStatus)}
         >
-          Try again
+          {t("denoise.retry")}
         </button>
       )}
     </div>

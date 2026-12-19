@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FontFamily, ItemView_Serialize, ProjectView_Serialize } from "./bindings";
 import { type EditResult, type Fields, addItems, firstTrack, snapToFrame, updateItems } from "./edit";
+import { type MessageKey, useT } from "./i18n";
 import { Icon } from "./icons";
 import { fire } from "./notify";
 import { PanelHint } from "./onboarding/PanelHint";
@@ -29,6 +30,40 @@ import {
 import "./motion.css";
 
 const obj = (v: unknown): Fields => (v && typeof v === "object" && !Array.isArray(v) ? (v as Fields) : {});
+
+/** Message keys of the text animations, their groups and the easings (motionModel.ts keeps the English names). */
+const ANIM_KEY: Record<string, MessageKey> = {
+  none: "motion.anim.none",
+  fade: "motion.anim.fade",
+  blur: "motion.anim.blur",
+  typewriter: "motion.anim.typewriter",
+  glitch: "motion.anim.glitch",
+  rise: "motion.anim.rise",
+  drop: "motion.anim.drop",
+  "slide-left": "motion.anim.slideLeft",
+  "slide-right": "motion.anim.slideRight",
+  "settle-up": "motion.anim.settleUp",
+  "settle-down": "motion.anim.settleDown",
+  "zoom-in": "motion.anim.zoomIn",
+  "zoom-out": "motion.anim.zoomOut",
+  pop: "motion.anim.pop",
+  "focus-pop": "motion.anim.focusPop",
+  "rotate-in": "motion.anim.rotateIn",
+};
+const ANIM_GROUP_KEY: Record<string, MessageKey> = {
+  Basics: "motion.animGroup.basics",
+  Reveal: "motion.animGroup.reveal",
+  Move: "motion.animGroup.move",
+  Scale: "motion.animGroup.scale",
+};
+const EASING_KEY: Record<string, MessageKey> = {
+  "ease-out": "motion.easing.easeOut",
+  "ease-in": "motion.easing.easeIn",
+  "ease-in-out": "motion.easing.easeInOut",
+  linear: "motion.easing.linear",
+  back: "motion.easing.back",
+  elastic: "motion.easing.elastic",
+};
 
 function usePromise<T>(make: () => Promise<T>, deps: unknown[]): T | undefined {
   const [value, setValue] = useState<T | undefined>(undefined);
@@ -99,16 +134,18 @@ function Range({
 
 /** Picks the entrance and exit animation of the selected text items, with a looping preview on each card. */
 export function TextAnimationPicker({ targets, onEdit }: { targets: { id: string; textAnimation: unknown }[]; onEdit: (p: EditResult) => void }) {
+  const t = useT();
+  const name = (key: MessageKey | undefined, english: string) => (key ? t(key) : english);
   const [phase, setPhase] = useState<"in" | "out">("in");
   const current = readAnimation(targets[0]?.textAnimation);
   const active = current[phase];
   const write = (next: AnimPhase | null, summary: string) =>
     onEdit(
       updateItems(
-        targets.map((t) => {
-          const a = readAnimation(t.textAnimation);
+        targets.map((x) => {
+          const a = readAnimation(x.textAnimation);
           const v = writeAnimation({ ...a, [phase]: next });
-          return v ? { id: t.id, set: { textAnimation: v } } : { id: t.id, unset: ["textAnimation"] };
+          return v ? { id: x.id, set: { textAnimation: v } } : { id: x.id, unset: ["textAnimation"] };
         }),
         summary,
       ),
@@ -126,23 +163,24 @@ export function TextAnimationPicker({ targets, onEdit }: { targets: { id: string
       <div className="tabs anim-phase" role="tablist">
         {(["in", "out"] as const).map((p) => (
           <button key={p} role="tab" className={phase === p ? "on" : ""} aria-selected={phase === p} data-testid={`anim-phase-${p}`} onClick={() => setPhase(p)}>
-            {p === "in" ? "In" : "Out"}
+            {p === "in" ? t("motion.phase.in") : t("motion.phase.out")}
             {current[p] && <span className="anim-dot" />}
           </button>
         ))}
       </div>
       {groups.map((g) => (
         <div key={g}>
-          <h6 className="anim-group">{g}</h6>
+          <h6 className="anim-group">{name(ANIM_GROUP_KEY[g], g)}</h6>
           <div className="anim-grid">
             {TEXT_ANIMATIONS.filter((a) => a.group === g).map((a) => {
               const on = (active?.preset ?? "none") === a.id;
+              const label = name(ANIM_KEY[a.id], a.label);
               return (
-                <button key={a.id} className={`anim-card${on ? " on" : ""}`} data-testid={`anim-${a.id}`} aria-pressed={on} onClick={() => pick(a.id)} title={a.label}>
+                <button key={a.id} className={`anim-card${on ? " on" : ""}`} data-testid={`anim-${a.id}`} aria-pressed={on} onClick={() => pick(a.id)} title={label}>
                   <span className="anim-stage">
                     <span className={`anim-demo ta-${a.id} ${phase}`}>Aa</span>
                   </span>
-                  <span className="anim-label">{a.label}</span>
+                  <span className="anim-label">{label}</span>
                 </button>
               );
             })}
@@ -151,14 +189,14 @@ export function TextAnimationPicker({ targets, onEdit }: { targets: { id: string
       ))}
       {active && (
         <div className="anim-params">
-          <Range label="Duration" value={active.duration} min={0.1} max={3} step={0.1} testId="anim-duration" onCommit={(v) => write({ ...active, duration: v }, "animation duration")} />
-          <Range label={phase === "in" ? "Delay" : "Ends before"} value={active.delay} min={0} max={3} step={0.1} testId="anim-delay" onCommit={(v) => write({ ...active, delay: v }, "animation delay")} />
+          <Range label={t("motion.duration")} value={active.duration} min={0.1} max={3} step={0.1} testId="anim-duration" onCommit={(v) => write({ ...active, duration: v }, "animation duration")} />
+          <Range label={phase === "in" ? t("motion.delay") : t("motion.endsBefore")} value={active.delay} min={0} max={3} step={0.1} testId="anim-delay" onCommit={(v) => write({ ...active, delay: v }, "animation delay")} />
           <label className="select-row">
-            <span>Easing</span>
+            <span>{t("motion.easing")}</span>
             <select value={active.easing} data-testid="anim-easing" onChange={(e) => write({ ...active, easing: e.target.value }, "animation easing")}>
               {EASINGS.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.label}
+                  {name(EASING_KEY[e.id], e.label)}
                 </option>
               ))}
             </select>
@@ -182,6 +220,7 @@ export function FontPreview({ family, text, size = 20, className }: { family: st
 
 /** Font family dropdown: bundled families then installed ones, each previewed in its own face. */
 export function FontPicker({ value, onChange }: { value: string; onChange: (family: string) => void }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const fonts = usePromise(loadFonts, []) ?? [];
@@ -227,13 +266,13 @@ export function FontPicker({ value, onChange }: { value: string; onChange: (fami
         <div className="font-menu" role="listbox" data-testid="font-menu">
           <label className="search">
             <Icon name="search" size={14} />
-            <input autoFocus placeholder="Find a font…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => (e.key === "Escape" ? setOpen(false) : e.stopPropagation())} />
+            <input autoFocus placeholder={t("motion.font.find")} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => (e.key === "Escape" ? setOpen(false) : e.stopPropagation())} />
           </label>
-          {bundled.length > 0 && <h6 className="font-group">Included with the app</h6>}
+          {bundled.length > 0 && <h6 className="font-group">{t("motion.font.bundled")}</h6>}
           {bundled.map(row)}
-          {system.length > 0 && <h6 className="font-group">Installed on this computer</h6>}
+          {system.length > 0 && <h6 className="font-group">{t("motion.font.installed")}</h6>}
           {system.map(row)}
-          {bundled.length + system.length === 0 && <p className="muted small">No font matches.</p>}
+          {bundled.length + system.length === 0 && <p className="muted small">{t("motion.font.none")}</p>}
         </div>
       )}
     </div>
@@ -242,14 +281,15 @@ export function FontPicker({ value, onChange }: { value: string; onChange: (fami
 
 // ------------------------------------------------------------------------------------------------- templates gallery
 
-function TemplateCard({ t, disabled, onAdd }: { t: MotionTemplate; disabled: boolean; onAdd: () => void }) {
-  const thumb = usePromise(() => templateThumbnail(t.id), [t.id]);
+function TemplateCard({ template, disabled, onAdd }: { template: MotionTemplate; disabled: boolean; onAdd: () => void }) {
+  const t = useT();
+  const thumb = usePromise(() => templateThumbnail(template.id), [template.id]);
   return (
-    <button className="preset-card motion-card" data-testid={`motion-template-${t.id}`} disabled={disabled} onClick={onAdd} title={t.description}>
+    <button className="preset-card motion-card" data-testid={`motion-template-${template.id}`} disabled={disabled} onClick={onAdd} title={template.description}>
       <span className="motion-thumb">{thumb ? <img src={thumb} alt="" draggable={false} /> : <Icon name="templates" size={20} />}</span>
-      <span className="preset-label">{t.name}</span>
+      <span className="preset-label">{template.name}</span>
       <span className="muted small motion-desc">
-        {t.duration}s · {t.fullFrame ? "full frame" : "overlay"}
+        {t("motion.templateMeta", { duration: String(template.duration), kind: template.fullFrame ? "full" : "overlay" })}
       </span>
     </button>
   );
@@ -264,6 +304,7 @@ export interface MotionPanelProps {
 
 /** Left-rail Motion panel: built-in templates and a blank composition, inserted as code items at the playhead. */
 export function MotionPanel({ project, playhead, onEdit, onSelect }: MotionPanelProps) {
+  const t = useT();
   const templates = usePromise(loadTemplates, []) ?? [];
   const track = firstTrack(project, "video", "t_text");
   const start = snapToFrame(playhead);
@@ -274,18 +315,18 @@ export function MotionPanel({ project, playhead, onEdit, onSelect }: MotionPanel
       {code.length === 0 && track && first ? (
         <PanelHint
           panel="motion"
-          action={`Add “${first.name}”`}
+          action={t("motion.hintAction", { name: first.name })}
           onAction={() => onEdit(addItems([templateItem(first, track, start)], `add ${first.name.toLowerCase()}`))}
         >
-          Motion graphics are animated titles and shapes, drawn from code you can edit.
+          {t("motion.hint")}
         </PanelHint>
       ) : (
-        <p className="muted panel-note">Animated graphics drawn from code. Add one at the playhead, then edit its props or code in the Code tab.</p>
+        <p className="muted panel-note">{t("motion.note")}</p>
       )}
-      <h5 className="panel-sub">Templates</h5>
+      <h5 className="panel-sub">{t("motion.templates")}</h5>
       <div className="preset-grid motion-grid">
-        {templates.map((t) => (
-          <TemplateCard key={t.id} t={t} disabled={!track} onAdd={() => track && onEdit(addItems([templateItem(t, track, start)], `add ${t.name.toLowerCase()}`))} />
+        {templates.map((m) => (
+          <TemplateCard key={m.id} template={m} disabled={!track} onAdd={() => track && onEdit(addItems([templateItem(m, track, start)], `add ${m.name.toLowerCase()}`))} />
         ))}
       </div>
       <button
@@ -302,10 +343,10 @@ export function MotionPanel({ project, playhead, onEdit, onSelect }: MotionPanel
           )
         }
       >
-        <Icon name="plus" size={15} /> Blank composition (code)
+        <Icon name="plus" size={15} /> {t("motion.blank")}
       </button>
-      <h5 className="panel-sub">In this project</h5>
-      {code.length === 0 && <p className="muted panel-note">No motion graphics yet.</p>}
+      <h5 className="panel-sub">{t("motion.inProject")}</h5>
+      {code.length === 0 && <p className="muted panel-note">{t("motion.noneYet")}</p>}
       {code.map((c) => (
         <button key={c.id} className="list-row" onClick={() => onSelect(c)}>
           <span className="muted small">{(c.start ?? 0).toFixed(1)}s</span> {c.name}
@@ -318,6 +359,7 @@ export function MotionPanel({ project, playhead, onEdit, onSelect }: MotionPanel
 // ------------------------------------------------------------------------------------------------- Code tab
 
 function PropField({ spec, value, images, onCommit }: { spec: PropSpec; value: unknown; images: { id: string; name: string }[]; onCommit: (v: unknown) => void }) {
+  const t = useT();
   const [draft, setDraft] = useState<string | null>(null);
   const text =
     typeof value === "string"
@@ -360,7 +402,7 @@ function PropField({ spec, value, images, onCommit }: { spec: PropSpec; value: u
         <label className="select-row">
           <span>{spec.label}</span>
           <select value={text} data-testid={id} onChange={(e) => onCommit(e.target.value || null)}>
-            <option value="">None</option>
+            <option value="">{t("motion.prop.none")}</option>
             {images.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -420,20 +462,25 @@ function PropField({ spec, value, images, onCommit }: { spec: PropSpec; value: u
 }
 
 function Diagnostics({ report, checking, onJump }: { report: CheckReport | null; checking: boolean; onJump?: (line: number, column: number) => void }) {
-  if (!report) return <p className="muted small">{checking ? "Checking…" : ""}</p>;
+  const t = useT();
+  if (!report) return <p className="muted small">{checking ? t("motion.code.checking") : ""}</p>;
   const errors = report.diagnostics.filter((d) => d.severity === "error").length;
   const warnings = report.diagnostics.length - errors;
   return (
     <div className="code-diags" data-testid="code-diagnostics">
       <p className={`diag-summary ${errors ? "bad" : warnings ? "warn" : "good"}`} data-testid="code-status">
-        {errors ? `${errors} error${errors > 1 ? "s" : ""}` : warnings ? `${warnings} warning${warnings > 1 ? "s" : ""}` : "No problems"}
+        {errors
+          ? t("motion.code.errors", { count: errors })
+          : warnings
+            ? t("motion.code.warnings", { count: warnings })
+            : t("motion.code.noProblems")}
         {report.frameMs > 0 && (
           <span className="muted">
             {" "}
-            · slowest frame {report.frameMs.toFixed(0)} ms at {report.width}×{report.height}
+            · {t("motion.code.slowest", { ms: report.frameMs.toFixed(0), width: String(report.width), height: String(report.height) })}
           </span>
         )}
-        {checking && <span className="muted"> · checking…</span>}
+        {checking && <span className="muted"> · {t("motion.code.checkingShort")}</span>}
       </p>
       {report.diagnostics.map((d, i) => (
         <button
@@ -450,7 +497,7 @@ function Diagnostics({ report, checking, onJump }: { report: CheckReport | null;
       ))}
       {report.logs.length > 0 && (
         <div className="diag-logs">
-          <h6>Console</h6>
+          <h6>{t("motion.code.console")}</h6>
           {report.logs.map((l, i) => (
             <code key={i}>{l}</code>
           ))}
@@ -473,9 +520,10 @@ function offsetOf(text: string, line: number, column: number): number {
 
 /** Inspector tab of a code item: template props or source, with live diagnostics from the real renderer. */
 export function CodeTab({ project, item, detail, set }: { project: ProjectView_Serialize; item: ItemView_Serialize; detail: Fields; set: (f: Fields, summary?: string) => void }) {
+  const t = useT();
   const comp = obj(detail.codeComposition);
   const templates = usePromise(loadTemplates, []) ?? [];
-  const template = typeof comp.template === "string" ? templates.find((t) => t.id === comp.template) : undefined;
+  const template = typeof comp.template === "string" ? templates.find((m) => m.id === comp.template) : undefined;
   const source = typeof comp.source === "string" ? comp.source : null;
   const [draft, setDraft] = useState<string | null>(null);
   const [report, setReport] = useState<CheckReport | null>(null);
@@ -495,8 +543,8 @@ export function CodeTab({ project, item, detail, set }: { project: ProjectView_S
   };
   useEffect(() => {
     if (!key || key === "{}") return;
-    const t = setTimeout(() => run(JSON.parse(key) as Fields), 150);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => run(JSON.parse(key) as Fields), 150);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, duration]);
 
@@ -509,7 +557,7 @@ export function CodeTab({ project, item, detail, set }: { project: ProjectView_S
     ta.setSelectionRange(off, off + 1);
   };
 
-  if (!comp.template && source === null) return <p className="muted">This code item has no composition.</p>;
+  if (!comp.template && source === null) return <p className="muted">{t("motion.code.noComposition")}</p>;
   return (
     <>
       {template && (
@@ -517,7 +565,7 @@ export function CodeTab({ project, item, detail, set }: { project: ProjectView_S
           <header>
             <h4>{template.name}</h4>
             <button className="link" data-testid="code-edit-source" onClick={() => setComp(templateAsSource(template, obj(comp.props)), "edit template as code")}>
-              Edit as code
+              {t("motion.code.editAsCode")}
             </button>
           </header>
           <p className="muted small">{template.description}</p>
@@ -537,16 +585,16 @@ export function CodeTab({ project, item, detail, set }: { project: ProjectView_S
       {source !== null && (
         <section className="insp-section">
           <header>
-            <h4>Source</h4>
+            <h4>{t("motion.code.source")}</h4>
             <span className="code-actions">
               <button className="link" disabled={draft === null} onClick={() => setDraft(null)}>
-                Revert
+                {t("motion.code.revert")}
               </button>
               <button className="link" data-testid="code-check-draft" onClick={() => run({ ...comp, source: draft ?? source })}>
-                Check
+                {t("motion.code.check")}
               </button>
               <button className="btn small" data-testid="code-apply" disabled={draft === null || draft === source} onClick={() => draft !== null && (setComp({ ...comp, source: draft }, "edit composition code"), setDraft(null))}>
-                Apply
+                {t("motion.code.apply")}
               </button>
             </span>
           </header>
@@ -579,7 +627,7 @@ export function CodeTab({ project, item, detail, set }: { project: ProjectView_S
       )}
       <section className="insp-section">
         <header>
-          <h4>Check</h4>
+          <h4>{t("motion.code.checkHeading")}</h4>
         </header>
         <Diagnostics report={report} checking={checking} onJump={source !== null ? jump : undefined} />
       </section>
@@ -588,12 +636,13 @@ export function CodeTab({ project, item, detail, set }: { project: ProjectView_S
 }
 
 function PropsJson({ value, onCommit }: { value: Fields; onCommit: (v: Fields) => void }) {
+  const t = useT();
   const text = JSON.stringify(value, null, 1);
   const [draft, setDraft] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
   return (
     <label className="prop-text">
-      <span>Props (JSON)</span>
+      <span>{t("motion.code.props")}</span>
       <textarea
         className={`field-text code-small${bad ? " bad" : ""}`}
         rows={3}

@@ -6,6 +6,8 @@ import "./audio.css";
 import type { DuckPreview, DuckRequest, ProjectView_Serialize } from "./bindings";
 import { commands } from "./bridge";
 import type { EditResult } from "./edit";
+import { useT } from "./i18n";
+import { tRich } from "./i18n/rich";
 
 export interface DuckPopoverProps {
   project: ProjectView_Serialize;
@@ -19,6 +21,7 @@ function soundTracks(p: ProjectView_Serialize) {
 }
 
 export function DuckPopover({ project, onEdit, onClose }: DuckPopoverProps) {
+  const t = useT();
   const tracks = soundTracks(project);
   const firstAudio = tracks.find((t) => t.kind === "audio")?.id ?? tracks[0]?.id ?? "";
   const firstOther = tracks.find((t) => t.id !== firstAudio)?.id ?? "";
@@ -57,56 +60,66 @@ export function DuckPopover({ project, onEdit, onClose }: DuckPopoverProps) {
   };
 
   return (
-    <div className="duck-popover" data-testid="duck-popover" role="dialog" aria-label="Duck music under dialogue">
+    <div className="duck-popover" data-testid="duck-popover" role="dialog" aria-label={t("duck.label")}>
       <label className="duck-row">
-        <span>Lower</span>
+        <span>{t("duck.lower")}</span>
         <select value={music} onChange={(e) => setMusic(e.target.value)} data-testid="duck-music">
-          {tracks.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
+          {tracks.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.name}
             </option>
           ))}
         </select>
       </label>
       <label className="duck-row">
-        <span>Under</span>
+        <span>{t("duck.under")}</span>
         <select value={under} onChange={(e) => setUnder(e.target.value)} data-testid="duck-under">
-          <option value="">Choose dialogue…</option>
-          {tracks.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
+          <option value="">{t("duck.chooseDialogue")}</option>
+          {tracks.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.name}
             </option>
           ))}
         </select>
       </label>
       <label className="duck-row">
-        <span>By</span>
+        <span>{t("duck.by")}</span>
         <input type="range" min={-30} max={-3} step={1} value={depth} onChange={(e) => setDepth(Number(e.target.value))} data-testid="duck-depth" />
-        <output data-testid="duck-depth-value">{depth} dB</output>
+        <output data-testid="duck-depth-value">{t("duck.depth", { depth: String(depth) })}</output>
       </label>
       <div className="duck-row duck-times">
         <label>
-          Attack <input type="number" min={0} max={10} step={0.05} value={attack} onChange={(e) => setAttack(num(e.target.value, 0.2))} data-testid="duck-attack" /> s
+          {tRich("duck.attack", {
+            input: <input type="number" min={0} max={10} step={0.05} value={attack} onChange={(e) => setAttack(num(e.target.value, 0.2))} data-testid="duck-attack" />,
+          })}
         </label>
         <label>
-          Release <input type="number" min={0} max={10} step={0.05} value={release} onChange={(e) => setRelease(num(e.target.value, 0.4))} data-testid="duck-release" /> s
+          {tRich("duck.release", {
+            input: <input type="number" min={0} max={10} step={0.05} value={release} onChange={(e) => setRelease(num(e.target.value, 0.4))} data-testid="duck-release" />,
+          })}
         </label>
         <label>
-          Hold <input type="number" min={0} max={10} step={0.1} value={hold} onChange={(e) => setHold(num(e.target.value, 0.5))} data-testid="duck-hold" /> s
+          {tRich("duck.hold", {
+            input: <input type="number" min={0} max={10} step={0.1} value={hold} onChange={(e) => setHold(num(e.target.value, 0.5))} data-testid="duck-hold" />,
+          })}
         </label>
       </div>
       <label className="duck-row">
-        <span>Speech</span>
+        <span>{t("duck.speech")}</span>
         <select value={source} onChange={(e) => setSource(e.target.value)} data-testid="duck-source">
-          <option value="auto">Transcript if there is one, else the level</option>
-          <option value="transcript">From the transcript</option>
-          <option value="level">From the level</option>
+          <option value="auto">{t("duck.source.auto")}</option>
+          <option value="transcript">{t("duck.source.transcript")}</option>
+          <option value="level">{t("duck.source.level")}</option>
         </select>
       </label>
       {preview && (
         <p className="small" data-testid="duck-preview">
-          Found {preview.lines} {preview.lines === 1 ? "line" : "lines"} of speech (from the {preview.source}). Adds {preview.keyframes} volume
-          keyframes to {preview.musicItems} music {preview.musicItems === 1 ? "clip" : "clips"}.
+          {t("duck.preview", {
+            lines: preview.lines,
+            source: preview.source,
+            keyframes: String(preview.keyframes),
+            clips: preview.musicItems,
+          })}
         </p>
       )}
       {error && (
@@ -116,17 +129,17 @@ export function DuckPopover({ project, onEdit, onClose }: DuckPopoverProps) {
       )}
       <div className="duck-actions">
         <button className="chip-sm" onClick={onClose}>
-          Cancel
+          {t("duck.cancel")}
         </button>
         <button className="chip-sm" disabled={!ready} onClick={() => {
             runPreview().catch(() => undefined);
           }} data-testid="duck-preview-run">
-          Preview
+          {t("duck.previewRun")}
         </button>
         <button className="chip-sm primary" disabled={!ready} onClick={() => {
             duck().catch(() => undefined);
           }} data-testid="duck-apply">
-          Duck
+          {t("duck.apply")}
         </button>
       </div>
     </div>

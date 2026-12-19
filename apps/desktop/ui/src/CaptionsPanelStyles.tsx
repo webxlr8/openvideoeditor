@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { commands } from "./bridge";
+import { type MessageKey, t, useT } from "./i18n";
 import { fire, reportError } from "./notify";
 
 export interface CaptionMark {
@@ -67,24 +68,33 @@ export function useCaptionPresets(): CaptionPreset[] {
   return list;
 }
 
-const ANIMATION_LABEL: Record<string, string> = {
-  word: "Word highlight",
-  "word-pop": "Word pop",
-  pulse: "Pulse",
-  reveal: "Reveal",
-  stacked: "Stacked",
-  spotlight: "Spotlight",
+const ANIMATION_LABEL: Record<string, MessageKey> = {
+  word: "captions.animation.word",
+  "word-pop": "captions.animation.wordPop",
+  pulse: "captions.animation.pulse",
+  reveal: "captions.animation.reveal",
+  stacked: "captions.animation.stacked",
+  spotlight: "captions.animation.spotlight",
 };
 
-export const animationLabel = (id: string) => ANIMATION_LABEL[id] ?? id;
+/** An animation's name in the interface language (its id when it has none). */
+export const animationLabel = (id: string) => {
+  const key = ANIMATION_LABEL[id];
+  return key ? t(key) : id;
+};
 
-/** Behind-subject styles need subject masks, which the renderer doesn't make yet: they draw in front of everything. */
+/** Behind-subject styles need subject masks, which the renderer doesn't make yet: they draw in front of everything.
+ * English; the inspector reads it until its text moves to the locale file (`behindSubjectNote` is the message). */
 export const BEHIND_SUBJECT_NOTE = "draws in front until subject masks arrive";
+
+/** `BEHIND_SUBJECT_NOTE` in the interface language. */
+export const behindSubjectNote = () => t("captions.behindSubjectNote");
 
 export const behindSubject = (p: CaptionPreset) => p.composition === "behind-subject";
 
 /** A style's name for pickers, with the behind-subject caveat when it applies. */
-export const presetLabel = (p: CaptionPreset) => (behindSubject(p) ? `${p.label} (${BEHIND_SUBJECT_NOTE})` : p.label);
+export const presetLabel = (p: CaptionPreset) =>
+  behindSubject(p) ? t("captions.presetBehind", { name: p.label }) : p.label;
 
 /** Loaded preview frames per style and aspect (PNG data URLs). */
 const previews = new Map<string, Promise<string[]>>();
@@ -110,6 +120,7 @@ const FRAME_MS = 300;
  * project's aspect, looped frame by frame. Nothing is drawn in CSS, so the preview matches the export.
  */
 export function CaptionSample({ preset, aspect = "16:9" }: { preset: CaptionPreset; aspect?: string }) {
+  const t = useT();
   const [frames, setFrames] = useState<string[]>([]);
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -125,15 +136,15 @@ export function CaptionSample({ preset, aspect = "16:9" }: { preset: CaptionPres
   }, [preset.id, aspect]);
   useEffect(() => {
     if (frames.length < 2) return;
-    const t = window.setInterval(() => setN((k) => (k + 1) % frames.length), FRAME_MS);
-    return () => window.clearInterval(t);
+    const timer = window.setInterval(() => setN((k) => (k + 1) % frames.length), FRAME_MS);
+    return () => window.clearInterval(timer);
   }, [frames]);
   if (!frames.length) return <span className="caption-sample-line" data-testid={`caption-sample-${preset.id}`} />;
   return (
     <img
       className="caption-sample-img"
       src={frames[n % frames.length]}
-      alt={`${preset.label} caption style`}
+      alt={t("captions.sampleAlt", { name: preset.label })}
       data-testid={`caption-sample-${preset.id}`}
     />
   );
@@ -173,27 +184,27 @@ export function retimeSegment(seg: CaptionSegment, text: string): CaptionSegment
   return { ...seg, text, wordTimings };
 }
 
-/** Languages offered for transcription (ISO 639-1); "auto" detects. */
-export const CAPTION_LANGUAGES: [string, string][] = [
-  ["auto", "Detect automatically"],
-  ["en", "English"],
-  ["es", "Spanish"],
-  ["fr", "French"],
-  ["de", "German"],
-  ["it", "Italian"],
-  ["pt", "Portuguese"],
-  ["nl", "Dutch"],
-  ["pl", "Polish"],
-  ["tr", "Turkish"],
-  ["ru", "Russian"],
-  ["uk", "Ukrainian"],
-  ["ar", "Arabic"],
-  ["hi", "Hindi"],
-  ["ml", "Malayalam"],
-  ["ta", "Tamil"],
-  ["ja", "Japanese"],
-  ["ko", "Korean"],
-  ["zh", "Chinese"],
-  ["id", "Indonesian"],
-  ["vi", "Vietnamese"],
+/** Languages offered for transcription (ISO 639-1) and their names' message keys; "auto" detects. */
+export const CAPTION_LANGUAGES: [string, MessageKey][] = [
+  ["auto", "captions.language.auto"],
+  ["en", "captions.language.en"],
+  ["es", "captions.language.es"],
+  ["fr", "captions.language.fr"],
+  ["de", "captions.language.de"],
+  ["it", "captions.language.it"],
+  ["pt", "captions.language.pt"],
+  ["nl", "captions.language.nl"],
+  ["pl", "captions.language.pl"],
+  ["tr", "captions.language.tr"],
+  ["ru", "captions.language.ru"],
+  ["uk", "captions.language.uk"],
+  ["ar", "captions.language.ar"],
+  ["hi", "captions.language.hi"],
+  ["ml", "captions.language.ml"],
+  ["ta", "captions.language.ta"],
+  ["ja", "captions.language.ja"],
+  ["ko", "captions.language.ko"],
+  ["zh", "captions.language.zh"],
+  ["id", "captions.language.id"],
+  ["vi", "captions.language.vi"],
 ];
