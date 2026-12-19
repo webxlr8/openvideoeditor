@@ -9,23 +9,26 @@ import type {
   LocalModels_Serialize,
 } from "../bindings";
 import { commands, events } from "../bridge";
+import { t, useT } from "../i18n";
+import { tRich } from "../i18n/rich";
 import { type ErrorSink, runCommand, unlisten } from "../notify";
 import { Essentials } from "./Essentials";
 
 /** Bytes as MB below 1 GB, else GB, with one decimal. */
 export function sizeText(bytes: number | null | undefined): string {
   if (bytes == null) return "…";
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+  if (bytes >= 1e9) return t("storage.size.gb", { size: (bytes / 1e9).toFixed(1) });
   // From 500 MB up, gigabytes with two decimals (the visual search model reads "0.76 GB", as `ove models` shows it).
-  if (bytes >= 5e8) return `${(bytes / 1e9).toFixed(2)} GB`;
-  return `${(bytes / 1e6).toFixed(1)} MB`;
+  if (bytes >= 5e8) return t("storage.size.gb", { size: (bytes / 1e9).toFixed(2) });
+  return t("storage.size.mb", { size: (bytes / 1e6).toFixed(1) });
 }
 
 function outcome(r: LocalModelsChanged_Serialize): string {
-  if (r.status === "waiting")
-    return `${r.id} is in use. It will be removed when the running job ends or is cancelled.`;
-  if (r.status === "notInstalled") return `${r.id} is not installed.`;
-  return `Removed ${r.id}: ${sizeText(r.freedBytes)} freed${r.freeBytes != null ? `, ${sizeText(r.freeBytes)} free` : ""}.`;
+  if (r.status === "waiting") return t("models.waiting", { id: r.id });
+  if (r.status === "notInstalled") return t("models.notInstalled", { id: r.id });
+  return r.freeBytes != null
+    ? t("models.removedFree", { id: r.id, freed: sizeText(r.freedBytes), free: sizeText(r.freeBytes) })
+    : t("models.removed", { id: r.id, freed: sizeText(r.freedBytes) });
 }
 
 function percent(p: LocalModelInstallProgress_Serialize): number {
@@ -34,6 +37,7 @@ function percent(p: LocalModelInstallProgress_Serialize): number {
 }
 
 export function ModelsSection({ onError }: { onError: ErrorSink }) {
+  const t = useT();
   const [list, setList] = useState<LocalModels_Serialize | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<string[]>([]);
@@ -64,9 +68,9 @@ export function ModelsSection({ onError }: { onError: ErrorSink }) {
         setMessage(
           p.error
             ? p.error === "cancelled"
-              ? `The download of ${p.id} was cancelled.`
-              : `Could not install ${p.id}: ${p.error}`
-            : `Installed ${p.id}.`,
+              ? t("models.downloadCancelled", { id: p.id })
+              : t("models.installFailed", { id: p.id, error: p.error })
+            : t("models.installed", { id: p.id }),
         );
         refresh();
       }
@@ -75,7 +79,7 @@ export function ModelsSection({ onError }: { onError: ErrorSink }) {
       unlisten(off);
       unlisten(offInstall);
     };
-  }, [refresh]);
+  }, [refresh, t]);
 
   const install = (id: string) => {
     runCommand(commands.installLocalModel(id), () => {}, onError);
@@ -102,37 +106,37 @@ export function ModelsSection({ onError }: { onError: ErrorSink }) {
     <div data-testid="models-section">
       <Essentials onError={onError} />
       <p className="muted small">
-        Each model below can also be downloaded on its own, or when a feature first needs it; models larger than 50
-        MB, and the inference runtime, download only after you agree.
-        {list && (
-          <>
-            {" "}
-            Installed: {sizeText(used)}
-            {list.freeBytes != null && (
-              <> · {sizeText(list.freeBytes)} free on this disk</>
-            )}
-            .
-          </>
-        )}
+        {t("models.intro")}
+        {list &&
+          ` ${
+            list.freeBytes != null
+              ? t("models.usedFree", { used: sizeText(used), free: sizeText(list.freeBytes) })
+              : t("models.used", { used: sizeText(used) })
+          }`}
       </p>
-      {list === null && <p className="muted small">Reading the model store…</p>}
+      {list === null && <p className="muted small">{t("models.reading")}</p>}
       <ul className="gen-jobs" data-testid="models-list">
         {(list?.models ?? []).map((m) => (
           <li key={m.id} className="gen-job" data-testid={`model-${m.id}`}>
             <div className="gen-job-text">
               <span className="gen-job-prompt">{m.purpose}</span>
               <span className="muted small">
-                <span className="mono">{m.id}</span> · {sizeText(m.bytes)} ·
-                licence {m.licence} ·{" "}
-                <span data-testid={`model-state-${m.id}`}>
-                  {m.installed
-                    ? waiting.includes(m.id)
-                      ? "removing after the job"
-                      : m.inUse
-                        ? "in use"
-                        : "installed"
-                    : "not installed"}
-                </span>
+                {tRich("models.meta", {
+                  id: <span className="mono">{m.id}</span>,
+                  size: sizeText(m.bytes),
+                  licence: m.licence,
+                  state: (
+                    <span data-testid={`model-state-${m.id}`}>
+                      {m.installed
+                        ? waiting.includes(m.id)
+                          ? t("models.state.removing")
+                          : m.inUse
+                            ? t("models.state.inUse")
+                            : t("models.state.installed")
+                        : t("models.state.notInstalled")}
+                    </span>
+                  ),
+                })}
               </span>
               {m.location && (
                 <span className="muted small mono">{m.location}</span>
@@ -142,17 +146,20 @@ export function ModelsSection({ onError }: { onError: ErrorSink }) {
                   className="muted small"
                   data-testid={`model-source-${m.id}`}
                 >
-                  Downloads {sizeText(m.downloadBytes)} from{" "}
-                  <span className="mono">{m.host}</span>
+                  {tRich("models.source", {
+                    size: sizeText(m.downloadBytes),
+                    host: <span className="mono">{m.host}</span>,
+                  })}
                 </span>
               )}
               {downloads[m.id] && (
                 <span className="small" data-testid={`model-progress-${m.id}`}>
-                  Downloading from{" "}
-                  <span className="mono">{downloads[m.id].host}</span>:{" "}
-                  {percent(downloads[m.id])}% (
-                  {sizeText(downloads[m.id].doneBytes)} of{" "}
-                  {sizeText(downloads[m.id].totalBytes)})
+                  {tRich("models.progress", {
+                    host: <span className="mono">{downloads[m.id].host}</span>,
+                    percent: percent(downloads[m.id]),
+                    done: sizeText(downloads[m.id].doneBytes),
+                    total: sizeText(downloads[m.id].totalBytes),
+                  })}
                 </span>
               )}
             </div>
@@ -163,7 +170,7 @@ export function ModelsSection({ onError }: { onError: ErrorSink }) {
                   onClick={() => cancel(m.id)}
                   data-testid={`model-cancel-${m.id}`}
                 >
-                  Cancel
+                  {t("models.cancel")}
                 </button>
               ) : (
                 <button
@@ -171,7 +178,7 @@ export function ModelsSection({ onError }: { onError: ErrorSink }) {
                   onClick={() => install(m.id)}
                   data-testid={`model-install-${m.id}`}
                 >
-                  Install
+                  {t("models.install")}
                 </button>
               ))}
             {m.installed && (
@@ -181,7 +188,7 @@ export function ModelsSection({ onError }: { onError: ErrorSink }) {
                 onClick={() => remove(m.id)}
                 data-testid={`model-remove-${m.id}`}
               >
-                {waiting.includes(m.id) ? "Waiting…" : "Remove"}
+                {waiting.includes(m.id) ? t("models.waitingButton") : t("settings.remove")}
               </button>
             )}
           </li>

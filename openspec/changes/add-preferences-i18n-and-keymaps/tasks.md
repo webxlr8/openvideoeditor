@@ -48,8 +48,17 @@
       Home done (2026-12-14): Home.tsx (sidebar, hero, chips, shelf, projects page, template dialog, project cards),
       the essentials card and the Help entry's label; `Home.i18n.test.tsx` renders Home in en-XA and finds no plain
       English (the product name, the person's project name and key names excepted); the existing UI tests check the
-      English text unchanged (a jsdom check in place of the screenshots). Open: Editor panels, Inspector, Settings,
-      dialogs, onboarding, menus; the template catalogue's names and descriptions (templates.ts).
+      English text unchanged (a jsdom check in place of the screenshots).
+      Settings done (2026-12-16): Settings.tsx and every section it shows (settings/, the spend limit, API key entries,
+      the assistant data list, agents and desktop-app connectors, skills, storage with models and derived data);
+      sentences holding a command, path or button go through `tRich` (i18n/rich.tsx), cut at the elements, never
+      pieced together. `Settings.i18n.test.tsx` renders all 14 sections in en-XA and finds no plain English (product,
+      provider, assistant and language names, commands, paths, key names and native data excepted); the existing UI
+      tests check the English text unchanged. The pseudo-locale now reads a plain apostrophe ("can't") as text, as ICU
+      does. Still English from the native side: provider descriptions, cache row labels, model purposes, skill
+      sources, key-check, update and error messages (a follow-up: codes or keys from the native side).
+      Open: Editor panels, Inspector, dialogs, onboarding, menus; the template catalogue's names and descriptions
+      (templates.ts).
 - [ ] 4.2 Move CSS to logical properties and set `dir` from the locale, with left-to-right islands for timeline, ruler,
       waveforms, timecodes and transport; verify `ar-XB` screenshots and a UI test that dragging right moves a clip later.
 

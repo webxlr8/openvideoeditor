@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import type { AgentInfo } from "../bindings";
 import { commands } from "../bridge";
+import { t } from "../i18n";
 import { logError, runCommand } from "../notify";
 import { AgentIcon } from "./AgentIcon";
 
@@ -16,9 +17,10 @@ function versionNumber(printed: string): string {
 }
 
 export function stateText(a: AgentInfo): string {
-  if (a.state === "ready") return a.version ? `Ready · ${versionNumber(a.version)}` : "Ready";
-  if (a.state === "found") return "Installed";
-  return "Not installed";
+  if (a.state === "ready")
+    return a.version ? t("agents.state.readyVersion", { version: versionNumber(a.version) }) : t("agents.state.ready");
+  if (a.state === "found") return t("agents.state.installed");
+  return t("agents.state.notInstalled");
 }
 
 export function AssistantPicker({

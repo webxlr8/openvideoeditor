@@ -6,14 +6,17 @@ import { useCallback, useEffect, useState } from "react";
 import type { ConnectorInfo_Serialize as ConnectorInfo } from "../bindings";
 import { commands } from "../bridge";
 import { copyText } from "../clipboard";
+import { t, useT } from "../i18n";
+import { tRich } from "../i18n/rich";
 import { type ErrorSink, fire, runCommand } from "../notify";
 
 function stateText(c: ConnectorInfo): string {
-  if (!c.installed) return "not installed";
-  return c.connected ? "connected" : "installed, not connected";
+  if (!c.installed) return t("connectors.state.notInstalled");
+  return c.connected ? t("connectors.state.connected") : t("connectors.state.notConnected");
 }
 
 export function ConnectorsSection({ onError }: { onError: ErrorSink }) {
+  const t = useT();
   const [list, setList] = useState<ConnectorInfo[] | null>(null);
   /** Clients Connect was clicked for: the row then shows what happened and offers Check again. */
   const [tried, setTried] = useState<Record<string, string>>({});
@@ -52,10 +55,12 @@ export function ConnectorsSection({ onError }: { onError: ErrorSink }) {
         setManual((m) => (m.includes(c.id) ? m : [...m, c.id]));
         setMessage((m) => ({
           ...m,
-          [c.id]: `${c.name} did not take the connection. Add the server by hand: copy this into ${now.configFile ?? "its configuration file"}, then restart ${c.name}.`,
+          [c.id]: now.configFile
+            ? t("connectors.notTaken", { name: c.name, file: now.configFile })
+            : t("connectors.notTaken.noFile", { name: c.name }),
         }));
       } else {
-        setMessage((m) => ({ ...m, [c.id]: `${c.name} has the editing tools.` }));
+        setMessage((m) => ({ ...m, [c.id]: t("connectors.connected", { name: c.name }) }));
       }
     });
   const disconnect = (c: ConnectorInfo) =>
@@ -65,10 +70,12 @@ export function ConnectorsSection({ onError }: { onError: ErrorSink }) {
         setMessage((m) => ({
           ...m,
           [c.id]: removed
-            ? `Removed the editor's server from ${c.configFile ?? "the configuration"} (a copy of the old file was kept).`
+            ? c.configFile
+              ? t("connectors.removed", { file: c.configFile })
+              : t("connectors.removed.noFile")
             : c.kind === "extension"
-              ? "Remove the OpenVideoEditor extension in Claude Desktop's settings, under Extensions."
-              : "The configuration had no entry for the editor.",
+              ? t("connectors.removeExtension")
+              : t("connectors.noEntry"),
         }));
         look();
       },
@@ -82,7 +89,7 @@ export function ConnectorsSection({ onError }: { onError: ErrorSink }) {
 
   return (
     <div data-testid="connectors-section">
-      {list === null && <p className="muted small">Looking for desktop apps…</p>}
+      {list === null && <p className="muted small">{t("connectors.looking")}</p>}
       <div className="agent-lines">
         {(list ?? []).map((c) => (
           <div className="agent-line" key={c.id} data-testid={`connector-${c.id}`}>
@@ -99,26 +106,30 @@ export function ConnectorsSection({ onError }: { onError: ErrorSink }) {
                   data-testid={`connector-get-${c.id}`}
                   onClick={() => runCommand(commands.openUrl(c.getIt), () => {}, onError)}
                 >
-                  Get {c.name}
+                  {t("connectors.get", { name: c.name })}
                 </button>
               )}
               {c.installed && !c.connected && (
                 <button className="btn primary" data-testid={`connector-connect-${c.id}`} onClick={() => connect(c)}>
-                  Connect
+                  {t("agents.connect")}
                 </button>
               )}
               {c.connected && (
                 <button className="btn" data-testid={`connector-disconnect-${c.id}`} onClick={() => disconnect(c)}>
-                  Disconnect
+                  {t("connectors.disconnect")}
                 </button>
               )}
             </div>
             {tried[c.id] && !c.connected && (
               <p className="small" data-testid={`connector-tried-${c.id}`}>
-                {tried[c.id]} Then{" "}
-                <button className="btn" data-testid={`connector-check-${c.id}`} onClick={() => checkAgain(c)}>
-                  Check again
-                </button>
+                {tRich("connectors.tried", {
+                  detail: tried[c.id],
+                  button: (
+                    <button className="btn" data-testid={`connector-check-${c.id}`} onClick={() => checkAgain(c)}>
+                      {t("connectors.checkAgain")}
+                    </button>
+                  ),
+                })}
               </p>
             )}
             {message[c.id] && (
@@ -127,17 +138,18 @@ export function ConnectorsSection({ onError }: { onError: ErrorSink }) {
               </p>
             )}
             <details open={!c.installed || manual.includes(c.id)} data-testid={`connector-manual-${c.id}`}>
-              <summary className="small">Manual configuration</summary>
+              <summary className="small">{t("connectors.manual")}</summary>
               <p className="muted small">
-                Add this to <span className="mono">{c.configFile ?? "the configuration file"}</span>
-                {c.kind === "extension" ? " (Claude Desktop → Settings → Developer → Edit Config)" : ""}, then restart{" "}
-                {c.name}.
+                {tRich(c.kind === "extension" ? "connectors.manual.addExtension" : "connectors.manual.add", {
+                  file: <span className="mono">{c.configFile ?? t("connectors.manual.configFile")}</span>,
+                  name: c.name,
+                })}
               </p>
               <pre className="set-code mono" data-testid={`connector-snippet-${c.id}`}>
                 {c.snippet}
               </pre>
               <button className="btn" data-testid={`connector-copy-${c.id}`} onClick={() => copy(c)}>
-                {copied === c.id ? "Copied" : "Copy"}
+                {copied === c.id ? t("settings.copied") : t("settings.copy")}
               </button>
             </details>
           </div>

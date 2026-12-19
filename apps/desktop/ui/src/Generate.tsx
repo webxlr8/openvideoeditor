@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { commands, events } from "./bridge";
 import type { AppError, KeyCheck } from "./bindings";
+import { useT } from "./i18n";
+import { tRich } from "./i18n/rich";
 import { Icon } from "./icons";
 import { fire, reportError, runCommand, unlisten } from "./notify";
 import { PanelHint } from "./onboarding/PanelHint";
@@ -151,6 +153,7 @@ export function KeyEntry({
   onSaved: (c: Catalog) => void;
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const [key, setKey] = useState("");
   const [check, setCheck] = useState<KeyCheck | "checking" | null>(null);
   // fal.ai has no free request to try a key with; it is checked on first use.
@@ -183,29 +186,29 @@ export function KeyEntry({
         {status.hasKey ? (
           <span className="badge ok">
             {status.source === "environment"
-              ? `from ${status.envVar}`
-              : "key saved"}
+              ? t("settings.keys.fromEnv", { variable: status.envVar })
+              : t("settings.keys.saved")}
           </span>
         ) : (
-          <span className="badge">no key</span>
+          <span className="badge">{t("settings.keys.none")}</span>
         )}
       </div>
       <div className="gen-key-row">
         <input
           type="password"
           placeholder={
-            status.hasKey ? "Replace the key…" : "Paste your API key"
+            status.hasKey ? t("settings.keys.replace") : t("settings.keys.paste")
           }
           value={key}
           onChange={(e) => setKey(e.target.value)}
-          aria-label={`${status.label} API key`}
+          aria-label={t("settings.keys.label", { provider: status.label })}
         />
         <button
           className="btn"
           disabled={!key.trim()}
           onClick={() => fire(save(), onError)}
         >
-          Save
+          {t("settings.save")}
         </button>
         {status.hasKey && testable && (
           <button
@@ -214,12 +217,12 @@ export function KeyEntry({
             onClick={test}
             data-testid={`key-test-${status.provider}`}
           >
-            Test
+            {t("settings.keys.test")}
           </button>
         )}
         {status.hasKey && status.source !== "environment" && (
           <button className="btn" onClick={() => fire(clear(), onError)}>
-            Remove
+            {t("settings.remove")}
           </button>
         )}
       </div>
@@ -235,12 +238,14 @@ export function KeyEntry({
           role="status"
           data-testid={`key-check-${status.provider}`}
         >
-          {check === "checking" ? "Checking the key…" : check.message}
+          {check === "checking" ? t("settings.keys.checking") : check.message}
         </p>
       )}
       <p className="muted small">
-        Kept in your system's credential store; sent only to {status.label}.
-        Create one at <span className="mono url">{status.keyUrl}</span>.
+        {tRich("settings.keys.where", {
+          provider: status.label,
+          url: <span className="mono url">{status.keyUrl}</span>,
+        })}
       </p>
     </div>
   );
