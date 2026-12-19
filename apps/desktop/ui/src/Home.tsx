@@ -14,6 +14,9 @@ import {
   type ProjectTemplate,
   type TemplateValues,
   missingFields,
+  shown,
+  shownLength,
+  shownOption,
   templateDefaults,
   templateFields,
 } from "./templates";
@@ -400,19 +403,23 @@ function TemplateGrid({
   templates: ProjectTemplate[];
   onPick: (t: ProjectTemplate) => void;
 }) {
+  const t = useT();
   return (
     <div className="cards template-cards" data-testid="template-grid">
-      {templates.map((t, i) => (
+      {templates.map((tpl, i) => (
         <button
-          key={t.id}
+          key={tpl.id}
           className={`card card-${i % 4} template-card`}
-          onClick={() => onPick(t)}
-          data-testid={`template-${t.id}`}
+          onClick={() => onPick(tpl)}
+          data-testid={`template-${tpl.id}`}
         >
-          <span className="card-label">{t.name}</span>
+          <span className="card-label">{shown(tpl.name)}</span>
           <span className="template-meta">
-            {t.aspect} · {t.length}
-            {t.generation ? " · AI" : ""}
+            {t("template.meta", {
+              aspect: tpl.aspect,
+              length: shownLength(tpl.length),
+              ai: tpl.generation ? "yes" : "no",
+            })}
           </span>
         </button>
       ))}
@@ -448,22 +455,22 @@ function TemplateDialog({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={tpl.name}
+      aria-label={shown(tpl.name)}
       data-testid="template-dialog"
     >
       <div className="modal xp-modal">
         <header>
-          <h3>{tpl.name}</h3>
+          <h3>{shown(tpl.name)}</h3>
           <button className="icon-btn" aria-label={t("home.template.close")} onClick={onClose}>
             <Icon name="close" size={16} />
           </button>
         </header>
-        <p>{tpl.description}</p>
+        <p>{shown(tpl.description)}</p>
         <p className="muted small">
-          {tpl.category} · {tpl.aspect} · {tpl.length}
+          {shown(tpl.category)} · {tpl.aspect} · {shownLength(tpl.length)}
         </p>
         <p className="small">
-          <strong>{t("home.template.bring")}</strong> {tpl.bring}
+          <strong>{t("home.template.bring")}</strong> {shown(tpl.bring)}
         </p>
         {tpl.generation && <p className="small xp-error">{t("home.template.generation")}</p>}
         <div className="template-fields" data-testid="template-fields">
@@ -482,7 +489,7 @@ function TemplateDialog({
             return (
               <label key={f.id} htmlFor={common.id}>
                 <span>
-                  {f.label}
+                  {shown(f.label)}
                   {f.required ? (
                     <span className="field-error" aria-hidden>
                       {" "}
@@ -499,7 +506,7 @@ function TemplateDialog({
                   >
                     {(f.options ?? []).map((o) => (
                       <option key={o} value={o}>
-                        {o}
+                        {shownOption(f, o)}
                       </option>
                     ))}
                   </select>
@@ -507,13 +514,13 @@ function TemplateDialog({
                   <textarea
                     {...common}
                     rows={f.id === "details" || f.id === "media" ? 2 : 3}
-                    placeholder={f.placeholder}
+                    placeholder={f.placeholder && shown(f.placeholder)}
                     onChange={(e) => set(f.id, e.target.value)}
                   />
                 ) : (
                   <input
                     {...common}
-                    placeholder={f.placeholder}
+                    placeholder={f.placeholder && shown(f.placeholder)}
                     onChange={(e) => set(f.id, e.target.value)}
                   />
                 )}
@@ -523,7 +530,7 @@ function TemplateDialog({
         </div>
         {missing.length > 0 && (
           <p className="field-error small" role="alert" data-testid="template-missing">
-            {t("home.template.missing", { fields: missing.join(", ") })}
+            {t("home.template.missing", { fields: missing.map(shown).join(", ") })}
           </p>
         )}
         <p className="muted small">{t("home.template.note")}</p>

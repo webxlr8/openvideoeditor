@@ -22,7 +22,7 @@ import { onAssistantRequest } from "./chat/handoff";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { type MessageKey, useT } from "./i18n";
 import { Icon, type IconName } from "./icons";
-import { COMING_LATER, Dropdown } from "./Menu";
+import { Dropdown } from "./Menu";
 import { fire, runCommand } from "./notify";
 import { formatShort, formatTimecode, parseTimecode } from "./timecode";
 import { Viewer } from "./Viewer";
@@ -442,7 +442,7 @@ export function Editor({
           requestAction("toggleKeyframeLanes");
           break;
         case "exportFrame":
-          onError({ code: "unsupported", message: `Export frame: ${COMING_LATER.toLowerCase()}.` });
+          onError({ code: "unsupported", message: t("menu.exportFrameLater") });
           break;
         case "paste":
           paste(playhead);
@@ -505,6 +505,7 @@ export function Editor({
     plan,
     placeSource,
     range,
+    t,
   ]);
 
   const panelProps: PanelProps | null = project

@@ -2,6 +2,7 @@
 // and the elapsed time. Expanded, it shows the text so far and keeps updating. Whether it starts open is remembered.
 
 import { useEffect, useState } from "react";
+import { useT } from "../i18n";
 import { Icon } from "../icons";
 
 const OPEN_KEY = "ove.reasoningOpen";
@@ -39,13 +40,14 @@ export function Reasoning({
   /** When it ended; absent while it streams. */
   ended?: number;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(readOpen);
   const [now, setNow] = useState(() => Date.now());
   const live = started !== undefined && ended === undefined;
   useEffect(() => {
     if (!live) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, [live]);
   const first = text.trim().split("\n")[0] ?? "";
   const time = started !== undefined ? elapsed((ended ?? now) - started) : null;
@@ -62,7 +64,11 @@ export function Reasoning({
       >
         <Icon name={open ? "chevronDown" : "expand"} size={12} />
         <span data-testid="reasoning-time">
-          {live ? `Thinking ${time}` : time ? `Thought for ${time}` : "Reasoning"}
+          {live
+            ? t("reasoning.thinking", { time: time ?? "" })
+            : time
+              ? t("reasoning.thought", { time })
+              : t("reasoning.title")}
         </span>
         {!open && <span className="first">· {first}</span>}
       </button>

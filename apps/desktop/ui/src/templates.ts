@@ -2,6 +2,8 @@
 // assistant a brief; the person fills in typed fields (subject, audience, key message, length, frame, media and
 // whatever the kind of video needs), the required ones checked before the assistant starts. All text here is our own.
 
+import { type MessageKey, t } from "./i18n";
+
 /** One thing the template asks for. */
 export interface TemplateField {
   id: string;
@@ -351,4 +353,140 @@ export function templateMessage(t: ProjectTemplate, values: TemplateValues): str
     return v ? [`- ${f.label}: ${v.replace(/\n+/g, "\n  ")}`] : [];
   });
   return lines.length ? `${t.brief}\n\nDetails:\n${lines.join("\n")}` : t.brief;
+}
+
+// ---- What the cards and the template dialogs show. ----
+// The English above is what the assistant reads (the brief and the field labels in its first message) and what
+// names the new project; the interface shows the same text in its own language, looked up by the English.
+
+/** The message key of each English text a card or a template dialog shows. */
+const SHOWN: Record<string, MessageKey> = {
+  "Social": "template.category.social",
+  "Business": "template.category.business",
+  "Personal": "template.category.personal",
+  "Education": "template.category.education",
+  "Event recap": "template.eventRecap.name",
+  "The best moments of an event, cut to music with a title and the date.": "template.eventRecap.description",
+  "Footage from the day (and music if you have it).": "template.eventRecap.bring",
+  "Founder story": "template.founderStory.name",
+  "An interview cut into a short story: problem, turning point, what's next.": "template.founderStory.description",
+  "An interview recording and some b-roll.": "template.founderStory.bring",
+  "Product launch": "template.productLaunch.name",
+  "A fast teaser: the problem, the product, three benefits, the call to action.": "template.productLaunch.description",
+  "Product shots or screen recordings, your logo.": "template.productLaunch.bring",
+  "Podcast clip": "template.podcastClip.name",
+  "One strong moment from an episode, vertical, with word-by-word captions.": "template.podcastClip.description",
+  "The episode (video or audio).": "template.podcastClip.bring",
+  "Tips in a minute": "template.talkingHeadTips.name",
+  "A to-camera video with numbered tips as titles and captions.": "template.talkingHeadTips.description",
+  "A recording of you talking to camera.": "template.talkingHeadTips.bring",
+  "Screen tutorial": "template.tutorial.name",
+  "A screen recording tightened into clear chapters with titles and zooms.": "template.tutorial.description",
+  "A screen recording, with or without voice.": "template.tutorial.bring",
+  "Travel diary": "template.travelDiary.name",
+  "Your trip in order: place titles, music, and a calm colour look.": "template.travelDiary.description",
+  "Clips and photos from the trip.": "template.travelDiary.bring",
+  "Highlight reel": "template.highlightReel.name",
+  "The best shots cut hard on the beat for a vertical feed.": "template.highlightReel.description",
+  "Clips (sports, a show, a day out…) and a track.": "template.highlightReel.bring",
+  "Announcement": "template.announcement.name",
+  "A square text-led announcement with animated titles.": "template.announcement.description",
+  "Nothing required; a logo or photo if you like.": "template.announcement.bring",
+  "Photo montage": "template.photoMontage.name",
+  "Photos with gentle motion, crossfades and music — birthdays, anniversaries, memorials.": "template.photoMontage.description",
+  "Photos (and a song).": "template.photoMontage.bring",
+  "Explainer with voice-over": "template.explainer.name",
+  "A script laid out as titles and visuals; you make the voice and images in the Generate panel.": "template.explainer.description",
+  "A script or the points to cover. Provider keys for voice and images.": "template.explainer.bring",
+  "Ad in three shapes": "template.adVariations.name",
+  "One ad, then square and vertical versions with titles re-placed for each frame.": "template.adVariations.description",
+  "Footage or product shots, logo, the offer.": "template.adVariations.bring",
+  "Event name": "template.eventRecap.subject",
+  "e.g. Harbour Tech Summit 2026": "template.eventRecap.subject.placeholder",
+  "Date": "template.field.date",
+  "e.g. 14 March 2026": "template.eventRecap.date.placeholder",
+  "Place": "template.eventRecap.place",
+  "e.g. Lisbon": "template.eventRecap.place.placeholder",
+  "Audience": "template.field.audience",
+  "e.g. attendees and sponsors": "template.eventRecap.audience.placeholder",
+  "Key message": "template.field.message",
+  "The one thing viewers should remember…": "template.placeholder.message",
+  "Length": "template.field.length",
+  "Frame": "template.field.aspect",
+  "Media you'll add": "template.field.media",
+  "Anything else": "template.field.details",
+  "Anything else the assistant should know…": "template.placeholder.details",
+  "Speaker's name": "template.founderStory.subject",
+  "e.g. Ana Ribeiro": "template.founderStory.subject.placeholder",
+  "Their role": "template.founderStory.role",
+  "e.g. founder and CEO of Tidewater": "template.founderStory.role.placeholder",
+  "The story in one sentence…": "template.founderStory.message.placeholder",
+  "e.g. investors, new hires": "template.founderStory.audience.placeholder",
+  "Product name": "template.productLaunch.subject",
+  "e.g. Tidewater 2": "template.placeholder.product",
+  "Three benefits": "template.productLaunch.benefits",
+  "One per line…": "template.placeholder.onePerLine",
+  "Launch date or link": "template.productLaunch.link",
+  "e.g. 1 May, tidewater.app": "template.productLaunch.link.placeholder",
+  "Who it's for…": "template.placeholder.audience",
+  "Show and episode": "template.podcastClip.subject",
+  "e.g. Harbour Talks, episode 12": "template.podcastClip.subject.placeholder",
+  "Guest": "template.podcastClip.guest",
+  "Name and what they do": "template.podcastClip.guest.placeholder",
+  "Roughly where the moment is": "template.podcastClip.moment",
+  "e.g. around 23:10, when we talk about…": "template.podcastClip.moment.placeholder",
+  "Topic": "template.field.topic",
+  "e.g. Better phone photos": "template.talkingHeadTips.subject.placeholder",
+  "Your tips, in order": "template.talkingHeadTips.tips",
+  "What it teaches": "template.tutorial.subject",
+  "e.g. Setting up invoices in Ledgerly": "template.tutorial.subject.placeholder",
+  "The steps": "template.tutorial.steps",
+  "e.g. new customers": "template.tutorial.audience.placeholder",
+  "Where you went": "template.travelDiary.subject",
+  "e.g. Porto and the Douro valley": "template.travelDiary.subject.placeholder",
+  "Opening and closing shots": "template.travelDiary.bookends",
+  "Which clips open and close it, if you know": "template.travelDiary.bookends.placeholder",
+  "e.g. family": "template.travelDiary.audience.placeholder",
+  "What it's about": "template.highlightReel.subject",
+  "e.g. Saturday's league final": "template.highlightReel.subject.placeholder",
+  "Mood": "template.highlightReel.mood",
+  "e.g. triumphant, fun, intense": "template.highlightReel.mood.placeholder",
+  "What you're announcing": "template.announcement.subject",
+  "e.g. Our new studio opens": "template.announcement.subject.placeholder",
+  "e.g. 1 June": "template.announcement.date.placeholder",
+  "Link": "template.announcement.link",
+  "e.g. studio.example.com": "template.announcement.link.placeholder",
+  "Who or what it celebrates": "template.photoMontage.subject",
+  "e.g. Grandma Rosa's 90th": "template.photoMontage.subject.placeholder",
+  "Words to include": "template.photoMontage.words",
+  "A title, a dedication…": "template.photoMontage.words.placeholder",
+  "e.g. the family at the party": "template.photoMontage.audience.placeholder",
+  "e.g. How heat pumps work": "template.explainer.subject.placeholder",
+  "The points, or your script": "template.explainer.points",
+  "Paste your script or list the points…": "template.explainer.points.placeholder",
+  "e.g. homeowners new to the topic": "template.explainer.audience.placeholder",
+  "Product": "template.adVariations.subject",
+  "The offer": "template.adVariations.offer",
+  "e.g. 20% off in May": "template.adVariations.offer.placeholder",
+  "Call to action": "template.adVariations.cta",
+  "e.g. Download today at tidewater.app": "template.adVariations.cta.placeholder",
+};
+
+/** A template's text (name, description, what to bring, category, field label or placeholder) in the interface
+ * language; text without a message is shown as it is. */
+export function shown(english: string): string {
+  const key = SHOWN[english];
+  return key ? t(key) : english;
+}
+
+/** A length ("60–90 s", "2 min") in the interface language. */
+export function shownLength(length: string): string {
+  const m = /^(.+) (s|min)$/.exec(length);
+  if (!m) return length;
+  return t(m[2] === "s" ? "template.length.seconds" : "template.length.minutes", { range: m[1] });
+}
+
+/** A select box's choice as shown: lengths in the interface language, frame shapes as they are. */
+export function shownOption(field: TemplateField, option: string): string {
+  return field.id === "length" ? shownLength(option) : option;
 }

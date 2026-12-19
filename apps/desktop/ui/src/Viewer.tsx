@@ -16,7 +16,7 @@ import type {
   ViewerRect,
 } from "./bindings";
 import { commands, events, frameUrl, isTauri, type Result } from "./bridge";
-import { COMING_LATER, ContextMenu, Dropdown, type MenuItem } from "./Menu";
+import { ContextMenu, Dropdown, type MenuItem } from "./Menu";
 import { useViewerRectSync } from "./viewerRect";
 import { isSplitterDragging, onSplitterDrag } from "./workspace/Splitter";
 import { useT } from "./i18n";
@@ -227,7 +227,7 @@ export function Viewer({
   const contextItems: MenuItem[] = [
     { id: "fit", label: t("viewer.zoomToFit"), onSelect: () => setZoom(ZOOMS[0]) },
     { id: "half", label: t("viewer.zoomHalf"), onSelect: () => setZoom(ZOOMS[2]) },
-    { id: "snapshot", label: t("viewer.copyFrame"), title: COMING_LATER },
+    { id: "snapshot", label: t("viewer.copyFrame"), title: t("menu.comingLater") },
   ];
   // "Fit" is a word; the other zooms are percentages.
   const zoomLabel = (z: (typeof ZOOMS)[number]) => (z.id === "fit" ? t("viewer.zoomFit") : z.label);

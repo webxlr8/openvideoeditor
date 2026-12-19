@@ -27,7 +27,7 @@ export function AskAssistant({
         label={t("askAssistant.label")}
         items={PREPARED[panel].map((r) => ({
           id: r.id,
-          label: r.label,
+          label: t(r.label),
           onSelect: () => askAssistant({ prompt: r.prompt, mentions: r.mentions({ project, selection }) }),
         }))}
       />
