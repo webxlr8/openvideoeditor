@@ -84,8 +84,29 @@
       summaries. Still English: the diagnostics overlay (developer tool), the error card (ErrorBoundary, named regions
       included), `COMING_LATER` (Menu.tsx) and the "Export frame" notice built from it, the core's sync summary and
       waveform error text.
-      Open: dialogs (export, range media, error card), onboarding, menus; the template catalogue's names and
-      descriptions (templates.ts); the preset and catalogue names above.
+      Dialogs, onboarding, menus, the error card and the templates done (2026-12-19): ExportDialog.tsx (media file,
+      timeline for another editor with the carry-over report, package with its report, the queued job), the range
+      dialog (save as media, render in place), the AI action card, the background tasks popover, the spend card,
+      Help → Feedback, Send feedback and the release notes dialog (Support.tsx), the error card (one message,
+      "{region} ran into a problem.", with each region named in the interface language; the `formatIn("en", …)`
+      panel name is gone), the welcome, the checklist, the chat's starters answer, the assistant picker, the
+      keyboard shortcuts list, the Ask-the-assistant menu entries, the `/` and `@` menu's "No matches", the
+      reasoning header, `COMING_LATER` and the "Export frame" notice, and the templates: each template's name,
+      description, what to bring, category, field labels and placeholders, and lengths have keys; the cards, Home's
+      template dialog and the chat's template dialog look the English up (`shown()` in templates.ts).
+      `Dialogs.i18n.test.tsx` renders each of these in en-XA and finds no plain English (data from the core and the
+      native side, the project's names, agents' reports, release notes, the requests sent to the assistant and the
+      API key icon's letters excepted); it fails when one string is put back as plain English. The existing UI tests
+      check the English text unchanged. Left English on purpose: the template briefs and the field labels in the
+      assistant's first message (templateMessage), the project name a template gives, the prepared requests of
+      chat/prompts.ts and the starter requests (they go to the assistant as written), mention labels ("Marked range"),
+      the text of a feedback report (read by the people who fix the app), the export's default file name, and
+      `COMING_LATER` itself (its English, from the locale file, for tests that compare against it).
+      Still English: ChatPanel.tsx (attach button, slash menu entries and the rest of the chat panel), the media panel
+      (media/MediaPanel.tsx, StockSearch.tsx), the chat's no-key card (agents/NoKeyCard.tsx), the import notice and
+      the toast's Dismiss (App.tsx), the release notes' own text (releaseNotes.ts), the diagnostics overlay, and from
+      the native side or the core: export presets, codecs and summaries, job steps and errors, task and pause labels,
+      the carry-over reasons, provider data, and the preset and catalogue names above.
 - [ ] 4.2 Move CSS to logical properties and set `dir` from the locale, with left-to-right islands for timeline, ruler,
       waveforms, timecodes and transport; verify `ar-XB` screenshots and a UI test that dragging right moves a clip later.
 
