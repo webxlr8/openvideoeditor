@@ -57,8 +57,21 @@
       tests check the English text unchanged. The pseudo-locale now reads a plain apostrophe ("can't") as text, as ICU
       does. Still English from the native side: provider descriptions, cache row labels, model purposes, skill
       sources, key-check, update and error messages (a follow-up: codes or keys from the native side).
-      Open: Editor panels, Inspector, dialogs, onboarding, menus; the template catalogue's names and descriptions
-      (templates.ts).
+      Editor panels done (2026-12-19): Panels.tsx (Text, Transitions, Effects, Audio, Layout, Exports), Captions with
+      its style helpers, Transcript, Motion (with the Code tab and the font picker), FxControls (effect stack, shader,
+      transition and colour editors), the denoise chip, Duck, History with Versions, Speakers, word styles, the marker
+      lane, keyframe lanes and timeline tabs, plus the panel hints' "Select the first clip" / "Import media", "Ask the
+      assistant" and formatWhen ("just now", "5 min ago"). Counts are ICU plurals; labels around an input or a list of
+      buttons go through `tRich`. `EditorPanels.i18n.test.tsx` renders each panel, the History panel, the editors and
+      lanes in en-XA and finds no plain English (project data, timecodes and the catalogues excepted); the existing UI
+      tests check the English text unchanged. Left English on purpose: revision summaries and item names written into
+      the project (agents read them). Still English as data: the core's catalogues (effect, transition, LUT, layout and
+      caption style names, easing and direction ids, effect parameter names, motion templates), the built-in presets
+      of edit.ts (text styles and samples, looks, aspect names), native progress and error text, the Ask-the-assistant
+      menu's prepared requests (chat/prompts.ts), and the History panel's full date (system locale format). The
+      inspector still reads the English `BEHIND_SUBJECT_NOTE` and passes English transition titles to the editors.
+      Open: Inspector, dialogs, onboarding, menus; the template catalogue's names and descriptions (templates.ts); the
+      preset and catalogue names above.
 - [ ] 4.2 Move CSS to logical properties and set `dir` from the locale, with left-to-right islands for timeline, ruler,
       waveforms, timecodes and transport; verify `ar-XB` screenshots and a UI test that dragging right moves a clip later.
 

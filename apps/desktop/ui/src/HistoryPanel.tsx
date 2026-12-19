@@ -7,6 +7,8 @@ import { Fragment, useEffect, useState } from "react";
 import type { AppError, HistoryRow, UndoConflictRow } from "./bindings";
 import { commands } from "./bridge";
 import type { EditResult } from "./edit";
+import { t, useT } from "./i18n";
+import { tRich } from "./i18n/rich";
 import { Icon } from "./icons";
 import { runCommand } from "./notify";
 import { formatWhen } from "./timecode";
@@ -47,7 +49,7 @@ export function groupHistory(rows: HistoryRow[]): HistoryGroup[] {
 /** Revision summaries the assistant writes start with this; the "who" column already says so. */
 function shortSummary(row: HistoryRow): string {
   const s = row.summary.replace(/^assistant: /, "");
-  return s ? s[0].toUpperCase() + s.slice(1) : "Change";
+  return s ? s[0].toUpperCase() + s.slice(1) : t("history.change");
 }
 
 export function HistoryPanel({
@@ -62,6 +64,7 @@ export function HistoryPanel({
   onEdit: (p: EditResult) => void;
   onError: (e: AppError) => void;
 }) {
+  useT();
   const [rows, setRows] = useState<HistoryRow[] | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   // Show only one actor's changes (view state).
@@ -100,37 +103,39 @@ export function HistoryPanel({
       <div
         className="modal history"
         role="dialog"
-        aria-label="Project history"
+        aria-label={t("history.label")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <header>
-          <h3>History</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
+          <h3>{t("history.title")}</h3>
+          <button className="icon-btn" onClick={onClose} aria-label={t("history.close")}>
             <Icon name="close" size={16} />
           </button>
         </header>
         <VersionsSection rev={rev} onEdit={onEdit} onError={onError} />
         {actors.length > 1 && (
           <label className="history-filter small">
-            Show changes by{" "}
-            <select value={actor} onChange={(e) => setActor(e.target.value)} data-testid="history-actor">
-              <option value="all">Everyone</option>
-              {actors.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
+            {tRich("history.showBy", {
+              select: (
+                <select value={actor} onChange={(e) => setActor(e.target.value)} data-testid="history-actor">
+                  <option value="all">{t("history.everyone")}</option>
+                  {actors.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              ),
+            })}
           </label>
         )}
         <p className="muted small">
-          Every change to this project, newest first. Pick one to go back to
-          how the project was before it; that is one more change you can undo.
+          {t("history.note")}
         </p>
         {rows === null ? (
-          <p className="muted">Loading…</p>
+          <p className="muted">{t("history.loading")}</p>
         ) : rows.length === 0 ? (
-          <p className="muted">No changes yet.</p>
+          <p className="muted">{t("history.empty")}</p>
         ) : (
           <ul className="history-list" data-testid="history-list">
             {groupHistory(shown).map((g, gi) => (
@@ -138,27 +143,26 @@ export function HistoryPanel({
                 <li className="history-group" data-testid="history-group" data-actor={g.key}>
                   <span className="history-group-name">{g.name}</span>
                   <span className="muted small">
-                    {g.rows.length} change{g.rows.length === 1 ? "" : "s"}
+                    {t("history.changes", { count: g.rows.length })}
                   </span>
                   {g.agent && (
                     <button
                       className="btn small"
-                      title="Revert only this agent's changes, as one change you can undo. Your edits and other agents' stay."
+                      title={t("history.undoAgentTitle")}
                       onClick={() => undoAgent(g, `${g.key}-${gi}`)}
                       data-testid="history-undo-agent"
                     >
-                      Undo this agent's changes
+                      {t("history.undoAgent")}
                     </button>
                   )}
                 </li>
                 {refused?.key === `${g.key}-${gi}` && (
                   <li className="history-conflicts" role="alert" data-testid="history-conflicts">
-                    Not undone: later edits changed the same {refused.conflicts.length === 1 ? "field" : "fields"}.
-                    Nothing was changed.
+                    {t("history.notUndone", { count: refused.conflicts.length })}
                     <ul>
                       {refused.conflicts.map((c, i) => (
                         <li key={i}>
-                          {c.item} · {c.field} — changed later by “{c.summary}”
+                          {t("history.conflict", { item: c.item, field: c.field, summary: c.summary })}
                         </li>
                       ))}
                     </ul>
@@ -190,7 +194,7 @@ export function HistoryPanel({
                       title={
                         chosen.canRestore
                           ? undefined
-                          : "Older history is cleared after 30 days or 2,000 changes."
+                          : t("history.pruned")
                       }
                       onClick={() => {
                         onEdit(commands.restoreBefore(chosen.rev));
@@ -198,7 +202,7 @@ export function HistoryPanel({
                       }}
                       data-testid="history-restore"
                     >
-                      Restore to before this
+                      {t("history.restore")}
                     </button>
                     <span className="muted small">
                       {new Date(chosen.time ?? 0).toLocaleString()}

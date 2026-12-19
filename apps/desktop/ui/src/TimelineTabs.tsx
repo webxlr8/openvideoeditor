@@ -2,6 +2,7 @@
 // only view state; "New timeline" (the "+", shown for a project with one timeline too) is one revision.
 
 import type { ProjectView_Serialize } from "./bindings";
+import { useT } from "./i18n";
 import { MAIN_TIMELINE, type TabState } from "./timelines";
 
 export interface TimelineTabsProps {
@@ -13,10 +14,12 @@ export interface TimelineTabsProps {
 }
 
 export function TimelineTabs({ project, tabs, onActivate, onClose, onNew }: TimelineTabsProps) {
-  const name = (id: string) => project?.timelines?.find((t) => t.id === id)?.name ?? (id === MAIN_TIMELINE ? "Main" : id);
-  const kind = (id: string) => project?.timelines?.find((t) => t.id === id)?.kind ?? "edit";
+  const t = useT();
+  const name = (id: string) =>
+    project?.timelines?.find((x) => x.id === id)?.name ?? (id === MAIN_TIMELINE ? t("timelineTabs.main") : id);
+  const kind = (id: string) => project?.timelines?.find((x) => x.id === id)?.kind ?? "edit";
   return (
-    <div className="timeline-tabs" role="tablist" aria-label="Timelines" data-testid="timeline-tabs">
+    <div className="timeline-tabs" role="tablist" aria-label={t("timelineTabs.label")} data-testid="timeline-tabs">
       {tabs.open.map((id) => (
         <div key={id} className={`timeline-tab${tabs.active === id ? " active" : ""}`}>
           <button
@@ -28,36 +31,36 @@ export function TimelineTabs({ project, tabs, onActivate, onClose, onNew }: Time
             onClick={() => onActivate(id)}
           >
             {name(id)}
-            {kind(id) === "multicam" && <em className="tab-kind"> multicam</em>}
+            {kind(id) === "multicam" && <em className="tab-kind"> {t("timelineTabs.multicam")}</em>}
           </button>
           {id !== MAIN_TIMELINE && (
-            <button type="button" className="tab-close" aria-label={`Close ${name(id)}`} onClick={() => onClose(id)}>
+            <button type="button" className="tab-close" aria-label={t("timelineTabs.close", { name: name(id) })} onClick={() => onClose(id)}>
               ×
             </button>
           )}
         </div>
       ))}
       {(project?.timelines ?? [])
-        .filter((t) => !tabs.open.includes(t.id))
-        .map((t) => (
+        .filter((x) => !tabs.open.includes(x.id))
+        .map((x) => (
           <button
-            key={t.id}
+            key={x.id}
             type="button"
             className="timeline-tab closed"
             data-testid="timeline-tab-closed"
-            data-id={t.id}
-            onClick={() => onActivate(t.id)}
-            title={`Open ${t.name}`}
+            data-id={x.id}
+            onClick={() => onActivate(x.id)}
+            title={t("timelineTabs.open", { name: x.name })}
           >
-            {t.name}
+            {x.name}
           </button>
         ))}
       {onNew && (
         <button
           type="button"
           className="timeline-tab new"
-          aria-label="New timeline"
-          title="New timeline"
+          aria-label={t("timelineTabs.new")}
+          title={t("timelineTabs.new")}
           data-testid="timeline-new"
           onClick={onNew}
         >

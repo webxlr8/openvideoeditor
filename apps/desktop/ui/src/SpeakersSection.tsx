@@ -8,6 +8,8 @@ import "./audio.css";
 import type { AppError, ProjectView_Serialize } from "./bindings";
 import { commands } from "./bridge";
 import type { EditResult } from "./edit";
+import { useT } from "./i18n";
+import { tRich } from "./i18n/rich";
 import { refreshSpeakers, setSpeakerTint, speakerTint, useSpeakers } from "./speakers";
 import { sizeText } from "./storage/ModelsSection";
 
@@ -18,6 +20,7 @@ export interface SpeakersSectionProps {
 }
 
 export function SpeakersSection({ project, onEdit, onError }: SpeakersSectionProps) {
+  const t = useT();
   const view = useSpeakers(project.rev ?? 0);
   const [threshold, setThreshold] = useState(0.45);
   const [busy, setBusy] = useState(false);
@@ -70,27 +73,31 @@ export function SpeakersSection({ project, onEdit, onError }: SpeakersSectionPro
 
   return (
     <div className="speakers" data-testid="speakers">
-      <h5 className="panel-sub">Speakers</h5>
+      <h5 className="panel-sub">{t("speakers.title")}</h5>
       {view && !view.model.installed && (
         <p className="muted small" data-testid="speakers-model">
-          Speaker detection runs on this computer with a {sizeText(view.model.downloadBytes)} model.{" "}
+          {t("speakers.modelNote", { size: sizeText(view.model.downloadBytes) })}{" "}
           <button className="chip-sm" data-testid="speakers-download" onClick={() => setConfirm(true)}>
-            Download model…
+            {t("speakers.downloadModel")}
           </button>
         </p>
       )}
       {confirm && view && (
-        <div className="speakers-confirm" role="dialog" aria-label="Download the speaker model" data-testid="speakers-confirm">
+        <div className="speakers-confirm" role="dialog" aria-label={t("speakers.confirmLabel")} data-testid="speakers-confirm">
           <p>
-            Download the speaker model <strong>{view.model.id}</strong> (licence {view.model.licence}), {sizeText(view.model.downloadBytes)} from{" "}
-            <span className="mono">{view.model.host}</span>
-            {view.model.runtimeInstalled ? "" : ", and the inference runtime"}? Audio never leaves this computer.
+            {tRich("speakers.confirm", {
+              id: <strong>{view.model.id}</strong>,
+              licence: view.model.licence,
+              size: sizeText(view.model.downloadBytes),
+              host: <span className="mono">{view.model.host}</span>,
+              runtime: view.model.runtimeInstalled ? "yes" : "no",
+            })}
           </p>
           <button className="btn primary" data-testid="speakers-download-confirm" onClick={install}>
-            Download {sizeText(view.model.downloadBytes)}
+            {t("speakers.download", { size: sizeText(view.model.downloadBytes) })}
           </button>{" "}
           <button className="btn" onClick={() => setConfirm(false)}>
-            Not now
+            {t("speakers.notNow")}
           </button>
         </div>
       )}
@@ -100,47 +107,51 @@ export function SpeakersSection({ project, onEdit, onError }: SpeakersSectionPro
           disabled={busy || !media.length || !view?.model.installed}
           data-testid="speakers-identify"
           onClick={() => identify(false)}
-          title="Find who speaks when in every media file with sound and match the same person across files."
+          title={t("speakers.findTitle")}
         >
-          {busy ? "Finding speakers…" : "Find speakers"}
+          {busy ? t("speakers.finding") : t("speakers.find")}
         </button>
         <button className="chip-sm" disabled={busy || !speakers.length} data-testid="speakers-redo" onClick={() => identify(true)}>
-          Find again
+          {t("speakers.findAgain")}
         </button>
-        <label className="small" title="Higher finds more speakers in each file.">
-          Separation{" "}
-          <input
-            type="range"
-            min={0.2}
-            max={0.9}
-            step={0.05}
-            value={threshold}
-            data-testid="speakers-threshold"
-            onChange={(e) => setThreshold(Number(e.target.value))}
-          />{" "}
-          {threshold.toFixed(2)}
+        <label className="small" title={t("speakers.separationTitle")}>
+          {tRich("speakers.separation", {
+            input: (
+              <input
+                type="range"
+                min={0.2}
+                max={0.9}
+                step={0.05}
+                value={threshold}
+                data-testid="speakers-threshold"
+                onChange={(e) => setThreshold(Number(e.target.value))}
+              />
+            ),
+            value: threshold.toFixed(2),
+          })}
         </label>
         <label className="small">
-          <input type="checkbox" checked={tint} data-testid="speakers-tint" onChange={(e) => setSpeakerTint(e.target.checked)} /> Tint
-          waveforms
+          {tRich("speakers.tint", {
+            input: <input type="checkbox" checked={tint} data-testid="speakers-tint" onChange={(e) => setSpeakerTint(e.target.checked)} />,
+          })}
         </label>
       </div>
       {speakers.length === 0 && view?.model.installed && (
-        <p className="muted panel-note">No speakers yet. Find speakers to label who talks in each file.</p>
+        <p className="muted panel-note">{t("speakers.none")}</p>
       )}
       {speakers.map((s) => (
         <div key={s.id} className="speaker-row" data-testid={`speaker-${s.id}`}>
           <input
             type="color"
             value={s.color}
-            aria-label={`Colour of ${s.name}`}
+            aria-label={t("speakers.colourOf", { name: s.name })}
             data-testid={`speaker-color-${s.id}`}
             onChange={(e) => act("update_speaker", { id: s.id, color: e.target.value })}
           />
           <input
             className="speaker-name"
             value={names[s.id] ?? s.name}
-            aria-label={`Name of ${s.id}`}
+            aria-label={t("speakers.nameOf", { id: s.id })}
             data-testid={`speaker-name-${s.id}`}
             onChange={(e) => setNames((n) => ({ ...n, [s.id]: e.target.value }))}
             onBlur={() => rename(s.id, s.name)}
@@ -151,48 +162,60 @@ export function SpeakersSection({ project, onEdit, onError }: SpeakersSectionPro
           />
           <span className="muted small">{s.id}</span>
           <button className="chip-sm" data-testid={`speaker-merge-${s.id}`} onClick={() => setMergeFrom(mergeFrom === s.id ? null : s.id)}>
-            Merge…
+            {t("speakers.merge")}
           </button>
           <button className="chip-sm" data-testid={`speaker-split-${s.id}`} onClick={() => setSplitOf(splitOf === s.id ? null : s.id)}>
-            Split…
+            {t("speakers.split")}
           </button>
           {mergeFrom === s.id && (
             <div className="speaker-pick" data-testid="speaker-merge-pick">
-              Merge {s.name} into{" "}
-              {speakers
-                .filter((o) => o.id !== s.id)
-                .map((o) => (
-                  <button
-                    key={o.id}
-                    className="chip-sm"
-                    data-testid={`speaker-merge-into-${o.id}`}
-                    onClick={() => {
-                      setMergeFrom(null);
-                      act("merge_speakers", { from: s.id, into: o.id });
-                    }}
-                  >
-                    {o.name}
-                  </button>
-                ))}
+              {tRich("speakers.mergeInto", {
+                name: s.name,
+                choices: (
+                  <>
+                    {speakers
+                      .filter((o) => o.id !== s.id)
+                      .map((o) => (
+                        <button
+                          key={o.id}
+                          className="chip-sm"
+                          data-testid={`speaker-merge-into-${o.id}`}
+                          onClick={() => {
+                            setMergeFrom(null);
+                            act("merge_speakers", { from: s.id, into: o.id });
+                          }}
+                        >
+                          {o.name}
+                        </button>
+                      ))}
+                  </>
+                ),
+              })}
             </div>
           )}
           {splitOf === s.id && (
             <div className="speaker-pick" data-testid="speaker-split-pick">
-              Split {s.name} in{" "}
-              {filesOf(s.id).map((m) => (
-                <button
-                  key={m}
-                  className="chip-sm"
-                  data-testid={`speaker-split-in-${m}`}
-                  onClick={() => {
-                    setSplitOf(null);
-                    act("split_speaker", { id: s.id, media: m });
-                  }}
-                >
-                  {nameOf(m)}
-                </button>
-              ))}
-              {filesOf(s.id).length === 0 && <span className="muted small">no file with this speaker</span>}
+              {tRich("speakers.splitIn", {
+                name: s.name,
+                choices: (
+                  <>
+                    {filesOf(s.id).map((m) => (
+                      <button
+                        key={m}
+                        className="chip-sm"
+                        data-testid={`speaker-split-in-${m}`}
+                        onClick={() => {
+                          setSplitOf(null);
+                          act("split_speaker", { id: s.id, media: m });
+                        }}
+                      >
+                        {nameOf(m)}
+                      </button>
+                    ))}
+                    {filesOf(s.id).length === 0 && <span className="muted small">{t("speakers.noFile")}</span>}
+                  </>
+                ),
+              })}
             </div>
           )}
         </div>

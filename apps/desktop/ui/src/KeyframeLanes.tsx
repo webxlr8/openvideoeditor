@@ -8,23 +8,24 @@ import "./keyframes.css";
 import type { ItemView_Serialize, KeyView_Serialize } from "./bindings";
 import { commands } from "./bridge";
 import type { EditResult } from "./edit";
+import { type MessageKey, useT } from "./i18n";
 
 export const LANE_H = 24;
 const PAD = 6;
 
-/** Lane order and labels: the order of the keyframe properties in the document schema. */
-export const KEYFRAME_LABELS: Record<string, string> = {
-  x: "Position X",
-  y: "Position Y",
-  scale: "Scale",
-  rotation: "Rotation",
-  opacity: "Opacity",
-  gaussianBlur: "Blur",
-  borderRadius: "Radius",
-  "crop.top": "Crop top",
-  "crop.right": "Crop right",
-  "crop.bottom": "Crop bottom",
-  "crop.left": "Crop left",
+/** Lane order and labels (message keys): the order of the keyframe properties in the document schema. */
+export const KEYFRAME_LABELS: Record<string, MessageKey> = {
+  x: "keyframes.x",
+  y: "keyframes.y",
+  scale: "keyframes.scale",
+  rotation: "keyframes.rotation",
+  opacity: "keyframes.opacity",
+  gaussianBlur: "keyframes.gaussianBlur",
+  borderRadius: "keyframes.borderRadius",
+  "crop.top": "keyframes.cropTop",
+  "crop.right": "keyframes.cropRight",
+  "crop.bottom": "keyframes.cropBottom",
+  "crop.left": "keyframes.cropLeft",
 };
 const ORDER = Object.keys(KEYFRAME_LABELS);
 
@@ -79,6 +80,7 @@ export interface KeyframeLanesProps {
 type Drag = { item: string; index: number; dx: number; dy: number };
 
 export function KeyframeLanes({ items, pps, headerW, onEdit }: KeyframeLanesProps) {
+  const t = useT();
   const [drag, setDrag] = useState<Drag | null>(null);
   const props = laneProperties(items);
   const save = (item: ItemView_Serialize, property: string, keys: Key[], summary: string) => {
@@ -95,10 +97,12 @@ export function KeyframeLanes({ items, pps, headerW, onEdit }: KeyframeLanesProp
         const span = hi - lo || Math.max(1, Math.abs(hi));
         const y = (v: number) => LANE_H - PAD - ((v - (hi === lo ? lo - span / 2 : lo)) / span) * (LANE_H - 2 * PAD);
         const valuePerPx = span / (LANE_H - 2 * PAD);
+        const labelKey = KEYFRAME_LABELS[property];
+        const label = labelKey ? t(labelKey) : property;
         return (
           <div className="kf-lane" key={property} data-testid={`kf-lane-${property}`}>
             <div className="kf-lane-head small" style={{ width: headerW }}>
-              {KEYFRAME_LABELS[property] ?? property}
+              {label}
             </div>
             <div
               className="kf-lane-body"
@@ -106,11 +110,11 @@ export function KeyframeLanes({ items, pps, headerW, onEdit }: KeyframeLanesProp
               onPointerDown={(e) => {
                 if (!e.altKey || e.button !== 0) return;
                 const r = e.currentTarget.getBoundingClientRect();
-                const t = (e.clientX - r.left) / pps;
-                const hit = tracks.find((tr) => (tr.item.start ?? 0) <= t && t <= (tr.item.end ?? 0));
+                const at = (e.clientX - r.left) / pps;
+                const hit = tracks.find((tr) => (tr.item.start ?? 0) <= at && at <= (tr.item.end ?? 0));
                 if (!hit) return;
                 e.stopPropagation();
-                const rel = Math.round((t - (hit.item.start ?? 0)) * 1000) / 1000;
+                const rel = Math.round((at - (hit.item.start ?? 0)) * 1000) / 1000;
                 const value = valueAt(hit.keys, hit.track.easing, rel);
                 save(hit.item, property, [...hit.keys.filter((k) => k.time !== rel), { time: rel, value, easing: null }], "add keyframe");
               }}
@@ -130,7 +134,11 @@ export function KeyframeLanes({ items, pps, headerW, onEdit }: KeyframeLanesProp
                       data-time={k.time}
                       data-value={k.value}
                       style={{ left, top }}
-                      title={`${KEYFRAME_LABELS[property] ?? property} ${Math.round(k.value * 1000) / 1000} at ${Math.round(k.time * 1000) / 1000}s${k.easing ? ` · ${k.easing}` : ""}`}
+                      title={`${t("keyframes.diamond", {
+                        label,
+                        value: String(Math.round(k.value * 1000) / 1000),
+                        time: String(Math.round(k.time * 1000) / 1000),
+                      })}${k.easing ? ` · ${k.easing}` : ""}`}
                       onKeyDown={(e) => {
                         if (e.key !== "Delete" && e.key !== "Backspace") return;
                         e.preventDefault();
