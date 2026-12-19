@@ -656,7 +656,7 @@ function QueuedJob({
     return (
       <div className="xp-result" data-testid="export-error">
         <p className={job.status === "failed" ? "xp-error" : ""}>
-          {job.status === "cancelled" ? t("export.cancelled") : job.error}
+          {job.status === "cancelled" ? t("export.job.cancelled") : job.error}
         </p>
         <div className="xp-actions">
           <button className="btn" onClick={onAnother}>

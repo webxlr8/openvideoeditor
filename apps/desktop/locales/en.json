@@ -1337,7 +1337,7 @@
   "export.package.start": "Package…",
   "export.queueing": "Queueing…",
   "export.another": "Export another",
-  "export.cancelled": "The export was cancelled.",
+  "export.job.cancelled": "The export was cancelled.",
   "export.waiting": "Waiting for {count, plural, one {# earlier export} other {# earlier exports}}",
   "export.frameOf": "frame {frame} / {total}",
   "export.goesOn": "The export goes on if you close this window or keep editing; it renders the project as it was when you clicked Export.",
