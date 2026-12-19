@@ -2,6 +2,8 @@
 // with Skip. It never asks for a key. Help → "Show the welcome again" opens the same thing later.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useT } from "../i18n";
+import { tRich } from "../i18n/rich";
 import { AssistantStep } from "./AssistantStep";
 import "./onboarding.css";
 
@@ -18,6 +20,7 @@ export function Welcome({
   onFinish: (assistant: string | null, sample: boolean) => void;
   onSkip: () => void;
 }) {
+  const t = useT();
   const [step, setStep] = useState(0);
   const [assistant, setAssistant] = useState<string | null>(initial ?? null);
   const root = useRef<HTMLDivElement>(null);
@@ -46,7 +49,7 @@ export function Welcome({
       className="welcome"
       role="dialog"
       aria-modal="true"
-      aria-label="Welcome"
+      aria-label={t("welcome.label")}
       data-testid="welcome"
       ref={root}
       onKeyDown={(e) => {
@@ -60,30 +63,22 @@ export function Welcome({
           {SCREENS.map((s, i) => (
             <span key={s} className={i === step ? "on" : ""} />
           ))}
-          <span className="muted small">
-            {step + 1} of {SCREENS.length}
-          </span>
+          <span className="muted small">{t("welcome.progress", { step: step + 1, count: SCREENS.length })}</span>
         </div>
 
         {screen === "what" && (
           <>
-            <h1>Edit video on your computer</h1>
-            <p>
-              OpenVideoEditor cuts clips, adds titles and captions, and exports
-              the result. Do it by hand, or tell an assistant what you want.
-            </p>
+            <h1>{t("welcome.what.title")}</h1>
+            <p>{t("welcome.what.intro")}</p>
             <ul className="welcome-points">
               <li>
-                <strong>Your work is saved as you go.</strong> Every change is
-                kept and can be undone.
+                {tRich("welcome.what.saved", { lead: <strong>{t("welcome.what.savedLead")}</strong> })}
               </li>
               <li>
-                <strong>An assistant can edit for you.</strong> It works on the
-                same timeline you do, one undo step at a time.
+                {tRich("welcome.what.assistant", { lead: <strong>{t("welcome.what.assistantLead")}</strong> })}
               </li>
               <li>
-                <strong>There is a sample project.</strong> Try things on it
-                before you bring your own footage.
+                {tRich("welcome.what.sample", { lead: <strong>{t("welcome.what.sampleLead")}</strong> })}
               </li>
             </ul>
           </>
@@ -91,35 +86,31 @@ export function Welcome({
 
         {screen === "assistant" && (
           <>
-            <h1>Pick an assistant</h1>
-            <p>
-              An assistant edits the timeline when you describe what you want.
-              You can change this later in Settings.
-            </p>
+            <h1>{t("welcome.assistant.title")}</h1>
+            <p>{t("welcome.assistant.intro")}</p>
             <AssistantStep value={assistant} onChange={setAssistant} />
           </>
         )}
 
         {screen === "privacy" && (
           <>
-            <h1>What stays on this computer</h1>
+            <h1>{t("welcome.privacy.title")}</h1>
             <ul className="welcome-points" data-testid="welcome-privacy">
               <li>
-                <strong>Media files stay on this computer.</strong> So do your
-                projects: Settings → Library shows where they are kept.
+                {tRich("welcome.privacy.media", { lead: <strong>{t("welcome.privacy.mediaLead")}</strong> })}
               </li>
               <li>
-                <strong>The assistant you choose sees the project.</strong> The
-                timeline, frames of your video, sound measurements and
-                transcripts go to that assistant's provider.
+                {tRich("welcome.privacy.assistant", { lead: <strong>{t("welcome.privacy.assistantLead")}</strong> })}
               </li>
               <li>
-                <strong>Nothing is sent when no assistant is chosen.</strong>{" "}
-                <span data-testid="welcome-choice">
-                  {assistant === null
-                    ? "You chose to edit by hand."
-                    : "You chose an assistant."}
-                </span>
+                {tRich("welcome.privacy.nothing", {
+                  lead: <strong>{t("welcome.privacy.nothingLead")}</strong>,
+                  choice: (
+                    <span data-testid="welcome-choice">
+                      {assistant === null ? t("welcome.privacy.byHand") : t("welcome.privacy.chose")}
+                    </span>
+                  ),
+                })}
               </li>
             </ul>
           </>
@@ -132,7 +123,7 @@ export function Welcome({
             onClick={onSkip}
             data-testid="welcome-skip"
           >
-            Skip
+            {t("welcome.skip")}
           </button>
           <span className="grow" />
           {step > 0 && (
@@ -142,7 +133,7 @@ export function Welcome({
               onClick={() => setStep(step - 1)}
               data-testid="welcome-back"
             >
-              Back
+              {t("welcome.back")}
             </button>
           )}
           {last ? (
@@ -153,7 +144,7 @@ export function Welcome({
                 onClick={() => onFinish(assistant, true)}
                 data-testid="welcome-sample"
               >
-                Try the sample
+                {t("welcome.sample")}
               </button>
               <button
                 type="button"
@@ -162,7 +153,7 @@ export function Welcome({
                 onClick={() => onFinish(assistant, false)}
                 data-testid="welcome-done"
               >
-                Start editing
+                {t("welcome.done")}
               </button>
             </>
           ) : (
@@ -173,7 +164,7 @@ export function Welcome({
               onClick={() => setStep(step + 1)}
               data-testid="welcome-next"
             >
-              Next
+              {t("welcome.next")}
             </button>
           )}
         </div>

@@ -2,9 +2,11 @@
 // its words in the message box for the person to finish or send; nothing is sent by the tap.
 
 import { useState } from "react";
+import { useT } from "../i18n";
 import "./onboarding.css";
 
-/** Example requests. One ends open, for the person's own words. */
+/** Example requests. One ends open, for the person's own words. They go to the assistant as written, so they stay
+ * English (like the prepared requests of chat/prompts.ts). */
 export const STARTERS: string[] = [
   "Cut the pauses out of the main track",
   "Make captions for everything that is said",
@@ -12,6 +14,7 @@ export const STARTERS: string[] = [
 ];
 
 export function StarterPrompts({ onPick }: { onPick: (text: string) => void }) {
+  const t = useT();
   const [answer, setAnswer] = useState(false);
   return (
     <div className="starters" data-testid="starters">
@@ -19,7 +22,7 @@ export function StarterPrompts({ onPick }: { onPick: (text: string) => void }) {
         <button
           key={s}
           className="chip starter"
-          title="Puts this in the message box. Nothing is sent until you send it."
+          title={t("starters.title")}
           data-testid={`starter-${i + 1}`}
           onClick={() => onPick(s)}
         >
@@ -33,15 +36,11 @@ export function StarterPrompts({ onPick }: { onPick: (text: string) => void }) {
         data-testid="starter-what"
         onClick={() => setAnswer((a) => !a)}
       >
-        What can you do?
+        {t("starters.what")}
       </button>
       {answer && (
         <p className="starter-answer small" data-testid="starter-answer">
-          I can cut, trim and move clips, add titles, captions, transitions
-          and effects, set sound levels, and get the project ready to export.
-          To do that I look at this project's timeline, frames of its video,
-          its sound levels and its transcripts. Every change I make is one undo
-          step, and I work on this project only.
+          {t("starters.answer")}
         </p>
       )}
     </div>
