@@ -215,7 +215,7 @@ pub fn cache_paths(bundle: &Path, key: &str) -> CachePaths {
 }
 
 /// Writes `bytes` through a part file and renames it into place, so readers never see half a file.
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

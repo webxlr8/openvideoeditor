@@ -139,7 +139,9 @@ its own model is invalid is the owner's call (changing a test's oracle).
   other writer's temporary file away, and that writer failed with "cannot find the file". Each write now has a
   temporary file of its own (`ove-analyze` `write_atomic`). `crates/ove-analyze/tests/analysis_cache_concurrent.rs`
   stores one analysis from six threads, 20 rounds: it failed with os error 2 before the fix and passes after.
-- **Same pattern, not seen failing:** `beats::store`, the speakers cache (`speakers/mod.rs`) and the search index
-  (`ove-vision` `index.rs`) also use one fixed `.part` name; give them per-write names if they are ever written
-  concurrently.
+- **Same pattern, fixed (not seen failing):** `beats::store` and the speakers cache (`speakers/mod.rs`) now write
+  through `write_atomic`, and the search index (`ove-vision` `index::write`) has its own per-write temporary name.
+  `crates/ove-analyze/tests/beats_cache_concurrent.rs`, `crates/ove-analyze/tests/speakers_cache_concurrent.rs` and
+  `crates/ove-vision/tests/index_concurrent.rs` store from six threads, 20 rounds: each failed with os error 2
+  before the fix and passes after.
 - **Review date:** 2027-02-27.

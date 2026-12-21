@@ -320,13 +320,11 @@ pub fn store(bundle: &Path, key: &str, a: &BeatAnalysis) -> std::io::Result<()> 
     if !crate::analysis::valid_key(key) {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad cache key"));
     }
-    let path = cache_path(bundle, key);
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d)?;
-    }
-    let part = path.with_extension("json.part");
-    std::fs::write(&part, serde_json::to_vec_pretty(a).map_err(std::io::Error::other)?)?;
-    std::fs::rename(&part, &path)
+    // A temporary file of its own per write, so two analyses of one file stored at once both land.
+    crate::analysis::write_atomic(
+        &cache_path(bundle, key),
+        &serde_json::to_vec_pretty(a).map_err(std::io::Error::other)?,
+    )
 }
 
 #[cfg(test)]
