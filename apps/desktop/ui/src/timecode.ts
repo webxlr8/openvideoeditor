@@ -1,5 +1,7 @@
 // Timecode display and entry (non-drop-frame, frames counted from 0).
 
+import { t } from "./i18n";
+
 function pad(n: number, width = 2): string {
   return String(Math.trunc(n)).padStart(width, "0");
 }
@@ -70,8 +72,8 @@ export function formatDuration(seconds: number): string {
 /** "just now", "5 min ago", "3 h ago", or a date, for a time in ms since the epoch. */
 export function formatWhen(ms: number, now = Date.now()): string {
   const d = Math.max(0, now - ms) / 1000;
-  if (d < 60) return "just now";
-  if (d < 3600) return `${Math.floor(d / 60)} min ago`;
-  if (d < 86400) return `${Math.floor(d / 3600)} h ago`;
+  if (d < 60) return t("when.justNow");
+  if (d < 3600) return t("when.minutesAgo", { count: Math.floor(d / 60) });
+  if (d < 86400) return t("when.hoursAgo", { count: Math.floor(d / 3600) });
   return new Date(ms).toLocaleDateString();
 }

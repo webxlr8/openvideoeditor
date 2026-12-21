@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { commands } from "./bridge";
 import { fire, logError } from "./notify";
 import type { Fields } from "./edit";
+import type { MessageKey } from "./i18n";
 
 export type ParamKind =
   | { kind: "color" }
@@ -101,11 +102,12 @@ export function usePreview(kind: "effect" | "lut", id: string): string | null {
   return url;
 }
 
-export const GROUP_LABEL: Record<EffectSpec["group"], string> = {
-  stylize: "Stylize",
-  distort: "Distort",
-  background: "Backgrounds",
-  key: "Keys",
+/** Each group's heading, as a message key. */
+export const GROUP_LABEL: Record<EffectSpec["group"], MessageKey> = {
+  stylize: "fx.group.stylize",
+  distort: "fx.group.distort",
+  background: "fx.group.background",
+  key: "fx.group.key",
 };
 
 // ---------------------------------------------------------------------------------------------------------------

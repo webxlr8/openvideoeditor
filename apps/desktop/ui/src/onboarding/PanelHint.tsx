@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { ItemView_Serialize, ProjectView_Serialize } from "../bindings";
+import { t } from "../i18n";
 import "./onboarding.css";
 
 export function PanelHint({
@@ -47,6 +48,6 @@ export function selectFirst(
   const first = project.items
     .filter(fits)
     .sort((a, b) => (a.start ?? 0) - (b.start ?? 0))[0];
-  if (first) return { action: "Select the first clip", onAction: () => onSelect(first) };
-  return { action: "Import media", onAction: onImport };
+  if (first) return { action: t("panels.hint.selectFirst"), onAction: () => onSelect(first) };
+  return { action: t("panels.hint.import"), onAction: onImport };
 }
