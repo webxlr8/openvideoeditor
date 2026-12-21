@@ -56,3 +56,12 @@ open it with Control-click → Open (or allow it in System Settings → Privacy 
   app has no button or menu for it yet. In the app you can switch angles of a group once it exists.
 - Fork and port: forking a saved version into a new timeline (`fork_version`) and porting the fork's changes back
   (`port_version`) are agent and command-line tools only. The app has no button or menu for them yet.
+
+## Integrations
+
+Settings → Integrations installs add-ons from the public registry
+([webxlr8/openvideoeditor-integrations](https://github.com/webxlr8/openvideoeditor-integrations)), which anyone can
+submit to: skills, and tool servers that give agents new tools (stock search, voices). Every file is checked against
+the registry's hashes before anything is installed; API keys go to the system keychain; an integration's tools run in
+a chat only after you allow them on an Allow card that shows the call; and they can be given to Claude Code, Codex and
+Cursor with no secret in their configuration. The same is available as `ove integrations`. See docs/integrations.md.

@@ -15,8 +15,9 @@
 pub mod acp;
 pub mod clients;
 mod detect;
+pub mod integrations;
 mod run;
-mod tree;
+pub mod tree;
 
 use std::path::{Path, PathBuf};
 

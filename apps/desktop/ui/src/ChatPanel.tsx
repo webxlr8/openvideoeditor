@@ -45,10 +45,11 @@ import {
 import { type AssistantRequest, onAssistantRequest, takeAssistantRequest } from "./chat/handoff";
 import { TemplateIntake } from "./chat/TemplateIntake";
 import { Reasoning } from "./chat/Reasoning";
+import { IntegrationAskCard, type IntegrationAskView } from "./chat/IntegrationAskCard";
 import { PROJECT_TEMPLATES, type ProjectTemplate } from "./templates";
 
 interface Item {
-  role: "user" | "assistant" | "tool" | "question" | "note" | "error" | "changes" | "usage" | "reasoning";
+  role: "user" | "assistant" | "tool" | "question" | "note" | "error" | "changes" | "usage" | "reasoning" | "ask";
   text: string;
   id?: string | null;
   ok?: boolean | null;
@@ -59,6 +60,9 @@ interface Item {
   usage?: TurnUsageView | null;
   /** role `user`: what the message mentioned. */
   mentions?: MentionChip[];
+  /** role `ask`: an integration tool the agent asks to use, and the person's answer once given. */
+  ask?: IntegrationAskView;
+  asked?: "allowed" | "refused";
   /** role `reasoning`: when it started and ended streaming (ms). */
   started?: number;
   ended?: number;
@@ -407,6 +411,30 @@ export function ChatPanel({
         case "question":
           setItems((xs) => [...xs, { role: "question", text: ev.question, id: ev.id, options: ev.options, answered: false }]);
           break;
+        case "integrationAsk":
+          setThinking(false);
+          setItems((xs) => [
+            ...xs.map((x) => (x.id === "live" ? { ...x, id: null } : x)),
+            {
+              role: "ask",
+              text: "",
+              id: ev.id,
+              ask: {
+                id: ev.id,
+                integration: ev.integration,
+                name: ev.name,
+                tool: ev.tool,
+                arguments: ev.arguments,
+                hosts: ev.hosts,
+                everyCall: ev.everyCall,
+                reviewed: ev.reviewed,
+              },
+            },
+          ]);
+          break;
+        case "notice":
+          setItems((xs) => [...xs, { role: "note", text: ev.message }]);
+          break;
         case "retrying":
           setFooter(`${ev.message} (in ${Math.round(ev.seconds ?? 0)}s)`);
           break;
@@ -577,6 +605,12 @@ export function ChatPanel({
     if (r.status === "error") report(r.error);
   };
 
+  const answerAsk = async (id: string, allow: boolean, dontAsk: boolean) => {
+    setItems((xs) => xs.map((x) => (x.id === id && x.role === "ask" ? { ...x, asked: allow ? "allowed" : "refused" } : x)));
+    const r = await commands.answerIntegrationAsk(id, allow, dontAsk);
+    if (r.status === "error") report(r.error);
+  };
+
   const openChat = (id: string) => {
     chatRef.current = id;
     setChatId(id);
@@ -701,6 +735,7 @@ export function ChatPanel({
               key={i}
               item={it}
               onAnswer={(id, value) => fire(answer(id, value), report)}
+              onAnswerAsk={(id, allow, dontAsk) => fire(answerAsk(id, allow, dontAsk), report)}
               shown={!!it.review && it.review.turnId === shownTurn}
               onShow={(r) => onShowTurn?.(r ? r.turnId : null, r ? r.changedIds : [])}
               onUndoTurn={undoTurn}
@@ -877,6 +912,7 @@ export function ChatPanel({
 function ChatLine({
   item,
   onAnswer,
+  onAnswerAsk,
   shown = false,
   onShow,
   onUndoTurn,
@@ -884,6 +920,7 @@ function ChatLine({
 }: {
   item: Item;
   onAnswer: (id: string, value: string) => void;
+  onAnswerAsk?: (id: string, allow: boolean, dontAsk: boolean) => void;
   /** This turn's changes are highlighted on the timeline. */
   shown?: boolean;
   onShow?: (review: TurnReview | null) => void;
@@ -1012,6 +1049,14 @@ function ChatLine({
           )}
         </div>
       );
+    case "ask":
+      return item.ask ? (
+        <IntegrationAskCard
+          ask={item.ask}
+          answer={item.asked}
+          onAnswer={(allow, dontAsk) => onAnswerAsk?.(item.ask!.id, allow, dontAsk)}
+        />
+      ) : null;
     case "note":
       return <div className="msg-note muted small">{item.text}</div>;
     case "reasoning":

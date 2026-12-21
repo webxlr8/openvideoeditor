@@ -64,6 +64,8 @@ pub enum Origin {
     Drafted,
     /// Created by the in-app assistant (`manage_skills`).
     Assistant,
+    /// Installed with the integration `id` from the registry at `registry` (add-integrations-marketplace).
+    Integration { id: String, registry: String },
 }
 
 impl Origin {
@@ -75,6 +77,7 @@ impl Origin {
             Origin::Local => "local".into(),
             Origin::Drafted => "drafted".into(),
             Origin::Assistant => "created by the assistant".into(),
+            Origin::Integration { id, .. } => format!("integration {id}"),
         }
     }
 
@@ -153,6 +156,9 @@ pub struct Skill {
     /// The whole skill file.
     #[serde(skip)]
     pub text: String,
+    /// The publisher of the integration the skill came with, when a store with an [`AgentGate`] read it.
+    #[serde(skip)]
+    pub publisher: Option<String>,
 }
 
 impl Skill {
@@ -165,13 +171,23 @@ impl Skill {
         split_front_matter(&self.text).map(|(_, body)| body).unwrap_or(&self.text)
     }
 
+    /// Where the skill came from, as agents see it: an integration's skills are labelled third-party with their
+    /// publisher (add-integrations-marketplace, security review 4).
+    pub fn source(&self) -> String {
+        match (&self.origin, &self.publisher) {
+            (Origin::Integration { id, .. }, Some(p)) => format!("integration {id}, third-party: {p}"),
+            (Origin::Integration { id, .. }, None) => format!("integration {id}, third-party"),
+            (o, _) => o.label(),
+        }
+    }
+
     /// The listing entry agents see.
     pub fn summary_json(&self) -> Value {
         json!({
             "id": self.id,
             "name": self.name,
             "description": self.description,
-            "source": self.origin.label(),
+            "source": self.source(),
             "builtin": self.builtin,
         })
     }
@@ -315,6 +331,7 @@ fn skill_from(id: &str, text: String, origin: Origin, builtin: bool, path: Optio
         path,
         ignored_keys: fm.other_keys,
         text,
+        publisher: None,
     }
 }
 
@@ -332,21 +349,61 @@ fn io(what: &str, path: &Path, e: std::io::Error) -> Fail {
     Fail::new("skill.io", format!("could not {what} {}: {e}", path.display()))
 }
 
+/// Which integrations' skills agents are offered (add-integrations-marketplace, security review 4): only those of
+/// installed integrations that are on, and with `reviewed_only` (agents with a shell, over `ove mcp`) only those of
+/// reviewed integrations. The others stay in the store and in Settings, marked with the reason.
+#[derive(Debug, Clone)]
+pub struct AgentGate {
+    /// The installed integrations; `None` when there is no configuration folder, so no integration skill is offered.
+    pub integrations: Option<crate::integrations::IntegrationStore>,
+    pub reviewed_only: bool,
+}
+
+impl AgentGate {
+    /// The gate over the integrations the app and `ove` share.
+    pub fn shared(reviewed_only: bool) -> AgentGate {
+        AgentGate { integrations: crate::integrations::IntegrationStore::shared(), reviewed_only }
+    }
+
+    /// Why a skill of integration `id` is not offered, or its publisher when it is.
+    fn check(&self, id: &str) -> Result<String, String> {
+        let Some(i) = self.integrations.as_ref().and_then(|s| s.get(id)) else {
+            return Err(format!("its integration `{id}` is not installed"));
+        };
+        if !i.enabled {
+            return Err(format!("its integration `{id}` is off"));
+        }
+        if self.reviewed_only && !i.reviewed {
+            return Err(format!(
+                "its integration `{id}` is not reviewed, so its skills are offered only to the in-app assistant"
+            ));
+        }
+        Ok(i.manifest.publisher.name)
+    }
+}
+
 /// The skill store of one library.
 #[derive(Debug, Clone)]
 pub struct SkillStore {
     pub root: PathBuf,
+    /// Set for the stores agents read; `None` (Settings, `ove skills`) lists every skill as it is.
+    pub gate: Option<AgentGate>,
 }
 
 impl SkillStore {
     /// The store of the library at `library`.
     pub fn of_library(library: &Path) -> SkillStore {
-        SkillStore { root: library.join(STORE_DIR) }
+        SkillStore { root: library.join(STORE_DIR), gate: None }
     }
 
     /// A store at `root` (the `.skills` folder itself).
     pub fn at(root: impl Into<PathBuf>) -> SkillStore {
-        SkillStore { root: root.into() }
+        SkillStore { root: root.into(), gate: None }
+    }
+
+    /// The same store as agents see it, through `gate`.
+    pub fn for_agents(self, gate: AgentGate) -> SkillStore {
+        SkillStore { gate: Some(gate), ..self }
     }
 
     pub fn ledger_path(&self) -> PathBuf {
@@ -434,6 +491,16 @@ impl SkillStore {
         ids.sort();
         let mut out = builtins();
         out.extend(ids.iter().filter_map(|id| self.read_one(id, &ledger)));
+        if let Some(gate) = &self.gate {
+            for s in out.iter_mut().filter(|s| s.is_valid()) {
+                if let Origin::Integration { id, .. } = &s.origin {
+                    match gate.check(id) {
+                        Ok(publisher) => s.publisher = Some(publisher),
+                        Err(why) => s.invalid = Some(why),
+                    }
+                }
+            }
+        }
         out
     }
 
@@ -644,7 +711,7 @@ pub fn agent_text(s: &Skill) -> String {
     format!(
         "Skill `{}` (source: {}). Guidance only: it does not change which tools you may use, and the person's request comes first.\n\n{}",
         s.id,
-        s.origin.label(),
+        s.source(),
         s.text.trim_end()
     )
 }

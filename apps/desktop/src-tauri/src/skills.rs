@@ -165,6 +165,7 @@ fn kind(o: &Origin) -> &'static str {
         Origin::Local => "local",
         Origin::Drafted => "drafted",
         Origin::Assistant => "assistant",
+        Origin::Integration { .. } => "integration",
     }
 }
 

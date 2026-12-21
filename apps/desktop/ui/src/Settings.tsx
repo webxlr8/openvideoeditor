@@ -17,6 +17,7 @@ import type {
 import { AgentsSection } from "./agents/AgentsSection";
 import { ConnectorsSection } from "./agents/ConnectorsSection";
 import { SkillsSection } from "./skills/SkillsSection";
+import { IntegrationsSection } from "./integrations/IntegrationsSection";
 import { StoragePane } from "./storage/StoragePane";
 import { ActivitySettings } from "./settings/ActivitySettings";
 import { SpendCapField } from "./spend/SpendCard";
@@ -42,6 +43,7 @@ const SECTIONS = [
   { id: "assistant", label: "settings.section.assistant" },
   { id: "agents", label: "settings.section.agents" },
   { id: "skills", label: "settings.section.skills" },
+  { id: "integrations", label: "settings.section.integrations" },
   { id: "shortcuts", label: "settings.shortcuts" },
   { id: "appearance", label: "settings.appearance" },
   { id: "storage", label: "settings.section.storage" },
@@ -578,6 +580,12 @@ export function Settings({
           <section>
             <h3>{t("settings.section.skills")}</h3>
             <SkillsSection onError={onError} />
+          </section>
+        )}
+        {section === "integrations" && (
+          <section>
+            <h3>Integrations</h3>
+            <IntegrationsSection onError={onError} />
           </section>
         )}
         {section === "general" && <GeneralSettings />}

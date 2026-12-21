@@ -4603,8 +4603,10 @@ dependencies = [
 name = "ove-cli"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "clap",
  "dunce",
+ "flate2",
  "mimalloc",
  "ove-agent",
  "ove-agents",
@@ -4626,6 +4628,7 @@ dependencies = [
  "ove-vision",
  "png",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "windows-sys 0.61.2",
 ]
@@ -4932,7 +4935,10 @@ dependencies = [
 name = "ove-tools"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "dunce",
+ "flate2",
+ "keyring",
  "ove-agents",
  "ove-analyze",
  "ove-control",
@@ -4956,7 +4962,9 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "tracing",
+ "unicode-normalization",
  "ureq",
+ "zip",
 ]
 
 [[package]]

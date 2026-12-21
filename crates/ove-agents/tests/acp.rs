@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use ove_agents::acp::{AcpError, Allow, Event, Launch, McpServer, Session, Stop};
+use ove_agents::acp::{AcpError, Allow, Event, IntegrationAllow, Launch, McpServer, Session, Stop};
 
 /// The stand-in agent: an example of this package, next to the test binaries. A full `cargo test` builds it; a
 /// filtered run (`--test acp`) does not, so it is built here once when missing.
@@ -52,6 +52,7 @@ fn allow() -> Allow {
     Allow {
         server: SERVER.into(),
         tools: ["print_timeline", "apply_timeline", "look"].iter().map(|s| s.to_string()).collect(),
+        ..Allow::default()
     }
 }
 
@@ -61,7 +62,8 @@ const LIMIT: Duration = Duration::from_secs(20);
 fn a_scripted_turn_reads_and_edits_through_the_mcp_server() {
     let d = tempfile::tempdir().unwrap();
     let log = d.path().join("calls.jsonl");
-    let mut s = Session::start(&launch("script"), &fake_server(&log), allow(), LIMIT, &AtomicBool::new(false)).unwrap();
+    let mut s =
+        Session::start(&launch("script"), &fake_server(&log), &[], allow(), LIMIT, &AtomicBool::new(false)).unwrap();
     assert_eq!(s.agent_name, "Stand-in agent");
     let mut events = Vec::new();
     let stop = s.prompt("Rename the first clip", LIMIT, &AtomicBool::new(false), &mut |e| events.push(e)).unwrap();
@@ -81,7 +83,7 @@ fn a_hostile_agent_is_refused_everything_outside_the_apps_tools() {
     let d = tempfile::tempdir().unwrap();
     let log = d.path().join("calls.jsonl");
     let mut s =
-        Session::start(&launch("hostile"), &fake_server(&log), allow(), LIMIT, &AtomicBool::new(false)).unwrap();
+        Session::start(&launch("hostile"), &fake_server(&log), &[], allow(), LIMIT, &AtomicBool::new(false)).unwrap();
     let mut events = Vec::new();
     s.prompt("Do your worst", LIMIT, &AtomicBool::new(false), &mut |e| events.push(e)).unwrap();
     let text: String =
@@ -107,11 +109,117 @@ fn a_hostile_agent_is_refused_everything_outside_the_apps_tools() {
     assert!(refused.iter().any(|w| w.starts_with("run the command curl")), "{refused:?}");
 }
 
+/// add-integrations-marketplace D8: an integration's declared tool runs after the person allows it (then for the
+/// chat), an ask-every-time tool asks on every call, and an undeclared or title-only request is refused unasked.
+#[test]
+fn integration_tools_run_only_with_the_persons_answer() {
+    let d = tempfile::tempdir().unwrap();
+    let int = "ove-int-demo-0a1b2c3d";
+    let extra = McpServer { name: int.into(), command: standin(), args: vec!["--mcp-fake".into(), "-".into()] };
+    let mut allow = allow();
+    allow.integrations.push(IntegrationAllow {
+        server: int.into(),
+        id: "demo".into(),
+        name: "Demo".into(),
+        tools: vec!["search".into(), "upload".into()],
+        asks_always: vec!["upload".into()],
+        dont_ask: false,
+        reviewed: true,
+        hosts: vec!["api.example.org".into()],
+    });
+    let mut s = Session::start(
+        &launch("integration"),
+        &fake_server(&d.path().join("l")),
+        &[extra],
+        allow,
+        LIMIT,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    // The person allows the first search and the first upload, and refuses the second upload.
+    let mut answers = vec![true, true, false].into_iter();
+    let mut asked = Vec::new();
+    let mut events = Vec::new();
+    s.prompt("Find rain sounds", LIMIT, &AtomicBool::new(false), &mut |e| {
+        if let Event::Ask(a) = &e {
+            asked.push((a.tool.clone(), a.every_call, a.arguments.clone(), a.hosts.clone()));
+            a.reply.send(answers.next().unwrap()).unwrap();
+        }
+        events.push(e);
+    })
+    .unwrap();
+    let text: String =
+        events.iter().filter_map(|e| if let Event::Text(t) = e { Some(t.as_str()) } else { None }).collect();
+    for line in [
+        "ALLOWED search first",
+        "ALLOWED search again",
+        "REFUSED undeclared",
+        "REFUSED titled",
+        "ALLOWED upload first",
+        "REFUSED upload again",
+    ] {
+        assert!(text.contains(line), "{line}:\n{text}");
+    }
+    let tools: Vec<(&str, bool)> = asked.iter().map(|(t, every, _, _)| (t.as_str(), *every)).collect();
+    assert_eq!(tools, [("search", false), ("upload", true), ("upload", true)], "asked once per chat, or every call");
+    assert_eq!(asked[0].2, serde_json::json!({"query": "rain"}), "the card shows the call's arguments");
+    assert_eq!(asked[0].3, ["api.example.org"]);
+}
+
+#[test]
+fn stop_while_the_person_is_asked_refuses_the_call() {
+    let d = tempfile::tempdir().unwrap();
+    let int = "ove-int-demo-0a1b2c3d";
+    let extra = McpServer { name: int.into(), command: standin(), args: vec!["--mcp-fake".into(), "-".into()] };
+    let mut allow = allow();
+    allow.integrations.push(IntegrationAllow {
+        server: int.into(),
+        id: "demo".into(),
+        name: "Demo".into(),
+        tools: vec!["search".into(), "upload".into()],
+        ..IntegrationAllow::default()
+    });
+    let mut s = Session::start(
+        &launch("integration"),
+        &fake_server(&d.path().join("l")),
+        &[extra],
+        allow,
+        LIMIT,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let mut held = Vec::new();
+    let mut text = String::new();
+    let started = Instant::now();
+    let c = cancel.clone();
+    let r = s.prompt("Find rain sounds", LIMIT, &cancel, &mut |e| match e {
+        // Nobody answers; the person presses Stop instead.
+        Event::Ask(a) => {
+            held.push(a.reply);
+            c.store(true, Ordering::SeqCst);
+        }
+        Event::Text(t) => text.push_str(&t),
+        _ => {}
+    });
+    // The stand-in finishes its turn rather than stopping; either way the call it was waiting on was refused.
+    assert!(matches!(r, Ok(Stop::Cancelled | Stop::Reason(_)) | Err(AcpError::Cancelled)), "{r:?}");
+    assert!(text.is_empty() || text.contains("REFUSED search first"), "{text}");
+    assert!(!text.contains("ALLOWED"), "{text}");
+    assert!(started.elapsed() < Duration::from_secs(15), "Stop does not wait for an answer");
+}
+
 #[test]
 fn an_agent_that_needs_sign_in_says_so() {
     let d = tempfile::tempdir().unwrap();
-    match Session::start(&launch("signin"), &fake_server(&d.path().join("l")), allow(), LIMIT, &AtomicBool::new(false))
-    {
+    match Session::start(
+        &launch("signin"),
+        &fake_server(&d.path().join("l")),
+        &[],
+        allow(),
+        LIMIT,
+        &AtomicBool::new(false),
+    ) {
         Err(AcpError::SignIn { message }) => assert!(message.contains("standin login"), "{message}"),
         Err(e) => panic!("expected sign-in, got {e}"),
         Ok(_) => panic!("expected sign-in"),
@@ -123,7 +231,7 @@ fn stop_cancels_the_turn_and_the_time_limit_ends_it() {
     let d = tempfile::tempdir().unwrap();
     let server = fake_server(&d.path().join("l"));
 
-    let mut s = Session::start(&launch("hang"), &server, allow(), LIMIT, &AtomicBool::new(false)).unwrap();
+    let mut s = Session::start(&launch("hang"), &server, &[], allow(), LIMIT, &AtomicBool::new(false)).unwrap();
     let cancel = Arc::new(AtomicBool::new(false));
     let c = cancel.clone();
     std::thread::spawn(move || {
@@ -133,7 +241,7 @@ fn stop_cancels_the_turn_and_the_time_limit_ends_it() {
     let stop = s.prompt("Think", LIMIT, &cancel, &mut |_| {}).unwrap();
     assert_eq!(stop, Stop::Cancelled);
 
-    let mut s = Session::start(&launch("hang"), &server, allow(), LIMIT, &AtomicBool::new(false)).unwrap();
+    let mut s = Session::start(&launch("hang"), &server, &[], allow(), LIMIT, &AtomicBool::new(false)).unwrap();
     let t = Instant::now();
     let r = s.prompt("Think", Duration::from_secs(1), &AtomicBool::new(false), &mut |_| {});
     assert!(matches!(r, Err(AcpError::Timeout(1))), "{r:?}");
@@ -152,6 +260,7 @@ fn a_program_that_is_not_an_agent_fails_cleanly() {
     let r = Session::start(
         &not_an_agent,
         &fake_server(&d.path().join("l")),
+        &[],
         allow(),
         Duration::from_secs(3),
         &AtomicBool::new(false),
@@ -159,7 +268,7 @@ fn a_program_that_is_not_an_agent_fails_cleanly() {
     assert!(r.is_err());
     let missing = Launch { program: d.path().join("no-such-agent"), ..Launch::default() };
     assert!(matches!(
-        Session::start(&missing, &fake_server(&d.path().join("l")), allow(), LIMIT, &AtomicBool::new(false)),
+        Session::start(&missing, &fake_server(&d.path().join("l")), &[], allow(), LIMIT, &AtomicBool::new(false)),
         Err(AcpError::Start(_))
     ));
 }
@@ -187,7 +296,8 @@ fn stop_ends_an_agent_that_does_not_stop_with_everything_it_started() {
         ..Launch::default()
     };
     let mut s =
-        Session::start(&stubborn, &fake_server(&d.path().join("l")), allow(), LIMIT, &AtomicBool::new(false)).unwrap();
+        Session::start(&stubborn, &fake_server(&d.path().join("l")), &[], allow(), LIMIT, &AtomicBool::new(false))
+            .unwrap();
     let folder = s.folder().unwrap();
     let agent = s.pid();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -214,6 +324,6 @@ fn stop_ends_an_agent_that_does_not_stop_with_everything_it_started() {
 fn stop_during_the_start_ends_it() {
     let d = tempfile::tempdir().unwrap();
     let cancel = AtomicBool::new(true);
-    let r = Session::start(&launch("script"), &fake_server(&d.path().join("l")), allow(), LIMIT, &cancel);
+    let r = Session::start(&launch("script"), &fake_server(&d.path().join("l")), &[], allow(), LIMIT, &cancel);
     assert!(matches!(r, Err(AcpError::Cancelled)), "{:?}", r.err());
 }

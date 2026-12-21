@@ -258,14 +258,57 @@ pub fn disconnect(spec: &ClientSpec, env: &ClientEnv) -> Result<bool, String> {
     for k in &ours {
         servers.remove(k);
     }
-    let backup = file.with_extension("json.bak");
-    std::fs::write(&backup, &text).map_err(|e| format!("could not keep a copy at {}: {e}", backup.display()))?;
-    let out = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())? + "\n";
+    write_config(&file, Some(&text), &v)?;
+    Ok(true)
+}
+
+/// Writes a client configuration: a copy of the old text next to it (`.bak`), then the new one in a single rename.
+fn write_config(file: &Path, old: Option<&str>, v: &Value) -> Result<(), String> {
+    if let Some(old) = old {
+        let backup = file.with_extension("json.bak");
+        std::fs::write(&backup, old).map_err(|e| format!("could not keep a copy at {}: {e}", backup.display()))?;
+    }
+    let out = serde_json::to_string_pretty(v).map_err(|e| e.to_string())? + "\n";
     let tmp = file.with_extension("json.tmp");
     std::fs::write(&tmp, out)
-        .and_then(|()| std::fs::rename(&tmp, &file))
-        .map_err(|e| format!("could not write {}: {e}", file.display()))?;
-    Ok(true)
+        .and_then(|()| std::fs::rename(&tmp, file))
+        .map_err(|e| format!("could not write {}: {e}", file.display()))
+}
+
+/// Sets (`Some`) or removes (`None`) the server `name` in a JSON client configuration (`{"mcpServers": {...}}`),
+/// keeping every other entry and key. A missing file is created when adding, in a folder that must already exist (the
+/// client is installed). Returns whether the file changed.
+pub fn set_server(file: &Path, name: &str, entry: Option<Value>) -> Result<bool, String> {
+    let old = match std::fs::read_to_string(file) {
+        Ok(t) => Some(t),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("could not read {}: {e}", file.display())),
+    };
+    if old.is_none() && entry.is_none() {
+        return Ok(false);
+    }
+    if old.is_none() && !file.parent().is_some_and(Path::is_dir) {
+        return Err(format!("{} does not exist; is the client installed?", file.parent().unwrap_or(file).display()));
+    }
+    let mut v: Value = match &old {
+        Some(t) => serde_json::from_str(t)
+            .map_err(|e| format!("{} is not valid JSON ({e}); nothing was changed", file.display()))?,
+        None => json!({}),
+    };
+    let root =
+        v.as_object_mut().ok_or_else(|| format!("{} is not a JSON object; nothing was changed", file.display()))?;
+    let servers = root.entry("mcpServers").or_insert_with(|| json!({}));
+    let servers = servers
+        .as_object_mut()
+        .ok_or_else(|| format!("{}'s mcpServers is not an object; nothing was changed", file.display()))?;
+    let changed = match entry {
+        Some(e) => servers.insert(name.to_string(), e.clone()).as_ref() != Some(&e),
+        None => servers.remove(name).is_some(),
+    };
+    if changed {
+        write_config(file, old.as_deref(), &v)?;
+    }
+    Ok(changed)
 }
 
 /// The desktop-extension manifest (manifest version 0.3) for `platform` (`win32` or `darwin`). tools/mcpb/pack.mjs

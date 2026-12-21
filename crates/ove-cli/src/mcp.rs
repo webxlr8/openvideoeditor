@@ -153,6 +153,33 @@ static ELICITATION: AtomicBool = AtomicBool::new(false);
 /// The session belongs to the app's chat: it offers only the tools the chat allows ([`ove_tools::in_chat`]).
 static CHAT: AtomicBool = AtomicBool::new(false);
 
+/// The chat's `add_media` limit: every path is an installed integration's result.
+/// Returns the arguments with each path replaced by the canonical path that was checked, so the import reads exactly
+/// that file and a link swapped in after the check is not followed (security review L1 of task 5.2).
+fn chat_imports(args: &serde_json::Map<String, Value>) -> Result<serde_json::Map<String, Value>, Fail> {
+    use ove_tools::integrations::{IntegrationStore, chat::chat_import_allowed};
+    let refuse = || Fail::new("tool.unavailable", "integrations are not available on this computer");
+    let store = IntegrationStore::shared().ok_or_else(refuse)?;
+    let paths: Vec<&str> = args
+        .get("paths")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let mut checked = Vec::new();
+    for p in paths {
+        let file = chat_import_allowed(&store, p)?;
+        // The file must read as media ("Security review" 5): an image is not let through unprobed here.
+        ove_tools::tools::media::probe_json(&file)
+            .map_err(|f| Fail::new("tool.unavailable", format!("{p} does not read as media: {}", f.message)))?;
+        let text =
+            file.to_str().ok_or_else(|| Fail::new("tool.unavailable", format!("{p} has a name that is not text")))?;
+        checked.push(Value::String(text.to_string()));
+    }
+    let mut out = args.clone();
+    out.insert("paths".into(), Value::Array(checked));
+    Ok(out)
+}
+
 /// Asks the client to show the person a priced request (MCP `elicitation/create`) and waits for the answer. Only an
 /// explicit accept with `approve: true` approves; declining, cancelling or an error does not. Messages that arrive
 /// meanwhile are answered as busy (pings normally).
@@ -257,6 +284,13 @@ pub fn handle(msg: &Value, ctx: &mut dyn ToolCtx) -> Option<Value> {
                         format!("unknown tool: {name} ({})", f.message),
                         Some(json!({"code": f.code, "details": f.details})),
                     ))
+                }
+                // In the chat, `add_media` imports only an integration's results (add-integrations-marketplace D6).
+                Some(t) if CHAT.load(Ordering::SeqCst) && ove_tools::CHAT_LIMITED.contains(&t.name) => {
+                    match chat_imports(&args) {
+                        Ok(checked) => Ok(call(ctx, name, &checked)),
+                        Err(f) => Err((-32602, f.message.clone(), Some(json!({"code": f.code})))),
+                    }
                 }
                 Some(_) => Ok(call(ctx, name, &args)),
             }

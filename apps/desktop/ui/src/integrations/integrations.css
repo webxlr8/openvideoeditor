@@ -1,0 +1,108 @@
+/* Settings → Integrations. Shares the Skills section's badges, boxes and action rows (skills.css); everything here
+   wraps so the section fits a narrow settings pane. */
+.int-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.int-section p {
+  margin: 0;
+}
+.int-card {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.int-card .gen-job-text {
+  gap: 3px;
+}
+.int-card .muted,
+.int-details,
+.int-diff,
+.int-secret {
+  overflow-wrap: anywhere;
+}
+.int-name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.int-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+.int-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.int-details h4 {
+  margin: 0;
+}
+.int-facts {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+}
+.int-facts dt {
+  color: var(--muted);
+}
+.int-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.int-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.int-secret {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.int-input {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.int-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.int-filters select {
+  max-width: 100%;
+}
+.int-browse {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.int-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.int-link {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .int-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .int-facts dd {
+    margin-bottom: 4px;
+  }
+}

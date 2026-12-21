@@ -2481,7 +2481,7 @@ export const FLOWS = [
       await goHome(app);
       await app.click("nav-settings");
       await app.find("settings");
-      for (const s of ["library", "keys", "generation", "assistant", "agents", "shortcuts", "privacy", "about"]) {
+      for (const s of ["library", "keys", "generation", "assistant", "agents", "integrations", "shortcuts", "privacy", "about"]) {
         await app.click(`set-${s}`);
         const label = await app.text(`set-${s}`);
         await app.waitFor(async () => {
@@ -3260,6 +3260,9 @@ export const FLOWS = [
           await app.waitFor(async () => !(await d.executeScript("return document.body.innerText.includes('Looking for assistants')")), "the assistants on this computer to be listed", 30000);
           await d.executeScript(LONG_PATHS);
           await check("Settings > Agents");
+          await app.click("set-integrations");
+          await app.find("integrations-section");
+          await check("Settings > Integrations");
           await goHome(app);
           await app.click("nav-home");
           await app.click("home-blank");

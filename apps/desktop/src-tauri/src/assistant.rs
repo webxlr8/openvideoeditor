@@ -367,6 +367,26 @@ pub enum AgentUiEvent {
     Status {
         message: String,
     },
+    /// Something the person should know about this chat (an integration left out, or turned off).
+    Notice {
+        message: String,
+    },
+    /// An installed agent asks to use an integration's tool (add-integrations-marketplace D8): the card waits for
+    /// `answer_integration_ask`.
+    #[serde(rename_all = "camelCase")]
+    IntegrationAsk {
+        id: String,
+        integration: String,
+        name: String,
+        tool: String,
+        /// The call's arguments as indented JSON (shortened), shown on the card.
+        arguments: String,
+        hosts: Vec<String>,
+        /// The tool asks on every call: the card offers no "for this chat".
+        every_call: bool,
+        /// Only a reviewed integration's card offers "Don't ask again".
+        reviewed: bool,
+    },
     Error {
         code: String,
         message: String,
@@ -503,7 +523,7 @@ impl ove_tools::AppHost for DesktopApp<'_> {
             .map_err(|e| ove_tools::Fail::new("worker.failed", e))
     }
     fn skills(&mut self) -> Option<ove_tools::skills::SkillStore> {
-        skill_store(&self.host.app)
+        assistant_skill_store(&self.host.app)
     }
     /// The assistant's reads show live on the timeline.
     fn notify(&mut self, actor: Option<&ove_core::revision::Actor>, activity: &ove_tools::activity::Activity) {
@@ -515,6 +535,12 @@ impl ove_tools::AppHost for DesktopApp<'_> {
 pub(crate) fn skill_store(app: &AppHandle) -> Option<ove_tools::skills::SkillStore> {
     let state = app.state::<AppState>();
     crate::projects::with_library(&state.projects, |l| Ok(ove_tools::skills::SkillStore::of_library(&l.root))).ok()
+}
+
+/// The skill store as the in-app assistant sees it: integration skills of every installed integration that is on
+/// (the assistant has no shell), labelled third-party (add-integrations-marketplace, security review 4).
+fn assistant_skill_store(app: &AppHandle) -> Option<ove_tools::skills::SkillStore> {
+    skill_store(app).map(|s| s.for_agents(ove_tools::skills::AgentGate::shared(false)))
 }
 
 /// The question card's answer that approves a spend.
@@ -1108,7 +1134,13 @@ pub struct SendResult {
 /// Resolves the message's mentions when it is sent (design D1): item and range lines and media rows from the open
 /// project with its revision, then — through the tool registry, as the assistant — the attached images
 /// (`grab_frame`, downscaled) and the chosen skills (`read_skill`). Returns the mentions and notices for the chat.
-fn resolve_mentions(app: &AppHandle, refs: &[MentionInput]) -> AppResult<(Vec<ove_agent::Mention>, Vec<String>)> {
+/// Resolves what a message mentions. `shell_agent`: an installed agent (with a shell) runs the turn, so a mentioned
+/// integration skill must come from a reviewed integration (add-integrations-marketplace, security review 4).
+fn resolve_mentions(
+    app: &AppHandle,
+    refs: &[MentionInput],
+    shell_agent: bool,
+) -> AppResult<(Vec<ove_agent::Mention>, Vec<String>)> {
     if refs.is_empty() {
         return Ok((vec![], vec![]));
     }
@@ -1137,15 +1169,21 @@ fn resolve_mentions(app: &AppHandle, refs: &[MentionInput]) -> AppResult<(Vec<ov
             Err(f) => resolved.notices.push(format!("{label} could not be attached as an image: {}", f.message)),
         }
     }
+    let skills = skill_store(app).map(|s| s.for_agents(ove_tools::skills::AgentGate::shared(shell_agent)));
     for m in refs.iter().filter(|m| m.kind == "skill") {
         let Some(id) = m.id.as_deref() else { continue };
-        let mut args = serde_json::Map::new();
-        args.insert("id".into(), id.into());
-        match ove_tools::call(&mut ctx, "read_skill", &args) {
-            Ok(r) => {
-                let name = r.json["name"].as_str().unwrap_or(id).to_string();
-                let text = r.json["text"].as_str().unwrap_or_default();
-                resolved.mentions.push(ove_agent::mention::skill(id, &name, text));
+        let got = skills
+            .as_ref()
+            .ok_or_else(|| ove_tools::Fail::new("skill.io", "the library folder could not be opened"))
+            .and_then(|s| s.get(id));
+        match got {
+            Ok(s) => {
+                // An integration's skill keeps its "third-party: <publisher>" line.
+                let text = match s.origin {
+                    ove_tools::skills::Origin::Integration { .. } => ove_tools::skills::agent_text(&s),
+                    _ => s.text.clone(),
+                };
+                resolved.mentions.push(ove_agent::mention::skill(id, &s.name, &text));
             }
             Err(f) => resolved.notices.push(format!("The skill {id} could not be read: {}", f.message)),
         }
@@ -1211,7 +1249,7 @@ fn send(app: AppHandle, chat_id: Option<String>, text: String, refs: Vec<Mention
             }
             None => None,
         };
-        let (mentions, notices) = resolve_mentions(&app, &refs)?;
+        let (mentions, notices) = resolve_mentions(&app, &refs, false)?;
         let chat_id = match chat_id.filter(|c| !c.is_empty()) {
             Some(c) => c,
             None => {
@@ -1247,7 +1285,7 @@ fn send(app: AppHandle, chat_id: Option<String>, text: String, refs: Vec<Mention
                         max_cost_usd: limits.turn_cap_usd,
                         project_cap,
                         // Read each turn: a skill installed between turns shows in the next one.
-                        skill_index: skill_store(&app2).and_then(|s| ove_tools::skills::index_for(&s)),
+                        skill_index: assistant_skill_store(&app2).and_then(|s| ove_tools::skills::index_for(&s)),
                         // Replies follow the interface language (add-preferences-i18n-and-keymaps 2.4).
                         reply_language: app2
                             .try_state::<crate::i18n::NativeLanguage>()
@@ -1302,7 +1340,7 @@ fn send_local(
     let a = &state.assistant;
     let bundle = bundle(state)?;
     let limits = lock(&a.limits)?.clone();
-    let (mentions, notices) = resolve_mentions(app, refs)?;
+    let (mentions, notices) = resolve_mentions(app, refs, true)?;
     let store = ChatStore::for_bundle(&bundle);
     let chat_id = match chat_id.filter(|c| !c.is_empty()) {
         Some(c) => c,
