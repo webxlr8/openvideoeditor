@@ -130,6 +130,9 @@ export function Viewer({
   const rectRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [area, setArea] = useState({ w: 0, h: 0 });
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  /** The toolbar's height: the picture fits below it, so a toolbar that wraps on a narrow viewer never covers it. */
+  const [toolbarH, setToolbarH] = useState(0);
   const [zoom, setZoom] = useState(ZOOMS[0]);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const stream = backend === "stream";
@@ -137,10 +140,16 @@ export function Viewer({
   useLayoutEffect(() => {
     const el = areaRef.current;
     if (!el) return;
-    const update = () => setArea({ w: el.clientWidth, h: el.clientHeight });
+    const update = () => {
+      setArea({ w: el.clientWidth, h: el.clientHeight });
+      const bar = toolbarRef.current;
+      // The band the toolbar covers: from the area's top to the toolbar's bottom (it sits a little below the top).
+      setToolbarH(bar ? Math.max(0, bar.getBoundingClientRect().bottom - el.getBoundingClientRect().top) : 0);
+    };
     update();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
     ro?.observe(el);
+    if (toolbarRef.current) ro?.observe(toolbarRef.current);
     return () => ro?.disconnect();
   }, [visible]);
 
@@ -208,7 +217,10 @@ export function Viewer({
   }, [stream, frame, media]);
 
   const aspect = media && media.width > 0 && media.height > 0 ? media.width / media.height : 16 / 9;
-  const box = fitBox(area.w, area.h, aspect, full ? 1 : zoom.scale);
+  // Below the toolbar, less the padding fitBox adds at the top anyway; full screen has no toolbar.
+  const reserved = full ? 0 : Math.max(0, toolbarH - PADDING / 2);
+  const fit = fitBox(area.w, area.h - reserved, aspect, full ? 1 : zoom.scale);
+  const box = { ...fit, top: fit.top + reserved };
 
   const contextItems: MenuItem[] = [
     { id: "fit", label: "Zoom to fit", onSelect: () => setZoom(ZOOMS[0]) },
@@ -252,9 +264,9 @@ export function Viewer({
           guidesMenu={<GuidesMenu guides={guides} presets={presets} onChange={setGuides} onPresets={setPresets} testId="fs-guides" />}
         />
       )}
-      {/* One row: the project bar on the left, the viewer's own tools on the right. They never overlap; the left side
-          wraps within its share of the row. */}
-      <div className="viewer-toolbar" hidden={full}>
+      {/* One row: the project bar on the left, the viewer's own tools on the right. They never overlap; on a narrow
+          viewer the left side wraps within its share of the row, and the picture moves down below it. */}
+      <div className="viewer-toolbar" hidden={full} ref={toolbarRef}>
       {toolbarLeft && <div className="viewer-tools-left">{toolbarLeft}</div>}
       <div className="viewer-tools" hidden={full}>
         <GuidesMenu guides={guides} presets={presets} onChange={setGuides} onPresets={setPresets} />

@@ -12,6 +12,8 @@ import type {
   SkillsView_Serialize as SkillsView,
 } from "../bindings";
 import { commands } from "../bridge";
+import { useT } from "../i18n";
+import { tRich } from "../i18n/rich";
 import { type ErrorSink, runCommand } from "../notify";
 import "./skills.css";
 
@@ -30,6 +32,7 @@ description: What this playbook does, and when an agent should use it.
 type Editing = { id: string | null; text: string; readOnly: boolean; drafted: boolean };
 
 function Badges({ s, update }: { s: SkillRow; update?: string }) {
+  const t = useT();
   return (
     <span className="skill-badges">
       <span className="skill-badge" data-testid={`skill-source-${s.id}`}>
@@ -37,16 +40,16 @@ function Badges({ s, update }: { s: SkillRow; update?: string }) {
       </span>
       {s.invalid && (
         <span className="skill-badge warn" data-testid={`skill-invalid-${s.id}`}>
-          invalid: {s.invalid}
+          {t("skills.badge.invalid", { reason: s.invalid })}
         </span>
       )}
       {s.modified && (
         <span className="skill-badge" data-testid={`skill-modified-${s.id}`}>
-          modified
+          {t("skills.badge.modified")}
         </span>
       )}
-      {update === "available" && <span className="skill-badge accent">update available</span>}
-      {update === "modified" && <span className="skill-badge accent">update available as a copy</span>}
+      {update === "available" && <span className="skill-badge accent">{t("skills.badge.update")}</span>}
+      {update === "modified" && <span className="skill-badge accent">{t("skills.badge.updateCopy")}</span>}
     </span>
   );
 }
@@ -60,6 +63,7 @@ function ExportMenu({
   view: SkillsView;
   onError: ErrorSink;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<SkillExportOutcome[]>([]);
   const run = (targets: string[], overwrite: boolean) =>
@@ -67,26 +71,26 @@ function ExportMenu({
   return (
     <span className="skill-export">
       <button className="btn" data-testid={`skill-export-${skill.id}`} onClick={() => setOpen((o) => !o)}>
-        Export…
+        {t("skills.export")}
       </button>
       {open && (
         <div className="skill-export-menu" data-testid={`skill-export-menu-${skill.id}`}>
           <p className="muted small">
-            Copies the skill as <span className="mono">ove-{skill.id}</span> into the agent's skills folder.
+            {tRich("skills.export.intro", { name: <span className="mono">ove-{skill.id}</span> })}
           </p>
-          {view.targets.map((t) => (
-            <div key={t.id} className="skill-export-row">
+          {view.targets.map((target) => (
+            <div key={target.id} className="skill-export-row">
               <button
                 className="btn"
-                disabled={!t.available}
-                data-testid={`skill-export-to-${t.id}`}
-                onClick={() => run([t.id], false)}
+                disabled={!target.available}
+                data-testid={`skill-export-to-${target.id}`}
+                onClick={() => run([target.id], false)}
               >
-                {t.name}
+                {target.name}
               </button>
-              {!t.available && (
-                <span className="muted small" data-testid={`skill-export-reason-${t.id}`}>
-                  unavailable: {t.reason}
+              {!target.available && (
+                <span className="muted small" data-testid={`skill-export-reason-${target.id}`}>
+                  {t("skills.export.unavailable", { reason: target.reason })}
                 </span>
               )}
             </div>
@@ -94,24 +98,20 @@ function ExportMenu({
           {results.map((r) => (
             <div key={r.target} className="small" data-testid={`skill-export-result-${r.target}`}>
               {r.ok ? (
-                <>
-                  {r.name}: exported to <span className="mono">{r.file}</span>
-                </>
+                tRich("skills.export.done", { name: r.name, file: <span className="mono">{r.file}</span> })
               ) : r.code === "export.modified" ? (
                 <>
-                  You changed the copy in {r.name}.{" "}
+                  {t("skills.export.changed", { name: r.name })}{" "}
                   <button
                     className="btn"
                     data-testid={`skill-export-replace-${r.target}`}
                     onClick={() => run([r.target], true)}
                   >
-                    Replace it
+                    {t("skills.export.replace")}
                   </button>
                 </>
               ) : (
-                <>
-                  {r.name}: {r.message}
-                </>
+                t("skills.export.failed", { name: r.name, message: r.message })
               )}
             </div>
           ))}
@@ -130,10 +130,17 @@ function Editor({
   onSave: (text: string) => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   const [text, setText] = useState(editing.text);
   return (
     <div className="skill-editor" data-testid="skill-editor">
-      <h4>{editing.id ? (editing.readOnly ? `${editing.id} (builtin, read-only)` : editing.id) : "New skill"}</h4>
+      <h4>
+        {editing.id
+          ? editing.readOnly
+            ? t("skills.editor.readOnly", { id: editing.id })
+            : editing.id
+          : t("skills.new")}
+      </h4>
       <textarea
         className="mono"
         rows={18}
@@ -145,11 +152,11 @@ function Editor({
       <div className="skill-actions">
         {!editing.readOnly && (
           <button className="btn primary" data-testid="skill-editor-save" onClick={() => onSave(text)}>
-            Save
+            {t("settings.save")}
           </button>
         )}
         <button className="btn" data-testid="skill-editor-close" onClick={onCancel}>
-          {editing.readOnly ? "Close" : "Cancel"}
+          {editing.readOnly ? t("skills.close") : t("skills.cancel")}
         </button>
       </div>
     </div>
@@ -165,6 +172,7 @@ function Community({
   onError: ErrorSink;
   onChanged: () => void;
 }) {
+  const t = useT();
   const [url, setUrl] = useState(view.catalogUrl);
   const [catalog, setCatalog] = useState<CatalogView | null>(null);
   const [preview, setPreview] = useState<SkillInstallPreview | null>(null);
@@ -194,11 +202,7 @@ function Community({
   if (!view.catalogUrl) {
     return (
       <div data-testid="skills-community-unset">
-        <p className="muted small">
-          No community catalog is set. A catalog is a list of skills that someone publishes at an HTTPS address, each
-          pinned by its SHA-256. Paste its address here to browse it. Nothing is downloaded until you do, and every
-          install is shown to you first.
-        </p>
+        <p className="muted small">{t("skills.community.unset")}</p>
         <div className="skill-actions">
           <input
             className="input"
@@ -208,7 +212,7 @@ function Community({
             onChange={(e) => setUrl(e.target.value)}
           />
           <button className="btn" data-testid="skills-catalog-save" onClick={saveUrl} disabled={!url.trim()}>
-            Use this catalog
+            {t("skills.community.use")}
           </button>
         </div>
       </div>
@@ -218,28 +222,25 @@ function Community({
   return (
     <div data-testid="skills-community">
       <p className="muted small">
-        Catalog: <span className="mono">{view.catalogUrl}</span>{" "}
+        {tRich("skills.community.catalog", { url: <span className="mono">{view.catalogUrl}</span> })}{" "}
         <button className="btn" data-testid="skills-catalog-refresh" onClick={load}>
-          Refresh
+          {t("skills.community.refresh")}
         </button>{" "}
         <button
           className="btn"
           data-testid="skills-catalog-clear"
           onClick={() => runCommand(commands.skillsSetCatalog(""), onChanged, onError)}
         >
-          Remove address
+          {t("skills.community.removeAddress")}
         </button>
       </p>
-      <p className="muted small">
-        Catalog skills are text from someone else. They can't run anything or give an agent more tools, but read one
-        before you install it.
-      </p>
+      <p className="muted small">{t("skills.community.note")}</p>
       {message && (
         <p className="small" data-testid="skills-community-message">
           {message}
         </p>
       )}
-      {catalog === null && !message && <p className="muted small">Loading the catalog…</p>}
+      {catalog === null && !message && <p className="muted small">{t("skills.community.loading")}</p>}
       <ul className="gen-jobs">
         {(catalog?.entries ?? []).map((e) => {
           const installed = view.skills.find((s) => s.kind === "catalog" && s.id === e.id);
@@ -252,14 +253,14 @@ function Community({
                 </span>
               </div>
               {installed ? (
-                <span className="muted small">installed</span>
+                <span className="muted small">{t("skills.community.installed")}</span>
               ) : (
                 <button
                   className="btn"
                   data-testid={`catalog-install-${e.id}`}
                   onClick={() => runCommand(commands.skillInstallPreview(e.id), setPreview, fail)}
                 >
-                  Install…
+                  {t("skills.community.install")}
                 </button>
               )}
             </li>
@@ -271,24 +272,26 @@ function Community({
         .map((r) => (
           <div key={r.id} className="skill-update" data-testid={`skill-update-${r.id}`}>
             {r.state === "available"
-              ? `An update to ${r.id} is available.`
-              : `An update to ${r.id} is available. You edited it, so your version stays and the update comes as a copy.`}{" "}
+              ? t("skills.update.available", { id: r.id })
+              : t("skills.update.availableCopy", { id: r.id })}{" "}
             <button
               className="btn"
               data-testid={`skill-update-review-${r.id}`}
               onClick={() => runCommand(commands.skillUpdateOffer(r.id), setOffer, fail)}
             >
-              Review the changes
+              {t("skills.update.review")}
             </button>
           </div>
         ))}
       {preview && (
         <div className="skill-review" data-testid="skill-install-preview">
-          <h4>Install {preview.name}?</h4>
+          <h4>{t("skills.install.title", { name: preview.name })}</h4>
           <p className="muted small">
-            From <span className="mono">{preview.catalogUrl}</span>. It matches its pinned SHA-256{" "}
-            <span className="mono">{preview.sha256.slice(0, 16)}…</span> and will be installed as{" "}
-            <span className="mono">{preview.installAs}</span>.
+            {tRich("skills.install.from", {
+              url: <span className="mono">{preview.catalogUrl}</span>,
+              sha: <span className="mono">{preview.sha256.slice(0, 16)}…</span>,
+              id: <span className="mono">{preview.installAs}</span>,
+            })}
           </p>
           <pre className="skill-text" data-testid="skill-install-text">
             {preview.text}
@@ -302,7 +305,7 @@ function Community({
                   commands.skillInstall(preview.id, preview.installAs, preview.sha256),
                   (s) => {
                     setPreview(null);
-                    setMessage(`Installed ${s.id}.`);
+                    setMessage(t("skills.installed", { id: s.id }));
                     onChanged();
                     load();
                   },
@@ -310,21 +313,21 @@ function Community({
                 )
               }
             >
-              Install
+              {t("skills.install")}
             </button>
             <button className="btn" data-testid="skill-install-cancel" onClick={() => setPreview(null)}>
-              Cancel
+              {t("skills.cancel")}
             </button>
           </div>
         </div>
       )}
       {offer && (
         <div className="skill-review" data-testid="skill-update-offer">
-          <h4>Update {offer.id}</h4>
+          <h4>{t("skills.update.title", { id: offer.id })}</h4>
           <p className="muted small">
             {offer.asCopy
-              ? `Your edited ${offer.id} stays as it is. The update will be installed as ${offer.installAs}.`
-              : `This replaces ${offer.id} with the catalog's new version.`}
+              ? t("skills.update.asCopy", { id: offer.id, installAs: offer.installAs })
+              : t("skills.update.replaces", { id: offer.id })}
           </p>
           <pre className="skill-text skill-diff" data-testid="skill-update-diff">
             {offer.diff
@@ -345,7 +348,9 @@ function Community({
                   commands.skillUpdateAccept(offer.id, offer.sha256),
                   (s) => {
                     setOffer(null);
-                    setMessage(offer.asCopy ? `Installed the update as ${s.id}.` : `Updated ${s.id}.`);
+                    setMessage(
+                      offer.asCopy ? t("skills.update.installedAs", { id: s.id }) : t("skills.update.done", { id: s.id }),
+                    );
                     onChanged();
                     load();
                   },
@@ -353,10 +358,10 @@ function Community({
                 )
               }
             >
-              Accept the update
+              {t("skills.update.accept")}
             </button>
             <button className="btn" data-testid="skill-update-keep" onClick={() => setOffer(null)}>
-              Keep the current version
+              {t("skills.update.keep")}
             </button>
           </div>
         </div>
@@ -366,6 +371,7 @@ function Community({
 }
 
 export function SkillsSection({ onError }: { onError: ErrorSink }) {
+  const t = useT();
   const [view, setView] = useState<SkillsView | null>(null);
   const [tab, setTab] = useState<Tab>("installed");
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -383,7 +389,7 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
       commands.skillDraft(withChat).finally(() => setDrafting(false)),
       (text) => {
         setEditing({ id: null, text, readOnly: false, drafted: true });
-        setMessage("This is a draft. Read it and change what you need; nothing is saved until you click Save.");
+        setMessage(t("skills.draft.message"));
       },
       (e) => setMessage(e.message),
     );
@@ -401,7 +407,7 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
       commands.skillSave(editing.id, text, editing.drafted),
       (s) => {
         setEditing(null);
-        setMessage(`Saved ${s.id}.`);
+        setMessage(t("skills.saved", { id: s.id }));
         refresh();
       },
       onError,
@@ -411,13 +417,13 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
     runCommand(
       commands.skillRemove(s.id),
       () => {
-        setMessage(`Removed ${s.id}.`);
+        setMessage(t("skills.removed", { id: s.id }));
         refresh();
       },
       onError,
     );
 
-  if (!view) return <p className="muted small">Reading the skills…</p>;
+  if (!view) return <p className="muted small">{t("skills.reading")}</p>;
   const installed = view.skills.filter((s) => s.kind === "builtin" || s.kind === "catalog");
   const local = view.skills.filter((s) => s.kind !== "builtin" && s.kind !== "catalog");
   const rows = (list: SkillRow[]) => (
@@ -433,12 +439,12 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
           </div>
           <div className="skill-actions">
             <button className="btn" data-testid={`skill-open-${s.id}`} onClick={() => open(s)}>
-              {s.builtin ? "View" : "Edit"}
+              {s.builtin ? t("skills.view") : t("skills.edit")}
             </button>
             {!s.invalid && <ExportMenu skill={s} view={view} onError={onError} />}
             {!s.builtin && (
               <button className="btn" data-testid={`skill-remove-${s.id}`} onClick={() => remove(s)}>
-                Remove
+                {t("settings.remove")}
               </button>
             )}
           </div>
@@ -450,22 +456,19 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
   return (
     <div data-testid="skills-section">
       <p className="muted small">
-        Skills are playbooks agents read before an edit: the assistant here, and agents connected through{" "}
-        <span className="mono">ove mcp</span>. A skill is text only. It can't run anything, and it can't give an agent
-        more tools.
+        {tRich("skills.intro", { command: <span className="mono">ove mcp</span> })}
       </p>
       {view.validCount > view.indexCap && (
         <p className="small warn" data-testid="skills-cap-warning">
-          You have {view.validCount} skills. The assistant's list shows the first {view.indexCap}; it can still find
-          the others with list_skills.
+          {t("skills.capWarning", { count: view.validCount, cap: view.indexCap, tool: "list_skills" })}
         </p>
       )}
       <div className="skill-tabs" role="tablist">
         {(
           [
-            ["installed", "Installed"],
-            ["community", "Community"],
-            ["local", "Local"],
+            ["installed", "skills.tab.installed"],
+            ["community", "skills.tab.community"],
+            ["local", "skills.tab.local"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -476,7 +479,7 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
             data-testid={`skills-tab-${id}`}
             onClick={() => setTab(id)}
           >
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
@@ -497,10 +500,10 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
             data-testid="skill-new"
             onClick={() => setEditing({ id: null, text: NEW_SKILL, readOnly: false, drafted: false })}
           >
-            New skill
+            {t("skills.new")}
           </button>{" "}
           <button className="btn" data-testid="skill-draft" onClick={draft} disabled={drafting}>
-            {drafting ? "Drafting…" : "Draft from the open project"}
+            {drafting ? t("skills.drafting") : t("skills.draft")}
           </button>{" "}
           <label className="small">
             <input
@@ -509,23 +512,15 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
               data-testid="skill-draft-chat"
               onChange={(e) => setWithChat(e.target.checked)}
             />{" "}
-            include the chat
+            {t("skills.draft.withChat")}
           </label>
-          <p className="muted small">
-            Drafting sends the open project's timeline, its edit history and the presets it uses (and the chat, if you
-            include it) to the assistant, which writes a playbook to rebuild the edit and reuse its style. You review the
-            draft; nothing is saved until you click Save.
-          </p>
-          {local.length === 0 && (
-            <p className="muted small">
-              No skills of your own yet. Write one, or ask the assistant to save a way of working as a skill.
-            </p>
-          )}
+          <p className="muted small">{t("skills.draft.note")}</p>
+          {local.length === 0 && <p className="muted small">{t("skills.local.none")}</p>}
           {rows(local)}
         </>
       )}
       <p className="muted small">
-        Folder: <span className="mono">{view.root}</span>
+        {tRich("skills.folder", { path: <span className="mono">{view.root}</span> })}
       </p>
     </div>
   );

@@ -20,6 +20,7 @@ import {
   splitTransition,
   usePreview,
 } from "./fx";
+import { type MessageKey, useT } from "./i18n";
 import { Icon } from "./icons";
 import { Slider } from "./Inspector";
 import { fire, logError, runCommand } from "./notify";
@@ -125,6 +126,7 @@ export function EffectStackEditor({
   set: (f: Fields, summary?: string) => void;
   sampling?: { itemId: string; time: number };
 }) {
+  const t = useT();
   const stack = effectStack(fields);
   const [adding, setAdding] = useState("");
   const save = (next: EffectEntry[], summary: string) => set({ effects: next }, summary);
@@ -136,7 +138,7 @@ export function EffectStackEditor({
   };
   return (
     <div className="fx-stack" data-testid="fx-stack">
-      {stack.length === 0 && <p className="muted small">No effects. Add one below or from the Effects panel.</p>}
+      {stack.length === 0 && <p className="muted small">{t("fx.stack.empty")}</p>}
       {stack.map((e, i) => {
         const spec = catalog.effects.find((s) => s.id === e.type);
         const values = obj(e.params ?? e);
@@ -152,33 +154,33 @@ export function EffectStackEditor({
               <EffectThumb id={e.type} />
               <strong>{spec?.label ?? e.type}</strong>
               <span className="fx-entry-tools">
-                <button className="icon-btn" title="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
+                <button className="icon-btn" title={t("fx.stack.moveUp")} disabled={i === 0} onClick={() => move(i, -1)}>
                   ↑
                 </button>
-                <button className="icon-btn" title="Move down" disabled={i === stack.length - 1} onClick={() => move(i, 1)}>
+                <button className="icon-btn" title={t("fx.stack.moveDown")} disabled={i === stack.length - 1} onClick={() => move(i, 1)}>
                   ↓
                 </button>
                 <button
                   className={`chip-sm${enabled ? " on" : ""}`}
-                  title={enabled ? "Turn off" : "Turn on"}
+                  title={enabled ? t("fx.stack.turnOff") : t("fx.stack.turnOn")}
                   onClick={() => save(stack.map((x, j) => (j === i ? { ...x, enabled: !enabled } : x)), enabled ? "turn effect off" : "turn effect on")}
                 >
-                  {enabled ? "On" : "Off"}
+                  {enabled ? t("fx.stack.on") : t("fx.stack.off")}
                 </button>
-                <button className="icon-btn" title="Remove" data-testid={`fx-remove-${e.type}`} onClick={() => save(stack.filter((_, j) => j !== i), "remove effect")}>
+                <button className="icon-btn" title={t("fx.stack.remove")} data-testid={`fx-remove-${e.type}`} onClick={() => save(stack.filter((_, j) => j !== i), "remove effect")}>
                   <Icon name="close" size={14} />
                 </button>
               </span>
             </header>
-            <Slider label="Amount" value={num(e.amount, 1)} min={0} max={1} step={0.01} format={pct} onCommit={(v) => save(stack.map((x, j) => (j === i ? { ...x, amount: v } : x)), "effect amount")} />
+            <Slider label={t("fx.amount")} value={num(e.amount, 1)} min={0} max={1} step={0.01} format={pct} onCommit={(v) => save(stack.map((x, j) => (j === i ? { ...x, amount: v } : x)), "effect amount")} />
             {e.type === "chroma-key" && sampling && e.id && (
               <button
                 className="btn"
                 data-testid="fx-key-sample"
-                title="Click or drag on the viewer to set the key colour from the source"
+                title={t("fx.key.sampleTitle")}
                 onClick={() => startKeySampling({ itemId: sampling.itemId, effectId: e.id, time: sampling.time })}
               >
-                Sample from viewer
+                {t("fx.key.sample")}
               </button>
             )}
             {spec?.params.map((p) => <ParamEditor key={p.name} spec={p} values={values} testPrefix={`fx-${e.type}`} onCommit={update} />)}
@@ -186,7 +188,7 @@ export function EffectStackEditor({
         );
       })}
       <label className="select-row">
-        <span>Add</span>
+        <span>{t("fx.stack.add")}</span>
         <select
           value={adding}
           data-testid="fx-add"
@@ -196,9 +198,9 @@ export function EffectStackEditor({
             if (spec) save([...stack, newEffect(spec)], `add ${spec.label.toLowerCase()}`);
           }}
         >
-          <option value="">Effect…</option>
+          <option value="">{t("fx.stack.effect")}</option>
           {(["key", "stylize", "distort", "background"] as const).map((g) => (
-            <optgroup key={g} label={GROUP_LABEL[g]}>
+            <optgroup key={g} label={t(GROUP_LABEL[g])}>
               {catalog.effects
                 .filter((s) => s.group === g)
                 .map((s) => (
@@ -218,13 +220,14 @@ export function EffectStackEditor({
 // Shader items
 
 /** Subject masks don't exist yet: the subject and background regions fall back to the whole frame. */
-const REGIONS = [
-  { id: "all", label: "Whole frame" },
-  { id: "subject", label: "Subject (whole frame for now)" },
-  { id: "background", label: "Background (whole frame for now)" },
+const REGIONS: { id: string; label: MessageKey }[] = [
+  { id: "all", label: "fx.region.all" },
+  { id: "subject", label: "fx.region.subject" },
+  { id: "background", label: "fx.region.background" },
 ];
 
 export function ShaderEditor({ catalog, fields, set }: { catalog: FxCatalog; fields: Fields; set: (f: Fields, summary?: string) => void }) {
+  const t = useT();
   const comp = obj(fields.shaderComposition);
   const spec: EffectSpec | undefined = catalog.effects.find((s) => s.id === comp.template);
   const params = obj(comp.params);
@@ -232,7 +235,7 @@ export function ShaderEditor({ catalog, fields, set }: { catalog: FxCatalog; fie
   return (
     <div data-testid="shader-editor">
       <label className="select-row">
-        <span>Effect</span>
+        <span>{t("fx.shader.effect")}</span>
         <select value={str(comp.template, "")} data-testid="shader-template" onChange={(e) => put({ template: e.target.value, params: {} }, "shader effect")}>
           {catalog.effects.map((s) => (
             <option key={s.id} value={s.id}>
@@ -241,27 +244,27 @@ export function ShaderEditor({ catalog, fields, set }: { catalog: FxCatalog; fie
           ))}
         </select>
       </label>
-      <Slider label="Amount" value={num(comp.amount, 100) > 1 ? num(comp.amount, 100) / 100 : num(comp.amount, 1)} min={0} max={1} step={0.01} format={pct} testId="shader-amount" onCommit={(v) => put({ amount: Math.round(v * 100) }, "shader amount")} />
-      <Slider label="Fade in" value={num(comp.fadeIn, 0)} min={0} max={5} step={0.1} format={(v) => `${v.toFixed(1)}s`} onCommit={(v) => put({ fadeIn: v }, "shader fade in")} />
-      <Slider label="Fade out" value={num(comp.fadeOut, 0)} min={0} max={5} step={0.1} format={(v) => `${v.toFixed(1)}s`} onCommit={(v) => put({ fadeOut: v }, "shader fade out")} />
+      <Slider label={t("fx.amount")} value={num(comp.amount, 100) > 1 ? num(comp.amount, 100) / 100 : num(comp.amount, 1)} min={0} max={1} step={0.01} format={pct} testId="shader-amount" onCommit={(v) => put({ amount: Math.round(v * 100) }, "shader amount")} />
+      <Slider label={t("fx.shader.fadeIn")} value={num(comp.fadeIn, 0)} min={0} max={5} step={0.1} format={(v) => `${v.toFixed(1)}s`} onCommit={(v) => put({ fadeIn: v }, "shader fade in")} />
+      <Slider label={t("fx.shader.fadeOut")} value={num(comp.fadeOut, 0)} min={0} max={5} step={0.1} format={(v) => `${v.toFixed(1)}s`} onCommit={(v) => put({ fadeOut: v }, "shader fade out")} />
       <label className="select-row">
-        <span>Region</span>
+        <span>{t("fx.shader.region")}</span>
         <select
           value={str(comp.region, "all")}
           data-testid="shader-region"
-          title="Subject and background need subject detection, which isn't available yet; until then they apply to the whole frame."
+          title={t("fx.shader.regionTitle")}
           onChange={(e) => put({ region: e.target.value }, "shader region")}
         >
           {REGIONS.map((r) => (
             <option key={r.id} value={r.id}>
-              {r.label}
+              {t(r.label)}
             </option>
           ))}
         </select>
       </label>
       {typeof comp.region === "string" && comp.region !== "all" && (
         <p className="muted small" data-testid="shader-region-note">
-          Subject and background regions apply to the whole frame until subject detection is available.
+          {t("fx.shader.regionNote")}
         </p>
       )}
       {spec?.params.map((p) => (
@@ -289,11 +292,12 @@ export function TransitionEditor({
   set: (f: Fields, summary?: string) => void;
   unset: (keys: string[], summary?: string) => void;
 }) {
-  const t = obj(fields[field]);
-  const type = typeof t.type === "string" ? t.type : "";
+  const t = useT();
+  const tr = obj(fields[field]);
+  const type = typeof tr.type === "string" ? tr.type : "";
   const known = catalog.transitions.some((x) => x.id === type);
   const spec = catalog.transitions.find((x) => x.id === type);
-  const put = (patch: Fields, summary: string) => set({ [field]: { duration: 0.5, ...t, ...patch } }, summary);
+  const put = (patch: Fields, summary: string) => set({ [field]: { duration: 0.5, ...tr, ...patch } }, summary);
   return (
     <div className="transition-edit" data-testid={`insp-${field}-editor`}>
       <div className="transition-row">
@@ -305,7 +309,7 @@ export function TransitionEditor({
             e.target.value === "none" ? unset([field], `remove ${title.toLowerCase()} transition`) : put({ type: e.target.value }, `${title.toLowerCase()} transition`)
           }
         >
-          <option value="none">None</option>
+          <option value="none">{t("fx.transition.none")}</option>
           {!known && type && <option value={type}>{type}</option>}
           {catalog.transitions.map((x) => (
             <option key={x.id} value={x.id}>
@@ -316,20 +320,20 @@ export function TransitionEditor({
       </div>
       {type && (
         <>
-          <Slider label="Duration" value={num(t.duration, 0.5)} min={0.1} max={3} step={0.05} format={(v) => `${v.toFixed(2)}s`} testId={`insp-${field}-duration`} onCommit={(v) => put({ duration: v }, "transition duration")} />
+          <Slider label={t("fx.transition.duration")} value={num(tr.duration, 0.5)} min={0.1} max={3} step={0.05} format={(v) => `${v.toFixed(2)}s`} testId={`insp-${field}-duration`} onCommit={(v) => put({ duration: v }, "transition duration")} />
           <label className="select-row">
-            <span>Easing</span>
-            <select value={str(t.easing, "linear")} data-testid={`insp-${field}-easing`} onChange={(e) => put({ easing: e.target.value }, "transition easing")}>
+            <span>{t("fx.transition.easing")}</span>
+            <select value={str(tr.easing, "linear")} data-testid={`insp-${field}-easing`} onChange={(e) => put({ easing: e.target.value }, "transition easing")}>
               {catalog.easings.map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>
           </label>
           {spec?.directional && (
-            <div className="chips-row" role="group" aria-label="Direction">
+            <div className="chips-row" role="group" aria-label={t("fx.transition.direction")}>
               {catalog.directions.map((d) => (
-                <button key={d} className={`chip-sm${splitTransition(type, t.direction).direction === d ? " on" : ""}`} data-testid={`insp-${field}-dir-${d}`} onClick={() => put({ direction: d }, "transition direction")}>
-                  {d}
+                <button key={d} className={`chip-sm${splitTransition(type, tr.direction).direction === d ? " on" : ""}`} data-testid={`insp-${field}-dir-${d}`} onClick={() => put({ direction: d }, "transition direction")}>
+                  {t("fx.transition.directionName", { direction: d })}
                 </button>
               ))}
             </div>
@@ -363,8 +367,17 @@ const fromXY = (x: number, y: number) => {
   return { r, g: -x / 3 + y / SQ3, b: -x / 3 - y / SQ3 };
 };
 
+const WHEEL_KEY: Record<string, MessageKey> = {
+  lift: "fx.wheel.lift",
+  gamma: "fx.wheel.gamma",
+  gain: "fx.wheel.gain",
+  offset: "fx.wheel.offset",
+};
+
 /** A colour wheel (drag the puck to tint) with a master slider. */
 export function ColorWheel({ name, value, range, onCommit }: { name: string; value: Wheel; range: number; onCommit: (w: Wheel) => void }) {
+  const t = useT();
+  const wheelKey = WHEEL_KEY[name];
   const [live, setLive] = useState<Wheel | null>(null);
   const w = live ?? value;
   const xy = toXY(w);
@@ -395,11 +408,11 @@ export function ColorWheel({ name, value, range, onCommit }: { name: string; val
           setLive(null);
         }}
         onDoubleClick={() => onCommit({ ...w, r: 0, g: 0, b: 0 })}
-        title="Drag to tint; double-click to reset"
+        title={t("fx.wheel.title")}
       >
         <span className="wheel-puck" style={{ left: `${50 + (x / range) * 50}%`, top: `${50 - (y / range) * 50}%` }} />
       </div>
-      <strong>{label(name)}</strong>
+      <strong>{wheelKey ? t(wheelKey) : label(name)}</strong>
       <Slider label="" value={w.y} min={-1} max={1} step={0.01} testId={`wheel-${name}-y`} onCommit={(v) => onCommit({ ...w, y: v })} />
     </div>
   );
@@ -414,15 +427,16 @@ const ptsOf = (v: unknown): Pt[] =>
         .sort((a, b) => a[0] - b[0])
     : [];
 
-export const CURVES: { key: string; label: string; neutral: "diagonal" | "flat"; color: string }[] = [
-  { key: "master", label: "Master", neutral: "diagonal", color: "#e8e8e8" },
-  { key: "red", label: "Red", neutral: "diagonal", color: "#ff5a5a" },
-  { key: "green", label: "Green", neutral: "diagonal", color: "#5ad16a" },
-  { key: "blue", label: "Blue", neutral: "diagonal", color: "#5a8cff" },
-  { key: "hueVsSat", label: "Hue vs sat", neutral: "flat", color: "#f0b400" },
-  { key: "hueVsHue", label: "Hue vs hue", neutral: "flat", color: "#c070ff" },
-  { key: "hueVsLum", label: "Hue vs lum", neutral: "flat", color: "#60d0d0" },
-  { key: "lumVsSat", label: "Lum vs sat", neutral: "flat", color: "#ff9050" },
+/** `label` is English, for revision summaries; `name` is the message key shown. */
+export const CURVES: { key: string; label: string; name: MessageKey; neutral: "diagonal" | "flat"; color: string }[] = [
+  { key: "master", label: "Master", name: "fx.curve.master", neutral: "diagonal", color: "#e8e8e8" },
+  { key: "red", label: "Red", name: "fx.curve.red", neutral: "diagonal", color: "#ff5a5a" },
+  { key: "green", label: "Green", name: "fx.curve.green", neutral: "diagonal", color: "#5ad16a" },
+  { key: "blue", label: "Blue", name: "fx.curve.blue", neutral: "diagonal", color: "#5a8cff" },
+  { key: "hueVsSat", label: "Hue vs sat", name: "fx.curve.hueVsSat", neutral: "flat", color: "#f0b400" },
+  { key: "hueVsHue", label: "Hue vs hue", name: "fx.curve.hueVsHue", neutral: "flat", color: "#c070ff" },
+  { key: "hueVsLum", label: "Hue vs lum", name: "fx.curve.hueVsLum", neutral: "flat", color: "#60d0d0" },
+  { key: "lumVsSat", label: "Lum vs sat", name: "fx.curve.lumVsSat", neutral: "flat", color: "#ff9050" },
 ];
 
 /** Monotone-ish preview path (straight segments are enough to read the shape). */
@@ -504,6 +518,7 @@ export function CurveEditor({ curve, value, onCommit }: { curve: (typeof CURVES)
 }
 
 export function Histogram({ time }: { time: number }) {
+  const t = useT();
   const [data, setData] = useState<number[][] | null>(null);
   const refresh = () => runCommand(commands.colorScopes(time), (d) => setData(d.map((c) => c.map((v) => v ?? 0))));
   useEffect(refresh, [time]);
@@ -525,16 +540,16 @@ export function Histogram({ time }: { time: number }) {
         ))}
       </svg>
       <button className="link" onClick={refresh}>
-        Refresh
+        {t("fx.scopes.refresh")}
       </button>
     </div>
   );
 }
 
 const SCOPES = [
-  { id: "waveform", label: "Waveform" },
-  { id: "parade", label: "Parade" },
-  { id: "vectorscope", label: "Vectorscope" },
+  { id: "waveform", label: "fx.scopes.waveform" },
+  { id: "parade", label: "fx.scopes.parade" },
+  { id: "vectorscope", label: "fx.scopes.vectorscope" },
 ] as const;
 
 /** Draws a 256 × 256 density grid (base64 bytes) on a canvas, green over black. */
@@ -555,6 +570,7 @@ function drawScope(canvas: HTMLCanvasElement | null, data: string) {
 
 /** Live waveform, RGB parade or vectorscope of the frame the viewer shows (binned natively at up to 15 Hz). */
 export function Scopes() {
+  const t = useT();
   const [scope, setScope] = useState<(typeof SCOPES)[number]["id"]>("waveform");
   const [seq, setSeq] = useState<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -585,7 +601,7 @@ export function Scopes() {
             data-testid={`scope-${s.id}`}
             onClick={() => setScope(s.id)}
           >
-            {s.label}
+            {t(s.label)}
           </button>
         ))}
       </div>
@@ -614,6 +630,7 @@ export function ColorGradeEditor({
   set: (f: Fields, summary?: string) => void;
   onEdit: (p: EditResult) => void;
 }) {
+  const t = useT();
   const g = obj(fields.colorGrade);
   const wheels = obj(g.wheels);
   const curves = obj(g.curves);
@@ -633,11 +650,11 @@ export function ColorGradeEditor({
           <ColorWheel key={k} name={k} value={wheelOf(wheels[k])} range={k === "offset" ? 0.5 : 1} onCommit={(w) => put({ wheels: { ...wheels, [k]: w } }, `${k} wheel`)} />
         ))}
       </div>
-      <Slider label="Saturation" value={num(g.saturation, 1)} min={0} max={2} step={0.01} format={pct} testId="grade-saturation" onCommit={(v) => put({ saturation: v }, "saturation")} />
+      <Slider label={t("fx.grade.saturation")} value={num(g.saturation, 1)} min={0} max={2} step={0.01} format={pct} testId="grade-saturation" onCommit={(v) => put({ saturation: v }, "saturation")} />
       <div className="curve-tabs" role="tablist">
         {CURVES.map((c) => (
           <button key={c.key} role="tab" className={`chip-sm${c.key === curveKey ? " on" : ""}${curves[c.key] ? " set" : ""}`} data-testid={`curve-tab-${c.key}`} onClick={() => setCurveKey(c.key)}>
-            {c.label}
+            {t(c.name)}
           </button>
         ))}
       </div>
@@ -652,11 +669,11 @@ export function ColorGradeEditor({
           put({ curves: Object.keys(next).length ? next : undefined }, `${curve.label.toLowerCase()} curve`);
         }}
       />
-      <h5 className="panel-sub">LUT</h5>
+      <h5 className="panel-sub">{t("fx.grade.lut")}</h5>
       <div className="lut-grid">
         <button className={`lut-card${!lut.preset && !lut.file ? " on" : ""}`} onClick={() => put({ lut: undefined }, "no LUT")}>
           <span className="fx-thumb placeholder" />
-          None
+          {t("fx.grade.noLut")}
         </button>
         {catalog.luts.map((l) => (
           <button key={l.id} className={`lut-card${lut.preset === l.id && !lut.file ? " on" : ""}`} data-testid={`lut-${l.id}`} onClick={() => put({ lut: { intensity: 1, stage: "look", ...lut, file: undefined, preset: l.id } }, `${l.label.toLowerCase()} look`)}>
@@ -665,7 +682,7 @@ export function ColorGradeEditor({
           </button>
         ))}
       </div>
-      {typeof lut.file === "string" && <p className="muted small">Imported: {lut.file}</p>}
+      {typeof lut.file === "string" && <p className="muted small">{t("fx.grade.imported", { file: lut.file })}</p>}
       <div className="chips-row">
         <button
           className="chip-sm"
@@ -676,24 +693,24 @@ export function ColorGradeEditor({
             })
           }
         >
-          Import .cube…
+          {t("fx.grade.importLut")}
         </button>
       </div>
       {Boolean(lut.preset || lut.file) && (
         <>
-          <Slider label="Intensity" value={num(lut.intensity, 1)} min={0} max={1} step={0.01} format={pct} testId="lut-intensity" onCommit={(v) => put({ lut: { ...lut, intensity: v } }, "LUT intensity")} />
+          <Slider label={t("fx.grade.intensity")} value={num(lut.intensity, 1)} min={0} max={1} step={0.01} format={pct} testId="lut-intensity" onCommit={(v) => put({ lut: { ...lut, intensity: v } }, "LUT intensity")} />
           <label className="select-row">
-            <span>Stage</span>
+            <span>{t("fx.grade.stage")}</span>
             <select value={str(lut.stage, "look")} data-testid="lut-stage" onChange={(e) => put({ lut: { ...lut, stage: e.target.value } }, "LUT stage")}>
-              <option value="input">Input (before the grade)</option>
-              <option value="look">Look (after the grade)</option>
+              <option value="input">{t("fx.grade.stageInput")}</option>
+              <option value="look">{t("fx.grade.stageLook")}</option>
             </select>
           </label>
         </>
       )}
       <>
-          <h5 className="panel-sub">Match</h5>
-          <p className="muted small">Fit this clip's colour to the frame under the playhead ({playhead.toFixed(2)}s).</p>
+          <h5 className="panel-sub">{t("fx.grade.match")}</h5>
+          <p className="muted small">{t("fx.grade.matchNote", { time: playhead.toFixed(2) })}</p>
           <div className="chips-row">
             <button
               className="chip-sm"
@@ -706,13 +723,13 @@ export function ColorGradeEditor({
                 fire(r.finally(() => setMatching(false)));
               }}
             >
-              {matching ? "Matching…" : "Match to frame"}
+              {matching ? t("fx.grade.matching") : t("fx.grade.matchFrame")}
             </button>
             <button className="chip-sm" onClick={() => set({ colorGrade: {} }, "reset grade")}>
-              Reset grade
+              {t("fx.grade.reset")}
             </button>
           </div>
-          <h5 className="panel-sub">Scopes</h5>
+          <h5 className="panel-sub">{t("fx.grade.scopes")}</h5>
           <Histogram time={playhead} />
           <Scopes />
       </>

@@ -361,6 +361,14 @@ ERROR line.
   speed at 1080p, 4 s timeline, debug build of the worker (a release build is faster; not measured here):
   ProRes 422 HQ 0.10× realtime (38.5 s), ProRes 4444 with alpha 0.10× (38.8 s), H.264 (`h264_mf`) 0.16× (24.8 s),
   24-bit WAV 4.4× (0.9 s). Open: macOS half and release-build speeds.
+- 6.2 (macOS, Apple M4, 2026-12-14, packaged release candidate): three exports queued with `ove export --detach`
+  (ProRes 4444 with alpha, VP9 WebM, DNxHR HQ); the app was stopped (SIGTERM: the test tool may not send ⌘Q) after
+  the first finished, while VP9 ran and DNxHR waited; VP9 finished in its worker process, DNxHR was left at 46 % with
+  a `.partial` file. Reopened: DNxHR ran again and finished, the `.partial` was removed; all three files are
+  complete. Encode speed at 1080p, 6.4 s sample timeline, release build: H.264 (VideoToolbox) 2.6× realtime
+  (2.5 s), HEVC 10-bit (VideoToolbox) 4.3× (1.5 s), ProRes 422 HQ (VideoToolbox) 1.9× (3.4 s), DNxHR HQ 1.4×
+  (4.7 s), VP9 (libvpx) 0.40× (16.1 s), ProRes 4444 with alpha (FFmpeg's encoder) 0.23× (27.7 s), 24-bit WAV 64×
+  (0.1 s).
 - 6.3 (Windows): an MCP client ("e2e-agent") queued a ProRes export and an H.264 export with `export_video`,
   cancelled the second with `cancel_job` (4 ms, while queued; nothing written), waited on the first with
   `job_status {wait: true}` (done, ProRes file probes), got `job.unknown` for an unknown id, and the app's Exports

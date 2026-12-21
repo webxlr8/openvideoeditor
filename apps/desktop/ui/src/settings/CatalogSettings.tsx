@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import { commands } from "../bridge";
 import type { AppError, ModelCatalogView } from "../bindings";
+import { useT } from "../i18n";
+import { MOD } from "../keys";
 import { runCommand } from "../notify";
+
+/** An example path in this system's own form. */
+const CATALOG_EXAMPLE = MOD === "⌘" ? "/Users/you/catalog.json" : "C:\\path\\to\\catalog.json";
 
 /**
  * Settings → Generation → Model catalog (extend-ai-generation-actions D1): the app ships its model list; a newer one
@@ -13,6 +18,7 @@ export function CatalogSettings({
 }: {
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const [view, setView] = useState<ModelCatalogView | null>(null);
   const [keys, setKeys] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -35,15 +41,19 @@ export function CatalogSettings({
   };
   const checked =
     (view.lastCheckMs ?? 0) > 0
-      ? `Last checked ${new Date(view.lastCheckMs ?? 0).toLocaleString()}: ${view.lastResult}.`
-      : "Never checked.";
+      ? t("settings.catalog.lastChecked", {
+          when: new Date(view.lastCheckMs ?? 0).toLocaleString(),
+          result: view.lastResult,
+        })
+      : t("settings.catalog.neverChecked");
   return (
     <div className="catalog-settings" data-testid="catalog-settings">
-      <h4>Model catalog</h4>
+      <h4>{t("settings.catalog.title")}</h4>
       <p className="muted small">
-        {view.models} models, prices as of {view.priceAsOf || "unknown"}. A
-        newer catalog is used only if it is signed by a trusted key. Checking
-        sends no key, account or project data. {checked}
+        {view.priceAsOf
+          ? t("settings.catalog.intro", { count: view.models, date: view.priceAsOf })
+          : t("settings.catalog.intro.noDate", { count: view.models })}{" "}
+        {checked}
       </p>
       <label className="row">
         <input
@@ -52,37 +62,35 @@ export function CatalogSettings({
           data-testid="catalog-refresh"
           onChange={(e) => save({ refresh: e.target.checked })}
         />
-        Check for a newer catalog once a day
+        {t("settings.catalog.refresh")}
       </label>
-      <label htmlFor="catalog-url">Catalog address</label>
+      <label htmlFor="catalog-url">{t("settings.catalog.url")}</label>
       <input
         id="catalog-url"
         data-testid="catalog-url"
-        placeholder={view.defaultUrl || "Not set yet (https://…)"}
+        placeholder={view.defaultUrl || t("settings.catalog.url.unset")}
         defaultValue={s.url}
         onBlur={(e) =>
           e.target.value !== s.url && save({ url: e.target.value })
         }
       />
-      <label htmlFor="catalog-file">
-        Or a signed catalog file on this computer
-      </label>
+      <label htmlFor="catalog-file">{t("settings.catalog.file")}</label>
       <input
         id="catalog-file"
         data-testid="catalog-file"
-        placeholder="C:\\path\\to\\catalog.json (with catalog.json.sig beside it)"
+        placeholder={t("settings.catalog.file.placeholder", { example: CATALOG_EXAMPLE, signature: "catalog.json.sig" })}
         defaultValue={s.file}
         onBlur={(e) =>
           e.target.value !== s.file && save({ file: e.target.value })
         }
       />
       <label htmlFor="catalog-keys">
-        Trusted keys (one per line)
+        {t("settings.catalog.keys")}
         <br />
         <span className="muted small">
           {view.releaseKeys === 0
-            ? "No release key is built in yet, so only catalogs signed with a key you add here are used."
-            : `${view.releaseKeys} release key(s) are built in.`}
+            ? t("settings.catalog.keys.none")
+            : t("settings.catalog.keys.builtIn", { count: view.releaseKeys })}
         </span>
       </label>
       <textarea
@@ -103,6 +111,7 @@ export function CatalogSettings({
       <div className="gen-key-row">
         <button
           type="button"
+          className="btn"
           data-testid="catalog-check"
           onClick={() =>
             runCommand(
@@ -115,7 +124,7 @@ export function CatalogSettings({
             )
           }
         >
-          Check now
+          {t("settings.catalog.check")}
         </button>
       </div>
       {message && (

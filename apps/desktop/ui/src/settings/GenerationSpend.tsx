@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AppError } from "../bindings";
 import { commands } from "../bridge";
+import { useT } from "../i18n";
+import { tRich } from "../i18n/rich";
 import { runCommand } from "../notify";
 
 interface Ledger {
@@ -33,6 +35,7 @@ export function GenerationSpend({
 }: {
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [budget, setBudget] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -55,7 +58,7 @@ export function GenerationSpend({
     const text = budget.trim().replace(/^\$/, "");
     const v = text === "" ? null : Number(text);
     if (v != null && (!Number.isFinite(v) || v < 0))
-      return setProblem("A budget is an amount in dollars, $0 or more.");
+      return setProblem(t("settings.spend.budget.invalid"));
     setProblem(null);
     runCommand(commands.setProjectBudget(v), load, (e) => {
       setProblem(e.message);
@@ -64,20 +67,25 @@ export function GenerationSpend({
   };
   return (
     <div data-testid="generation-spend">
-      <h4>Generation spend</h4>
+      <h4>{t("settings.spend.title")}</h4>
       <p className="muted small">
-        Estimates from list prices, not the provider&apos;s bill. Spent{" "}
-        {money(ledger.spentUsd)}; failed or cancelled{" "}
-        {money(ledger.notBilledUsd)}. Your bill:{" "}
-        {(ledger.usage ?? []).map((u, i) => (
-          <span key={u.provider}>
-            {i > 0 && ", "}
-            <span className="mono">{u.url}</span>
-          </span>
-        ))}
+        {tRich("settings.spend.intro", {
+          spent: money(ledger.spentUsd),
+          notBilled: money(ledger.notBilledUsd),
+          bills: (
+            <>
+              {(ledger.usage ?? []).map((u, i) => (
+                <span key={u.provider}>
+                  {i > 0 && ", "}
+                  <span className="mono">{u.url}</span>
+                </span>
+              ))}
+            </>
+          ),
+        })}
       </p>
       {ledger.entries.length === 0 ? (
-        <p className="muted small">No generation in this project yet.</p>
+        <p className="muted small">{t("settings.spend.none")}</p>
       ) : (
         <table className="set-table" data-testid="generation-ledger">
           <tbody>
@@ -87,9 +95,7 @@ export function GenerationSpend({
                 <td className="muted small">{e.model}</td>
                 <td className="muted small">{e.by}</td>
                 <td>
-                  {e.status === "needsConfirmation"
-                    ? "waits for you"
-                    : e.status}
+                  {t("settings.spend.status", { status: e.status })}
                 </td>
                 <td>{money(e.estimateUsd)}</td>
               </tr>
@@ -98,12 +104,10 @@ export function GenerationSpend({
         </table>
       )}
       <label htmlFor="project-budget">
-        Budget for this project ($)
+        {t("settings.spend.budget")}
         <br />
         <span className="muted small">
-          A request that would go over it, or over an agent session&apos;s limit
-          ({money(ledger.sessionCapUsd)}), waits for you to confirm it in the Generate panel,
-          whoever asked. Empty: no budget.
+          {t("settings.spend.budget.hint", { limit: money(ledger.sessionCapUsd) })}
         </span>
       </label>
       <div className="gen-key-row">
@@ -119,7 +123,7 @@ export function GenerationSpend({
           onClick={save}
           data-testid="project-budget-save"
         >
-          Save
+          {t("settings.save")}
         </button>
       </div>
       {problem && <p className="key-error small">{problem}</p>}

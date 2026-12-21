@@ -78,5 +78,7 @@
       with "Snap to beats", denoise a noisy interview at 70, export, and confirm the exported sound is cleaned.
 - [x] 5.3a (Windows) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all
       CI targets.
-- [ ] 5.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI
+- [x] 5.3b (macOS) Run cargo fmt, cargo clippy -D warnings, cargo test, cargo deny check and the UI tests on all CI
       targets.
+      Done (2026-12-14): CI run 49123345327 on PR #8 (head f6d4896) green on macOS and Windows: fmt, clippy -D warnings,
+      the whole workspace's tests, the timing-sensitive serial step, UI typecheck/lint/tests, cargo deny.

@@ -6,6 +6,7 @@ import "./markers.css";
 import type { MarkerView_Serialize as MarkerView } from "./bindings";
 import { commands } from "./bridge";
 import type { EditResult } from "./edit";
+import { type MessageKey, useT } from "./i18n";
 
 export const MARKER_STATUSES = ["open", "review", "resolved"] as const;
 export type MarkerFilter = "all" | (typeof MARKER_STATUSES)[number];
@@ -20,6 +21,23 @@ export const MARKER_COLORS: Record<string, string> = {
   blue: "#0090ff",
   purple: "#8e4ec6",
   pink: "#d6409f",
+};
+
+/** Message keys of the marker statuses and named colours. */
+const STATUS_KEY: Record<string, MessageKey> = {
+  open: "markers.status.open",
+  review: "markers.status.review",
+  resolved: "markers.status.resolved",
+};
+const COLOR_KEY: Record<string, MessageKey> = {
+  red: "markers.color.red",
+  orange: "markers.color.orange",
+  yellow: "markers.color.yellow",
+  green: "markers.color.green",
+  teal: "markers.color.teal",
+  blue: "markers.color.blue",
+  purple: "markers.color.purple",
+  pink: "markers.color.pink",
 };
 
 export function markerColor(c: string | null | undefined): string {
@@ -37,6 +55,7 @@ export interface MarkerLaneProps {
 }
 
 export const MarkerLane = memo(function MarkerLane({ markers, pps, headerW, onEdit, onSeek }: MarkerLaneProps) {
+  const t = useT();
   const [filter, setFilter] = useState<MarkerFilter>("all");
   const [open, setOpen] = useState<string | null>(null);
   const shown = markers.filter((m) => filter === "all" || m.status === filter);
@@ -44,24 +63,25 @@ export const MarkerLane = memo(function MarkerLane({ markers, pps, headerW, onEd
   return (
     <div className="marker-lane" data-testid="marker-lane">
       <div className="marker-lane-head" style={{ width: headerW }}>
-        <span className="small">Markers</span>
+        <span className="small">{t("markers.title")}</span>
         <select
           className="marker-filter"
-          aria-label="Show markers"
+          aria-label={t("markers.filter")}
           data-testid="marker-filter"
           value={filter}
           onChange={(e) => setFilter(e.target.value as MarkerFilter)}
         >
-          <option value="all">All</option>
-          <option value="open">Open</option>
-          <option value="review">Review</option>
-          <option value="resolved">Resolved</option>
+          <option value="all">{t("markers.all")}</option>
+          <option value="open">{t("markers.status.open")}</option>
+          <option value="review">{t("markers.status.review")}</option>
+          <option value="resolved">{t("markers.status.resolved")}</option>
         </select>
       </div>
       <div className="marker-lane-body" style={{ left: headerW }}>
         {shown.map((m) => {
           const at = m.at ?? 0;
           const dur = m.dur ?? 0;
+          const status = STATUS_KEY[m.status];
           return (
             <button
               key={m.id}
@@ -71,7 +91,9 @@ export const MarkerLane = memo(function MarkerLane({ markers, pps, headerW, onEd
               data-id={m.id}
               data-status={m.status}
               style={{ left: at * pps, width: dur > 0 ? Math.max(6, dur * pps) : undefined, ["--marker-color" as string]: markerColor(m.color) }}
-              title={[m.name, m.note, m.status, m.assignee && `for ${m.assignee}`].filter(Boolean).join(" · ")}
+              title={[m.name, m.note, status ? t(status) : m.status, m.assignee && t("markers.for", { who: m.assignee })]
+                .filter(Boolean)
+                .join(" · ")}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => {
                 onSeek(at);
@@ -123,6 +145,7 @@ export function markerChanges(
 }
 
 export function MarkerPopover({ marker, left, onEdit, onClose }: MarkerPopoverProps) {
+  const t = useT();
   const [draft, setDraft] = useState({
     name: marker.name ?? "",
     note: marker.note ?? "",
@@ -141,7 +164,7 @@ export function MarkerPopover({ marker, left, onEdit, onClose }: MarkerPopoverPr
     <div
       className="marker-popover"
       role="dialog"
-      aria-label="Edit marker"
+      aria-label={t("markers.edit")}
       data-testid="marker-popover"
       style={{ left }}
       onPointerDown={(e) => e.stopPropagation()}
@@ -151,36 +174,36 @@ export function MarkerPopover({ marker, left, onEdit, onClose }: MarkerPopoverPr
       }}
     >
       <label className="marker-row">
-        <span>Name</span>
+        <span>{t("markers.name")}</span>
         <input value={draft.name} onChange={field("name")} data-testid="marker-name" />
       </label>
       <label className="marker-row">
-        <span>Note</span>
+        <span>{t("markers.note")}</span>
         <textarea value={draft.note} onChange={field("note")} maxLength={4000} rows={3} data-testid="marker-note" />
       </label>
       <label className="marker-row">
-        <span>Colour</span>
+        <span>{t("markers.colour")}</span>
         <select value={draft.color} onChange={field("color")} data-testid="marker-color">
-          <option value="">Default</option>
+          <option value="">{t("markers.color.default")}</option>
           {colorChoices.map((c) => (
             <option key={c} value={c}>
-              {c[0].toUpperCase() + c.slice(1)}
+              {COLOR_KEY[c] ? t(COLOR_KEY[c]) : c[0].toUpperCase() + c.slice(1)}
             </option>
           ))}
           {draft.color && !colorChoices.includes(draft.color) && <option value={draft.color}>{draft.color}</option>}
         </select>
       </label>
       <label className="marker-row">
-        <span>Status</span>
+        <span>{t("markers.statusLabel")}</span>
         <select value={draft.status} onChange={field("status")} data-testid="marker-status">
-          <option value="open">Open</option>
-          <option value="review">Review</option>
-          <option value="resolved">Resolved</option>
+          <option value="open">{t("markers.status.open")}</option>
+          <option value="review">{t("markers.status.review")}</option>
+          <option value="resolved">{t("markers.status.resolved")}</option>
         </select>
       </label>
       <label className="marker-row">
-        <span>For</span>
-        <input value={draft.assignee} onChange={field("assignee")} placeholder="agent, user or a name" data-testid="marker-assignee" />
+        <span>{t("markers.assignee")}</span>
+        <input value={draft.assignee} onChange={field("assignee")} placeholder={t("markers.assigneePlaceholder")} data-testid="marker-assignee" />
       </label>
       <div className="marker-actions">
         <button
@@ -192,14 +215,14 @@ export function MarkerPopover({ marker, left, onEdit, onClose }: MarkerPopoverPr
             onClose();
           }}
         >
-          Delete
+          {t("markers.delete")}
         </button>
         <span className="spacer" />
         <button type="button" onClick={onClose} data-testid="marker-cancel">
-          Cancel
+          {t("markers.cancel")}
         </button>
         <button type="button" className="primary" onClick={save} data-testid="marker-save">
-          Save
+          {t("markers.save")}
         </button>
       </div>
     </div>

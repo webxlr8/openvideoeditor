@@ -29,8 +29,12 @@
       fixtures for both scenarios.
 - [x] 3.3a (Windows) Full-screen viewer with floating controls and Esc exit; verify a UI test on both operating systems.
       Done (Windows): the UI suite and the built app on Windows pass (design.md Results).
-- [ ] 3.3b (macOS) Full-screen viewer with floating controls and Esc exit; verify a UI test on both operating systems.
-      Open: macOS.
+- [x] 3.3b (macOS) Full-screen viewer with floating controls and Esc exit; verify a UI test on both operating systems.
+      Done (macOS, 2026-12-13/14, packaged app): found and fixed that the editor showed through the native video's
+      hole in full screen (PR #8: the editor does not paint while the viewer is full screen); now only the video
+      shows, the floating controls hide after inactivity, Esc leaves, playback runs at 1× and 1.5× with 0 drops. The
+      UI test is `Workspace.test.tsx` "full-screen viewer" (runs in CI on both OSes); the app e2e flow is Windows only
+      (macOS has no WebDriver for its web view), so the macOS check was by hand.
 - [x] 3.4 Transport rate command (0.5×–2×) with resampled audio and control-link access; verify the 1.5× timing test
       and the unsupported-rate refusal.
 

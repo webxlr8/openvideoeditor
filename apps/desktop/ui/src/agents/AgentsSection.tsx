@@ -6,15 +6,18 @@ import { useCallback, useEffect, useState } from "react";
 import type { AgentConnect, AgentInfo } from "../bindings";
 import { commands } from "../bridge";
 import { copyText } from "../clipboard";
+import { t, useT } from "../i18n";
 import { type ErrorSink, fire, runCommand } from "../notify";
 import { AgentIcon } from "./AgentIcon";
 import { stateText } from "./AssistantPicker";
 
 function outcomeText(name: string, r: AgentConnect): string {
-  if (r.status === "connected") return `${name} now has the editing tools. Start it and ask it to edit your project.`;
-  if (r.status === "alreadyConnected") return `${name} already has the editing tools.`;
+  if (r.status === "connected") return t("agents.connect.done", { name });
+  if (r.status === "alreadyConnected") return t("agents.connect.already", { name });
   if (r.status === "manual") return "";
-  return `${name} did not accept it: ${r.detail || "no reason given"}`;
+  return r.detail
+    ? t("agents.connect.failed", { name, detail: r.detail })
+    : t("agents.connect.failedNoReason", { name });
 }
 
 /** Agents the app can start in a terminal with its editing tools for that session (checked against real installs). */
@@ -28,6 +31,7 @@ export function AgentsSection({
   /** Show exactly these (the caller already looked); otherwise the section looks itself and offers to look again. */
   agents?: AgentInfo[];
 }) {
+  const t = useT();
   const [found, setAgents] = useState<AgentInfo[] | null>(given ?? null);
   const agents = given ?? found;
   const [busy, setBusy] = useState<string | null>(null);
@@ -58,7 +62,7 @@ export function AgentsSection({
 
   return (
     <div data-testid="agents-section">
-      {agents === null && <p className="muted small">Looking for assistants on this computer…</p>}
+      {agents === null && <p className="muted small">{t("agents.looking")}</p>}
       <div className="agent-lines">
         {(agents ?? []).map((a) => {
           const result = results[a.id];
@@ -76,10 +80,10 @@ export function AgentsSection({
                   <button
                     className="btn"
                     data-testid={`agent-terminal-${a.id}`}
-                    title={`Start ${a.name} in a terminal in the open project's folder (your library when none is open), with the app's editing tools for that session`}
+                    title={t("agents.terminal.title", { name: a.name })}
                     onClick={() => runCommand(commands.openAgentTerminal(a.id), undefined, onError)}
                   >
-                    Open in a terminal
+                    {t("agents.terminal")}
                   </button>
                 )}
                 {installed && a.connectRuns && (
@@ -89,7 +93,7 @@ export function AgentsSection({
                     disabled={busy !== null}
                     onClick={() => connect(a)}
                   >
-                    {busy === a.id ? "Connecting…" : "Connect"}
+                    {busy === a.id ? t("agents.connecting") : t("agents.connect")}
                   </button>
                 )}
                 {!installed && (
@@ -98,7 +102,7 @@ export function AgentsSection({
                     data-testid={`agent-get-${a.id}`}
                     onClick={() => runCommand(commands.openUrl(a.getIt), undefined, onError)}
                   >
-                    Get it
+                    {t("agents.getIt")}
                   </button>
                 )}
               </div>
@@ -117,14 +121,16 @@ export function AgentsSection({
                       )
                     }
                   >
-                    {copied === a.id ? "Copied" : "Copy"}
+                    {copied === a.id ? t("settings.copied") : t("settings.copy")}
                   </button>
                 </div>
               )}
               {result && result.status !== "manual" && (
                 <p className={`note${result.status === "failed" ? " bad" : ""}`} data-testid={`agent-result-${a.id}`}>
                   {outcomeText(a.name, result)}
-                  {result.status === "failed" ? `\nYou can run it yourself:\n${result.instructions}` : ""}
+                  {result.status === "failed"
+                    ? `\n${t("agents.connect.runYourself", { instructions: result.instructions })}`
+                    : ""}
                 </p>
               )}
             </div>
@@ -133,7 +139,7 @@ export function AgentsSection({
       </div>
       {!given && (
         <button className="btn" data-testid="agents-look-again" onClick={look} disabled={agents === null}>
-          Look again
+          {t("agents.lookAgain")}
         </button>
       )}
     </div>

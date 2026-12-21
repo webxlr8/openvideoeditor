@@ -70,3 +70,61 @@ These failed on CI and looked like load. Each had a cause in the code; both stay
   line in the app log of that run and fix the cause.
 - **Review date:** 2027-02-27.
 
+
+## Under watch: a seek showed a frame two later on the hosted macOS runner (2026-12-14)
+
+`ove-playback` `tests/media_seek.rs` `seeks_and_steps_present_the_frame_asked_for_every_time` (920 seeks and steps
+over a constant and a variable frame rate clip) failed once per run in two runs on GitHub's hosted macOS runner, a
+virtual machine that decodes in software: "round 19 vfr: seek to 133 showed 135" (PR #11) and "round 16 cfr: seek to
+97 showed 99" (PR #12). Neither change touches playback; earlier runs of the same code passed. On an Apple M4 it
+passed 10 runs in a row: 3 with hardware decode, 4 with `OVE_HWACCEL=none`, 3 with `OVE_HWACCEL=none` while 12
+processes kept every core busy. Not changed and not moved to the serial step: a wrong frame after a seek is a real
+fault if it happens to a person, so the test keeps failing the build until the cause is found. Next step: record the
+player's events (request, queue, presented frame) around a wrong seek on the runner.
+
+## Under watch: the edit soak refused one agent round on the hosted macOS runner (2026-12-14)
+
+`ove-store` `tests/edit_soak.rs` `gui_ripples_racing_agent_rounds_lose_no_edits` failed once (PR #11, after merging
+`dev`): "round 199 refused: check.failed … items[g372].start … value.nonNegative". The seeds are fixed, but which GUI
+ripples land between the agent thread's print and its apply depends on thread timing. Likely reading, not yet
+confirmed: a ripple moved the item close to 0 s and the agent's edit then moved it a few frames earlier, so the start
+would be negative; the store refuses that (correctly) and the test treats every refusal as a failure, although the
+sequential model would be invalid too. No edit was lost. Not changed: whether the test should accept a refusal when
+its own model is invalid is the owner's call (changing a test's oracle).
+
+## `ove-playback` `tests/media_seek.rs`: a seek to frame 100 after one to the last frame showed 107 (CI runners)
+
+- **What happened:** on 2026-12-14 and 2026-12-15 the test failed once per run in CI, first on the Windows runner
+  (run 49355124072) and then on the macOS runner (run 49507019034), both times with "round 4 cfr: seek to 100 after 599
+  showed 107, want 100" (1 of 920 checks wrong). The clip is the long-GOP (60) H.264 with B-frames.
+- **Not repeated locally:** four runs with `--features media` on an Apple M4 passed (50–116 s each).
+- **What is known:** the playback side is not the cause. `DecodeWorker::seek` resets the skip time, bumps the
+  generation and drains the queue, and events of older generations are dropped. Nothing else sets the skip time on
+  this path. So the decoder's own seek returns a frame seven frames late. The likely cause is a reordered B-frame
+  after the earlier seek reached the end of the file (the decoder had been drained).
+- **Seen again** with other frames: "seek to 180 showed 184" (run 49530410144) and "seek to 133 showed 140" (run
+  49556133978); always 4 to 7 frames late, on both runners, which decode in software (Windows has no GPU; macOS VMs
+  are switched to software since ed80f06).
+- **Tried, did not help:** labelling frames with their own pts instead of FFmpeg's `best_effort_timestamp` (cba526f,
+  reverted): run 49556133978 failed with it in place.
+- **Not reproduced on an Apple M4** with any of: software decoding (`OVE_HWACCEL=off`), clips made by FFmpeg 9.1 as
+  on CI (`OVE_FIXTURE_FFMPEG`), the decoder limited to 3 threads as on a 3-core runner, and 16 busy processes; 15
+  runs, all passing.
+- **Status:** a real bug until shown otherwise, not a timing limit to loosen. Next step: on the runner, log each
+  seek's target, the decoded frames' pts and codes, and the worker generation (a debug build of the test with that
+  output), and compare where the wrong frame comes from.
+- **Review date:** 2027-02-27.
+
+## App e2e "background 200 files": committed private bytes over the 900 MB limit (CI runner)
+
+- **What happened:** run 49507019034 (2026-12-15) measured 941.6 MB of committed private bytes after the 200-file flow,
+  over `COMMIT_LIMIT_MB` (900, set from 782.6 MB plus 15 percent).
+- **The same measurement on other runs:** 501.6 MB (run 49355124072, the same branch one commit earlier, CSS-only
+  difference), 759.6 MB (run 49285728575), 700.5 and 782.6 MB (the runs the limit came from). The resident private
+  memory moved far less (323.9 → 408.1 MB) and the Rust heap not at all (13.4–13.5 MB). Committed memory on the
+  runner (software GPU) varies by more than the limit's margin, so this one value does not show a leak.
+- **Status:** under watch, the limit unchanged. If it fails again, compare `appPrivateMb` and the Rust heap of that run
+  with these; a rise in those is a regression, a rise in committed bytes alone points at the software GPU's
+  reservations. A Windows machine with a real GPU is needed to decide whether the limit should measure resident
+  memory instead.
+- **Review date:** 2027-02-27.

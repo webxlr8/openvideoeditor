@@ -1329,6 +1329,16 @@ fn choose_pix_fmt(codec: *const ffi::AVCodec, name: &str, v: &VideoPlan) -> Opti
     prefs.into_iter().map(pix_fmt).find(|f| list.as_ref().is_none_or(|l| l.contains(f)))
 }
 
+/// Whether the output is MP4 or MOV (the ISO/QuickTime file family whose sample entries name the codec).
+///
+/// # Safety
+/// `oc` is a valid output context.
+unsafe fn quicktime_family(oc: *mut ffi::AVFormatContext) -> bool {
+    // SAFETY: a valid output context (caller) has a muxer whose name is a static NUL-terminated string.
+    let name = unsafe { std::ffi::CStr::from_ptr((*(*oc).oformat).name) };
+    matches!(name.to_bytes(), b"mp4" | b"mov" | b"ipod")
+}
+
 /// FFmpeg's text for an error code.
 fn ffmpeg_reason(code: i32) -> String {
     match err("", code) {
@@ -1619,6 +1629,11 @@ impl Muxer {
             }
             let par = (*vo.st).codecpar;
             ffi::avcodec_parameters_from_context(par, ctx);
+            // Apple's players (QuickTime Player, Safari, Photos) open HEVC in MP4 and MOV only with the `hvc1` sample
+            // entry (parameter sets in the header); FFmpeg writes `hev1` unless asked, which they refuse.
+            if (*ctx).codec_id == ffi::AVCodecID::HEVC && quicktime_family(self.oc) {
+                (*par).codec_tag = u32::from_le_bytes(*b"hvc1");
+            }
             (*vo.st).time_base = (*ctx).time_base;
             if hdr.is_some() {
                 let (md, cl) = hdr_metadata();

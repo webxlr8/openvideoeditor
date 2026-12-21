@@ -48,8 +48,30 @@
       Home done (2026-12-14): Home.tsx (sidebar, hero, chips, shelf, projects page, template dialog, project cards),
       the essentials card and the Help entry's label; `Home.i18n.test.tsx` renders Home in en-XA and finds no plain
       English (the product name, the person's project name and key names excepted); the existing UI tests check the
-      English text unchanged (a jsdom check in place of the screenshots). Open: Editor panels, Inspector, Settings,
-      dialogs, onboarding, menus; the template catalogue's names and descriptions (templates.ts).
+      English text unchanged (a jsdom check in place of the screenshots).
+      Settings done (2026-12-16): Settings.tsx and every section it shows (settings/, the spend limit, API key entries,
+      the assistant data list, agents and desktop-app connectors, skills, storage with models and derived data);
+      sentences holding a command, path or button go through `tRich` (i18n/rich.tsx), cut at the elements, never
+      pieced together. `Settings.i18n.test.tsx` renders all 14 sections in en-XA and finds no plain English (product,
+      provider, assistant and language names, commands, paths, key names and native data excepted); the existing UI
+      tests check the English text unchanged. The pseudo-locale now reads a plain apostrophe ("can't") as text, as ICU
+      does. Still English from the native side: provider descriptions, cache row labels, model purposes, skill
+      sources, key-check, update and error messages (a follow-up: codes or keys from the native side).
+      Editor panels done (2026-12-19): Panels.tsx (Text, Transitions, Effects, Audio, Layout, Exports), Captions with
+      its style helpers, Transcript, Motion (with the Code tab and the font picker), FxControls (effect stack, shader,
+      transition and colour editors), the denoise chip, Duck, History with Versions, Speakers, word styles, the marker
+      lane, keyframe lanes and timeline tabs, plus the panel hints' "Select the first clip" / "Import media", "Ask the
+      assistant" and formatWhen ("just now", "5 min ago"). Counts are ICU plurals; labels around an input or a list of
+      buttons go through `tRich`. `EditorPanels.i18n.test.tsx` renders each panel, the History panel, the editors and
+      lanes in en-XA and finds no plain English (project data, timecodes and the catalogues excepted); the existing UI
+      tests check the English text unchanged. Left English on purpose: revision summaries and item names written into
+      the project (agents read them). Still English as data: the core's catalogues (effect, transition, LUT, layout and
+      caption style names, easing and direction ids, effect parameter names, motion templates), the built-in presets
+      of edit.ts (text styles and samples, looks, aspect names), native progress and error text, the Ask-the-assistant
+      menu's prepared requests (chat/prompts.ts), and the History panel's full date (system locale format). The
+      inspector still reads the English `BEHIND_SUBJECT_NOTE` and passes English transition titles to the editors.
+      Open: Inspector, dialogs, onboarding, menus; the template catalogue's names and descriptions (templates.ts); the
+      preset and catalogue names above.
 - [ ] 4.2 Move CSS to logical properties and set `dir` from the locale, with left-to-right islands for timeline, ruler,
       waveforms, timecodes and transport; verify `ar-XB` screenshots and a UI test that dragging right moves a clip later.
 

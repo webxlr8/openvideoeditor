@@ -44,8 +44,9 @@ export function mapMessageText(message: string, fn: (text: string) => string): s
   };
   for (let i = 0; i < message.length; i++) {
     const c = message[i];
-    if (c === "'" && depth % 2 === 0) {
-      // ICU quoting: '' is an apostrophe; '{…}' is literal syntax. Kept as written.
+    if (c === "'" && depth % 2 === 0 && /['{}#|]/.test(message[i + 1] ?? "")) {
+      // ICU quoting: '' is an apostrophe; '{…}' is literal syntax. Kept as written. An apostrophe before anything
+      // else ("can't") is plain text, as ICU reads it.
       const end = message[i + 1] === "'" ? i + 1 : message.indexOf("'", i + 1);
       const stop = end < 0 ? message.length - 1 : end;
       flush();

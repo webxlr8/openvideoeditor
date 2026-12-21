@@ -17,6 +17,13 @@ html[data-platform="macos"] {
 
 * {
   box-sizing: border-box;
+  /* Thin scrollbars in the theme's colours on every scrolling area (the native ones were light, with arrows). On
+     Windows they also take less of a narrow panel's width. */
+  scrollbar-width: thin;
+}
+
+:root {
+  scrollbar-color: var(--line-6) transparent;
 }
 
 html,
@@ -293,7 +300,8 @@ kbd {
 }
 .shelf {
   max-width: 1130px;
-  margin: 130px auto 0;
+  /* Like the hero's top: less space on short windows, so the recent projects' names stay in view. */
+  margin: clamp(32px, 9vh, 130px) auto 0;
   padding: 36px 40px;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -412,12 +420,14 @@ kbd {
 }
 .panel-search {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 10px 0 16px;
 }
+/* On a narrow panel the search field takes its own row rather than shrinking to nothing. */
 .panel-search .search {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 140px;
+  min-width: 140px;
 }
 .panel-search .btn {
   flex: none;
@@ -461,13 +471,14 @@ kbd {
   height: 100%;
   object-fit: cover;
 }
+/* The duration sits bottom left; "On timeline" top right and a warning top left, so a narrow card never stacks them. */
 .badge.added {
   left: auto;
   right: 7px;
+  top: 7px;
+  bottom: auto;
 }
 .badge.warn {
-  left: auto;
-  right: 7px;
   top: 7px;
   bottom: auto;
   background: rgba(160, 60, 40, 0.85);
@@ -561,7 +572,7 @@ kbd {
   pointer-events: auto;
 }
 .viewer-tools-left {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 0;
 }
 .project-bar {
@@ -578,6 +589,15 @@ kbd {
 @container viewer (max-width: 760px) {
   .project-bar .saved-rev {
     display: none;
+  }
+}
+/* Narrower: the Guides menu shows its icon only (its title names it) and the project name takes less room. */
+@container viewer (max-width: 560px) {
+  .viewer-tools .pill-label {
+    display: none;
+  }
+  .project-name {
+    max-width: 120px;
   }
 }
 .project-name {
@@ -733,6 +753,18 @@ kbd {
     display: none;
   }
 }
+/* Narrower still (a 1024 px window with the chat open): the groups take two rows rather than overlap. */
+@container editor-main (max-width: 760px) {
+  .transport {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    height: auto;
+    min-height: 40px;
+    padding: 4px 8px;
+    row-gap: 4px;
+  }
+}
 .transport .play {
   width: 32px;
 }
@@ -847,6 +879,10 @@ kbd {
   top: 9px;
   transform: translateX(-2px);
 }
+/* The first label starts at the ruler's edge: shifted like the others, its first letter was cut ("0s" read ")s"). */
+.ruler-ticks span.tick-start {
+  transform: none;
+}
 .track {
   display: flex;
   height: 41px;
@@ -958,8 +994,16 @@ kbd {
   border: 2px solid var(--text-12);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
+/* A long name ends with an ellipsis inside the clip instead of being cut mid-letter at its edge. Only as wide as its
+   text (inline-block, at most the clip): a block would cover the gain line across the clip, and the label must keep
+   taking presses on its text, which move the clip. */
 .clip-label {
   position: relative;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-shadow: var(--clip-label-shadow, 0 1px 2px rgba(0, 0, 0, 0.8));
 }
 .timeline-empty {
@@ -992,6 +1036,14 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+}
+/* A narrow chat: "New conversation" stays on one line and gives way before the tools do. */
+.chat-header > [data-testid="new-chat"] {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .chat-header-tools {
   display: flex;
@@ -1369,8 +1421,15 @@ div.region-error {
   justify-content: space-between;
   gap: 8px;
 }
+/* The title shrinks (its crumbs cut short) so the panel buttons stay inside a narrow side panel, whatever the
+   font's width (Windows' fonts set it wider than macOS's). */
+.insp-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
 .insp-head-tools {
   display: flex;
+  flex-shrink: 0;
   gap: 2px;
 }
 .crumbs {
@@ -1378,17 +1437,19 @@ div.region-error {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 220px;
+  max-width: 100%;
 }
 .crumbs strong {
   font-weight: 600;
 }
+/* The inspector's tabs share the row; on a narrow side panel (a 1024 px window) they wrap rather than stick out. */
 .insp-tabs {
   display: flex;
+  flex-wrap: wrap;
   width: 100%;
 }
 .insp-tabs button {
-  flex: 1;
+  flex: 1 1 auto;
 }
 .quick-actions {
   display: flex;
@@ -1544,6 +1605,11 @@ div.region-error {
 }
 .select-row select {
   margin-left: auto;
+  /* A select is as wide as its longest option: on a narrow panel it shrinks and the chosen value is cut short. */
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -1591,11 +1657,13 @@ div.region-error {
 }
 .transition-row {
   display: grid;
-  grid-template-columns: 34px 1fr 96px;
+  /* minmax(0, …): the select's column may be narrower than its longest option on a narrow side panel. */
+  grid-template-columns: 34px minmax(0, 1fr) 96px;
   align-items: center;
   gap: 8px;
 }
 .transition-row select {
+  min-width: 0;
   height: 32px;
   border: 0;
   border-radius: 8px;
@@ -2286,10 +2354,13 @@ button.preset-card:disabled {
 }
 .lut-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  /* minmax(0, …): two columns fit a narrow side panel; a long look name wraps inside its card. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 .lut-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2310,6 +2381,14 @@ button.preset-card:disabled {
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
+}
+/* The scope is drawn at 256×256 and shown at the panel's width, square, on a narrow side panel too. */
+.scope-canvas {
+  display: block;
+  width: 100%;
+  max-width: 256px;
+  height: auto;
+  aspect-ratio: 1;
 }
 .scopes svg {
   width: 100%;
@@ -2363,6 +2442,10 @@ button.preset-card:disabled {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   gap: 8px;
+}
+/* The model's name and price are long: its own row, so the choice is not cut ("FLUX.1 [dev] ($0.0…"). */
+.gen-grid label.gen-wide {
+  grid-column: 1 / -1;
 }
 .gen-grid label {
   display: flex;
@@ -2424,6 +2507,26 @@ button.preset-card:disabled {
   justify-content: space-between;
   align-items: center;
 }
+/* Settings → Generation → Model catalog: one field per row, labels above their fields. */
+.catalog-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+}
+.catalog-settings > label {
+  display: block;
+  margin-top: 6px;
+}
+.catalog-settings > label.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.catalog-settings > input:not([type="checkbox"]),
+.catalog-settings > textarea {
+  width: 100%;
+}
 .gen-key-head .badge {
   position: static;
   padding: 2px 6px;
@@ -2482,6 +2585,13 @@ button.preset-card:disabled {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   word-break: break-all;
+}
+/* An address in a sentence goes to the next line whole when it fits there; it breaks only when it does not. */
+.mono.url {
+  display: inline-block;
+  max-width: 100%;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ---------------------------------------------------------------- Settings */
@@ -2561,6 +2671,16 @@ pre.set-code {
   padding: 5px 8px 5px 0;
   border-bottom: 1px solid var(--line);
 }
+/* One table per group of shortcuts: fixed columns, so the keys line up from group to group. */
+.shortcut-table {
+  table-layout: fixed;
+}
+.shortcut-table td:first-child {
+  width: 55%;
+}
+.shortcut-table td:nth-child(2) {
+  width: 150px;
+}
 .kbd-btn {
   min-width: 90px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -2575,9 +2695,46 @@ pre.set-code {
   flex-direction: column;
   gap: 6px;
 }
+/* Each card shows the frame's shape, what the video is and what to bring, so the cards tell themselves apart. */
 .cards.template-cards .template-card {
   width: 200px;
   height: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  overflow: hidden;
+}
+.template-card .template-meta,
+.template-card .card-label {
+  position: static;
+}
+.template-frame {
+  align-self: center;
+  flex: none;
+  height: 48px;
+  max-width: 100%;
+  margin: 4px 0;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  opacity: 0.7;
+}
+.template-desc,
+.template-bring {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.template-desc {
+  -webkit-line-clamp: 3;
+  color: var(--muted);
+}
+.template-bring {
+  -webkit-line-clamp: 2;
+  margin-top: auto;
+  color: var(--text-1, var(--muted));
 }
 .set-row .btn {
   white-space: nowrap;

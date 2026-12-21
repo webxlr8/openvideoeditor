@@ -13,9 +13,10 @@
       typecheck/lint/tests, debug app build; verify a PR shows all jobs green on both OSes.
       Verified: CI run 47060640443 (push of 3472308 to `claude/integrate-dev`, 2026-12-03): "core (windows)",
       "workspace + desktop (windows)", "app e2e (windows-2025)" and "deny" are green. A push run, not a pull request.
-- [ ] 1.3b (macOS) Add GitHub Actions CI on `macos-15` (arm64) and `windows-2025` (x64): fmt, clippy, tests, cargo-deny, UI
+- [x] 1.3b (macOS) Add GitHub Actions CI on `macos-15` (arm64) and `windows-2025` (x64): fmt, clippy, tests, cargo-deny, UI
       typecheck/lint/tests, debug app build; verify a PR shows all jobs green on both OSes.
-      Open: "workspace + desktop (macos)" failed in that run.
+      Done (2026-12-14): PR #8 (head f6d4896), run 49123345327: every job green on both OSes, "workspace + desktop
+      (macos)" included (the hosted VM's video decode fixed in PR #7: software decode under a hypervisor).
 - [x] 1.4a (Windows) Add `tools/ffmpeg` reproducible LGPL build (pinned FFmpeg 9.x source + checksum, minimal configure for the
       formats in specs/media-playback, VideoToolbox / D3D11VA enabled) producing shared libraries for both targets; CI
       fails if configure output contains `--enable-gpl` or a nonfree component; verify `ffmpeg -buildconf` output is

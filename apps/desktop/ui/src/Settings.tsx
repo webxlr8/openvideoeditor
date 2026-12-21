@@ -32,28 +32,31 @@ import { updatePreferences, usePreferences } from "./prefs/store";
 import { ShortcutsSettings } from "./keymap/ShortcutsSettings";
 import { GeneralSettings } from "./prefs/GeneralSettings";
 import { AppearanceSettings } from "./theme/AppearanceSettings";
+import { type MessageKey, useT } from "./i18n";
+import { tRich } from "./i18n/rich";
 
 const SECTIONS = [
-  { id: "general", label: "General" },
-  { id: "library", label: "Library" },
-  { id: "keys", label: "API keys" },
-  { id: "generation", label: "Generation" },
-  { id: "assistant", label: "Assistant" },
-  { id: "agents", label: "Agents & command line" },
-  { id: "skills", label: "Skills" },
-  { id: "integrations", label: "Integrations" },
-  { id: "shortcuts", label: "Shortcuts" },
-  { id: "appearance", label: "Appearance" },
-  { id: "storage", label: "Storage" },
-  { id: "activity", label: "Activity and usage" },
-  { id: "rendering", label: "Rendering" },
-  { id: "privacy", label: "Privacy" },
-  { id: "about", label: "About & updates" },
-] as const;
+  { id: "general", label: "settings.general" },
+  { id: "library", label: "settings.section.library" },
+  { id: "keys", label: "settings.section.keys" },
+  { id: "generation", label: "settings.section.generation" },
+  { id: "assistant", label: "settings.section.assistant" },
+  { id: "agents", label: "settings.section.agents" },
+  { id: "skills", label: "settings.section.skills" },
+  { id: "integrations", label: "settings.section.integrations" },
+  { id: "shortcuts", label: "settings.shortcuts" },
+  { id: "appearance", label: "settings.appearance" },
+  { id: "storage", label: "settings.section.storage" },
+  { id: "activity", label: "activity.title" },
+  { id: "rendering", label: "settings.section.rendering" },
+  { id: "privacy", label: "settings.section.privacy" },
+  { id: "about", label: "settings.section.about" },
+] as const satisfies readonly { id: string; label: MessageKey }[];
 type Section = (typeof SECTIONS)[number]["id"];
 export type SettingsSection = Section;
 
 function Copyable({ text }: { text: string }) {
+  const t = useT();
   const [done, setDone] = useState(false);
   return (
     <div className="set-code">
@@ -69,7 +72,7 @@ function Copyable({ text }: { text: string }) {
           );
         }}
       >
-        {done ? "Copied" : "Copy"}
+        {done ? t("settings.copied") : t("settings.copy")}
       </button>
     </div>
   );
@@ -92,6 +95,7 @@ function LimitsForm({
   onSaved: (s: AgentStatus_Serialize) => void;
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const money = (v: number | null) => (v == null ? "" : v.toFixed(2));
   const [turnCap, setTurnCap] = useState(money(limits.turnCapUsd));
   const [monthCap, setMonthCap] = useState(money(limits.projectMonthCapUsd));
@@ -100,22 +104,18 @@ function LimitsForm({
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const save = () => {
-    const t = parseCap(turnCap);
+    const turn = parseCap(turnCap);
     const m = parseCap(monthCap);
     const r = Number(requests);
     const mins = Number(minutes);
-    if (t === "invalid" || m === "invalid")
-      return setProblem(
-        "A spend cap must be an amount in dollars above $0, or empty for no cap.",
-      );
+    if (turn === "invalid" || m === "invalid")
+      return setProblem(t("settings.limits.capInvalid"));
     if (!Number.isInteger(r) || r < 1 || !Number.isInteger(mins) || mins < 1)
-      return setProblem(
-        "Max requests and minutes per turn must be whole numbers of at least 1.",
-      );
+      return setProblem(t("settings.limits.wholeNumbers"));
     setProblem(null);
     runCommand(
       commands.agentSetLimits({
-        turnCapUsd: t,
+        turnCapUsd: turn,
         projectMonthCapUsd: m,
         maxRequests: r,
         maxMinutes: mins,
@@ -161,31 +161,31 @@ function LimitsForm({
     <div data-testid="assistant-limits">
       <div className="limits-grid">
         {field(
-          "Spend cap per turn ($)",
-          "The assistant stops when one turn has spent this much.",
+          t("settings.limits.turnCap"),
+          t("settings.limits.turnCap.hint"),
           turnCap,
           setTurnCap,
           "limit-turn-cap",
-          "no cap",
+          t("settings.limits.noCap"),
         )}
         {field(
-          "Spend cap per project per month ($)",
-          "No new turns in this project once its chats have spent this much this calendar month.",
+          t("settings.limits.monthCap"),
+          t("settings.limits.monthCap.hint"),
           monthCap,
           setMonthCap,
           "limit-month-cap",
-          "no cap",
+          t("settings.limits.noCap"),
         )}
         {field(
-          "Max requests per turn",
-          "Each step of a turn (reading, editing, checking) is one request.",
+          t("settings.limits.requests"),
+          t("settings.limits.requests.hint"),
           requests,
           setRequests,
           "limit-requests",
         )}
         {field(
-          "Max minutes per turn",
-          "How long one turn may keep working.",
+          t("settings.limits.minutes"),
+          t("settings.limits.minutes.hint"),
           minutes,
           setMinutes,
           "limit-minutes",
@@ -193,7 +193,7 @@ function LimitsForm({
       </div>
       {problem && <p className="key-error">{problem}</p>}
       <button className="btn" onClick={save} data-testid="limits-save">
-        {saved ? "Saved" : "Save limits"}
+        {saved ? t("settings.saved") : t("settings.limits.save")}
       </button>
     </div>
   );
@@ -206,6 +206,7 @@ function ShortcutsSection() {
 
 /** Settings → Rendering: whether the GPU composites preview, colour tools and export, and which backend is active. */
 function RenderingSection({ onError }: { onError: (e: AppError) => void }) {
+  const t = useT();
   const [status, setStatus] = useState<CompositingStatus_Serialize | null>(
     null,
   );
@@ -214,7 +215,7 @@ function RenderingSection({ onError }: { onError: (e: AppError) => void }) {
   }, [onError]);
   return (
     <section>
-      <h3>Rendering</h3>
+      <h3>{t("settings.section.rendering")}</h3>
       <label className="gen-check">
         <input
           type="checkbox"
@@ -229,21 +230,20 @@ function RenderingSection({ onError }: { onError: (e: AppError) => void }) {
             )
           }
         />
-        Use the GPU for compositing (preview, colour tools and export)
+        {t("settings.rendering.gpu")}
       </label>
       <p className="muted" data-testid="compositing-status">
         {!status
-          ? "Checking the GPU…"
+          ? t("settings.rendering.checking")
           : status.backend === "gpu"
-            ? `Active: GPU${status.adapter ? ` (${status.adapter})` : ""}.`
+            ? status.adapter
+              ? t("settings.rendering.gpuActiveOn", { adapter: status.adapter })
+              : t("settings.rendering.gpuActive")
             : status.backend === "starting"
-              ? "Checking the GPU…"
-              : `Active: CPU — ${status.reason}.`}
+              ? t("settings.rendering.checking")
+              : t("settings.rendering.cpuActive", { reason: status.reason })}
       </p>
-      <p className="muted small">
-        The GPU and the CPU make the same frames within a small tolerance. A
-        change applies to previews and exports started afterwards.
-      </p>
+      <p className="muted small">{t("settings.rendering.note")}</p>
     </section>
   );
 }
@@ -259,6 +259,7 @@ export function Settings({
   /** The section shown first (Help → Keyboard shortcuts opens on Shortcuts). */
   initialSection?: Section;
 }) {
+  const t = useT();
   const [section, setSection] = useState<Section>(initialSection);
   const [info, setInfo] = useState<AppInfo_Serialize | null>(null);
   const [library, setLibrary] = useState<LibraryChoice_Serialize | null>(null);
@@ -276,9 +277,7 @@ export function Settings({
       (c) => {
         setLibrary(c);
         setLibraryNote(
-          path
-            ? "Projects are kept in this folder from now on. Projects in the previous folder stay where they are."
-            : "Back to the default folder. Projects in the previous folder stay where they are.",
+          path ? t("settings.library.newFolder") : t("settings.library.backToDefault"),
         );
         onLibraryChanged?.();
       },
@@ -344,18 +343,15 @@ export function Settings({
             onClick={() => setSection(s.id)}
             data-testid={`set-${s.id}`}
           >
-            {s.label}
+            {t(s.label)}
           </button>
         ))}
       </nav>
       <div className="set-body">
         {section === "library" && (
           <section>
-            <h3>Library</h3>
-            <p className="muted">
-              Projects are folders (bundles) in the library. Media you import
-              stays where it is; the project links to it.
-            </p>
+            <h3>{t("settings.section.library")}</h3>
+            <p className="muted">{t("settings.library.intro")}</p>
             <div className="set-row">
               <span className="mono" data-testid="library-dir">
                 {library?.libraryDir ?? info?.libraryDir ?? "…"}
@@ -371,14 +367,15 @@ export function Settings({
                     )
                   }
                 >
-                  Show in folder
+                  {t("settings.showInFolder")}
                 </button>
               )}
             </div>
             {library?.fromEnv ? (
               <p className="muted small" data-testid="library-env">
-                The <span className="mono">OVE_LIBRARY</span> environment
-                variable decides this folder while it is set.
+                {tRich("settings.library.env", {
+                  variable: <span className="mono">OVE_LIBRARY</span>,
+                })}
               </p>
             ) : (
               <div className="set-row">
@@ -387,7 +384,7 @@ export function Settings({
                   data-testid="library-choose"
                   onClick={chooseLibrary}
                 >
-                  Choose another folder…
+                  {t("settings.library.choose")}
                 </button>
                 {library && !library.isDefault && (
                   <button
@@ -395,7 +392,7 @@ export function Settings({
                     data-testid="library-default"
                     onClick={() => switchLibrary(null)}
                   >
-                    Use the default folder
+                    {t("settings.library.useDefault")}
                   </button>
                 )}
               </div>
@@ -405,29 +402,19 @@ export function Settings({
                 {libraryNote}
               </p>
             )}
-            <p className="muted small">
-              The command line uses the same folder. A folder on a network
-              drive can't be used: projects must be on this computer so they
-              are saved safely (media may live anywhere).
-            </p>
+            <p className="muted small">{t("settings.library.note")}</p>
           </section>
         )}
         {section === "keys" && (
           <section>
-            <h3>API keys</h3>
-            <p className="muted">
-              Use your own accounts: paste a key for each service you want. Keys
-              are kept in the system credential store, never in project files
-              or logs, and each is sent only to its own service, which bills
-              you directly. A key in the environment variable shown is used
-              when none is saved here.
-            </p>
+            <h3>{t("settings.section.keys")}</h3>
+            <p className="muted">{t("settings.keys.intro")}</p>
             <div className="gen-key" data-testid="key-anthropic">
               <div className="gen-key-head">
                 <strong>Anthropic</strong>
-                <span className="muted small">The built-in assistant</span>
+                <span className="muted small">{t("settings.keys.anthropic.usedFor")}</span>
                 <span className={`badge${agent?.hasKey ? " ok" : ""}`}>
-                  {agent?.hasKey ? "key saved" : "no key"}
+                  {agent?.hasKey ? t("settings.keys.saved") : t("settings.keys.none")}
                 </span>
               </div>
               <div className="gen-key-row">
@@ -436,14 +423,14 @@ export function Settings({
                   placeholder="sk-ant-…"
                   value={agentKey}
                   onChange={(e) => setAgentKey(e.target.value)}
-                  aria-label="Anthropic API key"
+                  aria-label={t("settings.keys.label", { provider: "Anthropic" })}
                 />
                 <button
                   className="btn"
                   disabled={!agentKey.trim()}
                   onClick={() => fire(saveAgentKey(), onError)}
                 >
-                  Save
+                  {t("settings.save")}
                 </button>
                 {agent?.hasKey && (
                   <button
@@ -452,7 +439,7 @@ export function Settings({
                     onClick={testAgentKey}
                     data-testid="agent-key-test"
                   >
-                    Test
+                    {t("settings.keys.test")}
                   </button>
                 )}
                 {agent?.hasKey && (
@@ -463,7 +450,7 @@ export function Settings({
                       runCommand(commands.agentClearKey(), setAgent, onError);
                     }}
                   >
-                    Remove
+                    {t("settings.remove")}
                   </button>
                 )}
               </div>
@@ -480,7 +467,7 @@ export function Settings({
                   data-testid="agent-key-check"
                 >
                   {keyCheck === "checking"
-                    ? "Checking the key…"
+                    ? t("settings.keys.checking")
                     : keyCheck.message}
                 </p>
               )}
@@ -497,18 +484,13 @@ export function Settings({
         )}
         {section === "generation" && (
           <section>
-            <h3>Generation</h3>
-            <p className="muted">
-              Images, video, voice, music and sound effects are made with your
-              own accounts. Each request shows its estimated cost and asks
-              before spending; the provider bills you directly.
-            </p>
+            <h3>{t("settings.section.generation")}</h3>
+            <p className="muted">{t("settings.generation.intro")}</p>
             <p className="muted small" data-testid="generation-data">
-              Generation sends the prompt and any reference image you attach
-              to the provider you pick, and nothing else.
+              {t("settings.generation.data")}
             </p>
             <KeysPointer
-              what="Generation keys"
+              what="settings.keysPointer.generation"
               has={catalog.keys.some((k) => k.hasKey && k.provider !== "pexels")}
               onOpen={() => setSection("keys")}
             />
@@ -518,23 +500,16 @@ export function Settings({
         )}
         {section === "assistant" && (
           <section>
-            <h3>Assistant</h3>
-            <p className="muted">
-              The assistant uses your Anthropic API key, kept in the system
-              credential store.
-            </p>
+            <h3>{t("settings.section.assistant")}</h3>
+            <p className="muted">{t("settings.assistant.intro")}</p>
             <AssistantDataList />
             <KeysPointer
-              what="Anthropic key"
+              what="settings.keysPointer.anthropic"
               has={!!agent?.hasKey}
               onOpen={() => setSection("keys")}
             />
-            <h4>Spending and limits</h4>
-            <p className="muted small">
-              Costs are estimates from the token counts the API reports;
-              Anthropic bills you directly. Limits are checked between the
-              assistant's requests, so a turn can end slightly over its cap.
-            </p>
+            <h4>{t("settings.assistant.limits")}</h4>
+            <p className="muted small">{t("settings.assistant.limits.note")}</p>
             {agent && (
               <LimitsForm
                 limits={agent.limits}
@@ -546,35 +521,24 @@ export function Settings({
         )}
         {section === "agents" && (
           <section>
-            <h3>Agents & command line</h3>
+            <h3>{t("settings.section.agents")}</h3>
             <p className="muted">
-              Claude Code, Codex and other agents edit your projects with the{" "}
-              <span className="mono">ove</span> command line or its MCP server.
-              While a project is open here, their edits appear in the editor at
-              once and can be undone.
+              {tRich("settings.agents.intro", { ove: <span className="mono">ove</span> })}
             </p>
-            <h4>Assistants on this computer</h4>
-            <p className="muted small">
-              Connect gives an installed assistant the editing guide and the
-              editing tools, through the assistant's own command. The app
-              never sees an assistant's sign-in.
-            </p>
+            <h4>{t("settings.agents.installed")}</h4>
+            <p className="muted small">{t("settings.agents.installed.intro")}</p>
             <AgentsSection onError={onError} />
-            <h4>Desktop apps</h4>
-            <p className="muted small">
-              Claude Desktop installs the editor as an extension; Cursor adds it
-              from an install link. Both ask you to confirm. The manual
-              configuration works in either.
-            </p>
+            <h4>{t("settings.agents.desktop")}</h4>
+            <p className="muted small">{t("settings.agents.desktop.intro")}</p>
             <ConnectorsSection onError={onError} />
-            <h4>The command line in new terminals</h4>
+            <h4>{t("settings.cli.title")}</h4>
             <div className="set-row" data-testid="cli-row">
               <span className="small">
                 {cli === null
                   ? "…"
                   : cli.onPath
-                    ? "A new terminal finds ove."
-                    : "A new terminal does not find ove yet."}
+                    ? t("settings.cli.found", { ove: "ove" })
+                    : t("settings.cli.notFound", { ove: "ove" })}
               </span>
               {cli?.canInstall && (
                 <button
@@ -584,34 +548,37 @@ export function Settings({
                     runCommand(commands.cliInstall(!cli.onPath), setCli, onError)
                   }
                 >
-                  {cli.onPath ? "Remove from PATH" : "Add to PATH"}
+                  {cli.onPath
+                    ? t("settings.cli.remove", { variable: "PATH" })
+                    : t("settings.cli.add", { variable: "PATH" })}
                 </button>
               )}
             </div>
             {cli?.instruction && !cli.onPath && (
               <>
-                <p className="muted small">Run this once in Terminal:</p>
+                <p className="muted small">{t("settings.cli.runOnce")}</p>
                 <Copyable text={cli.instruction} />
               </>
             )}
-            <h4>By hand: give an agent the editing guide</h4>
+            <h4>{t("settings.agents.byHand")}</h4>
             <Copyable text="ove skills install" />
-            <h4>Connect the MCP server</h4>
+            <h4>{t("settings.agents.mcp")}</h4>
             <Copyable text="claude mcp add openvideoeditor -- ove mcp" />
             <Copyable text="codex mcp add openvideoeditor -- ove mcp" />
-            <h4>Check the setup</h4>
+            <h4>{t("settings.agents.check")}</h4>
             <Copyable text="ove doctor" />
             <p className="muted small">
-              <span className="mono">ove</span> is installed with the app (next
-              to the app on macOS and Windows;{" "}
-              <span className="mono">/usr/bin/ove</span> on Linux).{" "}
-              <span className="mono">ove docs agents</span> prints the guide.
+              {tRich("settings.agents.where", {
+                ove: <span className="mono">ove</span>,
+                path: <span className="mono">/usr/bin/ove</span>,
+                docs: <span className="mono">ove docs agents</span>,
+              })}
             </p>
           </section>
         )}
         {section === "skills" && (
           <section>
-            <h3>Skills</h3>
+            <h3>{t("settings.section.skills")}</h3>
             <SkillsSection onError={onError} />
           </section>
         )}
@@ -629,52 +596,15 @@ export function Settings({
         {section === "rendering" && <RenderingSection onError={onError} />}
         {section === "privacy" && (
           <section>
-            <h3>Privacy</h3>
+            <h3>{t("settings.section.privacy")}</h3>
             <ul className="set-list" data-testid="privacy-list">
-              <li>
-                The assistant you choose sends the timeline as text (item
-                names and times, text and caption words, media file names), the
-                chat, what you mention and the results of its tools to its
-                provider: Anthropic for the built-in assistant, or the provider
-                of an assistant installed on this computer (Anthropic for Claude
-                Code, OpenAI for Codex), under your own plan with it. When it
-                looks at the picture, that includes still frames of the
-                timeline; a picture you mention is attached, downscaled, for the
-                built-in assistant only. It never sends your media files
-                themselves.
-              </li>
-              <li>
-                An assistant installed on this computer runs as you, on your
-                plan with it (or on an API key set in your environment, which
-                the chat then names). In the chat it gets only this project's
-                tools: for Claude Code the app turns off its own tools, its
-                settings files and hooks, and your other MCP servers. Other
-                assistants follow their own settings; if those let a tool run
-                without asking, the app cannot refuse it.
-              </li>
-              <li>
-                Generation sends the prompt and any reference image you
-                attach to the provider you pick.
-              </li>
-              <li>
-                Stock search sends only the words you type to Pexels; picked
-                files are then downloaded from Pexels.
-              </li>
-              <li>
-                Cloning a voice sends the stretch of sound you choose (at most
-                90 seconds) to ElevenLabs, and only after you confirm you may
-                clone that voice.
-              </li>
-              <li>
-                Nothing else leaves this computer: projects and media stay
-                here, and there is no telemetry or analytics. (Check for
-                updates asks for the latest version number only when you
-                click it.)
-              </li>
-              <li>
-                API keys are kept in the system credential store, never in
-                project files or logs.
-              </li>
+              <li>{t("settings.privacy.assistant")}</li>
+              <li>{t("settings.privacy.installed")}</li>
+              <li>{t("settings.privacy.generation")}</li>
+              <li>{t("settings.privacy.stock")}</li>
+              <li>{t("settings.privacy.voice")}</li>
+              <li>{t("settings.privacy.nothingElse")}</li>
+              <li>{t("settings.privacy.keys")}</li>
             </ul>
             <label className="gen-check">
               <input
@@ -685,12 +615,9 @@ export function Settings({
                 }
                 data-testid="crash-opt-in"
               />{" "}
-              Offer to attach the crash report when I send feedback after a
-              crash
+              {t("settings.privacy.crashOptIn")}
             </label>
-            <p className="muted small">
-              Crash reports and logs are written on this computer only:
-            </p>
+            <p className="muted small">{t("settings.privacy.logs")}</p>
             <div className="set-row">
               <span className="mono">{info?.logDir ?? "…"}</span>
               {info?.logDir && (
@@ -704,7 +631,7 @@ export function Settings({
                     )
                   }
                 >
-                  <Icon name="media" size={14} /> Show logs
+                  <Icon name="media" size={14} /> {t("settings.privacy.showLogs")}
                 </button>
               )}
             </div>
@@ -714,7 +641,7 @@ export function Settings({
                   <li key={r.path} className="gen-job">
                     <div className="gen-job-text">
                       <span className="gen-job-prompt">
-                        {r.summary || "Problem report"}
+                        {r.summary || t("settings.privacy.problemReport")}
                       </span>
                       <span className="muted small">
                         {new Date(r.at ?? 0).toLocaleString()}
@@ -731,7 +658,7 @@ export function Settings({
                           )
                         }
                       >
-                        Copy
+                        {t("settings.copy")}
                       </button>
                     )}
                   </li>
@@ -742,9 +669,13 @@ export function Settings({
         )}
         {section === "about" && (
           <section>
-            <h3>About & updates</h3>
+            <h3>{t("settings.section.about")}</h3>
             <p>
-              OpenVideoEditor {info?.version ?? ""} · {info?.os} · {info?.arch}
+              {t("settings.about.version", {
+                version: info?.version ?? "",
+                os: info?.os ?? "",
+                arch: info?.arch ?? "",
+              })}
             </p>
             <p className="muted small">{info?.decodeCapabilities}</p>
             <div className="set-row">
@@ -766,7 +697,7 @@ export function Settings({
                 }}
                 data-testid="check-updates"
               >
-                {checking ? "Checking…" : "Check for updates"}
+                {checking ? t("settings.about.checking") : t("settings.about.check")}
               </button>
               {update?.available && update.url && (
                 <button
@@ -779,16 +710,16 @@ export function Settings({
                     )
                   }
                 >
-                  Download {update.latest}
+                  {t("settings.about.download", { version: update.latest })}
                 </button>
               )}
             </div>
             {update && (
               <p className="small" data-testid="update-result">
                 {update.available
-                  ? `Version ${update.latest} is available.`
+                  ? t("settings.about.available", { version: update.latest })
                   : (update.message ??
-                    `You have the latest version (${update.current}).`)}
+                    t("settings.about.latest", { version: update.current }))}
               </p>
             )}
             {update?.notes && <p className="muted small">{update.notes}</p>}
@@ -800,14 +731,21 @@ export function Settings({
 }
 
 /** Where a section's keys live now: one line with their state and a button to the API keys page. */
-function KeysPointer({ what, has, onOpen }: { what: string; has: boolean; onOpen: () => void }) {
+function KeysPointer({
+  what,
+  has,
+  onOpen,
+}: {
+  what: "settings.keysPointer.generation" | "settings.keysPointer.anthropic";
+  has: boolean;
+  onOpen: () => void;
+}) {
+  const t = useT();
   return (
     <div className="set-row" data-testid="keys-pointer">
-      <span className="small">
-        {what}: {has ? "saved" : "not set yet"}. Keys for every service are in API keys.
-      </span>
+      <span className="small">{t(what, { state: has ? "saved" : "unset" })}</span>
       <button className="btn" onClick={onOpen} data-testid="open-keys">
-        API keys…
+        {t("settings.keysPointer.open")}
       </button>
     </div>
   );

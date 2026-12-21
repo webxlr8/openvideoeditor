@@ -21,6 +21,7 @@ import { TERMINAL_AGENTS } from "./agents/AgentsSection";
 const TOOLS_OFF_AGENTS = ["claude"];
 import { NoKeyCard } from "./agents/NoKeyCard";
 import { commands, events } from "./bridge";
+import { useT } from "./i18n";
 import { Icon } from "./icons";
 import { COMING_LATER, Dropdown } from "./Menu";
 import { fire, reportError, runCommand, unlisten } from "./notify";
@@ -1071,17 +1072,12 @@ function ChatLine({
 
 /** What the assistant sends, and what it never sends. */
 export function AssistantDataList() {
+  const t = useT();
   return (
     <ul className="data-list small" data-testid="assistant-data">
-      <li>
-        Sent to the assistant's provider (Anthropic for the built-in assistant, or the provider of an assistant
-        installed on this computer): the timeline as text (item names and times, text and caption words, media file
-        names), this chat, what you mention in it, and the results of the assistant's tools. When the assistant looks
-        at the picture, that includes still frames of the timeline; a picture you mention is attached to the built-in
-        assistant's message, downscaled.
-      </li>
-      <li>Never sent: your media files themselves.</li>
-      <li>Nothing else leaves this computer, and there is no telemetry.</li>
+      <li>{t("assistant.data.sent")}</li>
+      <li>{t("assistant.data.never")}</li>
+      <li>{t("assistant.data.nothingElse")}</li>
     </ul>
   );
 }

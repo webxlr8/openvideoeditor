@@ -59,9 +59,12 @@ export const LIMITS: Record<keyof PanelSizes, [number, number]> = {
   timeline: [80, 650],
 };
 
-/** Smallest region sizes in CSS pixels, whatever the window size: the side panel and the chat never get narrower than
+/** Smallest region sizes in CSS pixels on a window of 1280 or more: the side panel and the chat never get narrower than
  * their old fixed widths, which their contents are laid out for (the 1280×800 layout check). */
 export const MIN_PX: Record<keyof PanelSizes, number> = { panel: 320, chat: 384, timeline: 120 };
+/** On a narrower window (the app opens down to 1024 px) those minimums shrink with it, in proportion to 1280 px, so
+ * the viewer and timeline keep room (the 1024×640 layout check). */
+const MIN_AT_1280_VW: Record<keyof PanelSizes, number | null> = { panel: 25, chat: 30, timeline: null };
 
 export function presetOf(id: string | undefined): LayoutPreset {
   return PRESETS.find((p) => p.id === id) ?? PRESETS[0];
@@ -114,7 +117,11 @@ export function dragSize(
 
 /** The CSS sizes of the regions: thousandths of the editor, but never under the region's minimum in pixels. */
 export function cssSizes(s: PanelSizes): Record<string, string> {
-  const px = (key: keyof PanelSizes, axis: "vw" | "vh") => `max(${MIN_PX[key]}px, ${s[key] / 10}${axis})`;
+  const px = (key: keyof PanelSizes, axis: "vw" | "vh") => {
+    const vw = MIN_AT_1280_VW[key];
+    const least = vw === null ? `${MIN_PX[key]}px` : `min(${MIN_PX[key]}px, ${vw}vw)`;
+    return `max(${least}, ${s[key] / 10}${axis})`;
+  };
   return {
     "--panel-w": px("panel", "vw"),
     "--chat-w": px("chat", "vw"),
