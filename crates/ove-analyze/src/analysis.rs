@@ -219,7 +219,12 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let part = path.with_extension(format!("{}.part", path.extension().and_then(|e| e.to_str()).unwrap_or("")));
+    // A temporary file of its own per write (process and counter): two analyses of one file stored at once (a
+    // multicam sync and the background job) each rename their own file into place, and neither loses it.
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let part = path.with_extension(format!("{ext}.{}-{n}.part", std::process::id()));
     let res = (|| {
         let mut f = std::fs::File::create(&part)?;
         f.write_all(bytes)?;
