@@ -1,0 +1,57 @@
+// The keyboard for a modal dialog: the focus moves into it when it opens (unless something inside already took it),
+// Tab and Shift+Tab stay inside it, Escape closes it, and the focus goes back to where it was when it closes.
+
+import { useEffect, useRef } from "react";
+
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+function focusables(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((e) => !e.closest("[hidden], [inert]"));
+}
+
+/** Attach the returned ref to the dialog's box; it is given `tabIndex={-1}` so it can hold the focus itself. */
+export function useModalKeys<T extends HTMLElement>(onClose: () => void) {
+  const ref = useRef<T>(null);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!root.contains(document.activeElement)) {
+      root.tabIndex = -1;
+      root.focus({ preventScroll: true });
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close.current();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const list = focusables(root);
+      if (list.length === 0) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      const at = document.activeElement;
+      if (e.shiftKey && (at === first || at === root || !root.contains(at))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (at === last || !root.contains(at))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (before?.isConnected && (document.activeElement === document.body || root.contains(document.activeElement)))
+        before.focus({ preventScroll: true });
+    };
+  }, []);
+  return ref;
+}

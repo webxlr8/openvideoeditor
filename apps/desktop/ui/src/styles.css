@@ -706,6 +706,7 @@ kbd {
   padding: 0 10px;
   border-radius: 6px;
   text-align: left;
+  white-space: nowrap;
 }
 .menu-item:hover:not(:disabled) {
   background: var(--surface-12);
@@ -2045,6 +2046,10 @@ button.preset-card:disabled {
   border-radius: 14px;
   background: var(--bg-2);
 }
+/* A dialog box holds the focus itself when it opens (useModalKeys); Tab then goes to its first control. */
+.modal[tabindex="-1"]:focus {
+  outline: none;
+}
 .modal header {
   display: flex;
   align-items: center;
@@ -2568,6 +2573,20 @@ button.preset-card:disabled {
   font-size: 12px;
   color: var(--muted);
   font-weight: 500;
+}
+.ai-actions {
+  list-style: none;
+  margin: 4px 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ai-actions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 .gen-jobs {
   list-style: none;
@@ -3094,6 +3113,16 @@ button.timeline-tab {
   border: 1px solid var(--line);
   border-radius: 10px;
   text-align: start;
+}
+.essentials h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.essentials input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+.essentials li > div {
+  padding-inline-start: 22px;
 }
 .essentials ul {
   list-style: none;

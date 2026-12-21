@@ -12,6 +12,7 @@ import { tRich } from "./i18n/rich";
 import { Icon } from "./icons";
 import { runCommand } from "./notify";
 import { formatWhen } from "./timecode";
+import { useModalKeys } from "./useModalKeys";
 import { VersionsSection } from "./VersionsSection";
 import "./history.css";
 
@@ -65,6 +66,7 @@ export function HistoryPanel({
   onError: (e: AppError) => void;
 }) {
   useT();
+  const box = useModalKeys<HTMLDivElement>(onClose);
   const [rows, setRows] = useState<HistoryRow[] | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   // Show only one actor's changes (view state).
@@ -102,6 +104,7 @@ export function HistoryPanel({
     >
       <div
         className="modal history"
+        ref={box}
         role="dialog"
         aria-label={t("history.label")}
         onMouseDown={(e) => e.stopPropagation()}

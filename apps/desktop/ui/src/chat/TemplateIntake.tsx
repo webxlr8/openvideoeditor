@@ -14,6 +14,7 @@ import {
   templateFields,
   templateMessage,
 } from "../templates";
+import { useModalKeys } from "../useModalKeys";
 
 export function TemplateIntake({
   template: tpl,
@@ -26,6 +27,7 @@ export function TemplateIntake({
   onDone: (request: string) => void;
 }) {
   const t = useT();
+  const box = useModalKeys<HTMLDivElement>(onClose);
   const [values, setValues] = useState<TemplateValues>(() => templateDefaults(tpl));
   const [missing, setMissing] = useState<string[]>([]);
   const done = () => {
@@ -41,7 +43,7 @@ export function TemplateIntake({
       aria-label={shown(tpl.name)}
       data-testid="template-intake"
     >
-      <div className="modal xp-modal">
+      <div className="modal xp-modal" ref={box}>
         <header>
           <h3>{shown(tpl.name)}</h3>
           <button className="icon-btn" aria-label={t("template.close")} onClick={onClose}>

@@ -1748,7 +1748,7 @@
   "chatPanel.thinking": "Thinking…",
   "chatPanel.signIn": "{name} needs you to sign in. {open} and sign in there, then send your message again.",
   "chatPanel.signIn.open": "Open {name} in Terminal",
-  "chatPanel.composer.choose": "Choose an assistant above to start.",
+  "chatPanel.composer.choose": "Choose an assistant or add an API key above to start.",
   "chatPanel.composer.placeholder": "Describe an edit… (@ to mention)",
   "chatPanel.attach": "Attach files",
   "chatPanel.picker.assistant": "Assistant",
@@ -1846,5 +1846,8 @@
   "app.toast.dismiss": "Dismiss",
   "activityLayer.readingRange": "{name} is reading {start}–{end} s",
   "activityLayer.doing": "{changes, plural, =0 {{reads, plural, =0 {reading} other {reading #}}} other {{reads, plural, =0 {changing {changes}} other {changing {changes}, reading #}}}}",
-  "activityLayer.more": "+{count} more"
+  "activityLayer.more": "+{count} more",
+  "export.starting": "Starting…",
+  "timeline.emptyWithMedia": "Drag clips here from the Media panel to start this timeline.",
+  "chatPanel.history.title": "Conversations"
 }

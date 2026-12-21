@@ -58,31 +58,35 @@ export function AssistantPicker({
     };
   }, [given]);
 
-  // Installed assistants first, each group in the list's own order.
+  // Installed assistants first, each group in the list's own order. The ones not installed come last, after the key
+  // and by-hand choices: they cannot be picked, and with none installed they would push every choice that can be out
+  // of sight (the welcome's list scrolls).
   const all = given ?? found;
-  const agents = all && [...all.filter((a) => a.state !== "notInstalled"), ...all.filter((a) => a.state === "notInstalled")];
+  const installed = all?.filter((a) => a.state !== "notInstalled") ?? null;
+  const missing = all?.filter((a) => a.state === "notInstalled") ?? [];
+  const row = (a: AgentInfo) => (
+    <button
+      key={a.id}
+      type="button"
+      role="radio"
+      className="assistant-row"
+      data-testid={`assistant-${a.id}`}
+      aria-checked={value === a.id}
+      disabled={a.state === "notInstalled"}
+      onClick={() => onChange(a.id)}
+    >
+      <AgentIcon id={a.id} name={a.name} />
+      <span className="names">
+        <span>{a.name}</span>
+        <small>{a.vendor}</small>
+      </span>
+      <span className={`state${a.state === "ready" ? " ready" : ""}`}>{stateText(a)}</span>
+    </button>
+  );
   return (
     <div className="assistant-picker" role="radiogroup" aria-label={t("picker.label")} data-testid="assistant-picker">
-      {agents === null && <p className="muted small">{t("picker.looking")}</p>}
-      {(agents ?? []).map((a) => (
-        <button
-          key={a.id}
-          type="button"
-          role="radio"
-          className="assistant-row"
-          data-testid={`assistant-${a.id}`}
-          aria-checked={value === a.id}
-          disabled={a.state === "notInstalled"}
-          onClick={() => onChange(a.id)}
-        >
-          <AgentIcon id={a.id} name={a.name} />
-          <span className="names">
-            <span>{a.name}</span>
-            <small>{a.vendor}</small>
-          </span>
-          <span className={`state${a.state === "ready" ? " ready" : ""}`}>{stateText(a)}</span>
-        </button>
-      ))}
+      {installed === null && <p className="muted small">{t("picker.looking")}</p>}
+      {(installed ?? []).map(row)}
       {allowKey && (
         <button
           type="button"
@@ -114,6 +118,7 @@ export function AssistantPicker({
           </span>
         </button>
       )}
+      {missing.map(row)}
     </div>
   );
 }

@@ -17,6 +17,7 @@ import { type MessageKey, useT } from "./i18n";
 import { tRich } from "./i18n/rich";
 import { Icon } from "./icons";
 import { fire, runCommand } from "./notify";
+import { useModalKeys } from "./useModalKeys";
 import "./export.css";
 
 export type PreviewMode = "timeline" | "source";
@@ -680,7 +681,7 @@ function QueuedJob({
         />
         <span className="small">
           {job.status === "queued" ? (
-            <span className="muted">{t("export.waiting", { count: ahead })}</span>
+            <span className="muted">{ahead > 0 ? t("export.waiting", { count: ahead }) : t("export.starting")}</span>
           ) : (
             <>
               {Math.round((job.progress ?? 0) * 100)}%{" "}
@@ -717,6 +718,7 @@ function QueuedJob({
 export function ExportDialog({
   projectName,
   range: marked,
+  duration,
   onClose,
   onError,
 }: {
@@ -725,10 +727,13 @@ export function ExportDialog({
   aspect?: string;
   /** A marked range (seconds) to offer, and to start with when the dialog was opened for it. */
   range?: [number, number] | null;
+  /** The timeline's length in seconds: "Part" starts as the whole of it, a range that can be exported at once. */
+  duration?: number | null;
   onClose: () => void;
   onError: (e: AppError) => void;
 }) {
   const t = useT();
+  const box = useModalKeys<HTMLDivElement>(onClose);
   const [options, setOptions] = useState<ExportOptions | null>(null);
   const [preset, setPreset] = useState<string | null>(null);
   const [form, setForm] = useState<ExportForm | null>(null);
@@ -874,7 +879,7 @@ export function ExportDialog({
       aria-label={t("export.title")}
       data-testid="export-dialog"
     >
-      <div className="modal xp-modal xp-wide">
+      <div className="modal xp-modal xp-wide" ref={box}>
         <header>
           <h3>{t("export.title")}</h3>
           <button className="icon-btn" aria-label={t("export.close")} onClick={onClose}>
@@ -1003,7 +1008,10 @@ export function ExportDialog({
                     role="radio"
                     aria-checked={useRange}
                     className={useRange ? "on" : ""}
-                    onClick={() => setUseRange(true)}
+                    onClick={() => {
+                      setUseRange(true);
+                      if (span[0] === 0 && span[1] === 0 && duration) setSpan([0, duration]);
+                    }}
                     data-testid="export-range-part"
                   >
                     {marked ? t("export.range.marked") : t("export.range.part")}
@@ -1218,6 +1226,8 @@ export function RangeMediaDialog({
 }) {
   const t = useT();
   const [state, setState] = useState<"confirm" | "busy" | SavedRange>(replace ? "confirm" : "busy");
+  // Escape does what the close button does: nothing while the range is being saved.
+  const box = useModalKeys<HTMLDivElement>(() => state !== "busy" && onClose());
   const what = `${fmtSeconds(start)}–${fmtSeconds(end)}`;
   const render = () =>
     commands.saveRangeAsMedia(start, end, replace).then((r) => {
@@ -1238,7 +1248,7 @@ export function RangeMediaDialog({
   const title = replace ? t("export.rangeMedia.replaceTitle") : t("export.rangeMedia.saveTitle");
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={title} data-testid="range-media-dialog">
-      <div className="modal xp-modal">
+      <div className="modal xp-modal" ref={box}>
         <header>
           <h3>{title}</h3>
           <button className="icon-btn" aria-label={t("export.close")} onClick={onClose} disabled={state === "busy"}>

@@ -761,6 +761,7 @@ export function App() {
             projectName={project.name}
             aspect={project.aspectRatio}
             range={exportRange}
+            duration={project.durationSeconds}
             onClose={() => setExporting(false)}
             onError={showError}
           />
