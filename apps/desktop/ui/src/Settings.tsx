@@ -21,6 +21,7 @@ import { StoragePane } from "./storage/StoragePane";
 import { ActivitySettings } from "./settings/ActivitySettings";
 import { SpendCapField } from "./spend/SpendCard";
 import { CatalogSettings } from "./settings/CatalogSettings";
+import { RemoveKeyConfirm } from "./settings/RemoveKeyConfirm";
 import { commands } from "./bridge";
 import { AssistantDataList } from "./ChatPanel";
 import { copyText } from "./clipboard";
@@ -295,6 +296,7 @@ export function Settings({
   const [keyCheck, setKeyCheck] = useState<KeyCheck | "checking" | null>(
     null,
   );
+  const [removingAgentKey, setRemovingAgentKey] = useState(false);
   const [reports, setReports] = useState<CrashReport[]>([]);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [checking, setChecking] = useState(false);
@@ -440,18 +442,28 @@ export function Settings({
                     {t("settings.keys.test")}
                   </button>
                 )}
-                {agent?.hasKey && (
-                  <button
-                    className="btn"
-                    onClick={() => {
-                      setKeyCheck(null);
-                      runCommand(commands.agentClearKey(), setAgent, onError);
-                    }}
-                  >
+                {agent?.hasKey && agent.keySource === "keychain" && (
+                  <button className="btn" onClick={() => setRemovingAgentKey(true)}>
                     {t("settings.remove")}
                   </button>
                 )}
               </div>
+              {agent?.keySource === "environment" && (
+                <p className="muted small" data-testid="agent-key-env">
+                  {t("settings.keys.envNote", { name: "ANTHROPIC_API_KEY" })}
+                </p>
+              )}
+              {removingAgentKey && agent?.hasKey && agent.keySource === "keychain" && (
+                <RemoveKeyConfirm
+                  provider="Anthropic"
+                  onRemove={() => {
+                    setRemovingAgentKey(false);
+                    setKeyCheck(null);
+                    runCommand(commands.agentClearKey(), setAgent, onError);
+                  }}
+                  onCancel={() => setRemovingAgentKey(false)}
+                />
+              )}
               {keyCheck && (
                 <p
                   className={

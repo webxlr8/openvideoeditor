@@ -79,6 +79,20 @@ export function nativeUses(text, known) {
 }
 
 /**
+ * Keys a locale file's raw text names more than once. `JSON.parse` keeps the last value silently, so a duplicate
+ * replaces another message's text without any other check noticing. The files hold one `"key": "value"` per line.
+ */
+export function duplicateKeys(text) {
+  const seen = new Set();
+  const dupes = new Set();
+  for (const m of text.matchAll(/^\s*"((?:[^"\\]|\\.)*)"\s*:/gm)) {
+    if (seen.has(m[1])) dupes.add(m[1]);
+    seen.add(m[1]);
+  }
+  return [...dupes];
+}
+
+/**
  * Runs every check. `locales` maps a tag to its messages (`en` is the reference). `ui` and `native` are source files
  * `{ path, text }`; `agent` are the agent-facing sources. Returns `[{ kind, key?, locale?, path?, message }]`.
  */
@@ -171,6 +185,11 @@ if (isMain) {
   const native = walk(join(app, "src-tauri", "src"), [".rs"]).map(read);
   const agent = AGENT_PATHS.flatMap((d) => walk(join(repo, d), [".rs"])).map(read);
   const problems = check({ locales, ui, native, agent });
+  for (const n of readdirSync(join(app, "locales")).filter((n) => n.endsWith(".json"))) {
+    for (const k of duplicateKeys(readFileSync(join(app, "locales", n), "utf8"))) {
+      problems.push({ kind: "duplicate", key: k, message: `locales/${n} names "${k}" more than once` });
+    }
+  }
   for (const p of problems) console.error(`${p.kind}: ${p.message}`);
   if (problems.length) {
     console.error(`${problems.length} problem(s); see docs/i18n.md`);

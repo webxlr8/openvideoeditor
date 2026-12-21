@@ -2568,6 +2568,23 @@ button.preset-card:disabled {
 .gen-key-row input {
   flex: 1;
 }
+/* Removing a saved API key asks first (Settings → API keys, the chat's model menu). */
+.key-remove-confirm {
+  margin: 6px 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+  font-size: 12px;
+}
+.key-remove-confirm p {
+  margin: 0 0 8px;
+}
+.key-remove-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .gen-jobs-title {
   margin: 6px 0 0;
   font-size: 12px;

@@ -843,6 +843,8 @@ export function ExportDialog({
   };
 
   const bad = check && !check.ok ? check.fields : [];
+  /** Nothing to render, whatever the range: the export would only be refused after a file was chosen. */
+  const empty = duration === 0;
   const container = options?.containers.find((c) => c.id === form?.container);
   const codec = options?.videoCodecs.find((c) => c.id === form?.video?.codec);
   const setVideo = (patch: Partial<NonNullable<ExportForm["video"]>>) =>
@@ -1180,7 +1182,11 @@ export function ExportDialog({
                 </button>
               </div>
             </div>
-            {check && !check.ok ? (
+            {empty ? (
+              <p className="muted small" data-testid="export-empty">
+                {t("export.empty")}
+              </p>
+            ) : check && !check.ok ? (
               <p className="xp-error small" role="alert" data-testid="export-invalid">
                 {check.message}
               </p>
@@ -1196,7 +1202,7 @@ export function ExportDialog({
               <button
                 className="btn primary"
                 onClick={() => fire(start(), onError)}
-                disabled={busy || !check?.ok}
+                disabled={busy || empty || !check?.ok}
                 data-testid="export-start"
               >
                 {t("export.title")}

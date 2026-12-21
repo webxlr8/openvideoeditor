@@ -519,9 +519,6 @@ pub fn store(bundle: &Path, key: &str, a: &FileAnalysis, embeddings: &[Vec<f32>]
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad cache key"));
     }
     let path = cache_path(bundle, key);
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d)?;
-    }
     let emb: Vec<u8> = embeddings
         .iter()
         .flat_map(|e| {
@@ -530,12 +527,9 @@ pub fn store(bundle: &Path, key: &str, a: &FileAnalysis, embeddings: &[Vec<f32>]
             v.into_iter().flat_map(f32::to_le_bytes)
         })
         .collect();
-    let part = path.with_extension("emb.part");
-    std::fs::write(&part, emb)?;
-    std::fs::rename(&part, path.with_extension("emb"))?;
-    let part = path.with_extension("json.part");
-    std::fs::write(&part, serde_json::to_vec(a).map_err(std::io::Error::other)?)?;
-    std::fs::rename(&part, &path)
+    // Temporary files of their own per write, so two analyses of one file stored at once both land.
+    crate::analysis::write_atomic(&path.with_extension("emb"), &emb)?;
+    crate::analysis::write_atomic(&path, &serde_json::to_vec(a).map_err(std::io::Error::other)?)
 }
 
 /// The cached window embeddings, when their count matches `windows`.

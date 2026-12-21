@@ -11,6 +11,7 @@ import { Icon } from "./icons";
 import { fire, reportError, runCommand, unlisten } from "./notify";
 import { PanelHint } from "./onboarding/PanelHint";
 import type { PanelProps } from "./Panels";
+import { RemoveKeyConfirm } from "./settings/RemoveKeyConfirm";
 
 export type GenKind = "image" | "video" | "voice" | "music" | "sfx";
 
@@ -145,6 +146,7 @@ export function KeyEntry({
   const t = useT();
   const [key, setKey] = useState("");
   const [check, setCheck] = useState<KeyCheck | "checking" | null>(null);
+  const [removing, setRemoving] = useState(false);
   // fal.ai has no free request to try a key with; it is checked on first use.
   const testable = status.provider !== "fal";
   const test = () => {
@@ -162,6 +164,7 @@ export function KeyEntry({
     if (testable) test();
   };
   const clear = async () => {
+    setRemoving(false);
     const r = await commands.clearProviderKey(status.provider);
     if (r.status === "error") return onError(r.error);
     setCheck(null);
@@ -210,11 +213,18 @@ export function KeyEntry({
           </button>
         )}
         {status.hasKey && status.source !== "environment" && (
-          <button className="btn" onClick={() => fire(clear(), onError)}>
+          <button className="btn" onClick={() => setRemoving(true)}>
             {t("settings.remove")}
           </button>
         )}
       </div>
+      {removing && status.hasKey && (
+        <RemoveKeyConfirm
+          provider={status.label}
+          onRemove={() => fire(clear(), onError)}
+          onCancel={() => setRemoving(false)}
+        />
+      )}
       {check && (
         <p
           className={

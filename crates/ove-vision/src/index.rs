@@ -155,8 +155,12 @@ pub fn write(path: &Path, data: &IndexData) -> Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_extension("safetensors.part");
-    {
+    // A temporary file of its own per write (process and counter): two indexes of one file written at once each
+    // rename their own file into place, and neither loses it.
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = path.with_extension(format!("safetensors.{}-{n}.part", std::process::id()));
+    let res = (|| {
         let mut f = std::io::BufWriter::new(File::create(&tmp)?);
         f.write_all(&(h.len() as u64).to_le_bytes())?;
         f.write_all(&h)?;
@@ -165,9 +169,13 @@ pub fn write(path: &Path, data: &IndexData) -> Result<()> {
         }
         f.flush()?;
         f.get_ref().sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)
+    })();
+    if res.is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
-    std::fs::rename(&tmp, path)?;
-    Ok(())
+    Ok(res?)
 }
 
 /// An index file opened through a memory map.

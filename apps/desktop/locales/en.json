@@ -346,6 +346,7 @@
   "settings.keys.anthropic.usedFor": "The built-in assistant",
   "settings.keys.saved": "key saved",
   "settings.keys.none": "no key",
+  "settings.keys.envNote": "This key comes from the {name} environment variable. Change or remove it there.",
   "settings.keys.label": "{provider} API key",
   "settings.keys.test": "Test",
   "settings.keys.checking": "Checking the key…",
@@ -1849,5 +1850,10 @@
   "activityLayer.more": "+{count} more",
   "export.starting": "Starting…",
   "timeline.emptyWithMedia": "Drag clips here from the Media panel to start this timeline.",
-  "chatPanel.history.title": "Conversations"
+  "chatPanel.history.title": "Conversations",
+  "export.empty": "The timeline is empty. Add a clip first.",
+  "settings.keys.removeTitle": "Remove the {provider} API key",
+  "settings.keys.removeConfirm": "Remove the {provider} API key saved on this computer? Features that use it stop working until you add a key again.",
+  "settings.keys.removeKey": "Remove key",
+  "settings.keys.cancel": "Cancel"
 }
