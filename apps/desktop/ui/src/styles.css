@@ -584,17 +584,20 @@ kbd {
   gap: 6px 10px;
   min-width: 0;
 }
-/* The bar stays one row: the project name gives up its room first (its full text is in its title and on rename). */
+/* The project name gives up its room before a control wraps to a second row: it counts as its smallest width when
+   the row is laid out, then grows into the room left, up to its full text (which is in its title and on rename). */
 .project-bar > * {
   flex: none;
 }
 .project-bar > .project-name {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 56px;
+  max-width: max-content;
 }
-@container viewer (min-width: 400px) {
-  .project-bar {
-    flex-wrap: nowrap;
+/* The smallest window: the bar takes several rows anyway, so the name keeps enough of itself to be read. */
+@container viewer (max-width: 400px) {
+  .project-bar > .project-name {
+    min-width: 88px;
   }
 }
 .project-bar .saved-rev {
