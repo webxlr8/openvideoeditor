@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { AppError, FeedbackDraft_Serialize as Draft } from "../bindings";
 import { commands } from "../bridge";
 import { copyText } from "../clipboard";
+import { useT } from "../i18n";
 import { Icon } from "../icons";
 import { fire, runCommand } from "../notify";
 import { Modal } from "../Support";
@@ -18,6 +19,7 @@ export function FeedbackQueue({
   onClose: () => void;
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
   useEffect(() => {
     runCommand(commands.feedbackDrafts(), setDrafts, onError);
@@ -32,22 +34,17 @@ export function FeedbackQueue({
     );
   return (
     <Modal
-      label="Feedback"
+      label={t("feedback.title")}
       testId="feedback-queue"
       className="support-modal"
       onClose={onClose}
     >
-      <p className="muted">
-        Reports that agents drafted about problems with the app. They are kept
-        on this computer and never sent: read each one, change what you like,
-        and copy it to send it yourself, or delete it.
-      </p>
+      <p className="muted">{t("feedback.intro")}</p>
       {drafts === null ? (
-        <p className="muted">Loading…</p>
+        <p className="muted">{t("feedback.loading")}</p>
       ) : drafts.length === 0 ? (
         <p className="muted" data-testid="feedback-queue-empty">
-          No reports. When an agent you work with runs into a problem with the
-          app, it can draft one here for you to review.
+          {t("feedback.empty")}
         </p>
       ) : (
         <ul className="feedback-drafts" data-testid="feedback-drafts">
@@ -64,7 +61,7 @@ export function FeedbackQueue({
       )}
       <div className="xp-actions">
         <button className="btn" onClick={onClose}>
-          Close
+          {t("feedback.close")}
         </button>
       </div>
     </Modal>
@@ -82,6 +79,7 @@ function DraftRow({
   onDelete: () => void;
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const [text, setText] = useState(draft.summary);
   const [copied, setCopied] = useState(false);
   const changed = text.trim() !== draft.summary;
@@ -96,7 +94,7 @@ function DraftRow({
       .catch((e: unknown) =>
         onError({
           code: "internal",
-          message: `Couldn't copy the report (${e instanceof Error ? e.message : String(e)}).`,
+          message: t("feedback.copyFailed", { reason: e instanceof Error ? e.message : String(e) }),
         }),
       );
   return (
@@ -106,23 +104,30 @@ function DraftRow({
           {draft.category} · {draft.severity}
         </span>
         <span className="muted small">
-          from {draft.from}
-          {draft.createdAt ? ` · ${new Date(draft.createdAt).toLocaleString()}` : ""}
-          {draft.edited ? " · edited" : ""}
+          {t("feedback.meta", {
+            from: draft.from,
+            hasWhen: draft.createdAt ? "yes" : "no",
+            when: draft.createdAt ? new Date(draft.createdAt).toLocaleString() : "",
+            edited: draft.edited ? "yes" : "no",
+          })}
         </span>
       </div>
       <textarea
         className="support-text"
         rows={3}
         value={text}
-        aria-label="Report"
+        aria-label={t("feedback.report")}
         data-testid="feedback-draft-text"
         onChange={(e) => setText(e.target.value)}
       />
       {(draft.recentTools.length > 0 || draft.lastError) && (
         <p className="muted small">
-          {draft.recentTools.length > 0 && `Recent tools: ${draft.recentTools.join(", ")}. `}
-          {draft.lastError && `Last error: ${draft.lastError}.`}
+          {t("feedback.context", {
+            hasTools: draft.recentTools.length > 0 ? "yes" : "no",
+            tools: draft.recentTools.join(", "),
+            hasError: draft.lastError ? "yes" : "no",
+            error: draft.lastError ?? "",
+          })}
         </p>
       )}
       <div className="feedback-draft-actions">
@@ -131,7 +136,7 @@ function DraftRow({
           data-testid="feedback-draft-delete"
           onClick={onDelete}
         >
-          Delete
+          {t("feedback.delete")}
         </button>
         <button
           className="btn"
@@ -139,16 +144,16 @@ function DraftRow({
           disabled={!changed}
           onClick={save}
         >
-          Save
+          {t("feedback.save")}
         </button>
         <button
           className="btn primary"
           data-testid="feedback-draft-copy"
           disabled={changed}
-          title={changed ? "Save your changes first" : undefined}
+          title={changed ? t("feedback.saveFirst") : undefined}
           onClick={() => fire(copy(), onError)}
         >
-          <Icon name="copy" size={14} /> {copied ? "Copied" : "Copy report"}
+          <Icon name="copy" size={14} /> {copied ? t("feedback.copied") : t("feedback.copy")}
         </button>
       </div>
     </li>

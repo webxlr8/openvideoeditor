@@ -21,9 +21,10 @@ import { TERMINAL_AGENTS } from "./agents/AgentsSection";
 const TOOLS_OFF_AGENTS = ["claude"];
 import { NoKeyCard } from "./agents/NoKeyCard";
 import { commands, events } from "./bridge";
-import { useT } from "./i18n";
+import { type MessageArgs, type MessageKey, useT } from "./i18n";
+import { tRich } from "./i18n/rich";
 import { Icon } from "./icons";
-import { COMING_LATER, Dropdown } from "./Menu";
+import { Dropdown } from "./Menu";
 import { fire, reportError, runCommand, unlisten } from "./notify";
 import { StarterPrompts } from "./onboarding/StarterPrompts";
 import "./chat/chat.css";
@@ -45,7 +46,7 @@ import {
 import { type AssistantRequest, onAssistantRequest, takeAssistantRequest } from "./chat/handoff";
 import { TemplateIntake } from "./chat/TemplateIntake";
 import { Reasoning } from "./chat/Reasoning";
-import { PROJECT_TEMPLATES, type ProjectTemplate } from "./templates";
+import { PROJECT_TEMPLATES, type ProjectTemplate, shown } from "./templates";
 
 interface Item {
   role: "user" | "assistant" | "tool" | "question" | "note" | "error" | "changes" | "usage" | "reasoning";
@@ -98,12 +99,35 @@ function fromChat(items: ChatItem_Serialize[]): Item[] {
   }));
 }
 
-/** The / menu's templates. */
-const TEMPLATE_ENTRIES: SlashEntry[] = PROJECT_TEMPLATES.map((t) => ({ kind: "template", id: t.id, label: t.name, hint: "Template" }));
+/** The / menu's templates, named in the interface language. */
+function templateEntries(): SlashEntry[] {
+  return PROJECT_TEMPLATES.map((x) => ({ kind: "template", id: x.id, label: shown(x.name) }));
+}
 
-/** Who pays for a turn on an installed agent: the person's plan with it, or the API key in their environment. */
-export function billing(plan: string, apiKeyEnv?: string | null): string {
-  return apiKeyEnv ? `billed to the ${apiKeyEnv} in your environment` : `uses your ${plan} plan`;
+/** The @ menu's tabs, and its row hints (an item's media kind or a mention's kind). */
+const MENTION_TAB_KEYS: Record<MentionTab, MessageKey> = {
+  all: "chatPanel.mention.tab.all",
+  video: "chatPanel.mention.tab.video",
+  image: "chatPanel.mention.tab.image",
+  audio: "chatPanel.mention.tab.audio",
+};
+const MENTION_HINT_KEYS: Partial<Record<string, MessageKey>> = {
+  video: "chatPanel.mention.kind.video",
+  image: "chatPanel.mention.kind.image",
+  audio: "chatPanel.mention.kind.audio",
+  text: "chatPanel.mention.kind.text",
+  caption: "chatPanel.mention.kind.caption",
+  range: "chatPanel.mention.kind.range",
+  media: "chatPanel.mention.kind.media",
+  skill: "chatPanel.mention.kind.skill",
+  track: "chatPanel.mention.kind.track",
+};
+
+/** A turn on an installed agent: how long it took and who pays for it, the person's plan with it or the API key in
+ * their environment. */
+function planLine(t: (key: MessageKey, args?: MessageArgs) => string, ms: number | null | undefined, plan: string, apiKeyEnv?: string | null): string {
+  const seconds = ((ms ?? 0) / 1000).toFixed(1);
+  return apiKeyEnv ? t("chatPanel.turn.planEnv", { seconds, env: apiKeyEnv }) : t("chatPanel.turn.plan", { seconds, plan });
 }
 
 /** Dollars: four decimals under a cent, two above. */
@@ -208,6 +232,7 @@ export function ChatPanel({
   /** The marked in and out points (mentionable as a range). */
   range?: { in: number | null; out: number | null };
 }) {
+  const t = useT();
   const [status, setStatus] = useState<AgentStatus_Serialize | null>(null);
   const [chats, setChats] = useState<ChatSummaryView[]>([]);
   const [chatId, setChatId] = useState<string | null>(null);
@@ -238,7 +263,7 @@ export function ChatPanel({
   const [slashClosed, setSlashClosed] = useState(false);
   const [intake, setIntake] = useState<ProjectTemplate | null>(null);
   const slash = slashClosed ? null : slashQuery(text);
-  const slashRows = slash === null ? [] : filterSlash([...(skills ?? []), ...TEMPLATE_ENTRIES], slash);
+  const slashRows = slash === null ? [] : filterSlash([...(skills ?? []), ...templateEntries()], slash);
   useEffect(() => {
     if (slash === null || skills !== null) return;
     runCommand(
@@ -247,7 +272,7 @@ export function ChatPanel({
         setSkills(
           v.skills
             .filter((x) => !x.invalid)
-            .map((x) => ({ kind: "skill" as const, id: x.id, label: x.name, hint: "Skill" })),
+            .map((x) => ({ kind: "skill" as const, id: x.id, label: x.name })),
         ),
       () => setSkills([]),
     );
@@ -312,7 +337,7 @@ export function ChatPanel({
   /** The picker's rows for answering through an installed agent, the chosen one ticked. */
   const agentRows = installedAgents.map((a) => ({
     id: `agent:${a.id}`,
-    label: `Chat with ${a.name} (your plan)`,
+    label: t("chatPanel.chatWith", { name: a.name }),
     hint: a.id === status?.assistant ? "✓" : undefined,
     onSelect: () => choose(a.id),
   }));
@@ -408,7 +433,7 @@ export function ChatPanel({
           setItems((xs) => [...xs, { role: "question", text: ev.question, id: ev.id, options: ev.options, answered: false }]);
           break;
         case "retrying":
-          setFooter(`${ev.message} (in ${Math.round(ev.seconds ?? 0)}s)`);
+          setFooter(t("chatPanel.retrying", { message: ev.message, seconds: Math.round(ev.seconds ?? 0) }));
           break;
         case "error":
           setItems((xs) => [...xs, { role: "error", text: ev.message }]);
@@ -422,12 +447,12 @@ export function ChatPanel({
           // agent runs on the person's plan with it: no price.
           setFooter(
             ev.stopped
-              ? "Stopped."
+              ? t("chatPanel.stopped")
               : ev.note
                 ? null
                 : ev.plan
-                  ? `${secs.toFixed(1)}s · ${billing(ev.plan, ev.apiKeyEnv)}`
-                  : `${secs.toFixed(1)}s · ≈${usd(cost)}`,
+                  ? planLine(t, ev.durationMs, ev.plan, ev.apiKeyEnv)
+                  : t("chatPanel.turn.cost", { seconds: secs.toFixed(1), cost: usd(cost) }),
           );
           // A failed start (sign-in) changes what the chat shows about the agent.
           if (ev.plan) loadStatus();
@@ -442,7 +467,7 @@ export function ChatPanel({
       }
     });
     return () => unlisten(un);
-  }, [loadChat, loadChats, loadTotals, loadStatus, report, onSeek, endReasoning, flushReasoning]);
+  }, [loadChat, loadChats, loadTotals, loadStatus, report, onSeek, endReasoning, flushReasoning, t]);
 
   useEffect(() => {
     scroller.current?.scrollTo?.({ top: scroller.current.scrollHeight });
@@ -608,20 +633,20 @@ export function ChatPanel({
           className="pill"
           onClick={newChat}
           data-testid="new-chat"
-          title={chatId || items.length ? "Start a new conversation" : "This is a new conversation"}
+          title={chatId || items.length ? t("chatPanel.newChat.start") : t("chatPanel.newChat.current")}
           disabled={!chatId && items.length === 0}
         >
-          New conversation
+          {t("chatPanel.newChat")}
         </button>
         <span className="chat-header-tools">
           {terminalAgents.length > 0 && (
             <Dropdown
               testId="chat-terminal"
-              label="Terminal"
+              label={t("chatPanel.terminal")}
               items={terminalAgents.map((a) => ({
                 id: a.id,
-                label: `Open ${a.name} in a terminal`,
-                title: `Start ${a.name} in a terminal in this project's folder, with the app's editing tools for that session`,
+                label: t("chatPanel.terminal.open", { name: a.name }),
+                title: t("chatPanel.terminal.title", { name: a.name }),
                 onSelect: () => runCommand(commands.openAgentTerminal(a.id), undefined, report),
               }))}
             />
@@ -632,11 +657,11 @@ export function ChatPanel({
             icon={<Icon name="history" size={16} />}
             items={
               chats.length
-                ? chats.map((c) => ({ id: c.id, label: c.title, hint: c.id === chatId ? "open" : undefined, onSelect: () => openChat(c.id) }))
-                : [{ id: "none", label: "No conversations yet" }]
+                ? chats.map((c) => ({ id: c.id, label: c.title, hint: c.id === chatId ? t("chatPanel.history.open") : undefined, onSelect: () => openChat(c.id) }))
+                : [{ id: "none", label: t("chatPanel.history.none") }]
             }
           />
-          <button className="icon-btn" title="Hide assistant" onClick={onClose} data-testid="close-chat">
+          <button className="icon-btn" title={t("chatPanel.hide")} onClick={onClose} data-testid="close-chat">
             <Icon name="close" size={16} />
           </button>
         </span>
@@ -646,17 +671,25 @@ export function ChatPanel({
         <div
           className="chat-usage muted small"
           data-testid="chat-usage"
-          title={
-            `This project, all chats: ${tokens(totals.project.inputTokens)} tokens in, ${tokens(totals.project.outputTokens)} out (${tokens(totals.project.cacheReadTokens)} read from cache), ≈${usd(totals.project.costUsd)}.\n` +
-            `This month: ≈${usd(totals.month.costUsd)}${totals.monthCapUsd != null ? ` of your ${usd(totals.monthCapUsd)} cap` : ""}. Estimates from the API's token counts; Anthropic bills you directly.`
-          }
+          title={t("chatPanel.usage.title", {
+            input: tokens(totals.project.inputTokens),
+            output: tokens(totals.project.outputTokens),
+            cached: tokens(totals.project.cacheReadTokens),
+            cost: usd(totals.project.costUsd),
+            month: usd(totals.month.costUsd),
+            cap: totals.monthCapUsd != null ? usd(totals.monthCapUsd) : "none",
+          })}
         >
           {totals.chat && (totals.chat.turns ?? 0) > 0 && (
             <span>
-              This chat: {tokens(totals.chat.inputTokens)} in · {tokens(totals.chat.outputTokens)} out · ≈{usd(totals.chat.costUsd)}
+              {t("chatPanel.usage.chat", {
+                input: tokens(totals.chat.inputTokens),
+                output: tokens(totals.chat.outputTokens),
+                cost: usd(totals.chat.costUsd),
+              })}
             </span>
           )}
-          <span>Project: ≈{usd(totals.project.costUsd)}</span>
+          <span>{t("chatPanel.usage.project", { cost: usd(totals.project.costUsd) })}</span>
         </div>
       )}
       {status && !ready ? (
@@ -673,25 +706,20 @@ export function ChatPanel({
           <Icon name="spark" size={34} />
           {keyCheck && (
             <p className={keyCheck.ok ? "key-ok" : "key-error"} role="status" data-testid="key-check">
-              {keyCheck.ok ? "Key works. " : ""}
-              {keyCheck.ok ? "You're ready." : keyCheck.message}
+              {keyCheck.ok ? t("chatPanel.keyWorks") : keyCheck.message}
             </p>
           )}
           {local && (
             <p className="muted small" data-testid="chat-agent-note">
-              {status?.agentName} answers here,{" "}
-              {status?.agentApiKeyEnv
-                ? `billed to the ${status.agentApiKeyEnv} in your environment (not your ${status.agentName} plan)`
-                : `on your own ${status?.agentName} plan`}
-              . It sees this project's timeline, frames and sound measurements and edits only this project
-              {status?.assistant && TOOLS_OFF_AGENTS.includes(status.assistant)
-                ? "; it gets no files and no terminal"
-                : ". Its own settings decide whether it may also read files or run commands on this computer"}
-              . Its changes show up here and can be undone.
+              {t("chatPanel.agentNote", {
+                name: status?.agentName,
+                env: status?.agentApiKeyEnv || "none",
+                tools: status?.assistant && TOOLS_OFF_AGENTS.includes(status.assistant) ? "off" : "own",
+              })}
             </p>
           )}
-          <p>Ask for a cut, captions, or a fresh idea.</p>
-          <p className="muted small">I edit this project's timeline; every change is one undo step.</p>
+          <p>{t("chatPanel.empty.ask")}</p>
+          <p className="muted small">{t("chatPanel.empty.edits")}</p>
           <StarterPrompts onPick={setText} />
         </div>
       ) : (
@@ -718,7 +746,7 @@ export function ChatPanel({
             </div>
           )}
           {running && thinking && !items.some((x) => x.id === LIVE_REASONING) && (
-            <div className="chat-thinking muted small">Thinking…</div>
+            <div className="chat-thinking muted small">{t("chatPanel.thinking")}</div>
           )}
         </div>
       )}
@@ -726,25 +754,33 @@ export function ChatPanel({
       {footer && <div className="chat-footer muted small" data-testid="chat-footer">{footer}</div>}
       {local && status?.needsSignIn && (
         <div className="chat-footer key-error small" role="status" data-testid="chat-sign-in">
-          {status.agentName} needs you to sign in.{" "}
-          {status.assistant && (
-            <button
-              className="link"
-              data-testid="chat-sign-in-terminal"
-              onClick={() => runCommand(commands.openAgentTerminal(status.assistant!), undefined, report)}
-            >
-              Open {status.agentName} in Terminal
-            </button>
-          )}{" "}
-          and sign in there, then send your message again.
+          {tRich("chatPanel.signIn", {
+            name: status.agentName,
+            open: status.assistant ? (
+              <button
+                className="link"
+                data-testid="chat-sign-in-terminal"
+                onClick={() => runCommand(commands.openAgentTerminal(status.assistant!), undefined, report)}
+              >
+                {t("chatPanel.signIn.open", { name: status.agentName })}
+              </button>
+            ) : (
+              <></>
+            ),
+          })}
         </div>
       )}
       <div className="composer">
         {slash !== null && !menu && (
           <ComposerMenu
             testId="slash-menu"
-            title="Skills and templates"
-            rows={slashRows.map((x) => ({ key: `${x.kind}:${x.id}`, label: x.label, hint: x.hint, icon: x.kind === "skill" ? "spark" : "templates" }))}
+            title={t("chatPanel.slash.title")}
+            rows={slashRows.map((x) => ({
+              key: `${x.kind}:${x.id}`,
+              label: x.label,
+              hint: x.kind === "skill" ? t("chatPanel.slash.skill") : t("chatPanel.slash.template"),
+              icon: x.kind === "skill" ? "spark" : "templates",
+            }))}
             active={active}
             onHover={setActive}
             onPick={(i) => pickSlash(slashRows[i])}
@@ -764,14 +800,18 @@ export function ChatPanel({
         {menu && (
           <ComposerMenu
             testId="mention-menu"
-            title="Mention"
-            tabs={MENTION_TABS}
+            title={t("chatPanel.mention.title")}
+            tabs={MENTION_TABS.map((x) => ({ id: x.id, label: t(MENTION_TAB_KEYS[x.id]) }))}
             tab={tab}
-            onTab={(t) => {
-              setTab(t as MentionTab);
+            onTab={(id) => {
+              setTab(id as MentionTab);
               setActive(0);
             }}
-            rows={rows.map((m) => ({ key: mentionKey(m), label: m.label, hint: m.kind === "item" ? m.media : m.kind, icon: MENTION_ICON[m.kind] }))}
+            rows={rows.map((m) => {
+              const kind = m.kind === "item" ? m.media : m.kind;
+              const hint = kind ? MENTION_HINT_KEYS[kind] : undefined;
+              return { key: mentionKey(m), label: m.label, hint: hint ? t(hint) : kind, icon: MENTION_ICON[m.kind] };
+            })}
             active={active}
             onHover={setActive}
             onPick={(i) => pick(rows[i])}
@@ -785,7 +825,7 @@ export function ChatPanel({
                 {m.label}
                 <button
                   className="mention-remove"
-                  aria-label={`Remove ${m.label}`}
+                  aria-label={t("chatPanel.mention.remove", { label: m.label })}
                   onClick={() => setMentions((ms) => ms.filter((x) => mentionKey(x) !== mentionKey(m)))}
                 >
                   <Icon name="close" size={10} />
@@ -796,7 +836,7 @@ export function ChatPanel({
         )}
         <textarea
           ref={input}
-          placeholder={status && !ready ? "Choose an assistant above to start." : "Describe an edit… (@ to mention)"}
+          placeholder={status && !ready ? t("chatPanel.composer.choose") : t("chatPanel.composer.placeholder")}
           rows={3}
           value={text}
           data-testid="composer"
@@ -808,7 +848,7 @@ export function ChatPanel({
           }}
         />
         <div className="composer-row">
-          <button className="icon-btn" title={COMING_LATER} aria-label="Attach files" data-testid="attach" disabled>
+          <button className="icon-btn" title={t("menu.comingLater")} aria-label={t("chatPanel.attach")} data-testid="attach" disabled>
             <Icon name="attach" size={16} />
           </button>
           <span className="grow" />
@@ -816,12 +856,12 @@ export function ChatPanel({
             <Dropdown
               testId="agent-picker"
               direction="up"
-              label={status.agentName ?? "Assistant"}
+              label={status.agentName ?? t("chatPanel.picker.assistant")}
               items={[
                 ...agentRows,
                 {
                   id: "api-key",
-                  label: "Use the built-in assistant (API key)",
+                  label: t("chatPanel.picker.builtIn"),
                   onSelect: () => choose("api-key"),
                 },
               ]}
@@ -831,7 +871,7 @@ export function ChatPanel({
             <Dropdown
               testId="agent-picker"
               direction="up"
-              label={model ? shortModel(model.label) : "Model"}
+              label={model ? shortModel(model.label) : t("chatPanel.picker.model")}
               items={[
                 ...status.models.map((m) => ({
                   id: m.id,
@@ -844,7 +884,7 @@ export function ChatPanel({
                   ? [
                       {
                         id: "forget",
-                        label: "Remove API key",
+                        label: t("chatPanel.picker.removeKey"),
                         danger: true,
                         onSelect: () => runCommand(commands.agentClearKey(), setStatus, report),
                       },
@@ -854,13 +894,13 @@ export function ChatPanel({
             />
           )}
           {running ? (
-            <button className="send stop" title="Stop" data-testid="stop" onClick={() => runCommand(commands.agentStop(), undefined, report)}>
+            <button className="send stop" title={t("chatPanel.stop")} data-testid="stop" onClick={() => runCommand(commands.agentStop(), undefined, report)}>
               <span className="stop-square" />
             </button>
           ) : (
             <button
               className="send"
-              title="Send (Enter)"
+              title={t("chatPanel.send")}
               data-testid="send"
               disabled={!text.trim() || !ready}
               onClick={() => fire(send(), report)}
@@ -891,6 +931,7 @@ function ChatLine({
   /** A turn is running (undoing one waits for it). */
   busy?: boolean;
 }) {
+  const t = useT();
   const [custom, setCustom] = useState("");
   switch (item.role) {
     case "changes": {
@@ -900,9 +941,9 @@ function ChatLine({
       return (
         <div className={`turn-review${r.undone ? " undone" : ""}`} data-testid="turn-review">
           <div className="turn-review-row">
-            <span className="grow">{n > 0 ? `Changed ${n} item${n === 1 ? "" : "s"}` : "Changed the project"}</span>
+            <span className="grow">{t("chatPanel.review.changed", { count: Math.max(0, n) })}</span>
             {r.undone ? (
-              <span className="muted small">Undone</span>
+              <span className="muted small">{t("chatPanel.review.undone")}</span>
             ) : (
               <>
                 {(r.changedIds.length > 0 || r.removed.length > 0) && (
@@ -912,28 +953,28 @@ function ChatLine({
                     onClick={() => onShow?.(shown ? null : r)}
                     data-testid="turn-show"
                   >
-                    {shown ? "Hide" : "Show"}
+                    {shown ? t("chatPanel.review.hide") : t("chatPanel.review.show")}
                   </button>
                 )}
                 <button
                   className="btn small"
                   disabled={busy}
-                  title="Revert everything this turn changed, as one step you can undo"
+                  title={t("chatPanel.review.undoTitle")}
                   onClick={() => onUndoTurn?.(r.turnId)}
                   data-testid="turn-undo"
                 >
-                  Undo this turn
+                  {t("chatPanel.review.undo")}
                 </button>
               </>
             )}
           </div>
           {shown && r.removed.length > 0 && (
             <div className="muted small" data-testid="turn-removed">
-              Removed: {r.removed.join(", ")}
+              {t("chatPanel.review.removed", { names: r.removed.join(", ") })}
             </div>
           )}
           {shown && r.changedIds.length > 0 && (
-            <div className="muted small">Highlighted on the timeline.</div>
+            <div className="muted small">{t("chatPanel.review.highlighted")}</div>
           )}
         </div>
       );
@@ -943,16 +984,14 @@ function ChatLine({
       if (!u) return null;
       return (
         <div className="turn-usage muted small" data-testid="turn-usage">
-          {u.plan ? (
-            <>
-              {((u.durationMs ?? 0) / 1000).toFixed(1)}s · {billing(u.plan, u.apiKeyEnv)}
-            </>
-          ) : (
-            <>
-              {((u.durationMs ?? 0) / 1000).toFixed(1)}s · {tokens(u.inputTokens)} in · {tokens(u.outputTokens)} out · ≈
-              {usd(u.costUsd)}
-            </>
-          )}
+          {u.plan
+            ? planLine(t, u.durationMs, u.plan, u.apiKeyEnv)
+            : t("chatPanel.turn.usage", {
+                seconds: ((u.durationMs ?? 0) / 1000).toFixed(1),
+                input: tokens(u.inputTokens),
+                output: tokens(u.outputTokens),
+                cost: usd(u.costUsd),
+              })}
         </div>
       );
     }
@@ -963,7 +1002,7 @@ function ChatLine({
           {item.mentions && item.mentions.length > 0 && (
             <span className="msg-mentions" data-testid="msg-mentions">
               {item.mentions.map((m, i) => (
-                <span className={`mention-chip kind-${m.kind}`} key={i} title={m.image ? "Attached as an image" : undefined}>
+                <span className={`mention-chip kind-${m.kind}`} key={i} title={m.image ? t("chatPanel.mention.image") : undefined}>
                   <Icon name={MENTION_ICON[m.kind as keyof typeof MENTION_ICON] ?? "link"} size={12} />
                   {m.label}
                 </span>
@@ -1001,7 +1040,7 @@ function ChatLine({
               </div>
               <input
                 className="question-input"
-                placeholder="Or type an answer…"
+                placeholder={t("chatPanel.question.placeholder")}
                 value={custom}
                 onChange={(e) => setCustom(e.target.value)}
                 onKeyDown={(e) => {
@@ -1038,6 +1077,7 @@ export function AssistantDataList() {
 }
 
 function KeyCard({ onSaved }: { onSaved: (s: AgentStatus_Serialize, check: KeyCheck | null) => void }) {
+  const t = useT();
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
@@ -1061,17 +1101,14 @@ function KeyCard({ onSaved }: { onSaved: (s: AgentStatus_Serialize, check: KeyCh
   return (
     <div className="key-card" data-testid="key-card">
       <Icon name="spark" size={26} />
-      <h3>Connect your assistant</h3>
-      <p className="muted">
-        The assistant runs on your own Anthropic API key, kept in your system's credential store. You can create a key
-        in the Anthropic Console.
-      </p>
+      <h3>{t("chatPanel.key.title")}</h3>
+      <p className="muted">{t("chatPanel.key.intro")}</p>
       <AssistantDataList />
       <input
         type="password"
         placeholder="sk-ant-…"
         value={key}
-        aria-label="Anthropic API key"
+        aria-label={t("chatPanel.key.label")}
         data-testid="key-input"
         onChange={(e) => {
           setKey(e.target.value);
@@ -1088,11 +1125,11 @@ function KeyCard({ onSaved }: { onSaved: (s: AgentStatus_Serialize, check: KeyCh
         onClick={() => fire(save(), (err) => setError(err.message))}
         data-testid="key-save"
       >
-        {checking ? "Checking the key…" : "Save key"}
+        {checking ? t("chatPanel.key.checking") : t("chatPanel.key.save")}
       </button>
       {unchecked && (
         <button className="btn" onClick={() => onSaved(unchecked, null)} data-testid="key-continue">
-          Use the saved key anyway
+          {t("chatPanel.key.useAnyway")}
         </button>
       )}
     </div>

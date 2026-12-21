@@ -2,6 +2,7 @@
 // reason when it is not available, and whether the lanes that hold AI takes are shown in the timeline.
 
 import { useEffect, useState } from "react";
+import { useT } from "../i18n";
 import {
   type ClipAction,
   askAiAction,
@@ -22,6 +23,7 @@ export function AiSection({
   rev: number;
   audio: { id: string; name: string }[];
 }) {
+  const t = useT();
   const [actions, setActions] = useState<ClipAction[] | null>(null);
   const [shown, setShown] = useState(takesShown);
   useEffect(() => onTakesShown(setShown), []);
@@ -37,7 +39,7 @@ export function AiSection({
   return (
     <div className="ai-section" data-testid="ai-section">
       {actions === null ? (
-        <p className="muted small">Loading…</p>
+        <p className="muted small">{t("inspector.loading")}</p>
       ) : (
         <ul className="ai-actions">
           {actions.map((a) => (
@@ -72,7 +74,7 @@ export function AiSection({
           onChange={(e) => setTakesShown(e.target.checked)}
           data-testid="ai-show-takes"
         />
-        <span>Show AI take lanes in the timeline</span>
+        <span>{t("inspector.ai.showTakes")}</span>
       </label>
     </div>
   );

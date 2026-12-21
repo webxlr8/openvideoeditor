@@ -11,6 +11,7 @@ import "./spend.css";
 
 /** Price cards from agents, one at a time, oldest first. Mounted once for the whole app. */
 export function SpendCards() {
+  const t = useT();
   const [cards, setCards] = useState<SpendRequested[]>([]);
   useEffect(() => {
     const shown = events.spendRequested.listen((e) =>
@@ -41,12 +42,12 @@ export function SpendCards() {
         className="modal spend-card"
         role="alertdialog"
         aria-modal="true"
-        aria-label="Approve spending"
+        aria-label={t("spend.card.label")}
         data-testid="spend-card"
         data-quote={card.quoteId}
       >
         <header>
-          <h3>Approve spending?</h3>
+          <h3>{t("spend.card.title")}</h3>
         </header>
         <p className="spend-price" data-testid="spend-price">
           {price}
@@ -54,10 +55,7 @@ export function SpendCards() {
         <p className="spend-text" data-testid="spend-text">
           {card.text}
         </p>
-        <p className="muted small">
-          Nothing is spent unless you approve. Your provider bills you directly.
-          {cards.length > 1 && ` ${cards.length - 1} more waiting.`}
-        </p>
+        <p className="muted small">{t("spend.card.note", { more: cards.length - 1 })}</p>
         <div className="xp-actions">
           <button
             className="btn"
@@ -65,14 +63,14 @@ export function SpendCards() {
             data-testid="spend-decline"
             onClick={() => answer(false)}
           >
-            Decline
+            {t("spend.card.decline")}
           </button>
           <button
             className="btn primary"
             data-testid="spend-approve"
             onClick={() => answer(true)}
           >
-            Approve {price}
+            {t("spend.card.approve", { price })}
           </button>
         </div>
       </div>

@@ -68,10 +68,61 @@
       the project (agents read them). Still English as data: the core's catalogues (effect, transition, LUT, layout and
       caption style names, easing and direction ids, effect parameter names, motion templates), the built-in presets
       of edit.ts (text styles and samples, looks, aspect names), native progress and error text, the Ask-the-assistant
-      menu's prepared requests (chat/prompts.ts), and the History panel's full date (system locale format). The
-      inspector still reads the English `BEHIND_SUBJECT_NOTE` and passes English transition titles to the editors.
-      Open: Inspector, dialogs, onboarding, menus; the template catalogue's names and descriptions (templates.ts); the
-      preset and catalogue names above.
+      menu's prepared requests (chat/prompts.ts), and the History panel's full date (system locale format).
+      Inspector, timeline and viewer done (2026-12-19): Inspector.tsx (every tab, the caption editor, the AI section),
+      the transition editors' titles (the revision summary names the edge in English from the field, whatever the
+      title), Timeline.tsx (track tools, badges, clip and lane menus, snap to beats), Meters, Generate (kinds, hints,
+      example prompts, prices, estimate, jobs, voice cloning), the viewer (empty state, zoom, context menu, full screen
+      controls, guides menu, timeline/source switch, key sampler, angle grid, waveform error) and Editor.tsx (rail,
+      project bar, side-panel header, transport bar, range menu). The caption caveat is a whole sentence of its own;
+      the English `BEHIND_SUBJECT_NOTE` is gone. `Inspector.i18n.test.tsx` renders each inspector tab for a video, text,
+      audio and caption clip, the timeline with a clip selected and its clip and lane menus, the meters, the viewer
+      with its guides and zoom menu, the transport bar, the rail and the Generate panel in en-XA and finds no plain
+      English (project data, timecodes, catalogues, AI action labels and provider data from the core, fonts, built-in
+      guide zone names, key names and the px unit excepted); the existing UI tests check the English text unchanged.
+      Left English on purpose: default item text written into the project ("Your text", "New line"), revision
+      summaries. Still English: the diagnostics overlay (developer tool), the error card (ErrorBoundary, named regions
+      included), `COMING_LATER` (Menu.tsx) and the "Export frame" notice built from it, the core's sync summary and
+      waveform error text.
+      Dialogs, onboarding, menus, the error card and the templates done (2026-12-19): ExportDialog.tsx (media file,
+      timeline for another editor with the carry-over report, package with its report, the queued job), the range
+      dialog (save as media, render in place), the AI action card, the background tasks popover, the spend card,
+      Help → Feedback, Send feedback and the release notes dialog (Support.tsx), the error card (one message,
+      "{region} ran into a problem.", with each region named in the interface language; the `formatIn("en", …)`
+      panel name is gone), the welcome, the checklist, the chat's starters answer, the assistant picker, the
+      keyboard shortcuts list, the Ask-the-assistant menu entries, the `/` and `@` menu's "No matches", the
+      reasoning header, `COMING_LATER` and the "Export frame" notice, and the templates: each template's name,
+      description, what to bring, category, field labels and placeholders, and lengths have keys; the cards, Home's
+      template dialog and the chat's template dialog look the English up (`shown()` in templates.ts).
+      `Dialogs.i18n.test.tsx` renders each of these in en-XA and finds no plain English (data from the core and the
+      native side, the project's names, agents' reports, release notes, the requests sent to the assistant and the
+      API key icon's letters excepted); it fails when one string is put back as plain English. The existing UI tests
+      check the English text unchanged. Left English on purpose: the template briefs and the field labels in the
+      assistant's first message (templateMessage), the project name a template gives, the prepared requests of
+      chat/prompts.ts and the starter requests (they go to the assistant as written), mention labels ("Marked range"),
+      the text of a feedback report (read by the people who fix the app), the export's default file name, and
+      `COMING_LATER` itself (its English, from the locale file, for tests that compare against it).
+      The chat, the media panel and the rest done (2026-12-19): the React UI's own text is now all in the locale file.
+      ChatPanel.tsx (header, history and terminal menus, usage line and its tooltip, the empty state, the installed
+      agent's note, the sign-in line, the attach button, the `/` menu's title and its Skill / Template hints with the
+      templates named through `shown()`, the @ menu's title, tabs and kinds, the composer, the agent and model picker,
+      the turn review, turn usage and footer, the question card and the key form), agents/NoKeyCard.tsx,
+      media/MediaPanel.tsx (search, scopes, the index pill, the install offer, result sections, badges, the empty
+      hint) and media/StockSearch.tsx, App.tsx (the timeline-import notice as one ICU message, the crash-report
+      notice and the toast's Dismiss) and the timeline's agent activity (activity/ActivityLayer.tsx: the band's
+      title, "changing 2, reading 3" and "+N more"). `ChatMedia.i18n.test.tsx` renders the chat (empty, through an
+      installed agent asking for a sign-in, the no-key card and the key form, a finished turn with a question, the
+      history menu, the `/` menu and the @ menu), the media panel (empty, with media, the install offer and search
+      results), stock search (without a key, with results, after adding) and the activity badges in en-XA and finds
+      no plain English (project data, the assistant's and agents' own words and tool reports, model, agent and skill
+      names, the search index and Pexels data, and the starters excepted); it fails when one string is put back as
+      plain English. The existing UI tests check the English text unchanged. Left English on purpose: the requests
+      sent to the assistant, mention labels, and the name "Untitled Project" a new project gets (written into it).
+      Still English (outside the React UI's own text): text from the core and the native side (export presets,
+      codecs and summaries, job steps and errors, task and pause labels, the carry-over reasons, provider data, key
+      checks, native error messages and `asAppError`'s fallback in notify.ts, item kinds on timeline search hits),
+      the catalogue and preset names above, the release notes' own text (releaseNotes.ts, translated separately), and
+      the diagnostics overlay (a developer tool, Viewer.tsx).
 - [ ] 4.2 Move CSS to logical properties and set `dir` from the locale, with left-to-right islands for timeline, ruler,
       waveforms, timecodes and transport; verify `ar-XB` screenshots and a UI test that dragging right moves a clip later.
 

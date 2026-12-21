@@ -1,7 +1,9 @@
 // The prepared requests panels hand to the assistant (design D2). One table of our own short prompts, so it can be
 // translated in one place. Each request lists what it mentions; the person edits the request before sending it.
+// The menu entries are interface text (message keys); the requests go to the assistant, so they stay English.
 
 import type { ItemView_Serialize, ProjectView_Serialize } from "../bindings";
+import type { MessageKey } from "../i18n";
 import { MARKED_RANGE, type MentionDraft, trackMention } from "./mentions";
 
 export type HandoffPanel = "captions" | "audio" | "media" | "effects" | "transcript";
@@ -14,8 +16,8 @@ export interface HandoffContext {
 
 export interface PreparedRequest {
   id: string;
-  /** The menu entry. */
-  label: string;
+  /** The menu entry (a message key). */
+  label: MessageKey;
   /** The request placed in the chat input. */
   prompt: string;
   /** What it mentions, from the panel's context. */
@@ -39,20 +41,20 @@ export const PREPARED: Record<HandoffPanel, PreparedRequest[]> = {
   captions: [
     {
       id: "fillers",
-      label: "Remove filler words",
+      label: "ask.captions.fillers",
       prompt: "Remove the filler words (um, uh, you know, like) from these captions. Keep the meaning and the timing.",
       mentions: tracksOf("caption"),
     },
     {
       id: "names",
-      label: "Fix names and jargon",
+      label: "ask.captions.names",
       prompt:
         "Check these captions for misspelled names, brands and technical terms, and correct them. Ask me when a spelling is not clear.",
       mentions: tracksOf("caption"),
     },
     {
       id: "translate",
-      label: "Translate the captions",
+      label: "ask.captions.translate",
       prompt: "Translate these captions into Spanish. Keep the timing of every caption.",
       mentions: tracksOf("caption"),
     },
@@ -60,14 +62,14 @@ export const PREPARED: Record<HandoffPanel, PreparedRequest[]> = {
   audio: [
     {
       id: "score",
-      label: "Score this range",
+      label: "ask.audio.score",
       prompt:
         "Add music under this range that fits its mood, at a level that keeps the dialogue clear. Tell me what you picked.",
       mentions: (c) => [MARKED_RANGE, ...selected(c)],
     },
     {
       id: "duck",
-      label: "Duck music under dialogue",
+      label: "ask.audio.duck",
       prompt: "Lower the music wherever someone speaks, so the voices stay clear, and bring it back up in the gaps.",
       mentions: (c) => [...tracksOf("audio")(c), ...selected(c)],
     },
@@ -75,7 +77,7 @@ export const PREPARED: Record<HandoffPanel, PreparedRequest[]> = {
   media: [
     {
       id: "organise",
-      label: "Organise the media",
+      label: "ask.media.organise",
       prompt:
         "Look through this project's media: suggest clear names for the files, and tell me which ones are not used on the timeline yet.",
       mentions: () => [],
@@ -84,7 +86,7 @@ export const PREPARED: Record<HandoffPanel, PreparedRequest[]> = {
   effects: [
     {
       id: "match",
-      label: "Match this shot to a reference",
+      label: "ask.effects.match",
       prompt:
         "Match the colour and brightness of the first clip I mention to the second one, the reference. Change only the first clip.",
       mentions: selected,
@@ -93,7 +95,7 @@ export const PREPARED: Record<HandoffPanel, PreparedRequest[]> = {
   transcript: [
     {
       id: "tighten",
-      label: "Tighten the edit",
+      label: "ask.transcript.tighten",
       prompt:
         "Tighten this part: remove filler words and long pauses, but keep every sentence that carries meaning. Show me what you removed.",
       mentions: (c) => [MARKED_RANGE, ...selected(c)],

@@ -1,7 +1,7 @@
 // Keyboard shortcuts overlay (press ? in the editor). Every chord comes from the keymap in use (Settings →
 // Shortcuts), so a rebind shows here at once (add-preferences-i18n-and-keymaps 6.4).
 
-import { type MessageKey, t } from "./i18n";
+import { type MessageKey, t, useT } from "./i18n";
 import { chordLabel, sameChord } from "./keymap/keymap";
 import { currentChords, useKeymap } from "./keymap/live";
 import { actionDef } from "./keymap/registry";
@@ -19,7 +19,7 @@ const k = (id: string) => {
 
 /** One row per action: its chord now and its label. */
 const row = (id: string): [string, string] => [k(id), t((actionDef(id)?.label ?? "action.help") as MessageKey)];
-const pair = (ids: string[], what: string): [string, string] => [ids.map(k).join(" / "), what];
+const pair = (ids: string[], what: MessageKey): [string, string] => [ids.map(k).join(" / "), t(what)];
 
 export function shortcutGroups(): { group: string; keys: [string, string][] }[] {
   return [
@@ -27,77 +27,78 @@ export function shortcutGroups(): { group: string; keys: [string, string][] }[] 
       group: t("keymap.category.playback"),
       keys: [
         row("togglePlay"),
-        pair(["shuttleReverse", "pause", "shuttleForward"], "Reverse, pause, forward (repeat for 2×)"),
-        pair(["prevFrame", "nextFrame"], "Previous / next frame (Shift: 10 frames)"),
-        pair(["jumpStart", "jumpEnd"], "Go to start / end (also Home / End)"),
+        pair(["shuttleReverse", "pause", "shuttleForward"], "shortcuts.shuttle"),
+        pair(["prevFrame", "nextFrame"], "shortcuts.frames"),
+        pair(["jumpStart", "jumpEnd"], "shortcuts.jump"),
         row("toggleFullscreen"),
       ],
     },
     {
-      group: "Editing",
+      group: t("shortcuts.group.editing"),
       keys: [
-        [k("split"), "Split the selected clip at the playhead"],
-        [k("duplicate"), "Duplicate selection"],
-        [k("deleteSelected"), "Delete selection (linked items too)"],
-        ["⇧ Delete", "Ripple delete: the selection, or the marked range"],
-        pair(["rippleTrimStart", "rippleTrimEnd"], "Ripple trim the start / end to the playhead"),
-        pair(["insert", "overwrite"], "Insert / overwrite with the source clip at the playhead"),
-        pair(["markIn", "markOut", "markClip"], "Mark in / out / the selected clip"),
+        [k("split"), t("shortcuts.split")],
+        [k("duplicate"), t("shortcuts.duplicate")],
+        [k("deleteSelected"), t("shortcuts.delete")],
+        [t("shortcuts.rippleDeleteKey"), t("shortcuts.rippleDelete")],
+        pair(["rippleTrimStart", "rippleTrimEnd"], "shortcuts.rippleTrim"),
+        pair(["insert", "overwrite"], "shortcuts.insert"),
+        pair(["markIn", "markOut", "markClip"], "shortcuts.mark"),
         row("addMarker"),
         row("muteSelected"),
         row("removeSilences"),
-        ["1 – 9", "Multicam: switch the program to that angle at the playhead"],
-        pair(["copy", "cut", "paste"], "Copy / cut / paste at the playhead"),
-        [k("selectAll"), "Select all on the track"],
-        pair(["undo", "redo"], "Undo / redo"),
-        ["Shift-click", "Add to selection"],
-        ["Esc", "Clear selection"],
+        ["1 – 9", t("shortcuts.multicam")],
+        pair(["copy", "cut", "paste"], "shortcuts.clipboard"),
+        [k("selectAll"), t("shortcuts.selectAll")],
+        pair(["undo", "redo"], "shortcuts.undo"),
+        [t("shortcuts.shiftClickKey"), t("shortcuts.shiftClick")],
+        [t("shortcuts.escKey"), t("shortcuts.clearSelection")],
       ],
     },
     {
       group: t("keymap.category.timeline"),
       keys: [
-        pair(["zoomIn", "zoomOut"], "Zoom in / out"),
+        pair(["zoomIn", "zoomOut"], "shortcuts.zoom"),
         row("zoomFit"),
         row("toggleSnapping"),
         row("toggleKeyframeLanes"),
-        pair(["toolSelect", "toolBlade", "toolTrim"], "Select, blade and trim tools"),
-        ["Drag an edge", "Trim (the start edge moves the in-point; Alt: this side only)"],
-        ["Trim tool", "Drag a clip to slip, Alt-drag to slide, drag an edit point to roll"],
-        ["Right-click", "Clip and lane actions"],
+        pair(["toolSelect", "toolBlade", "toolTrim"], "shortcuts.tools"),
+        [t("shortcuts.dragEdgeKey"), t("shortcuts.dragEdge")],
+        [t("shortcuts.trimToolKey"), t("shortcuts.trimTool")],
+        [t("shortcuts.rightClickKey"), t("shortcuts.rightClick")],
       ],
     },
     {
-      group: "App",
+      group: t("shortcuts.group.app"),
       keys: [
-        [k("help"), "Show this list"],
+        [k("help"), t("shortcuts.help")],
         row("export"),
         row("importMedia"),
-        pair(["toggleLeftPanel", "toggleTimeline", "toggleChat"], "Show / hide the left panel, timeline, chat"),
+        pair(["toggleLeftPanel", "toggleTimeline", "toggleChat"], "shortcuts.panels"),
         row("focusChat"),
-        [chordLabel({ key: "d", mod: true, shift: true }), "Playback diagnostics"],
+        [chordLabel({ key: "d", mod: true, shift: true }), t("shortcuts.diagnostics")],
       ],
     },
     {
-      group: "Assistant",
+      group: t("shortcuts.group.assistant"),
       keys: [
-        ["@", "Mention a media file, a clip or the marked range: the assistant gets its exact timeline lines and can edit it at once"],
-        ["/", "At the start of a message: pick a skill for the assistant to follow, or a template"],
-        ["↑ / ↓, Enter", "Move in the @ or / list, pick (Esc closes it)"],
+        ["@", t("shortcuts.mention")],
+        ["/", t("shortcuts.slash")],
+        [t("shortcuts.listKeys"), t("shortcuts.list")],
       ],
     },
   ];
 }
 
 export function Shortcuts({ onClose }: { onClose: () => void }) {
-  // Re-render when the keymap changes while the list is open.
+  // Re-render when the keymap or the language changes while the list is open.
   useKeymap();
+  useT();
   return (
     <div className="modal-backdrop" onMouseDown={onClose} data-testid="shortcuts-overlay">
-      <div className="modal shortcuts" role="dialog" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal shortcuts" role="dialog" aria-label={t("menu.help.shortcuts")} onMouseDown={(e) => e.stopPropagation()}>
         <header>
           <h3>{t("menu.help.shortcuts")}</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
+          <button className="icon-btn" onClick={onClose} aria-label={t("shortcuts.close")}>
             ×
           </button>
         </header>

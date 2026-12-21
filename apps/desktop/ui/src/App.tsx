@@ -301,13 +301,13 @@ export function App() {
     projectRef.current = r.data.project;
     const { clips, tracks, mediaAdded, missing } = r.data;
     showInfo(
-      `Imported ${clips} clip${clips === 1 ? "" : "s"} on ${tracks} track${tracks === 1 ? "" : "s"}` +
-        (mediaAdded
-          ? `, ${mediaAdded} new media file${mediaAdded === 1 ? "" : "s"}`
-          : "") +
-        (missing.length
-          ? `. Missing media (placeholders): ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? "…" : ""}`
-          : "."),
+      t("app.timelineImported", {
+        clips,
+        tracks,
+        media: mediaAdded,
+        missingCount: missing.length,
+        missing: `${missing.slice(0, 3).join(", ")}${missing.length > 3 ? "…" : ""}`,
+      }),
     );
     if (modeRef.current === "timeline") fire(showTimeline());
   }, [showError, showInfo, showTimeline]);
@@ -506,9 +506,7 @@ export function App() {
       .crashReports()
       .then((reports) => {
         if (reports.some((r) => !r.seen)) {
-          showInfo(
-            "OpenVideoEditor ran into a problem last time. A report was saved on this computer — see Settings → Privacy.",
-          );
+          showInfo(t("app.crashReported"));
           runCommand(commands.markCrashReportsSeen(), undefined, logError);
         }
       })
@@ -648,10 +646,11 @@ export function App() {
     };
   }, [route, transport, run, layout, changeLayout, importInto]);
 
+  const dismiss = t("app.toast.dismiss");
   return (
     <div className={`app${checklistOpen ? " has-checklist" : ""}`}>
       {route === "home" ? (
-        <ErrorBoundary region="Home" className="home">
+        <ErrorBoundary region={t("errorCard.region.home")} className="home">
           <Home
             projects={projects}
             onLibraryChanged={() => fire(refreshProjects())}
@@ -730,7 +729,7 @@ export function App() {
                 }}
                 data-testid="open-export"
               >
-                Export
+                {t("editor.export")}
               </button>
             </>
           }
@@ -754,7 +753,7 @@ export function App() {
       {sendFeedbackOpen && <FeedbackDialog onClose={() => setSendFeedbackOpen(false)} onError={showError} />}
       {exporting && project && (
         <ErrorBoundary
-          region="Export"
+          region={t("errorCard.region.export")}
           className="modal-backdrop"
           onClose={() => setExporting(false)}
         >
@@ -774,7 +773,7 @@ export function App() {
       )}
       {onboarding.welcomeOpen && (
         <ErrorBoundary
-          region="The welcome"
+          region={t("errorCard.region.welcome")}
           className="welcome"
           onClose={onboarding.skipWelcome}
         >
@@ -800,7 +799,7 @@ export function App() {
             {t.info ? t.error.message : errorText(t.error)}
             <button
               className="icon-btn"
-              aria-label="Dismiss"
+              aria-label={dismiss}
               onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}
             >
               ×

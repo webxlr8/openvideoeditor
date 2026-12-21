@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { commands, events } from "./bridge";
 import type { AppError, KeyCheck } from "./bindings";
-import { useT } from "./i18n";
+import { type MessageKey, t as tr, useT } from "./i18n";
 import { tRich } from "./i18n/rich";
 import { Icon } from "./icons";
 import { fire, reportError, runCommand, unlisten } from "./notify";
@@ -92,45 +92,34 @@ export interface Catalog {
   keys: KeyStatus[];
 }
 
-const KINDS: { id: GenKind; label: string; hint: string }[] = [
-  {
-    id: "image",
-    label: "Image",
-    hint: "A still, placed as a clip on the Overlay track.",
-  },
-  {
-    id: "video",
-    label: "Video",
-    hint: "A short shot from a description, or from a first frame.",
-  },
-  {
-    id: "voice",
-    label: "Voice",
-    hint: "Narration from text, on the Audio track.",
-  },
-  { id: "music", label: "Music", hint: "A music bed from a description." },
-  { id: "sfx", label: "Sound", hint: "A sound effect." },
+const KINDS: { id: GenKind; label: MessageKey; hint: MessageKey }[] = [
+  { id: "image", label: "generate.kind.image", hint: "generate.hint.image" },
+  { id: "video", label: "generate.kind.video", hint: "generate.hint.video" },
+  { id: "voice", label: "generate.kind.voice", hint: "generate.hint.voice" },
+  { id: "music", label: "generate.kind.music", hint: "generate.hint.music" },
+  { id: "sfx", label: "generate.kind.sfx", hint: "generate.hint.sfx" },
 ];
 
-const PLACEHOLDER: Record<GenKind, string> = {
-  image: "A lighthouse on a cliff at dawn, soft mist, wide shot",
-  video: "Slow push-in on waves breaking against a harbour wall at sunrise",
-  voice: "Every morning, the harbour wakes before the town does.",
-  music: "Calm ambient piano with soft strings, 70 bpm, hopeful",
-  sfx: "Seagulls and distant waves",
+/** An example prompt per kind: the prompt's placeholder, and what "Try an example" fills in. */
+const PLACEHOLDER: Record<GenKind, MessageKey> = {
+  image: "generate.example.image",
+  video: "generate.example.video",
+  voice: "generate.example.voice",
+  music: "generate.example.music",
+  sfx: "generate.example.sfx",
 };
 
 export function usd(v: number | null | undefined) {
-  if (v == null) return "cost unknown";
+  if (v == null) return tr("generate.costUnknown");
   return v < 0.1 ? `≈ $${v.toFixed(3)}` : `≈ $${v.toFixed(2)}`;
 }
 
 export function priceLabel(m: GenModel) {
   const p = m.price;
   if (p.usd == null) return "";
-  if (p.per === "image") return `$${p.usd}/image`;
-  if (p.per === "second") return `$${p.usd}/s`;
-  if (p.per === "kiloChar") return `$${p.usd}/1k chars`;
+  if (p.per === "image") return tr("generate.price.image", { usd: String(p.usd) });
+  if (p.per === "second") return tr("generate.price.second", { usd: String(p.usd) });
+  if (p.per === "kiloChar") return tr("generate.price.kiloChar", { usd: String(p.usd) });
   return "";
 }
 
@@ -252,6 +241,7 @@ export function KeyEntry({
 }
 
 function JobRow({ job, onError }: { job: GenJob; onError?: (e: AppError) => void }) {
+  const t = useT();
   const waiting = !!job.awaiting && job.status === "queued";
   const running = !waiting && (job.status === "queued" || job.status === "running");
   if (waiting)
@@ -263,14 +253,18 @@ function JobRow({ job, onError }: { job: GenJob; onError?: (e: AppError) => void
             {job.request.prompt || job.model}
           </span>
           <span className="muted small">
-            Over budget, waits for you{job.estimateUsd != null && ` · ${usd(job.estimateUsd)}`}: {job.awaiting?.reasons.join("; ")}
+            {t("generate.job.waiting", {
+              hasCost: job.estimateUsd != null ? "yes" : "no",
+              cost: usd(job.estimateUsd),
+              reasons: job.awaiting?.reasons.join("; ") ?? "",
+            })}
           </span>
         </div>
         <button className="btn" onClick={() => runCommand(commands.answerWaitingGeneration(job.id, false), undefined, onError)} data-testid="gen-decline">
-          Decline
+          {t("generate.job.decline")}
         </button>
         <button className="btn primary" onClick={() => runCommand(commands.answerWaitingGeneration(job.id, true), undefined, onError)} data-testid="gen-approve">
-          Spend anyway
+          {t("generate.job.spendAnyway")}
         </button>
       </li>
     );
@@ -285,7 +279,7 @@ function JobRow({ job, onError }: { job: GenJob; onError?: (e: AppError) => void
           {job.request.prompt}
         </span>
         <span className="muted small">
-          {job.kind} · {job.status === "succeeded" ? "done" : job.status}
+          {t("generate.job.state", { kind: job.kind, status: job.status })}
           {running &&
             job.progress != null &&
             ` ${Math.round(job.progress * 100)}%`}
@@ -296,8 +290,8 @@ function JobRow({ job, onError }: { job: GenJob; onError?: (e: AppError) => void
       {running && (
         <button
           className="icon-btn"
-          title="Cancel"
-          aria-label="Cancel"
+          title={t("generate.cancel")}
+          aria-label={t("generate.cancel")}
           onClick={() => runCommand(commands.cancelGeneration(job.id))}
         >
           <Icon name="close" size={13} />
@@ -308,6 +302,7 @@ function JobRow({ job, onError }: { job: GenJob; onError?: (e: AppError) => void
 }
 
 export function GeneratePanel({ project, playhead, onError }: PanelProps) {
+  const t = useT();
   const fail = useCallback((e: AppError) => onError?.(e), [onError]);
   const [catalog, setCatalog] = useState<Catalog>({ models: [], keys: [] });
   const [kind, setKind] = useState<GenKind>("image");
@@ -472,27 +467,27 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
             onClick={() => chooseKind(k.id)}
             data-testid={`gen-kind-${k.id}`}
           >
-            {k.label}
+            {t(k.label)}
           </button>
         ))}
       </div>
       {jobs.length === 0 && !prompt && (
         <PanelHint
           panel="generate"
-          action="Try an example"
-          onAction={() => setPrompt(PLACEHOLDER[kind])}
+          action={t("generate.tryExample")}
+          onAction={() => setPrompt(t(PLACEHOLDER[kind]))}
         >
-          Generate makes pictures, video, voice and music from a description, with your own provider keys.
+          {t("generate.panelHint")}
         </PanelHint>
       )}
-      <p className="muted small">{KINDS.find((k) => k.id === kind)?.hint}</p>
+      <p className="muted small">{t(KINDS.find((k) => k.id === kind)?.hint ?? "generate.hint.image")}</p>
       {key && !key.hasKey && (
         <KeyEntry status={key} onSaved={setCatalog} onError={fail} />
       )}
       <textarea
         className="gen-prompt"
         rows={kind === "voice" ? 5 : 3}
-        placeholder={PLACEHOLDER[kind]}
+        placeholder={t(PLACEHOLDER[kind])}
         value={prompt}
         onChange={(e) => setPrompt(e.target.value)}
         data-testid="gen-prompt"
@@ -508,7 +503,7 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
       )}
       <div className="gen-grid">
         <label className="gen-wide">
-          <span>Model</span>
+          <span>{t("generate.model")}</span>
           <select
             value={model?.id ?? ""}
             onChange={(e) => setModelId(e.target.value)}
@@ -525,7 +520,7 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
           model &&
           model.aspects.length > 0 && (
             <label>
-              <span>Aspect</span>
+              <span>{t("generate.aspect")}</span>
               <select
                 value={aspect}
                 onChange={(e) => setAspect(e.target.value)}
@@ -542,14 +537,14 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
           )}
         {kind === "video" && model && model.durations.length > 0 && (
           <label>
-            <span>Length</span>
+            <span>{t("generate.length")}</span>
             <select
               value={duration ?? model.durations[0]}
               onChange={(e) => setDuration(Number(e.target.value))}
             >
               {model.durations.map((d) => (
                 <option key={d} value={d}>
-                  {d} s
+                  {t("generate.seconds", { seconds: d })}
                 </option>
               ))}
             </select>
@@ -557,7 +552,7 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
         )}
         {(kind === "music" || kind === "sfx") && (
           <label>
-            <span>Length (s)</span>
+            <span>{t("generate.lengthSeconds")}</span>
             <input
               type="number"
               min={kind === "music" ? 3 : 0.5}
@@ -570,10 +565,10 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
         )}
         {kind === "voice" && (
           <label>
-            <span>Voice</span>
+            <span>{t("generate.voice")}</span>
             {voices.length > 0 ? (
               <select value={voice} onChange={(e) => setVoice(e.target.value)}>
-                <option value="">Default</option>
+                <option value="">{t("generate.voiceDefault")}</option>
                 {voices.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.name}
@@ -583,7 +578,7 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
             ) : (
               <div className="gen-key-row">
                 <input
-                  placeholder="Default"
+                  placeholder={t("generate.voiceDefault")}
                   value={voice}
                   onChange={(e) => setVoice(e.target.value)}
                 />
@@ -592,7 +587,7 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
                   disabled={!key?.hasKey}
                   onClick={() => fire(loadVoices(), fail)}
                 >
-                  List
+                  {t("generate.listVoices")}
                 </button>
               </div>
             )}
@@ -603,9 +598,9 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
         <div className="gen-grid" data-testid="gen-inputs">
           {takesFirst && (
             <label>
-              <span>First frame</span>
+              <span>{t("generate.firstFrame")}</span>
               <select value={firstFrame} onChange={(e) => setFirstFrame(e.target.value)} data-testid="gen-first-frame">
-                <option value="">None</option>
+                <option value="">{t("generate.noFrame")}</option>
                 {images.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -616,9 +611,9 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
           )}
           {takesLast && (
             <label>
-              <span>Last frame</span>
+              <span>{t("generate.lastFrame")}</span>
               <select value={lastFrame} onChange={(e) => setLastFrame(e.target.value)} data-testid="gen-last-frame">
-                <option value="">None</option>
+                <option value="">{t("generate.noFrame")}</option>
                 {images.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -630,7 +625,8 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
           {maxRefs > 0 && (
             <label>
               <span>
-                References ({refImages.length}/{maxRefs}) {tags.length > 0 && <span className="muted small">{tags.join(" ")}</span>}
+                {t("generate.references", { count: refImages.length, max: maxRefs })}{" "}
+                {tags.length > 0 && <span className="muted small">{tags.join(" ")}</span>}
               </span>
               <select
                 value=""
@@ -638,7 +634,7 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
                 onChange={(e) => e.target.value && setRefImages((r) => [...r, e.target.value])}
                 data-testid="gen-add-ref"
               >
-                <option value="">Add an image…</option>
+                <option value="">{t("generate.addImage")}</option>
                 {images.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -649,7 +645,7 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
           )}
           {!!model?.caps?.resolutions?.length && (
             <label>
-              <span>Resolution</span>
+              <span>{t("generate.resolution")}</span>
               <select value={resolution || model.caps.resolutions[model.caps.resolutions.length - 1]} onChange={(e) => setResolution(e.target.value)} data-testid="gen-resolution">
                 {model.caps.resolutions.map((r) => (
                   <option key={r}>{r}</option>
@@ -659,13 +655,14 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
           )}
           {model?.caps?.audioToggle && (
             <label className="gen-check">
-              <input type="checkbox" checked={audioOn} onChange={(e) => setAudioOn(e.target.checked)} data-testid="gen-audio" /> With sound
+              <input type="checkbox" checked={audioOn} onChange={(e) => setAudioOn(e.target.checked)} data-testid="gen-audio" />{" "}
+              {t("generate.withSound")}
             </label>
           )}
           {model?.caps?.draft && (
             <label className="gen-check">
-              <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} data-testid="gen-draft" /> Draft at{" "}
-              {model.caps.draft.resolution} (enhance it later)
+              <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} data-testid="gen-draft" />{" "}
+              {t("generate.draft", { resolution: model.caps.draft.resolution })}
             </label>
           )}
           {model?.settings?.map((st) => (
@@ -695,7 +692,7 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
       )}
       {refs.length > 0 && (
         <p className="muted small" data-testid="gen-upload-note">
-          References are uploaded to {key?.label ?? "the provider"} with your key.
+          {t("generate.uploadNote", { known: key ? "yes" : "no", provider: key?.label ?? "" })}
         </p>
       )}
       {kind === "voice" && key?.hasKey && (
@@ -714,28 +711,31 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
           checked={atPlayhead}
           onChange={(e) => setAtPlayhead(e.target.checked)}
         />{" "}
-        Place at the playhead ({playhead.toFixed(2)} s); otherwise after the
-        last clip
+        {t("generate.atPlayhead", { time: playhead.toFixed(2) })}
       </label>
       {planError && <p className="xp-error small">{planError}</p>}
       {plan && (
         <p className="gen-estimate" data-testid="gen-estimate">
-          {usd(plan.estimateUsd)} · {plan.seconds.toFixed(1)} s on{" "}
-          {project.tracks.find((t) => t.id === plan.trackId)?.name ??
-            plan.trackId}{" "}
-          · billed to your {key?.label ?? "provider"} account
-          {plan.model?.priceAsOf && ` · prices as of ${plan.model.priceAsOf}`}
+          {t("generate.estimate", {
+            cost: usd(plan.estimateUsd),
+            seconds: plan.seconds.toFixed(1),
+            track: project.tracks.find((k) => k.id === plan.trackId)?.name ?? plan.trackId,
+            known: key ? "yes" : "no",
+            provider: key?.label ?? "",
+            hasAsOf: plan.model?.priceAsOf ? "yes" : "no",
+            asOf: plan.model?.priceAsOf ?? "",
+          })}
         </p>
       )}
       {plan?.budget && plan.budget.over.length > 0 && (
         <p className="key-error small" data-testid="gen-over-budget">
-          Over budget: {plan.budget.over.join("; ")}.
+          {t("generate.overBudget", { reasons: plan.budget.over.join("; ") })}
         </p>
       )}
       <div className="xp-actions">
         {confirming && (
           <button className="btn" onClick={() => setConfirming(false)}>
-            Cancel
+            {t("generate.cancel")}
           </button>
         )}
         <button
@@ -744,12 +744,12 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
           onClick={() => fire(start(), fail)}
           data-testid="gen-start"
         >
-          {confirming ? `Confirm: spend ${usd(plan?.estimateUsd)}` : "Generate"}
+          {confirming ? t("generate.confirm", { cost: usd(plan?.estimateUsd) }) : t("generate.start")}
         </button>
       </div>
       {jobs.length > 0 && (
         <>
-          <h4 className="gen-jobs-title">Jobs</h4>
+          <h4 className="gen-jobs-title">{t("generate.jobs")}</h4>
           <ul className="gen-jobs">
             {jobs.slice(0, 12).map((j) => (
               <JobRow key={j.id} job={j} onError={fail} />
@@ -771,6 +771,7 @@ function CloneVoice({
   onCloned: (v: { id: string; name: string }) => void;
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const sources = project.media.filter((m) => (m.kind === "audio" || m.kind === "video") && (m.durationSeconds ?? 0) > 0);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -784,7 +785,7 @@ function CloneVoice({
   if (!open)
     return (
       <button className="btn" onClick={() => setOpen(true)} data-testid="clone-open">
-        Clone a voice…
+        {t("generate.clone.open")}
       </button>
     );
   const clone = async () => {
@@ -798,29 +799,26 @@ function CloneVoice({
     // Each clone is its own confirmation.
     setConsent(false);
     if (v.labels?.requiresVerification) {
-      setDone(`ElevenLabs made “${v.name}” but holds it until you verify it is your voice in your ElevenLabs account.`);
+      setDone(t("generate.clone.verify", { name: v.name }));
       return;
     }
-    setDone(`“${v.name}” is ready and picked for this voice-over.`);
+    setDone(t("generate.clone.ready", { name: v.name }));
     onCloned(v);
   };
   return (
     <div className="gen-clone" data-testid="clone-voice">
-      <strong>Clone a voice</strong>
-      <p className="muted small">
-        ElevenLabs learns a voice from 10 to 90 seconds of clear speech in your project. The sample is sent to
-        ElevenLabs only, and the voice is added to your ElevenLabs account.
-      </p>
+      <strong>{t("generate.clone.title")}</strong>
+      <p className="muted small">{t("generate.clone.about")}</p>
       {sources.length === 0 ? (
-        <p className="muted small">Add a clip with someone speaking to the project first.</p>
+        <p className="muted small">{t("generate.clone.noSources")}</p>
       ) : (
         <>
           <label>
-            <span>Name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ana" data-testid="clone-name" />
+            <span>{t("generate.clone.name")}</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("generate.clone.namePlaceholder")} data-testid="clone-name" />
           </label>
           <label>
-            <span>From</span>
+            <span>{t("generate.clone.from")}</span>
             <select
               value={media?.id ?? ""}
               onChange={(e) => {
@@ -838,7 +836,7 @@ function CloneVoice({
             </select>
           </label>
           <label>
-            <span>Start at (s)</span>
+            <span>{t("generate.clone.startAt")}</span>
             <input
               type="number"
               min={0}
@@ -849,11 +847,11 @@ function CloneVoice({
             />
           </label>
           <p className="muted small" data-testid="clone-length">
-            {length >= 10 ? `Uses ${Math.round(length)} s of sound.` : "Less than 10 s of sound from here: start earlier or pick a longer clip."}
+            {length >= 10 ? t("generate.clone.uses", { seconds: Math.round(length) }) : t("generate.clone.tooShort")}
           </p>
           <label className="gen-check">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} data-testid="clone-consent" />
-            <span>I am this speaker, or I have their permission to clone their voice.</span>
+            <span>{t("generate.clone.consent")}</span>
           </label>
           <button
             className="btn primary"
@@ -861,7 +859,7 @@ function CloneVoice({
             onClick={() => fire(clone(), onError)}
             data-testid="clone-start"
           >
-            {busy ? "Cloning…" : "Clone voice"}
+            {busy ? t("generate.clone.cloning") : t("generate.clone.start")}
           </button>
         </>
       )}

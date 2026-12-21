@@ -22,7 +22,7 @@ createRoot(document.getElementById("root")!, {
     <ErrorBoundary
       region="OpenVideoEditor"
       className="app"
-      reloadLabel="Reload the window"
+      reloadLabel="errorCard.reloadWindow"
     >
       <App />
     </ErrorBoundary>

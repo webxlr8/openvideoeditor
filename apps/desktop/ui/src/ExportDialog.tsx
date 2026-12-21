@@ -13,6 +13,8 @@ import type {
   TimelineExportReport,
 } from "./bindings";
 import { commands } from "./bridge";
+import { type MessageKey, useT } from "./i18n";
+import { tRich } from "./i18n/rich";
 import { Icon } from "./icons";
 import { fire, runCommand } from "./notify";
 import "./export.css";
@@ -27,11 +29,12 @@ export function PreviewModeToggle({
   mode: PreviewMode;
   onChange: (m: PreviewMode) => void;
 }) {
+  const t = useT();
   return (
     <div
       className="xp-seg"
       role="radiogroup"
-      aria-label="Viewer shows"
+      aria-label={t("viewer.mode")}
       data-testid="preview-mode"
     >
       {(["timeline", "source"] as const).map((m) => (
@@ -42,13 +45,13 @@ export function PreviewModeToggle({
           className={mode === m ? "on" : ""}
           title={
             m === "timeline"
-              ? "Play the whole timeline as it will export"
-              : "Play the selected clip's source file"
+              ? t("viewer.modeTimelineTitle")
+              : t("viewer.modeSourceTitle")
           }
           onClick={() => onChange(m)}
           data-testid={`preview-${m}`}
         >
-          {m === "timeline" ? "Timeline" : "Source"}
+          {m === "timeline" ? t("viewer.modeTimeline") : t("viewer.modeSource")}
         </button>
       ))}
     </div>
@@ -69,19 +72,11 @@ export function referenceSize(aspect: string): [number, number] {
 
 
 /** Timeline exchange formats (ids match the `ove timeline export --format` values). */
-const TIMELINE_FORMATS = [
-  { id: "fcpxml", label: "FCPXML", note: "Final Cut Pro, DaVinci Resolve" },
-  {
-    id: "xml",
-    label: "XML",
-    note: "Premiere Pro, DaVinci Resolve, Final Cut Pro 7",
-  },
-  {
-    id: "edl",
-    label: "EDL",
-    note: "CMX3600 — main video track and first audio track",
-  },
-  { id: "otio", label: "OTIO", note: "OpenTimelineIO" },
+const TIMELINE_FORMATS: { id: string; label: string; note: MessageKey }[] = [
+  { id: "fcpxml", label: "FCPXML", note: "export.timeline.note.fcpxml" },
+  { id: "xml", label: "XML", note: "export.timeline.note.xml" },
+  { id: "edl", label: "EDL", note: "export.timeline.note.edl" },
+  { id: "otio", label: "OTIO", note: "export.timeline.note.otio" },
 ];
 const TIMELINE_RATES = [
   { label: "23.976", fps: 23.976 },
@@ -94,9 +89,10 @@ const TIMELINE_RATES = [
 
 /** "What won't carry over": the items a format leaves out and the properties it doesn't keep. */
 export function CarryOverList({ report }: { report: TimelineExportReport }) {
+  const t = useT();
   return (
     <div className="xp-report" data-testid="timeline-report">
-      <h4>What won't carry over</h4>
+      <h4>{t("export.carry.title")}</h4>
       <ul>
         {report.omitted.map((o) => (
           <li key={`${o.kind}|${o.reason}`} data-testid="timeline-omitted">
@@ -115,20 +111,16 @@ export function CarryOverList({ report }: { report: TimelineExportReport }) {
               {lost ? (
                 <span className="muted">
                   {" "}
-                  — {lost.count} {lost.count === 1 ? "item" : "items"} (
-                  {lost.items.join(", ")}
-                  {more})
+                  {t("export.carry.lost", { count: lost.count, items: `${lost.items.join(", ")}${more}` })}
                 </span>
               ) : (
-                <span className="muted"> — not kept</span>
+                <span className="muted"> {t("export.carry.notKept")}</span>
               )}
             </li>
           );
         })}
       </ul>
-      <p className="muted small">
-        Your project keeps all of it; only the exported file goes without.
-      </p>
+      <p className="muted small">{t("export.carry.keeps")}</p>
     </div>
   );
 }
@@ -144,6 +136,7 @@ function TimelineExport({
   onClose: () => void;
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const [format, setFormat] = useState("fcpxml");
   const [fps, setFps] = useState(30);
   /** FCPXML: the editor the file is for and the format version (the core's list; the first is the default). */
@@ -158,11 +151,11 @@ function TimelineExport({
     let live = true;
     commands
       .fcpxmlTargets()
-      .then((t) => {
-        if (!live || t.length === 0) return;
-        setTargets(t);
-        setTarget(t[0].id);
-        setVersion(t[0].versions[0]);
+      .then((list) => {
+        if (!live || list.length === 0) return;
+        setTargets(list);
+        setTarget(list[0].id);
+        setVersion(list[0].versions[0]);
       })
       .catch(() => undefined);
     return () => {
@@ -170,10 +163,10 @@ function TimelineExport({
     };
   }, []);
   const fcpxml = format === "fcpxml";
-  const versions = targets.find((t) => t.id === target)?.versions ?? [];
+  const versions = targets.find((x) => x.id === target)?.versions ?? [];
   const pickTarget = (id: string) => {
     setTarget(id);
-    const v = targets.find((t) => t.id === id)?.versions ?? [];
+    const v = targets.find((x) => x.id === id)?.versions ?? [];
     // Keep the version when the new target opens it, else its default.
     if (!version || !v.includes(version)) setVersion(v[0] ?? null);
   };
@@ -205,9 +198,7 @@ function TimelineExport({
   if (saved)
     return (
       <div className="xp-result" data-testid="timeline-export-done">
-        <p>
-          Saved <strong>{saved.split(/[\\/]/).pop()}</strong>
-        </p>
+        <p>{tRich("export.saved", { file: <strong>{saved.split(/[\\/]/).pop()}</strong> })}</p>
         <div className="xp-actions">
           <button
             className="btn"
@@ -215,10 +206,10 @@ function TimelineExport({
               runCommand(commands.revealPath(saved), undefined, onError)
             }
           >
-            Show in folder
+            {t("export.showInFolder")}
           </button>
           <button className="btn primary" onClick={onClose}>
-            Done
+            {t("export.done")}
           </button>
         </div>
       </div>
@@ -227,13 +218,11 @@ function TimelineExport({
   if (check)
     return (
       <>
-        <p className="small">
-          The {label} file will leave some of this project behind:
-        </p>
+        <p className="small">{t("export.timeline.leavesBehind", { format: label ?? "" })}</p>
         <CarryOverList report={check} />
         <div className="xp-actions">
           <button className="btn" onClick={() => setCheck(null)}>
-            Back
+            {t("export.back")}
           </button>
           <button
             className="btn primary"
@@ -241,7 +230,7 @@ function TimelineExport({
             disabled={busy}
             data-testid="timeline-export-continue"
           >
-            Continue…
+            {t("export.timeline.continue")}
           </button>
         </div>
       </>
@@ -250,44 +239,41 @@ function TimelineExport({
   return (
     <>
       <div className="xp-field">
-        <span>Format</span>
+        <span>{t("export.timeline.format")}</span>
         <div className="xp-seg" data-testid="timeline-formats">
           {TIMELINE_FORMATS.map((f) => (
             <button
               key={f.id}
               className={format === f.id ? "on" : ""}
               onClick={() => setFormat(f.id)}
-              title={f.note}
+              title={t(f.note)}
             >
               {f.label}
             </button>
           ))}
         </div>
-        <span className="muted small">{note}</span>
+        <span className="muted small">{note && t(note)}</span>
       </div>
       {fcpxml && targets.length > 0 && (
         <>
           <div className="xp-field">
-            <span>For</span>
+            <span>{t("export.timeline.for")}</span>
             <div className="xp-seg" data-testid="timeline-targets">
-              {targets.map((t) => (
+              {targets.map((x) => (
                 <button
-                  key={t.id}
-                  className={target === t.id ? "on" : ""}
-                  onClick={() => pickTarget(t.id)}
-                  aria-pressed={target === t.id}
+                  key={x.id}
+                  className={target === x.id ? "on" : ""}
+                  onClick={() => pickTarget(x.id)}
+                  aria-pressed={target === x.id}
                 >
-                  {t.label}
+                  {x.label}
                 </button>
               ))}
             </div>
-            <span className="muted small">
-              Framing, crop, speed and keyframes are written the way this
-              editor reads them.
-            </span>
+            <span className="muted small">{t("export.timeline.forNote")}</span>
           </div>
           <div className="xp-field">
-            <span>Version</span>
+            <span>{t("export.timeline.version")}</span>
             <div className="xp-seg" data-testid="timeline-versions">
               {versions.map((v) => (
                 <button
@@ -300,14 +286,12 @@ function TimelineExport({
                 </button>
               ))}
             </div>
-            <span className="muted small">
-              Only the versions this editor opens are listed.
-            </span>
+            <span className="muted small">{t("export.timeline.versionNote")}</span>
           </div>
         </>
       )}
       <div className="xp-field">
-        <span>Frame rate</span>
+        <span>{t("export.frameRate")}</span>
         <div className="xp-seg">
           {TIMELINE_RATES.map((r) => (
             <button
@@ -320,14 +304,10 @@ function TimelineExport({
           ))}
         </div>
       </div>
-      <p className="muted small">
-        Clips keep their trims, speed changes and tracks; media stays where it
-        is and the file links to it. Before anything is saved you'll see what
-        this format can't carry over.
-      </p>
+      <p className="muted small">{t("export.timeline.about")}</p>
       <div className="xp-actions">
         <button className="btn" onClick={onClose}>
-          Close
+          {t("export.close")}
         </button>
         <button
           className="btn primary"
@@ -335,7 +315,7 @@ function TimelineExport({
           disabled={busy}
           data-testid="timeline-export-start"
         >
-          Export timeline…
+          {t("export.timeline.start")}
         </button>
       </div>
     </>
@@ -414,9 +394,16 @@ export const fmtSeconds = (s: number) =>
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-const QUALITIES = ["very low", "low", "medium", "high", "very high"];
+/** Quality ids (the core's) and their labels. */
+const QUALITIES: [string, MessageKey][] = [
+  ["very low", "export.quality.veryLow"],
+  ["low", "export.quality.low"],
+  ["medium", "export.quality.medium"],
+  ["high", "export.quality.high"],
+  ["very high", "export.quality.veryHigh"],
+];
+/** Fixed sizes; "match" (the timeline's size) comes first, with its label in the interface language. */
 const SIZES = [
-  { id: "match", label: "Timeline size" },
   { id: "720", label: "720p" },
   { id: "1080", label: "1080p" },
   { id: "1440", label: "1440p" },
@@ -482,6 +469,7 @@ function Pick({
   bad: string[];
   testId: string;
 }) {
+  const t = useT();
   return (
     <label className={`xp-pick${bad.includes(field) ? " xp-invalid" : ""}`}>
       <span>{label}</span>
@@ -493,8 +481,7 @@ function Pick({
       >
         {choices.map((c) => (
           <option key={c.id} value={c.id}>
-            {c.label}
-            {c.available === false ? " (not on this computer)" : ""}
+            {c.available === false ? t("export.notOnComputerOption", { label: c.label }) : c.label}
           </option>
         ))}
       </select>
@@ -504,20 +491,23 @@ function Pick({
 
 /** What a finished package copied, and what it left behind. */
 export function PackageReport({ report }: { report: PackageJobView }) {
+  const t = useT();
   const mb = ((report.bytesCopied ?? 0) / 1e6).toFixed(1);
   return (
     <div className="xp-report" data-testid="package-report">
       <p className="small">
-        {report.filesCollected} media {report.filesCollected === 1 ? "file" : "files"} copied ({mb} MB)
-        {report.deduplicated > 0 && <span className="muted"> · {report.deduplicated} used twice, copied once</span>}
+        {t("export.package.copied", { count: report.filesCollected, mb })}
+        {report.deduplicated > 0 && (
+          <span className="muted"> · {t("export.package.deduplicated", { count: report.deduplicated })}</span>
+        )}
       </p>
       {report.missing.length > 0 && (
         <p className="small" data-testid="package-missing">
-          Offline, still linked: {report.missing.join(", ")}
+          {t("export.package.missing", { files: report.missing.join(", ") })}
         </p>
       )}
       {report.fontsNotIncluded.length > 0 && (
-        <p className="muted small">Fonts are not copied: {report.fontsNotIncluded.join(", ")}</p>
+        <p className="muted small">{t("export.package.fonts", { fonts: report.fontsNotIncluded.join(", ") })}</p>
       )}
     </div>
   );
@@ -533,6 +523,7 @@ function PackageExport({
   onError: (e: AppError) => void;
   onQueued: (id: string) => void;
 }) {
+  const t = useT();
   const [form, setForm] = useState<PackageForm>({
     trimToUsed: false,
     handles: 2,
@@ -565,14 +556,11 @@ function PackageExport({
   };
   return (
     <>
-      <p className="muted small">
-        Copies the project, its history and every media file it uses into one new folder that opens on another
-        computer. Files used twice are copied once. The project itself does not change.
-      </p>
-      {toggle("trimToUsed", "Only the used parts", "Video and sound are cut to the ranges in the timeline")}
+      <p className="muted small">{t("export.package.about")}</p>
+      {toggle("trimToUsed", t("export.package.trim"), t("export.package.trimNote"))}
       {form.trimToUsed && (
         <div className="xp-field">
-          <span>Handles</span>
+          <span>{t("export.package.handles")}</span>
           <input
             type="number"
             min={0}
@@ -582,15 +570,15 @@ function PackageExport({
             onChange={(e) => setForm({ ...form, handles: Math.max(0, Number(e.target.value) || 0) })}
             data-testid="package-handles"
           />
-          <span className="muted small">seconds kept before and after each range</span>
+          <span className="muted small">{t("export.package.handlesNote")}</span>
         </div>
       )}
-      {toggle("includeProxies", "Include proxies", "Faster editing on the other computer, more space")}
-      {toggle("zip", "Zip the folder", "One file to send")}
-      {toggle("strict", "Stop if media is offline", "Otherwise offline files stay linked and are listed")}
+      {toggle("includeProxies", t("export.package.proxies"), t("export.package.proxiesNote"))}
+      {toggle("zip", t("export.package.zip"), t("export.package.zipNote"))}
+      {toggle("strict", t("export.package.strict"), t("export.package.strictNote"))}
       <div className="xp-actions">
         <button className="btn" onClick={onClose}>
-          Close
+          {t("export.close")}
         </button>
         <button
           className="btn primary"
@@ -598,7 +586,7 @@ function PackageExport({
           disabled={busy}
           data-testid="package-start"
         >
-          Package…
+          {t("export.package.start")}
         </button>
       </div>
     </>
@@ -617,9 +605,10 @@ function QueuedJob({
   onAnother: () => void;
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const { jobs, refresh } = useExportJobs(onError);
   const job = jobs?.find((j) => j.id === id);
-  if (!job) return <p className="muted small">Queueing…</p>;
+  if (!job) return <p className="muted small">{t("export.queueing")}</p>;
   const ahead = (jobs ?? []).filter(
     (j) => j.status === "running" || (j.status === "queued" && (j.createdAt ?? 0) < (job.createdAt ?? 0)),
   ).length;
@@ -631,10 +620,12 @@ function QueuedJob({
     return (
       <div className="xp-result" data-testid="export-done">
         <p>
-          Saved <strong>{job.fileName}</strong>
-          {job.secondsTaken != null && (
-            <span className="muted"> in {job.secondsTaken.toFixed(1)} s</span>
-          )}
+          {job.secondsTaken != null
+            ? tRich("export.savedIn", {
+                file: <strong>{job.fileName}</strong>,
+                took: <span className="muted">{t("export.took", { seconds: job.secondsTaken.toFixed(1) })}</span>,
+              })
+            : tRich("export.saved", { file: <strong>{job.fileName}</strong> })}
           {job.encoder && <span className="muted"> · {job.encoder}</span>}
         </p>
         {job.package && <PackageReport report={job.package} />}
@@ -650,13 +641,13 @@ function QueuedJob({
             onClick={() => runCommand(commands.revealPath(job.out), undefined, onError)}
             data-testid="export-reveal"
           >
-            Show in folder
+            {t("export.showInFolder")}
           </button>
           <button className="btn" onClick={onAnother}>
-            Export another
+            {t("export.another")}
           </button>
           <button className="btn primary" onClick={onClose}>
-            Done
+            {t("export.done")}
           </button>
         </div>
       </div>
@@ -665,14 +656,14 @@ function QueuedJob({
     return (
       <div className="xp-result" data-testid="export-error">
         <p className={job.status === "failed" ? "xp-error" : ""}>
-          {job.status === "cancelled" ? "The export was cancelled." : job.error}
+          {job.status === "cancelled" ? t("export.job.cancelled") : job.error}
         </p>
         <div className="xp-actions">
           <button className="btn" onClick={onAnother}>
-            Back
+            {t("export.back")}
           </button>
           <button className="btn primary" onClick={onClose}>
-            Close
+            {t("export.close")}
           </button>
         </div>
       </div>
@@ -689,39 +680,32 @@ function QueuedJob({
         />
         <span className="small">
           {job.status === "queued" ? (
-            <span className="muted">
-              Waiting for {ahead} earlier export{ahead === 1 ? "" : "s"}
-            </span>
+            <span className="muted">{t("export.waiting", { count: ahead })}</span>
           ) : (
             <>
               {Math.round((job.progress ?? 0) * 100)}%{" "}
               {job.step && <span className="muted">{job.step} </span>}
               {job.totalFrames > 0 && (
-                <span className="muted">
-                  frame {job.frame} / {job.totalFrames}
-                </span>
+                <span className="muted">{t("export.frameOf", { frame: job.frame, total: job.totalFrames })}</span>
               )}
             </>
           )}
         </span>
       </div>
-      <p className="muted small">
-        The export goes on if you close this window or keep editing; it renders the project as it was when you
-        clicked Export.
-      </p>
+      <p className="muted small">{t("export.goesOn")}</p>
       <div className="xp-actions">
         <button
           className="btn"
           onClick={() => runCommand(commands.cancelExportJob(job.id), () => refresh(), onError)}
           data-testid="export-cancel"
         >
-          Cancel export
+          {t("export.cancelExport")}
         </button>
         <button className="btn" onClick={showAll} data-testid="export-show-exports">
-          All exports
+          {t("export.allExports")}
         </button>
         <button className="btn primary" onClick={onClose}>
-          Close
+          {t("export.close")}
         </button>
       </div>
     </>
@@ -744,6 +728,7 @@ export function ExportDialog({
   onClose: () => void;
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const [options, setOptions] = useState<ExportOptions | null>(null);
   const [preset, setPreset] = useState<string | null>(null);
   const [form, setForm] = useState<ExportForm | null>(null);
@@ -868,8 +853,16 @@ export function ExportDialog({
     });
   const presetGroups = options
     ? [
-        { title: "Video", list: options.presets.filter((p) => p.form.video) },
-        { title: "Sound only", list: options.presets.filter((p) => !p.form.video) },
+        {
+          title: t("export.presets.video"),
+          label: t("export.presets.videoLabel"),
+          list: options.presets.filter((p) => p.form.video),
+        },
+        {
+          title: t("export.soundOnly"),
+          label: t("export.presets.soundLabel"),
+          list: options.presets.filter((p) => !p.form.video),
+        },
       ]
     : [];
 
@@ -878,13 +871,13 @@ export function ExportDialog({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Export"
+      aria-label={t("export.title")}
       data-testid="export-dialog"
     >
       <div className="modal xp-modal xp-wide">
         <header>
-          <h3>Export</h3>
-          <button className="icon-btn" aria-label="Close" onClick={onClose}>
+          <h3>{t("export.title")}</h3>
+          <button className="icon-btn" aria-label={t("export.close")} onClick={onClose}>
             <Icon name="close" size={16} />
           </button>
         </header>
@@ -896,7 +889,7 @@ export function ExportDialog({
               className={what === "video" ? "on" : ""}
               onClick={() => setWhat("video")}
             >
-              Media file
+              {t("export.kind.media")}
             </button>
             <button
               role="tab"
@@ -905,7 +898,7 @@ export function ExportDialog({
               onClick={() => setWhat("timeline")}
               data-testid="export-kind-timeline"
             >
-              Timeline for another editor
+              {t("export.kind.timeline")}
             </button>
             <button
               role="tab"
@@ -914,7 +907,7 @@ export function ExportDialog({
               onClick={() => setWhat("package")}
               data-testid="export-kind-package"
             >
-              Package project
+              {t("export.kind.package")}
             </button>
           </div>
         )}
@@ -934,14 +927,14 @@ export function ExportDialog({
             onQueued={(id) => setPhase({ kind: "queued", id })}
           />
         ) : !options || !form ? (
-          <p className="muted small">Loading formats…</p>
+          <p className="muted small">{t("export.loading")}</p>
         ) : (
           <>
             <div className="xp-presets" data-testid="export-presets">
               {presetGroups.map((g) => (
                 <div key={g.title} className="xp-preset-group">
                   <span className="xp-group-title">{g.title}</span>
-                  <div className="xp-preset-list" role="radiogroup" aria-label={`${g.title} presets`}>
+                  <div className="xp-preset-list" role="radiogroup" aria-label={g.label}>
                     {g.list.map((p) => (
                       <button
                         key={p.name}
@@ -955,7 +948,7 @@ export function ExportDialog({
                       >
                         <strong>{p.name}</strong>
                         <span className="muted">
-                          {p.unavailable ? "Not on this computer" : p.summary}
+                          {p.unavailable ? t("export.notOnComputer") : p.summary}
                         </span>
                       </button>
                     ))}
@@ -972,10 +965,10 @@ export function ExportDialog({
                   onChange={toggleAudioOnly}
                   data-testid="export-audio-only"
                 />
-                Sound only
+                {t("export.soundOnly")}
               </label>
               <label className={`xp-pick xp-inline${bad.includes("loudness") ? " xp-invalid" : ""}`}>
-                <span>Loudness</span>
+                <span>{t("export.loudness")}</span>
                 <select
                   value={form.loudness == null ? "off" : String(form.loudness)}
                   onChange={(e) =>
@@ -983,10 +976,10 @@ export function ExportDialog({
                   }
                   data-testid="export-loudness"
                 >
-                  <option value="off">As mixed</option>
+                  <option value="off">{t("export.asMixed")}</option>
                   {options.loudnessTargets.map((l) => (
                     <option key={l} value={String(l)}>
-                      {l} LUFS
+                      {t("export.lufs", { value: l })}
                     </option>
                   ))}
                 </select>
@@ -994,9 +987,9 @@ export function ExportDialog({
             </div>
 
             <div className={`xp-field${bad.includes("range") ? " xp-invalid" : ""}`}>
-              <span>Range</span>
+              <span>{t("export.range")}</span>
               <div className="xp-row">
-                <div className="xp-seg" role="radiogroup" aria-label="Range">
+                <div className="xp-seg" role="radiogroup" aria-label={t("export.range")}>
                   <button
                     role="radio"
                     aria-checked={!useRange}
@@ -1004,7 +997,7 @@ export function ExportDialog({
                     onClick={() => setUseRange(false)}
                     data-testid="export-range-all"
                   >
-                    Whole timeline
+                    {t("export.range.all")}
                   </button>
                   <button
                     role="radio"
@@ -1013,7 +1006,7 @@ export function ExportDialog({
                     onClick={() => setUseRange(true)}
                     data-testid="export-range-part"
                   >
-                    {marked ? "Marked range" : "Part"}
+                    {marked ? t("export.range.marked") : t("export.range.part")}
                   </button>
                 </div>
                 {useRange && (
@@ -1023,7 +1016,7 @@ export function ExportDialog({
                       min={0}
                       step={0.1}
                       value={span[0]}
-                      aria-label="Range start (seconds)"
+                      aria-label={t("export.range.start")}
                       onChange={(e) => setSpan([Number(e.target.value), span[1]])}
                       data-testid="export-range-start"
                     />
@@ -1033,7 +1026,7 @@ export function ExportDialog({
                       min={0}
                       step={0.1}
                       value={span[1]}
-                      aria-label="Range end (seconds)"
+                      aria-label={t("export.range.end")}
                       onChange={(e) => setSpan([span[0], Number(e.target.value)])}
                       data-testid="export-range-end"
                     />
@@ -1044,10 +1037,10 @@ export function ExportDialog({
             </div>
 
             <details className="xp-advanced" data-testid="export-advanced">
-              <summary>Advanced</summary>
+              <summary>{t("export.advanced")}</summary>
               <div className="xp-grid">
                 <Pick
-                  label="Container"
+                  label={t("export.container")}
                   value={form.container}
                   onChange={(v) => edit(fitContainer(form, v, options))}
                   choices={options.containers.filter((c) => c.audioOnly === audioOnly)}
@@ -1058,7 +1051,7 @@ export function ExportDialog({
                 {form.video && container && (
                   <>
                     <Pick
-                      label="Video codec"
+                      label={t("export.videoCodec")}
                       value={form.video.codec}
                       onChange={(v) => setVideo({ codec: v, profile: null, bitDepth: null, alpha: false })}
                       choices={container.videoCodecs.map(
@@ -1070,52 +1063,52 @@ export function ExportDialog({
                     />
                     {codec && codec.profiles.length > 0 && (
                       <Pick
-                        label="Profile"
+                        label={t("export.profile")}
                         value={form.video.profile ?? ""}
                         onChange={(v) => setVideo({ profile: v || null })}
-                        choices={[{ id: "", label: "Default" }, ...codec.profiles]}
+                        choices={[{ id: "", label: t("export.default") }, ...codec.profiles]}
                         field="video.profile"
                         bad={bad}
                         testId="export-profile"
                       />
                     )}
                     <Pick
-                      label="Bit depth"
+                      label={t("export.bitDepth")}
                       value={form.video.bitDepth == null ? "" : String(form.video.bitDepth)}
                       onChange={(v) => setVideo({ bitDepth: v ? Number(v) : null })}
                       choices={[
-                        { id: "", label: "Default" },
-                        { id: "8", label: "8-bit" },
-                        { id: "10", label: "10-bit" },
-                        { id: "12", label: "12-bit" },
+                        { id: "", label: t("export.default") },
+                        { id: "8", label: t("export.bits", { bits: 8 }) },
+                        { id: "10", label: t("export.bits", { bits: 10 }) },
+                        { id: "12", label: t("export.bits", { bits: 12 }) },
                       ]}
                       field="video.bitDepth"
                       bad={bad}
                       testId="export-bit-depth"
                     />
                     <Pick
-                      label="Quality"
+                      label={t("export.quality")}
                       value={form.video.quality}
                       onChange={(v) => setVideo({ quality: v })}
-                      choices={QUALITIES.map((q) => ({ id: q, label: q[0].toUpperCase() + q.slice(1) }))}
+                      choices={QUALITIES.map(([id, label]) => ({ id, label: t(label) }))}
                       field="video.quality"
                       bad={bad}
                       testId="export-quality"
                     />
                     <Pick
-                      label="Size"
+                      label={t("export.size")}
                       value={form.size}
                       onChange={(v) => edit({ ...form, size: v })}
-                      choices={SIZES}
+                      choices={[{ id: "match", label: t("export.size.match") }, ...SIZES]}
                       field="size"
                       bad={bad}
                       testId="export-size"
                     />
                     <Pick
-                      label="Frame rate"
+                      label={t("export.frameRate")}
                       value={form.fps}
                       onChange={(v) => edit({ ...form, fps: v })}
-                      choices={RATES.map((r) => ({ id: r, label: r === "match" ? "Timeline rate" : `${r} fps` }))}
+                      choices={RATES.map((r) => ({ id: r, label: r === "match" ? t("export.fps.match") : t("export.fps", { fps: r }) }))}
                       field="fps"
                       bad={bad}
                       testId="export-fps"
@@ -1127,17 +1120,17 @@ export function ExportDialog({
                         onChange={(e) => setVideo({ alpha: e.target.checked })}
                         data-testid="export-alpha"
                       />
-                      Transparent background
+                      {t("export.alpha")}
                     </label>
                   </>
                 )}
                 {container && (
                   <Pick
-                    label="Audio codec"
+                    label={t("export.audioCodec")}
                     value={form.audio?.codec ?? ""}
                     onChange={(v) => setAudio(v ? { codec: v, bitDepth: null, bitrate: null } : null)}
                     choices={[
-                      ...(audioOnly ? [] : [{ id: "", label: "No sound" }]),
+                      ...(audioOnly ? [] : [{ id: "", label: t("export.noSound") }]),
                       ...container.audioCodecs.map(
                         (id) => options.audioCodecs.find((c) => c.id === id) ?? { id, label: id },
                       ),
@@ -1149,12 +1142,12 @@ export function ExportDialog({
                 )}
                 {form.audio && (form.audio.codec === "pcm" || form.audio.codec === "flac") && (
                   <Pick
-                    label="Sample depth"
+                    label={t("export.sampleDepth")}
                     value={String(form.audio.bitDepth ?? 24)}
                     onChange={(v) => setAudio({ bitDepth: Number(v) })}
                     choices={[
-                      { id: "16", label: "16-bit" },
-                      { id: "24", label: "24-bit" },
+                      { id: "16", label: t("export.bits", { bits: 16 }) },
+                      { id: "24", label: t("export.bits", { bits: 24 }) },
                     ]}
                     field="audio.bitDepth"
                     bad={bad}
@@ -1165,17 +1158,17 @@ export function ExportDialog({
             </details>
 
             <div className="xp-field">
-              <span>Save to</span>
+              <span>{t("export.saveTo")}</span>
               <div className="xp-dest">
                 <span className="xp-dest-path" title={path ?? ""}>
-                  {path ?? "Choose a location…"}
+                  {path ?? t("export.chooseLocation")}
                 </span>
                 <button
                   className="btn"
                   onClick={() => fire(choose(), onError)}
                   data-testid="export-choose"
                 >
-                  Choose…
+                  {t("export.choose")}
                 </button>
               </div>
             </div>
@@ -1190,7 +1183,7 @@ export function ExportDialog({
             )}
             <div className="xp-actions">
               <button className="btn" onClick={onClose}>
-                Close
+                {t("export.close")}
               </button>
               <button
                 className="btn primary"
@@ -1198,7 +1191,7 @@ export function ExportDialog({
                 disabled={busy || !check?.ok}
                 data-testid="export-start"
               >
-                Export
+                {t("export.title")}
               </button>
             </div>
           </>
@@ -1223,6 +1216,7 @@ export function RangeMediaDialog({
   onClose: () => void;
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const [state, setState] = useState<"confirm" | "busy" | SavedRange>(replace ? "confirm" : "busy");
   const what = `${fmtSeconds(start)}–${fmtSeconds(end)}`;
   const render = () =>
@@ -1241,45 +1235,43 @@ export function RangeMediaDialog({
     // Runs once when opened for "Save range as media".
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const title = replace ? "Render in place" : "Save range as media";
+  const title = replace ? t("export.rangeMedia.replaceTitle") : t("export.rangeMedia.saveTitle");
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={title} data-testid="range-media-dialog">
       <div className="modal xp-modal">
         <header>
           <h3>{title}</h3>
-          <button className="icon-btn" aria-label="Close" onClick={onClose} disabled={state === "busy"}>
+          <button className="icon-btn" aria-label={t("export.close")} onClick={onClose} disabled={state === "busy"}>
             <Icon name="close" size={16} />
           </button>
         </header>
         {state === "confirm" ? (
           <>
-            <p className="small">
-              Render {what} into a new clip and put it in place of everything the range covers on the video tracks?
-              One undo brings the original items back; the rendered file stays in your media.
-            </p>
+            <p className="small">{t("export.rangeMedia.confirm", { range: what })}</p>
             <div className="xp-actions">
               <button className="btn" onClick={onClose}>
-                Cancel
+                {t("export.cancel")}
               </button>
               <button className="btn primary" onClick={run} data-testid="range-confirm">
-                Render in place
+                {t("export.rangeMedia.replaceTitle")}
               </button>
             </div>
           </>
         ) : state === "busy" ? (
           <p className="small" data-testid="range-busy">
-            Rendering {what}…
+            {t("export.rangeMedia.busy", { range: what })}
           </p>
         ) : (
           <div className="xp-result" data-testid="range-done">
             <p>
-              {state.replaced ? "Rendered in place: " : "Added to your media: "}
-              <strong>{state.file.split("/").pop()}</strong>
+              {tRich(state.replaced ? "export.rangeMedia.replaced" : "export.rangeMedia.added", {
+                file: <strong>{state.file.split("/").pop()}</strong>,
+              })}
               {state.format && <span className="muted"> · {state.format}</span>}
             </p>
             <div className="xp-actions">
               <button className="btn primary" onClick={onClose}>
-                Done
+                {t("export.done")}
               </button>
             </div>
           </div>

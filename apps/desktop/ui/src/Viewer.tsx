@@ -16,9 +16,10 @@ import type {
   ViewerRect,
 } from "./bindings";
 import { commands, events, frameUrl, isTauri, type Result } from "./bridge";
-import { COMING_LATER, ContextMenu, Dropdown, type MenuItem } from "./Menu";
+import { ContextMenu, Dropdown, type MenuItem } from "./Menu";
 import { useViewerRectSync } from "./viewerRect";
 import { isSplitterDragging, onSplitterDrag } from "./workspace/Splitter";
+import { useT } from "./i18n";
 import { Icon } from "./icons";
 import { fire, logError, runCommand, unlisten } from "./notify";
 import type { AppError } from "./bindings";
@@ -90,6 +91,7 @@ export function Viewer({
   /** Playback state and commands for the full-screen controls. */
   transport?: { playback: PlaybackState; onTransport: (c: TransportCommand) => void };
 }) {
+  const t = useT();
   const projectId = overlay?.project.id ?? null;
   // Guides are per project view state, kept in this browser (never in the document).
   const [guideState, setGuideState] = useState<{ id: string | null; guides: Guides }>(() => ({
@@ -223,10 +225,12 @@ export function Viewer({
   const box = { ...fit, top: fit.top + reserved };
 
   const contextItems: MenuItem[] = [
-    { id: "fit", label: "Zoom to fit", onSelect: () => setZoom(ZOOMS[0]) },
-    { id: "half", label: "Zoom 50%", onSelect: () => setZoom(ZOOMS[2]) },
-    { id: "snapshot", label: "Copy frame", title: COMING_LATER },
+    { id: "fit", label: t("viewer.zoomToFit"), onSelect: () => setZoom(ZOOMS[0]) },
+    { id: "half", label: t("viewer.zoomHalf"), onSelect: () => setZoom(ZOOMS[2]) },
+    { id: "snapshot", label: t("viewer.copyFrame"), title: t("menu.comingLater") },
   ];
+  // "Fit" is a word; the other zooms are percentages.
+  const zoomLabel = (z: (typeof ZOOMS)[number]) => (z.id === "fit" ? t("viewer.zoomFit") : z.label);
 
   if (!visible) return null;
   return (
@@ -249,7 +253,7 @@ export function Viewer({
         }}
       >
         {stream && <canvas ref={canvasRef} className="viewer-canvas" data-testid="viewer-canvas" />}
-        {!media && <div className="viewer-empty">Import media to see it here.</div>}
+        {!media && <div className="viewer-empty">{t("viewer.empty")}</div>}
         <GuideLayer guides={guides} presets={presets} width={box.width} height={box.height} />
         {overlay && media && <ViewerOverlay {...overlay} width={box.width} height={box.height} onError={onError} />}
         <KeySamplerOverlay onError={onError} />
@@ -273,15 +277,15 @@ export function Viewer({
         <button
           className="pill"
           data-testid="viewer-fullscreen"
-          title="Full screen (Esc leaves)"
+          title={t("viewer.fullscreen")}
           onClick={() => setFullscreen(true)}
         >
           <Icon name="expand" size={14} />
         </button>
         <Dropdown
           testId="viewer-zoom"
-          label={zoom.label}
-          items={ZOOMS.map((z) => ({ id: z.id, label: z.label, onSelect: () => setZoom(z) }))}
+          label={zoomLabel(zoom)}
+          items={ZOOMS.map((z) => ({ id: z.id, label: zoomLabel(z), onSelect: () => setZoom(z) }))}
         />
       </div>
       </div>

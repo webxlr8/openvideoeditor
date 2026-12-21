@@ -6,6 +6,8 @@ import type { AppError, CrashReport, FeedbackDraft_Serialize, FeedbackInfo_Seria
 import { ScreenshotSection, type ScreenshotState } from "./feedback/Screenshot";
 import { commands } from "./bridge";
 import { copyText } from "./clipboard";
+import { useT } from "./i18n";
+import { tRich } from "./i18n/rich";
 import { Icon } from "./icons";
 import { fire, logError, runCommand } from "./notify";
 import { getPreferences } from "./prefs/store";
@@ -17,7 +19,7 @@ export function crashReportsOptedIn(): boolean {
   return getPreferences().crashReports;
 }
 
-/** The text "Copy report" puts on the clipboard. */
+/** The text "Copy report" puts on the clipboard. It is read by the people who fix the app, so it stays English. */
 export function buildReport(
   description: string,
   environment: string,
@@ -50,6 +52,7 @@ export function Modal({
   /** Kept mounted but not drawn (the feedback dialog while it captures the window). */
   hidden?: boolean;
 }) {
+  const t = useT();
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -73,7 +76,7 @@ export function Modal({
       >
         <header>
           <h3>{label}</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
+          <button className="icon-btn" onClick={onClose} aria-label={t("support.close")}>
             <Icon name="close" size={16} />
           </button>
         </header>
@@ -84,10 +87,11 @@ export function Modal({
 }
 
 export function WhatsNew({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const n = RELEASE_NOTES;
   return (
     <Modal
-      label="What's new"
+      label={t("whatsNew.heading")}
       testId="whats-new"
       className="support-modal"
       onClose={onClose}
@@ -96,7 +100,7 @@ export function WhatsNew({ onClose }: { onClose: () => void }) {
         <strong>{n.name}</strong> <span className="muted small">{n.tag}</span>
       </p>
       <p className="muted">{n.intro}</p>
-      <h4>What you can do</h4>
+      <h4>{t("support.notes.highlights")}</h4>
       <ul className="support-list" data-testid="whats-new-highlights">
         {n.highlights.map((h) => (
           <li key={h.title}>
@@ -104,13 +108,13 @@ export function WhatsNew({ onClose }: { onClose: () => void }) {
           </li>
         ))}
       </ul>
-      <h4>Privacy</h4>
+      <h4>{t("support.notes.privacy")}</h4>
       <ul className="support-list">
         {n.privacy.map((p) => (
           <li key={p}>{p}</li>
         ))}
       </ul>
-      <h4>Known limitations</h4>
+      <h4>{t("support.notes.limitations")}</h4>
       <ul className="support-list" data-testid="whats-new-limitations">
         {n.limitations.map((h) => (
           <li key={h.title}>
@@ -118,9 +122,7 @@ export function WhatsNew({ onClose }: { onClose: () => void }) {
           </li>
         ))}
       </ul>
-      <p className="muted small">
-        Found a problem? Use Send feedback on Home to put together a report.
-      </p>
+      <p className="muted small">{t("support.notes.problem")}</p>
     </Modal>
   );
 }
@@ -132,6 +134,7 @@ export function FeedbackDialog({
   onClose: () => void;
   onError: (e: AppError) => void;
 }) {
+  const t = useT();
   const [text, setText] = useState("");
   const [info, setInfo] = useState<FeedbackInfo_Serialize | null>(null);
   const [optedIn] = useState(crashReportsOptedIn);
@@ -184,7 +187,7 @@ export function FeedbackDialog({
       .catch((e: unknown) =>
         onError({
           code: "internal",
-          message: `Couldn't copy the report (${e instanceof Error ? e.message : String(e)}). Open "What will be copied", select the text and copy it yourself.`,
+          message: t("support.feedback.copyFailed", { reason: e instanceof Error ? e.message : String(e) }),
         }),
       );
 
@@ -193,7 +196,7 @@ export function FeedbackDialog({
 
   return (
     <Modal
-      label="Send feedback"
+      label={t("support.feedback.title")}
       testId="feedback-dialog"
       className="support-modal"
       onClose={onClose}
@@ -201,10 +204,8 @@ export function FeedbackDialog({
     >
       {drafts.length > 0 && (
         <div className="feedback-drafts" data-testid="feedback-drafts">
-          <h4>Drafts from agents</h4>
-          <p className="muted small">
-            An agent wrote these on this computer. Nothing was sent: use one, edit it, and save or copy it yourself.
-          </p>
+          <h4>{t("support.feedback.drafts")}</h4>
+          <p className="muted small">{t("support.feedback.draftsNote")}</p>
           {drafts.map((d) => (
             <button
               key={d.id}
@@ -217,21 +218,18 @@ export function FeedbackDialog({
           ))}
         </div>
       )}
-      <p className="muted">
-        Tell us what you did, what you expected and what happened. Your Mac or
-        PC model helps too.
-      </p>
+      <p className="muted">{t("support.feedback.intro")}</p>
       <textarea
         className="support-text"
         rows={6}
         autoFocus
         value={text}
-        placeholder="What happened?"
-        aria-label="Your feedback"
+        placeholder={t("support.feedback.placeholder")}
+        aria-label={t("support.feedback.label")}
         data-testid="feedback-text"
         onChange={(e) => setText(e.target.value)}
       />
-      <h4>Added to your report</h4>
+      <h4>{t("support.feedback.added")}</h4>
       <pre className="support-env" data-testid="feedback-env">
         {environment}
       </pre>
@@ -245,35 +243,38 @@ export function FeedbackDialog({
               onChange={(e) => setAttach(e.target.checked)}
               data-testid="feedback-attach-crash"
             />{" "}
-            Include the latest crash report
-            {latest.at ? ` (${new Date(latest.at).toLocaleString()})` : ""}
+            {t("support.feedback.crash", {
+              hasAt: latest.at ? "yes" : "no",
+              at: latest.at ? new Date(latest.at).toLocaleString() : "",
+            })}
           </label>
         ) : (
           <p className="muted small" data-testid="feedback-crash-hint">
-            A crash report is saved on this computer. To include it, turn on
-            crash reports in Settings → Privacy.
+            {t("support.feedback.crashHint")}
           </p>
         ))}
       <ScreenshotSection onChange={setShot} onHide={setCapturing} onError={onError} />
       <details className="support-preview">
-        <summary>What will be copied</summary>
+        <summary>{t("support.feedback.preview")}</summary>
         <pre data-testid="feedback-preview">{report}</pre>
       </details>
       <p className="muted small">
-        Nothing is sent from the app. Save the report (with the screenshot) or copy it, and send it in reply to
-        your invitation
-        {info?.feedbackUrl ? " or on the feedback page" : ""}.
+        {t("support.feedback.nothingSent", { page: info?.feedbackUrl ? "yes" : "no" })}
       </p>
       {saved && (
         <p className="small" data-testid="feedback-saved">
-          Saved on this computer in {saved}.{" "}
-          <button
-            className="btn link"
-            data-testid="feedback-show-folder"
-            onClick={() => runCommand(commands.revealPath(saved), undefined, onError)}
-          >
-            Show folder
-          </button>
+          {tRich("support.feedback.saved", {
+            path: saved,
+            show: (
+              <button
+                className="btn link"
+                data-testid="feedback-show-folder"
+                onClick={() => runCommand(commands.revealPath(saved), undefined, onError)}
+              >
+                {t("support.feedback.showFolder")}
+              </button>
+            ),
+          })}
         </p>
       )}
       <div className="xp-actions">
@@ -285,14 +286,14 @@ export function FeedbackDialog({
               runCommand(commands.openUrl(info.feedbackUrl!), undefined, onError)
             }
           >
-            Open feedback page
+            {t("support.feedback.openPage")}
           </button>
         )}
         <button className="btn" onClick={onClose}>
-          Close
+          {t("support.close")}
         </button>
         <button className="btn" data-testid="feedback-save" disabled={!info} onClick={save}>
-          Save report
+          {t("support.feedback.save")}
         </button>
         <button
           className="btn primary"
@@ -300,7 +301,7 @@ export function FeedbackDialog({
           disabled={!info}
           onClick={() => fire(copy(), onError)}
         >
-          <Icon name="copy" size={14} /> {copied ? "Copied" : "Copy report"}
+          <Icon name="copy" size={14} /> {copied ? t("support.feedback.copied") : t("support.feedback.copy")}
         </button>
       </div>
     </Modal>

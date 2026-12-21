@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { commands } from "../bridge";
 import { type Catalog, KeyEntry, loadCatalog } from "../Generate";
+import { type MessageKey, useT } from "../i18n";
 import { asAppError, fire, reportError } from "../notify";
 
 export interface StockItem {
@@ -31,14 +32,15 @@ interface StockPage {
   orientation: string;
 }
 
-const ORIENTATIONS = [
-  { id: "", label: "Any shape" },
-  { id: "landscape", label: "Landscape" },
-  { id: "portrait", label: "Portrait" },
-  { id: "square", label: "Square" },
+const ORIENTATIONS: { id: string; label: MessageKey }[] = [
+  { id: "", label: "stock.shape.any" },
+  { id: "landscape", label: "stock.shape.landscape" },
+  { id: "portrait", label: "stock.shape.portrait" },
+  { id: "square", label: "stock.shape.square" },
 ];
 
 export function StockSearch({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [kind, setKind] = useState<"photo" | "video">("photo");
   const [query, setQuery] = useState("");
@@ -46,7 +48,8 @@ export function StockSearch({ onClose }: { onClose: () => void }) {
   const [results, setResults] = useState<StockPage | null>(null);
   const [busy, setBusy] = useState<"search" | "add" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [added, setAdded] = useState<string | null>(null);
+  /** How many items the last add put in the Stock folder. */
+  const [added, setAdded] = useState<number | null>(null);
   const [picked, setPicked] = useState<Record<string, StockItem>>({});
 
   useEffect(() => {
@@ -83,7 +86,7 @@ export function StockSearch({ onClose }: { onClose: () => void }) {
       if (r.status === "error") setError(r.error.message);
       else {
         setPicked({});
-        setAdded(`Added ${items.length} to the Stock folder.`);
+        setAdded(items.length);
       }
     } catch (e) {
       reportError(asAppError(e));
@@ -104,14 +107,14 @@ export function StockSearch({ onClose }: { onClose: () => void }) {
   return (
     <div className="stock" data-testid="stock">
       <div className="stock-head">
-        <strong>Stock from Pexels</strong>
+        <strong>{t("stock.title")}</strong>
         <button className="btn" onClick={onClose} data-testid="stock-close">
-          Back to media
+          {t("stock.back")}
         </button>
       </div>
       {key && !key.hasKey ? (
         <>
-          <p className="muted small">Free stock photos and video need a Pexels key (free at pexels.com/api).</p>
+          <p className="muted small">{t("stock.needKey")}</p>
           <KeyEntry status={key} onSaved={setCatalog} onError={(e) => setError(e.message)} />
         </>
       ) : (
@@ -124,17 +127,17 @@ export function StockSearch({ onClose }: { onClose: () => void }) {
             }}
           >
             <input
-              placeholder="Search stock, e.g. city at night"
+              placeholder={t("stock.query.placeholder")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              aria-label="Search stock media"
+              aria-label={t("stock.query.label")}
               data-testid="stock-query"
             />
             <button className="btn" type="submit" disabled={!query.trim() || busy === "search"} data-testid="stock-search">
-              {busy === "search" ? "Searching…" : "Search"}
+              {busy === "search" ? t("stock.searching") : t("stock.search")}
             </button>
           </form>
-          <div className="ms-chips" role="group" aria-label="Kind and shape">
+          <div className="ms-chips" role="group" aria-label={t("stock.kindAndShape")}>
             {(["photo", "video"] as const).map((k) => (
               <button
                 key={k}
@@ -147,18 +150,18 @@ export function StockSearch({ onClose }: { onClose: () => void }) {
                 }}
                 data-testid={`stock-kind-${k}`}
               >
-                {k === "photo" ? "Photos" : "Videos"}
+                {k === "photo" ? t("stock.photos") : t("stock.videos")}
               </button>
             ))}
-            <select value={orientation} onChange={(e) => setOrientation(e.target.value)} aria-label="Shape" data-testid="stock-orientation">
+            <select value={orientation} onChange={(e) => setOrientation(e.target.value)} aria-label={t("stock.shape")} data-testid="stock-orientation">
               {ORIENTATIONS.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.label}
+                  {t(o.label)}
                 </option>
               ))}
             </select>
           </div>
-          {results && results.items.length === 0 && <p className="muted small">Nothing found for “{query}”.</p>}
+          {results && results.items.length === 0 && <p className="muted small">{t("stock.nothingFound", { query })}</p>}
           <div className="stock-grid">
             {results?.items.map((i) => (
               <button
@@ -166,7 +169,11 @@ export function StockSearch({ onClose }: { onClose: () => void }) {
                 className={`stock-tile${picked[i.id] ? " picked" : ""}`}
                 onClick={() => toggle(i)}
                 aria-pressed={!!picked[i.id]}
-                title={`${i.alt || (i.kind === "photo" ? "Photo" : "Video")} by ${i.author} on Pexels`}
+                title={
+                  i.alt
+                    ? t("stock.tile", { alt: i.alt, author: i.author })
+                    : t("stock.tile.untitled", { kind: i.kind, author: i.author })
+                }
                 data-testid="stock-tile"
               >
                 <img src={i.thumb} alt={i.alt} loading="lazy" />
@@ -177,20 +184,20 @@ export function StockSearch({ onClose }: { onClose: () => void }) {
           </div>
           {results?.more && (
             <button className="btn" disabled={busy === "search"} onClick={() => fire(search(results.page + 1, results.kind))} data-testid="stock-more">
-              More results
+              {t("stock.more")}
             </button>
           )}
           <div className="stock-foot">
-            <span className="muted small">Free to use. Credits are kept in the project (media/stock/CREDITS.md).</span>
+            <span className="muted small">{t("stock.credits")}</span>
             <button className="btn primary" disabled={!count || busy === "add"} onClick={() => fire(add())} data-testid="stock-add">
-              {busy === "add" ? "Adding…" : count ? `Add ${count} to project` : "Pick to add"}
+              {busy === "add" ? t("stock.adding") : count ? t("stock.add", { count }) : t("stock.pick")}
             </button>
           </div>
         </>
       )}
-      {added && (
+      {added !== null && (
         <p className="key-ok small" role="status" data-testid="stock-added">
-          {added}
+          {t("stock.added", { count: added })}
         </p>
       )}
       {error && (

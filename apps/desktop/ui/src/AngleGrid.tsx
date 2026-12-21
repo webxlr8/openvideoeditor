@@ -3,6 +3,7 @@
 // matching number key, switches the program to that angle from the playhead to the end of the program piece.
 
 import type { ProjectView_Serialize } from "./bindings";
+import { useT } from "./i18n";
 import { anglesOf, programAt } from "./timelines";
 
 export interface AngleGridProps {
@@ -12,6 +13,7 @@ export interface AngleGridProps {
 }
 
 export function AngleGrid({ project, playhead, onSwitch }: AngleGridProps) {
+  const tr = useT();
   const program = programAt(project, playhead);
   if (!program?.nested) return null;
   const angles = anglesOf(project, program.nested);
@@ -20,7 +22,7 @@ export function AngleGrid({ project, playhead, onSwitch }: AngleGridProps) {
     return project?.media.find((m) => m.id === item?.mediaId)?.thumbnail ?? undefined;
   };
   return (
-    <div className="angle-grid" role="group" aria-label="Angles" data-testid="angle-grid">
+    <div className="angle-grid" role="group" aria-label={tr("viewer.angles")} data-testid="angle-grid">
       {angles.map((t) => (
         <button
           key={t.id}
@@ -31,7 +33,7 @@ export function AngleGrid({ project, playhead, onSwitch }: AngleGridProps) {
           aria-pressed={program.angle === t.id}
           style={{ backgroundImage: thumb(t.id) ? `url(${thumb(t.id)})` : undefined }}
           onClick={() => onSwitch(t.id)}
-          title={`Switch to ${t.member?.label ?? t.name} (${t.member?.angleNumber})`}
+          title={tr("viewer.switchAngle", { name: t.member?.label ?? t.name, number: String(t.member?.angleNumber) })}
         >
           <span className="angle-number">{t.member?.angleNumber}</span>
           <span className="angle-label">{t.member?.label ?? t.name}</span>

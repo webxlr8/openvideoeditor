@@ -6,6 +6,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentActivity_Serialize, ItemView_Serialize, TrackView } from "../bindings";
 import { events } from "../bridge";
+import { useT } from "../i18n";
 import { unlisten } from "../notify";
 import { type ActivityState, COALESCE_MS, applyEvents, nextFade, outlines, prune } from "./store";
 import "./activity.css";
@@ -27,6 +28,7 @@ export function ActivityLayer({
   /** Height of the ruler, where the tracks start. */
   rulerH: number;
 }) {
+  const t = useT();
   const [state, setState] = useState<ActivityState>(() => new Map());
   const pending = useRef<AgentActivity_Serialize[]>([]);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -75,7 +77,11 @@ export function ActivityLayer({
             data-testid="activity-band"
             data-start={a.range!.start}
             data-end={a.range!.end}
-            title={`${a.name} is reading ${a.range!.start.toFixed(2)}–${a.range!.end.toFixed(2)} s`}
+            title={t("activityLayer.readingRange", {
+              name: a.name,
+              start: a.range!.start.toFixed(2),
+              end: a.range!.end.toFixed(2),
+            })}
             style={{ left: headerW + x(a.range!.start), width: Math.max(3, x(a.range!.end) - x(a.range!.start)), height: rulerH - 1 }}
           />
         ))}
@@ -100,9 +106,7 @@ export function ActivityLayer({
           {agents.map((a, n) => {
             const changes = [...a.items.values()].filter((k) => k === "change").length;
             const reads = a.items.size - changes;
-            const what = [changes ? `changing ${changes}` : "", reads ? `reading ${reads}` : "", !a.items.size && a.range ? "reading" : ""]
-              .filter(Boolean)
-              .join(", ");
+            const what = changes || reads || a.range ? t("activityLayer.doing", { changes, reads }) : "";
             return (
               <span className="activity-badge" key={a.actor} data-testid="activity-badge" data-actor={a.actor}>
                 <span className="activity-dot" />
@@ -111,7 +115,7 @@ export function ActivityLayer({
                 {n === 0 && more > 0 && (
                   <span className="muted" data-testid="activity-more">
                     {" "}
-                    · +{more} more
+                    · {t("activityLayer.more", { count: more })}
                   </span>
                 )}
               </span>

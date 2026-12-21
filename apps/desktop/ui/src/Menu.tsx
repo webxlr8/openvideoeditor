@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { formatIn } from "./i18n";
 import { Icon } from "./icons";
 
-/** Tooltip for a control kept visible for a feature that isn't in this version. */
-export const COMING_LATER = "Coming in a later version";
+/** The English of the tooltip for a control kept visible for a feature that isn't in this version. Controls show
+ * `t("menu.comingLater")`, in the interface language. */
+export const COMING_LATER = formatIn("en", "menu.comingLater");
 
 export interface MenuItem {
   id: string;

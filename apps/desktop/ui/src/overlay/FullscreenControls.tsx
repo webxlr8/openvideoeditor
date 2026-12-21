@@ -3,6 +3,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import type { PlaybackState, TransportCommand } from "../bindings";
+import { useT } from "../i18n";
 import { Icon } from "../icons";
 import { RateMenu } from "./RateMenu";
 
@@ -30,6 +31,7 @@ export function FullscreenControls({
   /** Changes whenever the pointer moves over the viewer. */
   activity: number;
 }) {
+  const t = useT();
   const [shown, setShown] = useState(true);
   useEffect(() => {
     const t = setTimeout(() => setShown(false), HIDE_AFTER_MS);
@@ -49,7 +51,7 @@ export function FullscreenControls({
       <button
         className="icon-btn play"
         data-testid="fs-play"
-        aria-label={playback.playing ? "Pause" : "Play"}
+        aria-label={playback.playing ? t("viewer.pause") : t("viewer.play")}
         onClick={() => onTransport({ kind: "togglePlay" })}
       >
         <Icon name={playback.playing ? "pause" : "play"} size={18} />
@@ -61,7 +63,7 @@ export function FullscreenControls({
         min={0}
         max={last}
         step={1}
-        aria-label="Playhead"
+        aria-label={t("viewer.playhead")}
         value={Math.min(playback.frame, last)}
         onChange={(e) => onTransport({ kind: "seekFrame", frame: Number(e.target.value) })}
       />
@@ -71,7 +73,7 @@ export function FullscreenControls({
       <button
         className={`icon-btn${playback.looping ? " on" : ""}`}
         data-testid="fs-loop"
-        aria-label="Loop"
+        aria-label={t("viewer.loop")}
         aria-pressed={playback.looping}
         onClick={() => onTransport({ kind: "setLoop", enabled: !playback.looping })}
       >
@@ -79,7 +81,7 @@ export function FullscreenControls({
       </button>
       <RateMenu rate={playback.rate ?? 1} onTransport={onTransport} testId="fs-rate" />
       {guidesMenu}
-      <button className="icon-btn" data-testid="fs-exit" title="Leave full screen (Esc)" onClick={onExit}>
+      <button className="icon-btn" data-testid="fs-exit" title={t("viewer.leaveFullscreen")} onClick={onExit}>
         <Icon name="close" size={16} />
       </button>
     </div>

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import type { AgentInfo } from "../bindings";
 import { commands } from "../bridge";
-import { t } from "../i18n";
+import { t, useT } from "../i18n";
 import { logError, runCommand } from "../notify";
 import { AgentIcon } from "./AgentIcon";
 
@@ -37,6 +37,7 @@ export function AssistantPicker({
   allowKey?: boolean;
   allowByHand?: boolean;
 }) {
+  useT();
   const [found, setFound] = useState<AgentInfo[] | null>(given ?? null);
   useEffect(() => {
     if (given) return;
@@ -61,8 +62,8 @@ export function AssistantPicker({
   const all = given ?? found;
   const agents = all && [...all.filter((a) => a.state !== "notInstalled"), ...all.filter((a) => a.state === "notInstalled")];
   return (
-    <div className="assistant-picker" role="radiogroup" aria-label="Assistant" data-testid="assistant-picker">
-      {agents === null && <p className="muted small">Looking for assistants on this computer…</p>}
+    <div className="assistant-picker" role="radiogroup" aria-label={t("picker.label")} data-testid="assistant-picker">
+      {agents === null && <p className="muted small">{t("picker.looking")}</p>}
       {(agents ?? []).map((a) => (
         <button
           key={a.id}
@@ -93,8 +94,8 @@ export function AssistantPicker({
         >
           <AgentIcon id="api-key" name="API key" />
           <span className="names">
-            <span>Built-in assistant</span>
-            <small>Uses your own API key, added later in Settings</small>
+            <span>{t("picker.builtIn")}</span>
+            <small>{t("picker.builtInNote")}</small>
           </span>
         </button>
       )}
@@ -108,8 +109,8 @@ export function AssistantPicker({
           onClick={() => onChange(null)}
         >
           <span className="names">
-            <span>I'll edit by hand</span>
-            <small>No assistant; nothing is sent anywhere</small>
+            <span>{t("picker.byHand")}</span>
+            <small>{t("picker.byHandNote")}</small>
           </span>
         </button>
       )}

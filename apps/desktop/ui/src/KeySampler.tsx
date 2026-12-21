@@ -4,13 +4,15 @@
 import { useRef, useState } from "react";
 import type { AppError } from "./bindings";
 import { commands } from "./bridge";
+import { useT } from "./i18n";
 import { sampleRect, stopKeySampling, useKeySampling } from "./keySamplerStore";
 import { fire } from "./notify";
 
 export function KeySamplerOverlay({ onError }: { onError: (e: AppError) => void }) {
+  const t = useT();
   const sampling = useKeySampling();
   const [from, setFrom] = useState<{ x: number; y: number } | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [outside, setOutside] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   if (!sampling) return null;
   const send = async (rect: number[]) => {
@@ -20,10 +22,10 @@ export function KeySamplerOverlay({ onError }: { onError: (e: AppError) => void 
       return;
     }
     if (r.data.outside) {
-      setMessage("That point is outside the selected layer. Click on the layer's screen colour.");
+      setOutside(true);
       return;
     }
-    setMessage(null);
+    setOutside(false);
     stopKeySampling();
   };
   const at = (e: React.PointerEvent) => {
@@ -49,7 +51,7 @@ export function KeySamplerOverlay({ onError }: { onError: (e: AppError) => void 
     >
 
       <div className="key-sampler-hint" data-testid="key-sampler-msg">
-        {message ?? "Click or drag on the screen colour to key."}
+        {outside ? t("viewer.keySampler.outside") : t("viewer.keySampler.hint")}
       </div>
       <button
         className="btn"
@@ -59,7 +61,7 @@ export function KeySamplerOverlay({ onError }: { onError: (e: AppError) => void 
         onPointerUp={(e) => e.stopPropagation()}
         onClick={() => stopKeySampling()}
       >
-        Cancel
+        {t("viewer.keySampler.cancel")}
       </button>
     </div>
   );

@@ -1,6 +1,7 @@
 // The list that opens over the chat input: the @ mention popover (with its media tabs) and the `/` menu. Keyboard
 // handling stays in the input (arrows move, Enter or Tab picks, Escape closes); this only draws the rows.
 
+import { useT } from "../i18n";
 import { Icon, type IconName } from "../icons";
 
 export interface MenuRow {
@@ -31,29 +32,30 @@ export function ComposerMenu({
   tab?: string;
   onTab?: (id: string) => void;
 }) {
+  const t = useT();
   return (
     <div className="composer-menu" role="listbox" aria-label={title} data-testid={testId}>
       {tabs && (
         <div className="composer-menu-tabs" role="tablist">
-          {tabs.map((t) => (
+          {tabs.map((x) => (
             <button
-              key={t.id}
+              key={x.id}
               role="tab"
-              aria-selected={t.id === tab}
-              className={`composer-menu-tab${t.id === tab ? " on" : ""}`}
+              aria-selected={x.id === tab}
+              className={`composer-menu-tab${x.id === tab ? " on" : ""}`}
               // The input keeps the focus.
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onTab?.(t.id)}
-              data-testid={`${testId}-tab-${t.id}`}
+              onClick={() => onTab?.(x.id)}
+              data-testid={`${testId}-tab-${x.id}`}
             >
-              {t.label}
+              {x.label}
             </button>
           ))}
         </div>
       )}
       {rows.length === 0 ? (
         <div className="composer-menu-empty muted small" data-testid={`${testId}-empty`}>
-          No matches
+          {t("composer.noMatches")}
         </div>
       ) : (
         <ul>

@@ -6,20 +6,21 @@ import { useEffect, useState } from "react";
 
 import type { TaskView_Serialize, TasksView_Serialize } from "../bindings";
 import { commands, events } from "../bridge";
+import { t as tr, useT } from "../i18n";
 import { type ErrorSink, runCommand, unlisten } from "../notify";
 import "./tasks.css";
 
 /** What a task's state line says. */
 export function stateText(t: TaskView_Serialize, labels: Record<string, string>): string {
   if (t.state === "running") {
-    const pct = t.progress != null ? ` ${Math.round(t.progress * 100)}%` : "";
-    return t.runningAlone ? `Running alone${pct} (needs a lot of memory)` : `Running${pct}`;
+    const pct = t.progress != null ? String(Math.round(t.progress * 100)) : "none";
+    return tr(t.runningAlone ? "tasks.state.runningAlone" : "tasks.state.running", { pct });
   }
   if (t.state === "paused") {
     const why = t.pauseReason ? (labels[t.pauseReason] ?? t.pauseReason) : null;
-    return why ? `Paused: ${why}` : "Paused";
+    return why ? tr("tasks.state.pausedWhy", { reason: why }) : tr("tasks.state.paused");
   }
-  return "Waiting";
+  return tr("tasks.state.waiting");
 }
 
 /** An entry for the export queue (its own list lives elsewhere): how many jobs wait or run, and how to open it. */
@@ -36,6 +37,7 @@ export function TasksButton({
   /** Shows an "Exports" row that opens the export queue; the button also shows while it has jobs. */
   exports?: ExportsEntry;
 }) {
+  const t = useT();
   const [view, setView] = useState<TasksView_Serialize | null>(null);
   const [open, setOpen] = useState(false);
 
@@ -69,7 +71,7 @@ export function TasksButton({
   if (tasks.length === 0 && !userPaused && exportJobs === 0) return null;
 
   const labels = Object.fromEntries((view?.paused ?? []).map((p) => [p.reason, p.label]));
-  const running = tasks.filter((t) => t.state === "running").length;
+  const running = tasks.filter((x) => x.state === "running").length;
   const reasons = (view?.paused ?? []).filter((p) => p.reason !== "user");
   const cancel = (id: number) => runCommand(commands.cancelTask(id), () => {}, onError);
   const runAnyway = (reason: string, on: boolean) =>
@@ -83,50 +85,47 @@ export function TasksButton({
         className={`btn bt-button${running > 0 ? " busy" : ""}`}
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        title="Background tasks"
+        title={t("tasks.title")}
         data-testid="tasks-button"
       >
         <span className="bt-dot" aria-hidden />
-        {tasks.length} task{tasks.length === 1 ? "" : "s"}
-        {reasons.length > 0 || userPaused ? " · paused" : ""}
+        {t("tasks.count", { count: tasks.length, paused: reasons.length > 0 || userPaused ? "yes" : "no" })}
       </button>
       {open && (
-        <div className="bt-popover" role="dialog" aria-label="Background tasks" data-testid="tasks-popover">
+        <div className="bt-popover" role="dialog" aria-label={t("tasks.title")} data-testid="tasks-popover">
           <div className="bt-head">
-            <strong>Background tasks</strong>
+            <strong>{t("tasks.title")}</strong>
             <button
               className="btn"
               onClick={() => pauseAll(!userPaused)}
               data-testid="tasks-pause-all"
             >
-              {userPaused ? "Resume all" : "Pause all"}
+              {userPaused ? t("tasks.resumeAll") : t("tasks.pauseAll")}
             </button>
           </div>
           {reasons.map((p) => (
             <div key={p.reason} className="bt-reason" data-testid={`tasks-reason-${p.reason}`}>
-              <span>Paused: {p.label}</span>
+              <span>{t("tasks.state.pausedWhy", { reason: p.label })}</span>
               <button
                 className="btn"
                 onClick={() => runAnyway(p.reason, true)}
                 data-testid={`tasks-run-anyway-${p.reason}`}
               >
-                Run anyway
+                {t("tasks.runAnyway")}
               </button>
             </div>
           ))}
           {(view?.runAnyway ?? []).map((r) => (
             <div key={r} className="bt-reason muted small" data-testid={`tasks-overridden-${r}`}>
-              <span>Running anyway ({r})</span>
+              <span>{t("tasks.runningAnyway", { reason: r })}</span>
               <button className="btn" onClick={() => runAnyway(r, false)}>
-                Pause again
+                {t("tasks.pauseAgain")}
               </button>
             </div>
           ))}
           {exports && (
             <div className="bt-reason" data-testid="tasks-exports">
-              <span>
-                Exports{exportJobs > 0 ? ` (${exportJobs})` : ""}
-              </span>
+              <span>{t("tasks.exports", { count: exportJobs })}</span>
               <button
                 className="btn"
                 onClick={() => {
@@ -135,33 +134,33 @@ export function TasksButton({
                 }}
                 data-testid="tasks-open-exports"
               >
-                Open
+                {t("tasks.open")}
               </button>
             </div>
           )}
-          {tasks.length === 0 && <p className="muted small">Nothing is waiting.</p>}
+          {tasks.length === 0 && <p className="muted small">{t("tasks.nothing")}</p>}
           <ul className="bt-list">
-            {tasks.map((t) => (
-              <li key={t.id} className={`bt-task ${t.state}`} data-testid={`task-${t.id}`}>
+            {tasks.map((task) => (
+              <li key={task.id} className={`bt-task ${task.state}`} data-testid={`task-${task.id}`}>
                 <div className="bt-text">
-                  <span className="bt-label">{t.label}</span>
-                  <span className="muted small" data-testid={`task-state-${t.id}`}>
-                    {stateText(t, labels)}
+                  <span className="bt-label">{task.label}</span>
+                  <span className="muted small" data-testid={`task-state-${task.id}`}>
+                    {stateText(task, labels)}
                   </span>
-                  {t.state === "running" && t.progress != null && (
+                  {task.state === "running" && task.progress != null && (
                     <span className="bt-bar">
-                      <span style={{ width: `${Math.round(t.progress * 100)}%` }} />
+                      <span style={{ width: `${Math.round(task.progress * 100)}%` }} />
                     </span>
                   )}
                 </div>
-                {t.priority !== "export" && (
+                {task.priority !== "export" && (
                   <button
                     className="btn"
-                    onClick={() => cancel(t.id)}
-                    aria-label={`Cancel ${t.label}`}
-                    data-testid={`task-cancel-${t.id}`}
+                    onClick={() => cancel(task.id)}
+                    aria-label={t("tasks.cancelTask", { label: task.label })}
+                    data-testid={`task-cancel-${task.id}`}
                   >
-                    Cancel
+                    {t("tasks.cancel")}
                   </button>
                 )}
               </li>

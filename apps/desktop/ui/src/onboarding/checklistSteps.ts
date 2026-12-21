@@ -6,25 +6,15 @@ import type {
   ItemView_Serialize,
   ProjectView_Serialize,
 } from "../bindings";
+import type { MessageKey } from "../i18n";
 
-export const STEPS: { id: ChecklistStep; label: string; how: string }[] = [
-  {
-    id: "import",
-    label: "Import",
-    how: "Add a video or sound file in the Media panel.",
-  },
-  {
-    id: "cut",
-    label: "Cut",
-    how: "Select a clip, put the playhead inside it and press Split.",
-  },
-  { id: "title", label: "Title", how: "Pick a title style in the Text panel." },
-  {
-    id: "captions",
-    label: "Captions",
-    how: "Make captions from the speech in the Captions panel.",
-  },
-  { id: "export", label: "Export", how: "Press Export to save your video." },
+/** Each step with its name and how to do it (message keys). */
+export const STEPS: { id: ChecklistStep; label: MessageKey; how: MessageKey }[] = [
+  { id: "import", label: "checklist.step.import", how: "checklist.step.import.how" },
+  { id: "cut", label: "checklist.step.cut", how: "checklist.step.cut.how" },
+  { id: "title", label: "checklist.step.title", how: "checklist.step.title.how" },
+  { id: "captions", label: "checklist.step.captions", how: "checklist.step.captions.how" },
+  { id: "export", label: "checklist.step.export", how: "checklist.step.export.how" },
 ];
 
 const count = (v: ProjectView_Serialize, kind: string) =>
