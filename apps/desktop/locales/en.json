@@ -1849,5 +1849,6 @@
   "activityLayer.more": "+{count} more",
   "export.starting": "Starting…",
   "timeline.emptyWithMedia": "Drag clips here from the Media panel to start this timeline.",
-  "chatPanel.history.title": "Conversations"
+  "chatPanel.history.title": "Conversations",
+  "export.empty": "The timeline is empty. Add a clip first."
 }

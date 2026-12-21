@@ -449,6 +449,7 @@ export type MessageKey =
   | "export.container"
   | "export.default"
   | "export.done"
+  | "export.empty"
   | "export.fps"
   | "export.fps.match"
   | "export.frameOf"
