@@ -21,6 +21,7 @@ import { StoragePane } from "./storage/StoragePane";
 import { ActivitySettings } from "./settings/ActivitySettings";
 import { SpendCapField } from "./spend/SpendCard";
 import { CatalogSettings } from "./settings/CatalogSettings";
+import { RemoveKeyConfirm } from "./settings/RemoveKeyConfirm";
 import { commands } from "./bridge";
 import { AssistantDataList } from "./ChatPanel";
 import { copyText } from "./clipboard";
@@ -295,6 +296,7 @@ export function Settings({
   const [keyCheck, setKeyCheck] = useState<KeyCheck | "checking" | null>(
     null,
   );
+  const [removingAgentKey, setRemovingAgentKey] = useState(false);
   const [reports, setReports] = useState<CrashReport[]>([]);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [checking, setChecking] = useState(false);
@@ -441,17 +443,22 @@ export function Settings({
                   </button>
                 )}
                 {agent?.hasKey && (
-                  <button
-                    className="btn"
-                    onClick={() => {
-                      setKeyCheck(null);
-                      runCommand(commands.agentClearKey(), setAgent, onError);
-                    }}
-                  >
+                  <button className="btn" onClick={() => setRemovingAgentKey(true)}>
                     {t("settings.remove")}
                   </button>
                 )}
               </div>
+              {removingAgentKey && agent?.hasKey && (
+                <RemoveKeyConfirm
+                  provider="Anthropic"
+                  onRemove={() => {
+                    setRemovingAgentKey(false);
+                    setKeyCheck(null);
+                    runCommand(commands.agentClearKey(), setAgent, onError);
+                  }}
+                  onCancel={() => setRemovingAgentKey(false)}
+                />
+              )}
               {keyCheck && (
                 <p
                   className={

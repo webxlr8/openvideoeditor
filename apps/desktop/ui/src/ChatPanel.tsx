@@ -29,6 +29,7 @@ import { fire, reportError, runCommand, unlisten } from "./notify";
 import { StarterPrompts } from "./onboarding/StarterPrompts";
 import "./chat/chat.css";
 import { ComposerMenu } from "./chat/ComposerMenu";
+import { RemoveKeyConfirm } from "./settings/RemoveKeyConfirm";
 import {
   MENTION_TABS,
   type MentionDraft,
@@ -245,6 +246,7 @@ export function ChatPanel({
   const [footer, setFooter] = useState<string | null>(null);
   const [totals, setTotals] = useState<UsageTotals_Serialize | null>(null);
   const [keyCheck, setKeyCheck] = useState<KeyCheck | null>(null);
+  const [removingKey, setRemovingKey] = useState(false);
   const chatRef = useRef<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -848,6 +850,16 @@ export function ChatPanel({
             setSlashClosed(true);
           }}
         />
+        {removingKey && status?.hasKey && status.keySource === "keychain" && (
+          <RemoveKeyConfirm
+            provider="Anthropic"
+            onRemove={() => {
+              setRemovingKey(false);
+              runCommand(commands.agentClearKey(), setStatus, report);
+            }}
+            onCancel={() => setRemovingKey(false)}
+          />
+        )}
         <div className="composer-row">
           <button className="icon-btn" title={t("menu.comingLater")} aria-label={t("chatPanel.attach")} data-testid="attach" disabled>
             <Icon name="attach" size={16} />
@@ -887,7 +899,7 @@ export function ChatPanel({
                         id: "forget",
                         label: t("chatPanel.picker.removeKey"),
                         danger: true,
-                        onSelect: () => runCommand(commands.agentClearKey(), setStatus, report),
+                        onSelect: () => setRemovingKey(true),
                       },
                     ]
                   : []),

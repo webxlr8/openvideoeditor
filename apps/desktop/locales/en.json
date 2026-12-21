@@ -1850,5 +1850,9 @@
   "export.starting": "Starting…",
   "timeline.emptyWithMedia": "Drag clips here from the Media panel to start this timeline.",
   "chatPanel.history.title": "Conversations",
-  "export.empty": "The timeline is empty. Add a clip first."
+  "export.empty": "The timeline is empty. Add a clip first.",
+  "settings.keys.removeTitle": "Remove the {provider} API key",
+  "settings.keys.removeConfirm": "Remove the {provider} API key saved on this computer? Features that use it stop working until you add a key again.",
+  "settings.keys.removeKey": "Remove key",
+  "settings.keys.cancel": "Cancel"
 }
