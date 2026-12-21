@@ -351,6 +351,8 @@ kbd {
 .editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 384px;
+  /* One row the window's height: no column (the chat's agent list, a long reply) can make the editor taller. */
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 .editor.no-chat {
@@ -582,6 +584,22 @@ kbd {
   gap: 6px 10px;
   min-width: 0;
 }
+/* The project name gives up its room before a control wraps to a second row: it counts as its smallest width when
+   the row is laid out, then grows into the room left, up to its full text (which is in its title and on rename). */
+.project-bar > * {
+  flex: none;
+}
+.project-bar > .project-name {
+  flex: 1 1 0;
+  min-width: 56px;
+  max-width: max-content;
+}
+/* The smallest window: the bar takes several rows anyway, so the name keeps enough of itself to be read. */
+@container viewer (max-width: 400px) {
+  .project-bar > .project-name {
+    min-width: 88px;
+  }
+}
 .project-bar .saved-rev {
   white-space: nowrap;
 }
@@ -688,6 +706,7 @@ kbd {
   padding: 0 10px;
   border-radius: 6px;
   text-align: left;
+  white-space: nowrap;
 }
 .menu-item:hover:not(:disabled) {
   background: var(--surface-12);
@@ -1028,6 +1047,8 @@ kbd {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   padding: calc(10px + var(--titlebar-inset)) 12px 12px;
   background: var(--bg-2);
   border-left: 1px solid var(--line);
@@ -1203,6 +1224,12 @@ kbd {
   margin: auto 0;
   align-items: flex-start;
   min-width: 0;
+}
+/* In the chat column the card scrolls inside it (several agents with their commands are taller than the window). */
+.chat > .key-card {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 /* Lists and command boxes take the card's width; buttons keep their own. */
 .key-card > :not(.btn) {
@@ -2019,6 +2046,10 @@ button.preset-card:disabled {
   border-radius: 14px;
   background: var(--bg-2);
 }
+/* A dialog box holds the focus itself when it opens (useModalKeys); Tab then goes to its first control. */
+.modal[tabindex="-1"]:focus {
+  outline: none;
+}
 .modal header {
   display: flex;
   align-items: center;
@@ -2542,6 +2573,20 @@ button.preset-card:disabled {
   font-size: 12px;
   color: var(--muted);
   font-weight: 500;
+}
+.ai-actions {
+  list-style: none;
+  margin: 4px 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ai-actions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 .gen-jobs {
   list-style: none;
@@ -3068,6 +3113,16 @@ button.timeline-tab {
   border: 1px solid var(--line);
   border-radius: 10px;
   text-align: start;
+}
+.essentials h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.essentials input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+.essentials li > div {
+  padding-inline-start: 22px;
 }
 .essentials ul {
   list-style: none;

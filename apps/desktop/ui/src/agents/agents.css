@@ -79,14 +79,30 @@
 }
 .agent-line .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
+/* The name keeps room beside its state; in a narrow column (the chat) the buttons move to a row of their own. */
 .agent-line .names {
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  flex: 1;
+  min-width: 6em;
+  flex: 1 1 6em;
+}
+.agent-line .names > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-line .agent-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.agent-line .agent-actions .btn {
+  white-space: nowrap;
 }
 .agent-line .note {
   margin: 0;

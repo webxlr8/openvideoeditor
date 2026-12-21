@@ -1179,6 +1179,7 @@ function TransportBar({
         <button
           className={`icon-btn${layout.viewerOpen ? "" : " on"}`}
           title={t("transport.expandTimeline")}
+          aria-pressed={!layout.viewerOpen}
           data-testid="toggle-viewer"
           onClick={() => toggle("viewerOpen")}
         >
@@ -1187,6 +1188,7 @@ function TransportBar({
         <button
           className={`icon-btn${layout.timelineOpen ? " on" : ""}`}
           title={t("transport.showTimeline")}
+          aria-pressed={layout.timelineOpen}
           data-testid="toggle-timeline"
           onClick={() => toggle("timelineOpen")}
         >
@@ -1195,6 +1197,7 @@ function TransportBar({
         <button
           className={`icon-btn${layout.chatOpen ? " on" : ""}`}
           title={t("transport.showAssistant")}
+          aria-pressed={layout.chatOpen}
           data-testid="toggle-chat"
           onClick={() => toggle("chatOpen")}
         >

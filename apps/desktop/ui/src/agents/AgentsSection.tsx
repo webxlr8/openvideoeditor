@@ -76,35 +76,37 @@ export function AgentsSection({
                   <small>{a.vendor}</small>
                 </span>
                 <span className={`state${a.state === "ready" ? " ready" : ""}`}>{stateText(a)}</span>
-                {installed && TERMINAL_AGENTS.includes(a.id) && (
-                  <button
-                    className="btn"
-                    data-testid={`agent-terminal-${a.id}`}
-                    title={t("agents.terminal.title", { name: a.name })}
-                    onClick={() => runCommand(commands.openAgentTerminal(a.id), undefined, onError)}
-                  >
-                    {t("agents.terminal")}
-                  </button>
-                )}
-                {installed && a.connectRuns && (
-                  <button
-                    className="btn"
-                    data-testid={`agent-connect-${a.id}`}
-                    disabled={busy !== null}
-                    onClick={() => connect(a)}
-                  >
-                    {busy === a.id ? t("agents.connecting") : t("agents.connect")}
-                  </button>
-                )}
-                {!installed && (
-                  <button
-                    className="btn"
-                    data-testid={`agent-get-${a.id}`}
-                    onClick={() => runCommand(commands.openUrl(a.getIt), undefined, onError)}
-                  >
-                    {t("agents.getIt")}
-                  </button>
-                )}
+                <span className="agent-actions">
+                  {installed && TERMINAL_AGENTS.includes(a.id) && (
+                    <button
+                      className="btn"
+                      data-testid={`agent-terminal-${a.id}`}
+                      title={t("agents.terminal.title", { name: a.name })}
+                      onClick={() => runCommand(commands.openAgentTerminal(a.id), undefined, onError)}
+                    >
+                      {t("agents.terminal")}
+                    </button>
+                  )}
+                  {installed && a.connectRuns && (
+                    <button
+                      className="btn"
+                      data-testid={`agent-connect-${a.id}`}
+                      disabled={busy !== null}
+                      onClick={() => connect(a)}
+                    >
+                      {busy === a.id ? t("agents.connecting") : t("agents.connect")}
+                    </button>
+                  )}
+                  {!installed && (
+                    <button
+                      className="btn"
+                      data-testid={`agent-get-${a.id}`}
+                      onClick={() => runCommand(commands.openUrl(a.getIt), undefined, onError)}
+                    >
+                      {t("agents.getIt")}
+                    </button>
+                  )}
+                </span>
               </div>
               {installed && !a.connectRuns && (
                 <div className="set-code">

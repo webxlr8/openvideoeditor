@@ -654,6 +654,7 @@ export function ChatPanel({
           <Dropdown
             testId="chat-history"
             label=""
+            title={t("chatPanel.history.title")}
             icon={<Icon name="history" size={16} />}
             items={
               chats.length

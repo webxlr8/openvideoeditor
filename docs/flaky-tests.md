@@ -128,3 +128,18 @@ its own model is invalid is the owner's call (changing a test's oracle).
   reservations. A Windows machine with a real GPU is needed to decide whether the limit should measure resident
   memory instead.
 - **Review date:** 2027-02-27.
+
+## App e2e "create_multicam": the analysis could not be stored (Windows runner, once)
+
+- **What happened:** run 50736552091 (2026-12-21, PR #19, a UI-only change) failed flow 71 with `create_multicam:
+  {"error":{"code":"invalid.argument","message":"cannot store the analysis: The system cannot find the file specified.
+  (os error 2)"}}`. The same flow passed in the other run of the same commit (50736523934).
+- **Cause, fixed 2026-12-21:** every write of a file's analysis used the same temporary name (`<file>.part`). When the
+  multicam sync and the background analysis job stored the same file's analysis at once, the first rename took the
+  other writer's temporary file away, and that writer failed with "cannot find the file". Each write now has a
+  temporary file of its own (`ove-analyze` `write_atomic`). `crates/ove-analyze/tests/analysis_cache_concurrent.rs`
+  stores one analysis from six threads, 20 rounds: it failed with os error 2 before the fix and passes after.
+- **Same pattern, not seen failing:** `beats::store`, the speakers cache (`speakers/mod.rs`) and the search index
+  (`ove-vision` `index.rs`) also use one fixed `.part` name; give them per-write names if they are ever written
+  concurrently.
+- **Review date:** 2027-02-27.

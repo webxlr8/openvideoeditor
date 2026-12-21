@@ -8,6 +8,7 @@ import type { AppError } from "../bindings";
 import { usd } from "../Generate";
 import { useT } from "../i18n";
 import { fire, reportError } from "../notify";
+import { useModalKeys } from "../useModalKeys";
 import { type AiActionAsk, actionRequest, onAiAction } from "./aiActions";
 
 interface ActionPlan {
@@ -60,6 +61,7 @@ function AiActionCard({
   onError?: (e: AppError) => void;
 }) {
   const t = useT();
+  const box = useModalKeys<HTMLDivElement>(onClose);
   const kind = ask.action.kind;
   const fail = (e: AppError) => (onError ? onError(e) : reportError(e));
   const [model, setModel] = useState(ask.action.models[0] ?? "");
@@ -153,7 +155,7 @@ function AiActionCard({
       aria-label={ask.action.label}
       data-testid="ai-action-card"
     >
-      <div className="modal xp-modal">
+      <div className="modal xp-modal" ref={box}>
         <h3>
           {ask.action.label} · <span className="muted">{ask.itemName}</span>
         </h3>

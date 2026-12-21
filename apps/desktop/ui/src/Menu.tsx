@@ -26,6 +26,7 @@ export function Dropdown({
   align = "right",
   direction = "down",
   icon,
+  title,
 }: {
   label: ReactNode;
   items: MenuItem[];
@@ -33,6 +34,8 @@ export function Dropdown({
   align?: "left" | "right";
   direction?: "down" | "up";
   icon?: ReactNode;
+  /** The button's name and tooltip, for a button that shows only an icon. */
+  title?: string;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -54,6 +57,8 @@ export function Dropdown({
       <button
         className="pill"
         data-testid={`${testId}-button`}
+        title={title}
+        aria-label={title}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}

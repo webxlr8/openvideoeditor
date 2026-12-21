@@ -659,7 +659,11 @@ export function Timeline(props: TimelineProps) {
               {expanded.includes(t.id) && <KeyframeLanes items={items.filter((i) => i.trackId === t.id)} pps={pps} headerW={HEADER_W} onEdit={onEdit} />}
               </Fragment>
             ))}
-            {!items.length && <div className="timeline-empty muted">{tr("timeline.empty")}</div>}
+            {!items.length && (
+              <div className="timeline-empty muted" data-testid="timeline-empty">
+                {project?.media.length ? tr("timeline.emptyWithMedia") : tr("timeline.empty")}
+              </div>
+            )}
           </div>
           {cutPreview.map((r) => (
             <div
