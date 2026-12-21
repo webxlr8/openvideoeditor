@@ -85,6 +85,8 @@ export function Meters() {
     setNumbers((o) => ({ ...o, tp: METER_FLOOR_DB }));
   };
 
+  const quiet = numbers.tp <= METER_FLOOR_DB && (numbers.m ?? METER_FLOOR_DB) <= METER_FLOOR_DB && (numbers.s ?? METER_FLOOR_DB) <= METER_FLOOR_DB;
+
   return (
     <div className="meters" data-testid="meters" title={t("meters.title")}>
       <div className="meter-bars">
@@ -104,7 +106,9 @@ export function Meters() {
           </div>
         ))}
       </div>
-      <div className="meter-numbers small">
+      {/* No reading yet (nothing has played): the numbers stay hidden instead of showing "– dBTP – M – S"; the column
+          keeps its width so the viewer does not move when playback starts. */}
+      <div className={`meter-numbers small${quiet ? " meter-numbers-quiet" : ""}`} data-testid="meter-numbers">
         <span data-testid="meter-tp" title={t("meters.truePeakTitle")}>{t("meters.truePeak", { value: fmt(numbers.tp) })}</span>
         <span data-testid="meter-m" title={t("meters.momentaryTitle")}>{t("meters.momentary", { value: fmt(numbers.m) })}</span>
         <span data-testid="meter-s" title={t("meters.shortTermTitle")}>{t("meters.shortTerm", { value: fmt(numbers.s) })}</span>

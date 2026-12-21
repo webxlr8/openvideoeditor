@@ -413,7 +413,6 @@ function TemplateGrid({
           onClick={() => onPick(tpl)}
           data-testid={`template-${tpl.id}`}
         >
-          <span className="card-label">{shown(tpl.name)}</span>
           <span className="template-meta">
             {t("template.meta", {
               aspect: tpl.aspect,
@@ -421,6 +420,10 @@ function TemplateGrid({
               ai: tpl.generation ? "yes" : "no",
             })}
           </span>
+          <span className="template-frame" style={{ aspectRatio: tpl.aspect.replace(":", " / ") }} aria-hidden="true" />
+          <span className="card-label">{shown(tpl.name)}</span>
+          <span className="template-desc">{shown(tpl.description)}</span>
+          <span className="template-bring">{t("home.templates.bring", { what: shown(tpl.bring) })}</span>
         </button>
       ))}
     </div>

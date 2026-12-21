@@ -523,7 +523,7 @@ export function Timeline(props: TimelineProps) {
             <div className="ruler-head small">{fmtTime(playhead)}</div>
             <div className="ruler-ticks">
               {ticks.map((s) => (
-                <span key={s} style={{ left: x(s) }}>
+                <span key={s} className={s === 0 ? "tick-start" : undefined} style={{ left: x(s) }}>
                   {fmtTick(s)}
                 </span>
               ))}

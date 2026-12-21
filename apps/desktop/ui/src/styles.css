@@ -17,6 +17,13 @@ html[data-platform="macos"] {
 
 * {
   box-sizing: border-box;
+  /* Thin scrollbars in the theme's colours on every scrolling area (the native ones were light, with arrows). On
+     Windows they also take less of a narrow panel's width. */
+  scrollbar-width: thin;
+}
+
+:root {
+  scrollbar-color: var(--line-6) transparent;
 }
 
 html,
@@ -872,6 +879,10 @@ kbd {
   top: 9px;
   transform: translateX(-2px);
 }
+/* The first label starts at the ruler's edge: shifted like the others, its first letter was cut ("0s" read ")s"). */
+.ruler-ticks span.tick-start {
+  transform: none;
+}
 .track {
   display: flex;
   height: 41px;
@@ -983,8 +994,16 @@ kbd {
   border: 2px solid var(--text-12);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
+/* A long name ends with an ellipsis inside the clip instead of being cut mid-letter at its edge. Only as wide as its
+   text (inline-block, at most the clip): a block would cover the gain line across the clip, and the label must keep
+   taking presses on its text, which move the clip. */
 .clip-label {
   position: relative;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-shadow: var(--clip-label-shadow, 0 1px 2px rgba(0, 0, 0, 0.8));
 }
 .timeline-empty {
@@ -2417,6 +2436,10 @@ button.preset-card:disabled {
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   gap: 8px;
 }
+/* The model's name and price are long: its own row, so the choice is not cut ("FLUX.1 [dev] ($0.0…"). */
+.gen-grid label.gen-wide {
+  grid-column: 1 / -1;
+}
 .gen-grid label {
   display: flex;
   flex-direction: column;
@@ -2665,9 +2688,46 @@ pre.set-code {
   flex-direction: column;
   gap: 6px;
 }
+/* Each card shows the frame's shape, what the video is and what to bring, so the cards tell themselves apart. */
 .cards.template-cards .template-card {
   width: 200px;
   height: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  overflow: hidden;
+}
+.template-card .template-meta,
+.template-card .card-label {
+  position: static;
+}
+.template-frame {
+  align-self: center;
+  flex: none;
+  height: 48px;
+  max-width: 100%;
+  margin: 4px 0;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  opacity: 0.7;
+}
+.template-desc,
+.template-bring {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.template-desc {
+  -webkit-line-clamp: 3;
+  color: var(--muted);
+}
+.template-bring {
+  -webkit-line-clamp: 2;
+  margin-top: auto;
+  color: var(--text-1, var(--muted));
 }
 .set-row .btn {
   white-space: nowrap;

@@ -502,7 +502,7 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
         </div>
       )}
       <div className="gen-grid">
-        <label>
+        <label className="gen-wide">
           <span>{t("generate.model")}</span>
           <select
             value={model?.id ?? ""}

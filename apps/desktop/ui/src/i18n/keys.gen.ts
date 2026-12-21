@@ -765,6 +765,7 @@ export type MessageKey =
   | "home.template.note"
   | "home.template.optional"
   | "home.template.start"
+  | "home.templates.bring"
   | "home.templates.intro"
   | "inspector.adjust"
   | "inspector.adjust.brightness"
