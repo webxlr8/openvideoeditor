@@ -351,6 +351,8 @@ kbd {
 .editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 384px;
+  /* One row the window's height: no column (the chat's agent list, a long reply) can make the editor taller. */
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 .editor.no-chat {
@@ -581,6 +583,19 @@ kbd {
   align-items: center;
   gap: 6px 10px;
   min-width: 0;
+}
+/* The bar stays one row: the project name gives up its room first (its full text is in its title and on rename). */
+.project-bar > * {
+  flex: none;
+}
+.project-bar > .project-name {
+  flex: 0 1 auto;
+  min-width: 56px;
+}
+@container viewer (min-width: 400px) {
+  .project-bar {
+    flex-wrap: nowrap;
+  }
 }
 .project-bar .saved-rev {
   white-space: nowrap;
@@ -1028,6 +1043,8 @@ kbd {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   padding: calc(10px + var(--titlebar-inset)) 12px 12px;
   background: var(--bg-2);
   border-left: 1px solid var(--line);
@@ -1203,6 +1220,12 @@ kbd {
   margin: auto 0;
   align-items: flex-start;
   min-width: 0;
+}
+/* In the chat column the card scrolls inside it (several agents with their commands are taller than the window). */
+.chat > .key-card {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 /* Lists and command boxes take the card's width; buttons keep their own. */
 .key-card > :not(.btn) {
