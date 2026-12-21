@@ -346,6 +346,7 @@
   "settings.keys.anthropic.usedFor": "The built-in assistant",
   "settings.keys.saved": "key saved",
   "settings.keys.none": "no key",
+  "settings.keys.envNote": "This key comes from the {name} environment variable. Change or remove it there.",
   "settings.keys.label": "{provider} API key",
   "settings.keys.test": "Test",
   "settings.keys.checking": "Checking the key…",

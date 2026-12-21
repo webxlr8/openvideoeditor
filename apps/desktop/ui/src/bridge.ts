@@ -145,6 +145,8 @@ export interface MockControl {
     stepMs: number;
     ask: boolean;
     keyWorks?: boolean;
+    /** The key comes from the `ANTHROPIC_API_KEY` environment variable, not the credential store. */
+    keyFromEnv?: boolean;
     /** The installed agent's last start failed because it needs its person to sign in. */
     needsSignIn?: boolean;
     turnCost?: number;
@@ -1628,7 +1630,7 @@ function createMock(): {
   };
   const agentStatus = (): AgentStatus_Serialize => ({
     hasKey: control.agent.hasKey,
-    keySource: control.agent.hasKey ? "keychain" : null,
+    keySource: control.agent.hasKey ? (control.agent.keyFromEnv ? "environment" : "keychain") : null,
     model: agentModel,
     models: MODELS,
     running: turn !== null,

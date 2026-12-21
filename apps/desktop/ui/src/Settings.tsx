@@ -442,13 +442,18 @@ export function Settings({
                     {t("settings.keys.test")}
                   </button>
                 )}
-                {agent?.hasKey && (
+                {agent?.hasKey && agent.keySource === "keychain" && (
                   <button className="btn" onClick={() => setRemovingAgentKey(true)}>
                     {t("settings.remove")}
                   </button>
                 )}
               </div>
-              {removingAgentKey && agent?.hasKey && (
+              {agent?.keySource === "environment" && (
+                <p className="muted small" data-testid="agent-key-env">
+                  {t("settings.keys.envNote", { name: "ANTHROPIC_API_KEY" })}
+                </p>
+              )}
+              {removingAgentKey && agent?.hasKey && agent.keySource === "keychain" && (
                 <RemoveKeyConfirm
                   provider="Anthropic"
                   onRemove={() => {

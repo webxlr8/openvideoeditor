@@ -1291,6 +1291,7 @@ export type MessageKey =
   | "settings.keys.anthropic.usedFor"
   | "settings.keys.cancel"
   | "settings.keys.checking"
+  | "settings.keys.envNote"
   | "settings.keys.fromEnv"
   | "settings.keys.intro"
   | "settings.keys.label"
