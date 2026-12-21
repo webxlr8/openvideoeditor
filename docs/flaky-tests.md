@@ -128,3 +128,14 @@ its own model is invalid is the owner's call (changing a test's oracle).
   reservations. A Windows machine with a real GPU is needed to decide whether the limit should measure resident
   memory instead.
 - **Review date:** 2027-02-27.
+
+## App e2e "create_multicam": the analysis could not be stored (Windows runner, once)
+
+- **What happened:** run 50736552091 (2026-12-21, PR #19, a UI-only change) failed flow 71 with `create_multicam:
+  {"error":{"code":"invalid.argument","message":"cannot store the analysis: The system cannot find the file specified.
+  (os error 2)"}}`. The same flow passed in the other run of the same commit (50736523934).
+- **Likely reading, not confirmed:** storing the sync analysis renames a part file into the project's cache folder;
+  on Windows a folder or part file that is not there yet (or was moved by a concurrent derivative job) gives os error 2.
+- **Status:** a real bug until shown otherwise. Next step: log the paths `store` uses when it fails, and create the
+  cache folder before writing the part file.
+- **Review date:** 2027-02-27.
