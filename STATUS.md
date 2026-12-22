@@ -34,7 +34,9 @@ the UX pass, the macOS build and the stability fixes merged since.
 - [x] Memory over budget: waived for alpha.2 by the owner; memory work is a separate task after the release
 - [x] macOS packaged app checked by hand on an Apple M4 (sample project, playback, export, chat panel)
 - [ ] Push the tag `v0.1.0-alpha.2`; the release workflow builds, tests and drafts the pre-release
-- [ ] 🔒 Owner publishes the draft release (the macOS .dmg is unsigned; remove it from the draft to ship Windows only)
+- [ ] 🔒 Owner publishes the draft release. The repository variable `OVE_RELEASE_MACOS` is `false`, so the draft has
+      the Windows installer only; the unsigned macOS .dmg goes to Mac testers directly (built from `dev` 0d97f2a on
+      2026-12-22, checked by hand on an Apple M4).
 
 ## Recently finished (macOS round, 2026-12-13)
 

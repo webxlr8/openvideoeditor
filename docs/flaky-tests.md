@@ -127,6 +127,11 @@ its own model is invalid is the owner's call (changing a test's oracle).
   with these; a rise in those is a regression, a rise in committed bytes alone points at the software GPU's
   reservations. A Windows machine with a real GPU is needed to decide whether the limit should measure resident
   memory instead.
+- **2026-12-22, both runs of PR #22 (50999962740, 50999977466):** committed 945.3 and 929.1 MB, with resident private
+  memory 355.1 and 337.9 MB and the Rust heap 13.8 and 13.7 MB, all within their earlier range. The committed value is
+  now over the limit on most runs; since the release workflow publishes only when CI passes, this check blocks the
+  `v0.1.0-alpha.2` draft until the owner decides whether the limit should measure resident memory (the memory work is
+  a separate task after alpha 2, by the owner's decision of 2026-12-21).
 - **Review date:** 2027-02-27.
 
 ## App e2e "create_multicam": the analysis could not be stored (Windows runner, once)
@@ -144,4 +149,14 @@ its own model is invalid is the owner's call (changing a test's oracle).
   `crates/ove-analyze/tests/beats_cache_concurrent.rs`, `crates/ove-analyze/tests/speakers_cache_concurrent.rs` and
   `crates/ove-vision/tests/index_concurrent.rs` store from six threads, 20 rounds: each failed with os error 2
   before the fix and passes after.
+- **Review date:** 2027-02-27.
+
+## `ove-cli` `tests/model_worker.rs` `image_tensor_round_trip_is_fast`: median 2.12 ms over the 2 ms budget (Windows runner, once)
+
+- **What happened:** run 50999962740 (2026-12-22, PR #22, release notes and one UI dialog) failed
+  `image_tensor_round_trip_is_fast` on "workspace + desktop (windows)": a 256x256x3 f32 tensor's round trip through
+  the model worker took a median 2.124 ms (min 0.401, max 2.704) against its 2.0 ms budget. The same job passed in
+  the other run of the same commit (50999977466).
+- **Cause:** not investigated; the change under test touched no Rust code, and the minimum (0.4 ms) is far under the
+  budget, so a busy shared runner is the likely cause. The budget is the test's own and stays as it is.
 - **Review date:** 2027-02-27.
