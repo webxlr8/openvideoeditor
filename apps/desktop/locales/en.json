@@ -1858,5 +1858,6 @@
   "settings.keys.cancel": "Cancel",
   "layout.menuTitle": "Layout: {preset}",
   "inspector.caption.start": "Start",
-  "inspector.caption.end": "End"
+  "inspector.caption.end": "End",
+  "captions.lineAt": "Caption at {time}"
 }

@@ -196,6 +196,7 @@ export type MessageKey =
   | "captions.limit.lines"
   | "captions.limit.none"
   | "captions.limit.words"
+  | "captions.lineAt"
   | "captions.mainTrack"
   | "captions.modelNote"
   | "captions.modelOption"

@@ -143,3 +143,16 @@ describe("inspector fields", () => {
     expect(within(segment).getByRole("textbox", { name: "Text" })).toBeTruthy();
   });
 });
+
+describe("captions panel", () => {
+  it("names each caption's text box by where the caption starts", async () => {
+    await openEditor();
+    fireEvent.click(screen.getByTestId("rail-captions"));
+    fireEvent.click(await screen.findByTestId("caption-import"));
+    await waitFor(() => expect(screen.getAllByTestId("caption-line").length).toBe(2));
+    for (const line of screen.getAllByTestId("caption-line")) {
+      const time = within(line).getByRole("button").textContent;
+      expect(within(line).getByRole("textbox", { name: `Caption at ${time}` })).toBeTruthy();
+    }
+  });
+});
