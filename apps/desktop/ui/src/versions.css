@@ -61,3 +61,11 @@
   gap: 6px;
   color: var(--muted);
 }
+.history-filter select {
+  background: var(--bg-3);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font: inherit;
+}

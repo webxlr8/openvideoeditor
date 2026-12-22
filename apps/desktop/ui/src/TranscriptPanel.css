@@ -7,6 +7,13 @@
 
 .transcript-search .input {
   width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+  color: inherit;
+  font: inherit;
 }
 
 .transcript-actions {
