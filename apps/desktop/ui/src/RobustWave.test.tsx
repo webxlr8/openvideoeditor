@@ -1,5 +1,5 @@
 // Robustness: double submissions, repeated failures and switching projects (the alpha robustness pass).
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { commands } from "./bridge";
@@ -100,5 +100,20 @@ describe("export double click", () => {
     await waitFor(() => expect(queue).toHaveBeenCalled(), { timeout: 15_000 });
     await new Promise((r) => setTimeout(r, 200));
     expect(queue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("toasts", () => {
+  it("shows a repeated error once, and different errors each", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<App />);
+    fireEvent.click(screen.getByTestId("home-blank"));
+    await screen.findByTestId("editor", {}, { timeout: 15_000 });
+    // A routed file the app can't open raises the same error each time.
+    for (let i = 0; i < 3; i++) await act(async () => window.__oveMock!.routePaths(["/tmp/notes.txt"]));
+    await waitFor(() => expect(screen.getAllByTestId("toast").length).toBe(1));
+    await act(async () => window.__oveMock!.routePaths(["/tmp/other.txt"]));
+    await waitFor(() => expect(screen.getAllByTestId("toast").length).toBe(2));
+    expect(screen.getAllByTestId("toast")[1].textContent).toContain("other.txt");
   });
 });

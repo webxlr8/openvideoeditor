@@ -157,20 +157,24 @@ export function App() {
     selectionRef.current = selection;
   }, [project, selection]);
 
-  const showError = useCallback((error: AppError) => {
-    const id = ++toastId;
-    setToasts((t) => [...t.slice(-3), { id, error }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
-  }, []);
-  /** A confirmation toast (same place as errors, neutral colour). */
-  const showInfo = useCallback((message: string) => {
+  /** Shows a toast for six seconds, at most four at once. The same message again replaces the one showing (and
+   * starts its time again) instead of stacking a copy, so a repeated failure is one toast. */
+  const pushToast = useCallback((toast: Omit<Toast, "id">) => {
     const id = ++toastId;
     setToasts((t) => [
-      ...t.slice(-3),
-      { id, error: { code: "internal", message }, info: true },
+      ...t
+        .filter((x) => x.error.message !== toast.error.message || !!x.info !== !!toast.info)
+        .slice(-3),
+      { id, ...toast },
     ]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
   }, []);
+  const showError = useCallback((error: AppError) => pushToast({ error }), [pushToast]);
+  /** A confirmation toast (same place as errors, neutral colour). */
+  const showInfo = useCallback(
+    (message: string) => pushToast({ error: { code: "internal", message }, info: true }),
+    [pushToast],
+  );
   // The preferences file: language, keymap, clip colours (add-preferences-i18n-and-keymaps). An unreadable file
   // was replaced by defaults: say so once.
   useEffect(
