@@ -96,6 +96,13 @@ export const commands = {
 	splitItem: (id: string, at: number | null) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("split_item", { id, at })),
 	setAspectRatio: (aspect: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("set_aspect_ratio", { aspect })),
 	renameProject: (name: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("rename_project", { name })),
+	/**
+	 *  Home → Projects → Rename: renames a project without opening it (the open project is renamed through the editor's
+	 *  own path, so the editor shows the new name and the change can be undone there).
+	 */
+	renameLibraryProject: (bundle: string, name: string) => typedError<null, AppError>(__TAURI_INVOKE("rename_library_project", { bundle, name })),
+	/**  Home → Projects → Move to Trash. */
+	trashProject: (bundle: string) => typedError<null, AppError>(__TAURI_INVOKE("trash_project", { bundle })),
 	setTrackFlag: (id: string, flag: string, value: boolean) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("set_track_flag", { id, flag, value })),
 	undo: () => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("undo")),
 	/**  The open project's revisions, newest first (the history panel). */

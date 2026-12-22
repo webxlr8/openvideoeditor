@@ -1855,5 +1855,13 @@
   "settings.keys.removeTitle": "Remove the {provider} API key",
   "settings.keys.removeConfirm": "Remove the {provider} API key saved on this computer? Features that use it stop working until you add a key again.",
   "settings.keys.removeKey": "Remove key",
-  "settings.keys.cancel": "Cancel"
+  "settings.keys.cancel": "Cancel",
+  "home.project.actions": "Actions for “{name}”",
+  "home.project.rename": "Rename…",
+  "home.project.trash": "Move to Trash",
+  "home.project.renameTitle": "Rename project",
+  "home.project.nameLabel": "Name",
+  "home.project.renameConfirm": "Rename",
+  "home.project.trashConfirm": "Move “{name}” to the Trash? You can restore it from the Trash.",
+  "home.project.cancel": "Cancel"
 }

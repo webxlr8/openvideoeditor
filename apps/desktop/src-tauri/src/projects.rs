@@ -1804,6 +1804,65 @@ pub async fn rename_project(app: AppHandle, name: String) -> AppResult<ProjectVi
     .await
 }
 
+/// A project Home names by its bundle: it must be one the library lists (never an arbitrary path). Also says whether
+/// it is the project open in the editor.
+fn library_project(projects: &Projects, bundle: &str) -> AppResult<(PathBuf, bool)> {
+    let wanted = Path::new(bundle);
+    let found = with_library(projects, |lib| {
+        Ok(lib.list()?.into_iter().find_map(|r| match r {
+            Listing::Ok { bundle, .. } | Listing::Damaged { bundle, .. } => (bundle == wanted).then_some(bundle),
+        }))
+    })?;
+    let bundle = found.ok_or_else(|| AppError::new(ErrorCode::NotFound, "That project is not in the library."))?;
+    let open = lock(&projects.open)?.as_ref().is_some_and(|p| p.bundle() == bundle);
+    Ok((bundle, open))
+}
+
+/// Home → Projects → Rename: renames a project without opening it (the open project is renamed through the editor's
+/// own path, so the editor shows the new name and the change can be undone there).
+#[tauri::command]
+#[specta::specta]
+pub async fn rename_library_project(app: AppHandle, bundle: String, name: String) -> AppResult<()> {
+    serial(&app, "rename_library_project", move |app, state| {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return Err(AppError::new(ErrorCode::InvalidArgument, "A project needs a name."));
+        }
+        let (bundle, open) = library_project(&state.projects, &bundle)?;
+        if open {
+            let mut set = Map::new();
+            set.insert("name".into(), name.into());
+            edit(app, state, vec![Op::UpdateProject { set, unset: vec![] }], "rename project")?;
+        } else {
+            with_library(&state.projects, |lib| Ok(lib.rename(&bundle, &name, Source::Gui)?))?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Moves a library project to the Trash / Recycle Bin, from where it can be restored. Refused for the project open
+/// in the editor and, by the library, while another program has it open.
+fn trash_library_project(projects: &Projects, bundle: &str) -> AppResult<()> {
+    let (bundle, open) = library_project(projects, bundle)?;
+    if open {
+        return Err(AppError::new(
+            ErrorCode::Unsupported,
+            "This project is open in the editor. Close it, then move it to the Trash.",
+        ));
+    }
+    with_library(projects, |lib| Ok(lib.trash(&bundle)?))?;
+    tracing::info!(bundle = %bundle.display(), "project moved to the Trash");
+    Ok(())
+}
+
+/// Home → Projects → Move to Trash.
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_project(app: AppHandle, bundle: String) -> AppResult<()> {
+    serial(&app, "trash_project", move |_, state| trash_library_project(&state.projects, &bundle)).await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn set_track_flag(app: AppHandle, id: String, flag: String, value: bool) -> AppResult<ProjectView> {
@@ -2120,6 +2179,45 @@ mod tests {
         let mut set = Map::new();
         set.insert("name".into(), name.into());
         vec![Op::UpdateProject { set, unset: vec![] }]
+    }
+
+    /// Home's Rename and Move to Trash take only projects the library lists, and never trash the open project.
+    #[test]
+    fn home_project_actions_take_only_library_projects_and_keep_the_open_one() {
+        let d = tempfile::tempdir().unwrap();
+        let lib = Library::open(d.path(), clock()).unwrap();
+        let projects = open_project(&lib);
+        let open = relock(&projects.open).as_ref().unwrap().bundle().to_path_buf();
+        lib.create("Beach").unwrap().close().unwrap();
+        let beach = lib.find("Beach").unwrap();
+        *relock(&projects.library) = Some(lib);
+        let s = |p: &Path| p.display().to_string();
+
+        assert_eq!(library_project(&projects, &s(&beach)).unwrap(), (beach.clone(), false));
+        assert_eq!(library_project(&projects, &s(&open)).unwrap(), (open.clone(), true));
+
+        // Elsewhere on disk, a way around the library folder, a plain folder in it, the library itself: refused.
+        let elsewhere = tempfile::tempdir().unwrap();
+        let outside = {
+            let p = Library::open(elsewhere.path(), clock()).unwrap().create("Other").unwrap();
+            let b = p.bundle().to_path_buf();
+            p.close().unwrap();
+            b
+        };
+        let around = d.path().join("..").join(d.path().file_name().unwrap()).join(beach.file_name().unwrap());
+        std::fs::create_dir(d.path().join("folder")).unwrap();
+        for bad in [outside.clone(), around, d.path().join("folder"), d.path().to_path_buf(), PathBuf::new()] {
+            let e = library_project(&projects, &s(&bad)).unwrap_err();
+            assert_eq!(e.code, ErrorCode::NotFound, "{}", bad.display());
+            assert_eq!(trash_library_project(&projects, &s(&bad)).unwrap_err().code, ErrorCode::NotFound);
+        }
+        assert!(outside.exists() && beach.exists());
+
+        // The open project stays where it is.
+        let e = trash_library_project(&projects, &s(&open)).unwrap_err();
+        assert_eq!(e.code, ErrorCode::Unsupported);
+        assert!(e.message.contains("open in the editor"), "{}", e.message);
+        assert!(open.exists());
     }
 
     #[test]
