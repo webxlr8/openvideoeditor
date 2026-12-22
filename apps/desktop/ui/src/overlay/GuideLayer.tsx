@@ -117,8 +117,13 @@ export function GuidesMenu({
     const close = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
   }, [open]);
   const set = (patch: Partial<Guides>) => onChange({ ...guides, ...patch });
   const check = (id: string, label: string, on: boolean, flip: () => void) => (
@@ -242,7 +247,7 @@ export function GuidesMenu({
                 onClick={() =>
                   onPresets([
                     ...presets,
-                    { id: `zone-${Date.now().toString(36)}`, name: "New zone", top: 10, right: 10, bottom: 10, left: 10 },
+                    { id: `zone-${Date.now().toString(36)}`, name: t("guides.newZone"), top: 10, right: 10, bottom: 10, left: 10 },
                   ])
                 }
               >

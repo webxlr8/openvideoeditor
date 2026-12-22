@@ -397,6 +397,7 @@ function TranscriptRow({ item, selected, onSelect, onEdit }: { item: ItemView_Se
       </button>
       <textarea
         rows={1}
+        aria-label={t("captions.lineAt", { time: fmt(item.start ?? 0) })}
         value={text}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => fire(commit(draft))}

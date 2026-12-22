@@ -162,6 +162,7 @@ export function NumberField({
   step = 1,
   onCommit,
   testId,
+  name,
 }: {
   label: string;
   value: number;
@@ -169,6 +170,8 @@ export function NumberField({
   step?: number;
   onCommit: (v: number) => void;
   testId?: string;
+  /** The field's name when `label` is empty (a field whose label is around it). */
+  name?: string;
 }) {
   const [text, setText] = useState<string | null>(null);
   const commit = () => {
@@ -183,6 +186,7 @@ export function NumberField({
       <span>{label}</span>
       <input
         inputMode="decimal"
+        aria-label={name}
         value={text ?? String(Math.round(value * 1000) / 1000)}
         step={step}
         data-testid={testId}
@@ -207,17 +211,21 @@ function TextArea({
   onCommit,
   testId,
   rows = 3,
+  label,
 }: {
   value: string;
   onCommit: (v: string) => void;
   testId?: string;
   rows?: number;
+  /** The box's name (its heading is not a label). */
+  label: string;
 }) {
   const [text, setText] = useState<string | null>(null);
   return (
     <textarea
       className="field-text"
       rows={rows}
+      aria-label={label}
       value={text ?? value}
       data-testid={testId}
       onChange={(e) => setText(e.target.value)}
@@ -382,6 +390,7 @@ export function Inspector({
       <div className="transition-row">
         <span>{label}</span>
         <select
+          aria-label={label}
           value={TRANSITIONS.some((x) => x.type === type) ? type : "none"}
           data-testid={`insp-${key}`}
           onChange={(e) =>
@@ -408,6 +417,7 @@ export function Inspector({
         {d[key] !== undefined && (
           <NumberField
             label=""
+            name={t("fx.transition.duration")}
             unit="s"
             value={num(tr.duration, 0.5)}
             onCommit={(v) =>
@@ -964,6 +974,7 @@ export function Inspector({
           <>
             <Section title={t("inspector.content")}>
               <TextArea
+                label={t("inspector.content")}
                 value={str(d.textContent, "")}
                 testId="insp-text"
                 onCommit={(v) =>
@@ -1015,6 +1026,7 @@ export function Inspector({
                   <button
                     key={a}
                     className={`chip-sm${str(d.textAlign, "center") === a ? " on" : ""}`}
+                    aria-pressed={str(d.textAlign, "center") === a}
                     data-testid={`insp-align-${a}`}
                     onClick={() => set({ textAlign: a }, "align")}
                   >
@@ -1023,6 +1035,7 @@ export function Inspector({
                 ))}
                 <button
                   className={`chip-sm${d.fontStyle === "italic" ? " on" : ""}`}
+                  aria-pressed={d.fontStyle === "italic"}
                   onClick={() =>
                     d.fontStyle === "italic"
                       ? unset(["fontStyle"], "upright")
@@ -1279,6 +1292,7 @@ function CaptionEditor({
             <div className="segment-times">
               <NumberField
                 label=""
+                name={t("inspector.caption.start")}
                 unit="s"
                 value={num(s.startTime, 0)}
                 step={0.1}
@@ -1293,6 +1307,7 @@ function CaptionEditor({
               />
               <NumberField
                 label=""
+                name={t("inspector.caption.end")}
                 unit="s"
                 value={num(s.endTime, 0)}
                 step={0.1}
@@ -1322,6 +1337,7 @@ function CaptionEditor({
             </div>
             <TextArea
               rows={2}
+              label={t("inspector.caption.text")}
               value={s.text}
               onCommit={(v) =>
                 save(

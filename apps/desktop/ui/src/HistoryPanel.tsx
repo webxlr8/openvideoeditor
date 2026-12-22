@@ -106,6 +106,7 @@ export function HistoryPanel({
         className="modal history"
         ref={box}
         role="dialog"
+        aria-modal="true"
         aria-label={t("history.label")}
         onMouseDown={(e) => e.stopPropagation()}
       >

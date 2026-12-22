@@ -18,6 +18,7 @@ export function ActivityLayer({
   headerW,
   rowH,
   rulerH,
+  tracksTop = rulerH,
 }: {
   items: ItemView_Serialize[];
   tracks: TrackView[];
@@ -25,8 +26,10 @@ export function ActivityLayer({
   x: (t: number) => number;
   headerW: number;
   rowH: number;
-  /** Height of the ruler, where the tracks start. */
+  /** Height of the ruler (the reading band's). */
   rulerH: number;
+  /** Where the first track starts (below the ruler and the marker lane); right under the ruler when not given. */
+  tracksTop?: number;
 }) {
   const t = useT();
   const [state, setState] = useState<ActivityState>(() => new Map());
@@ -96,7 +99,7 @@ export function ActivityLayer({
             kind={o.kind}
             left={headerW + x(start)}
             width={Math.max(4, x((i.end ?? 0) - start))}
-            top={rulerH + n * rowH + 2}
+            top={tracksTop + n * rowH + 2}
             height={rowH - 5}
           />
         );

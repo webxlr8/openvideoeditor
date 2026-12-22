@@ -510,6 +510,15 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The name is a flex item of its own: a flex row does not put an ellipsis on its bare text. */
+.media-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.media-name > svg {
+  flex: none;
+}
 
 /* Viewer */
 .viewer-area {

@@ -41,6 +41,7 @@ import { TasksButton } from "./tasks/TasksPopover";
 import { EDIT_ACTIONS, type KeyAction, actionFromId, keyToAction } from "./keys";
 import { onMenuAction, requestAction } from "./keymap/actions";
 import { KeymapNotice } from "./keymap/KeymapNotice";
+import { shortcutOf } from "./keymap/live";
 import {
   templateAspect,
   templateMessage,
@@ -724,6 +725,7 @@ export function App() {
               <PreviewModeToggle mode={mode} onChange={switchMode} />
               <button
                 className="btn primary xp-open"
+                title={t("editor.exportTitle", { shortcut: shortcutOf("export") })}
                 onClick={() => {
                   setExportRange(null);
                   setExporting(true);

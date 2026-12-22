@@ -25,6 +25,8 @@ import { clipKindOf } from "./theme/clipColors";
 
 export const HEADER_W = 188;
 const ROW_H = 41;
+/** Where the first track starts: below the ruler (30 px) and the marker lane (22 px). */
+const TRACKS_TOP = 52;
 const SNAP_PX = 8;
 const NO_MARKERS: never[] = [];
 const TRACK_ICON: Record<string, IconName> = { video: "media", caption: "captions", audio: "audio", adjustment: "effects", layout: "layout" };
@@ -551,6 +553,8 @@ export function Timeline(props: TimelineProps) {
                     {t.kind !== "caption" && (
                       <button
                         className={`tiny${t.muted ? " on" : ""}`}
+                        aria-label={tr("timeline.muteTrack")}
+                        aria-pressed={t.muted}
                         title={t.muted ? tr("timeline.unmuteTrack") : tr("timeline.muteTrack")}
                         onClick={() => onEdit(commands.setTrackFlag(t.id, "muted", !t.muted))}
                       >
@@ -560,6 +564,7 @@ export function Timeline(props: TimelineProps) {
                     <button
                       className={`tiny${t.visible ? "" : " on"}`}
                       aria-label={tr("timeline.visibility")}
+                      aria-pressed={t.visible}
                       title={t.visible ? tr("timeline.hideTrack") : tr("timeline.showTrack")}
                       onClick={() => onEdit(commands.setTrackFlag(t.id, "visible", !t.visible))}
                     >
@@ -673,7 +678,7 @@ export function Timeline(props: TimelineProps) {
               data-testid="cut-preview"
             />
           ))}
-          <ActivityLayer items={items} tracks={tracks} x={x} headerW={HEADER_W} rowH={ROW_H} rulerH={31} />
+          <ActivityLayer items={items} tracks={tracks} x={x} headerW={HEADER_W} rowH={ROW_H} rulerH={31} tracksTop={TRACKS_TOP} />
           <div className="playhead" style={{ left: HEADER_W + x(playhead) }} data-testid="playhead" />
         </div>
       </div>
