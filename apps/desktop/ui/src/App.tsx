@@ -604,11 +604,12 @@ export function App() {
         case "transport":
           transport(action.command);
           return true;
+        // With nothing to undo (or redo) the key does nothing, as the disabled button does, instead of an error.
         case "undo":
-          fire(run(commands.undo()));
+          if (projectRef.current?.canUndo) fire(run(commands.undo()));
           return true;
         case "redo":
-          fire(run(commands.redo()));
+          if (projectRef.current?.canRedo) fire(run(commands.redo()));
           return true;
         case "export":
           setExportRange(null);

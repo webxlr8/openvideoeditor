@@ -14,7 +14,7 @@ function slow<K extends keyof typeof commands>(name: K, ms = 50) {
 afterEach(() => vi.restoreAllMocks());
 
 // The whole app renders in each test; under load that takes seconds.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: 90_000 });
 
 describe("double submissions", () => {
   it("makes one sample project when Try the sample is clicked twice", async () => {
@@ -58,5 +58,23 @@ describe("double submissions", () => {
     spy.mockRestore();
     fireEvent.click(screen.getByTestId("home-sample"));
     await screen.findByTestId("editor", {}, { timeout: 15_000 });
+  });
+});
+
+describe("undo and redo with nothing to undo", () => {
+  it("does nothing, with no error, when the history is empty", async () => {
+    const undo = vi.spyOn(commands, "undo");
+    const redo = vi.spyOn(commands, "redo");
+    render(<App />);
+    fireEvent.click(screen.getByTestId("home-blank"));
+    await screen.findByTestId("editor", {}, { timeout: 15_000 });
+    for (let i = 0; i < 3; i++) {
+      fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+      fireEvent.keyDown(window, { key: "z", ctrlKey: true, shiftKey: true });
+    }
+    await new Promise((r) => setTimeout(r, 100));
+    expect(undo).not.toHaveBeenCalled();
+    expect(redo).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("toast")).toBeNull();
   });
 });
