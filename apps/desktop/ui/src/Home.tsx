@@ -607,7 +607,8 @@ function ProjectGrid({
             className={`project-card${p.damaged ? " damaged" : ""}`}
             onClick={() => !p.damaged && onOpen(p.bundle)}
             disabled={!!p.damaged}
-            title={p.damaged ?? p.bundle}
+            // The whole name (the card cuts a long one short), then where it is kept or what is wrong with it.
+            title={`${p.name}\n${p.damaged ?? p.bundle}`}
             data-testid="project-card"
           >
             <div
