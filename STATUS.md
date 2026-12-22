@@ -21,32 +21,20 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 - ❌ **Linux**: not a supported platform (owner's decision, 2026-12-01). Linux machines are used only as build hosts:
   they cross-build the Windows installer and run the licence check, nightly fuzzing and the release's publish step.
 
-## Release 0.1.0-alpha.2 (Windows only, draft pre-release for private testers)
+## Release 0.1.0-alpha.2 (Windows and macOS, draft pre-release for private testers)
 
-- [x] `dev` built and tested on Windows: Rust workspace, UI, app end-to-end flows, GPU parity, licences
-- [x] Installer size 32 MB (budget 60 MB); cold start 0.5–0.8 s (budget 1.5 s)
-- [x] Release notes written (`docs/releases/0.1.0-alpha.2.md`), including the known limits
-- [x] OpenH264 left out of the release FFmpeg; H.264 export uses Media Foundation
+Cut from `dev` (2026-12-22) rather than from `release/0.1.0-alpha.2`, which `dev` contains: testers get the UI audit,
+the UX pass, the macOS build and the stability fixes merged since.
+
+- [x] `dev` built and tested on Windows and macOS CI: Rust workspace, UI, app end-to-end flows, GPU parity, licences
+- [x] Installer size 32 MB (budget 60 MB); cold start 0.5–0.8 s (budget 1.5 s); macOS .dmg about 47 MB
+- [x] Release notes written (`docs/releases/0.1.0-alpha.2.md`, `next.md` folded in), including the known limits
+- [x] OpenH264 left out of the release FFmpeg; H.264 export uses Media Foundation (Windows) and VideoToolbox (macOS)
 - [x] Semantic media search turned off in release builds (its model's licence is under review)
-- [x] Memory over budget (500–700 MB with a project open; budget 250 MB): waived for alpha.2 only by the owner
-- [x] Release check on a clean Windows machine (GitHub runner): install, command line, app start, viewer picture,
-      no network connection without a key, recovery after a forced kill
-- [x] CI on GitHub's Windows runners green: core, workspace + desktop, app e2e 29/29
-- [x] In-app chat through an installed agent (Claude) in the release, hardened after a security review
-- [x] Installer from the release branch installed and running on the owner's PC
-- [ ] 🔒 Owner's answer: gate the alpha.2 tag on Windows CI only, or wait for the macOS fixes of 2026-12-13 to be on
-      `dev` and ship a macOS .dmg too
-      Recommendation (2026-12-14, after the macOS fixes merged into `dev` and a macOS release candidate was checked by
-      hand): tag alpha.2 **Windows-only, as its notes already say**, and give Mac testers the unsigned .dmg privately
-      (the build in `OpenVideoEditor-macOS-output`, with SHA256SUMS) rather than on the release page. Reasons: CI is
-      green on both systems; the macOS candidate passed the hands-on checks (exports, queue across a quit, agent
-      path, 4K full screen with 0 drops, background mode, cold start 0.45 s, .dmg 47 MB); but it is unsigned, and on
-      macOS 15 and later an unsigned download opens only through System Settings → Privacy & Security → "Open
-      Anyway", which is a poor first step on a public page; and its memory is over budget (342 MB with a 4K project,
-      165 MB after closing into background mode), like Windows. Ship the .dmg publicly once the Apple Developer ID
-      signs and notarises it (task 1.4 of add-distribution).
+- [x] Memory over budget: waived for alpha.2 by the owner; memory work is a separate task after the release
+- [x] macOS packaged app checked by hand on an Apple M4 (sample project, playback, export, chat panel)
 - [ ] Push the tag `v0.1.0-alpha.2`; the release workflow builds, tests and drafts the pre-release
-- [ ] 🔒 Owner publishes the draft release
+- [ ] 🔒 Owner publishes the draft release (the macOS .dmg is unsigned; remove it from the draft to ship Windows only)
 
 ## Recently finished (macOS round, 2026-12-13)
 

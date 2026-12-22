@@ -20,7 +20,7 @@ export const RELEASE_NOTES: ReleaseNotes = {
   name: "OpenVideoEditor 0.1.0 alpha 2",
   tag: "v0.1.0-alpha.2",
   intro:
-    "A Windows-only alpha for invited testers. Expect rough edges. Your project is saved as a new revision after every edit, but keep copies of anything you can't lose.",
+    "An alpha for invited testers, for Windows and macOS (Apple silicon). Expect rough edges. Your project is saved as a new revision after every edit, but keep copies of anything you can't lose.",
   highlights: [
     {
       title: "Assistant",
@@ -55,8 +55,20 @@ export const RELEASE_NOTES: ReleaseNotes = {
       text: "Faster timeline text, the GPU opened only when video is shown, a software fallback when the GPU declines a video, and AV1 on the hardware path.",
     },
     {
+      title: "macOS",
+      text: "The first Mac build (Apple silicon, macOS 14 or later): VideoToolbox decoding, Apple's H.264, HEVC and ProRes encoders, transcription on the GPU, and the menu bar when the window is closed.",
+    },
+    {
       title: "Settings",
-      text: "Choose another library folder, and add the ove command line to PATH.",
+      text: "Choose another library folder, and add the ove command line to PATH. Language, shortcuts and clip colours are kept in one preferences file.",
+    },
+    {
+      title: "Shortcuts",
+      text: "The Default keymap changed four keys: B splits at the playhead (the blade is C), S turns snapping on and off, M mutes the selection (Alt+M adds a marker) and Ctrl+D or Cmd+D duplicates. Keep my old keys restores them. Settings → Shortcuts has five presets, search, conflict checks, import and export.",
+    },
+    {
+      title: "Easier and steadier",
+      text: "The editor fits small windows; dialogs answer Escape and keep Tab inside; Export defaults to the whole timeline; removing a saved key asks first. A stuck encoder fails the export with a message instead of holding it.",
     },
   ],
   privacy: [
@@ -71,7 +83,7 @@ export const RELEASE_NOTES: ReleaseNotes = {
     },
     {
       title: "Not in this build",
-      text: "macOS. Semantic media search, DirectML, SVT-AV1 and the remote model catalog.",
+      text: "Semantic media search, DirectML, SVT-AV1 and the remote model catalog.",
     },
     {
       title: "Chat through an installed assistant",
@@ -79,7 +91,7 @@ export const RELEASE_NOTES: ReleaseNotes = {
     },
     {
       title: "Export",
-      text: "H.264 uses Windows' Media Foundation encoder (hardware when available). OpenH264 is not included.",
+      text: "H.264 uses Windows' Media Foundation encoder (hardware when available) and Apple's encoder on macOS. OpenH264 is not included. On a Mac with an integrated GPU a four-layer 4K timeline exports at about 0.8x real time.",
     },
     {
       title: "Not measured yet",
@@ -87,7 +99,7 @@ export const RELEASE_NOTES: ReleaseNotes = {
     },
     {
       title: "Unsigned",
-      text: "The installer is not signed, so SmartScreen warns, and there is no in-place update.",
+      text: "Neither build is signed: SmartScreen warns on Windows, and on macOS you open the app once from System Settings → Privacy & Security. There is no in-place update.",
     },
   ],
 };
