@@ -751,7 +751,11 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
         <button
           className={`btn primary${confirming ? " warn" : ""}`}
           disabled={!plan || !key?.hasKey}
-          onClick={() => fire(start(), fail)}
+          onClick={(e) => {
+            // The second click of a double-click on Generate lands on Confirm: it does not confirm the spend.
+            if (confirming && e.detail > 1) return;
+            fire(start(), fail);
+          }}
           data-testid="gen-start"
         >
           {confirming ? t("generate.confirm", { cost: usd(plan?.estimateUsd) }) : t("generate.start")}
