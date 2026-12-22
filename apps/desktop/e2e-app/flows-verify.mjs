@@ -613,9 +613,10 @@ function hasRuntime(pid) {
 /** Regression limits of the 200-files flow's idle memory (debug build; see the flow). The live Rust heap measured
  * 14.2 MB on the development PC, 13.4 and 14.9 MB on the CI runner. */
 const RUST_HEAP_LIMIT_MB = 32;
-/** The committed private bytes: the highest value measured on the CI runner (windows-2025, debug build, software GPU)
- * plus 15 percent: 782.6 MB in run 47848916182 (700.5 MB in run 47801199942), so 900 MB. */
-const COMMIT_LIMIT_MB = 900;
+/** The app's private working set: the highest value measured on the CI runner (windows-2025, debug build, software
+ * GPU) plus 10 percent: 408.1 MB in run 49507019034, so 450 MB. The owner chose it on 2026-12-22 over the committed
+ * private bytes, which swing with the software GPU's reservations (501–945 MB for the same app; logged only). */
+const RESIDENT_LIMIT_MB = 450;
 
 export const VERIFY_FLOWS = [
   {
@@ -1746,9 +1747,10 @@ export const VERIFY_FLOWS = [
 
       // Idle memory with an empty queue, after the preview's 10 s park timeout. A regression check, not the product
       // budget (the idle-RAM budget is measured by tools/idle-memory.py; how to state it is an open owner question).
-      // The private working set swings with the system's trimming (on a CI runner from under 10 MB to over 300 MB for
-      // the same app), so it is logged only. What is asserted: the live Rust heap (debug builds count it) and the
-      // committed private bytes, against the highest value measured on the CI runner plus 15 percent.
+      // What is asserted: the live Rust heap (debug builds count it) and the app's private working set, each against
+      // the highest value measured on the CI runner plus a margin. The working set can drop with the system's trimming
+      // (under 10 MB on a CI runner once), so this catches growth, not a low reading. The committed private bytes
+      // swing with the software GPU's reservations and are logged only.
       await sleep(20000);
       const pids = appPids(ctx.appPath);
       const app0 = pids.length ? privateMb(pids[0]) : null;
@@ -1775,8 +1777,8 @@ export const VERIFY_FLOWS = [
       if (hw.gpu) assert.ok(skimRow.p95 <= 16.7, `first tile within 16 ms (p95 ${skimRow.p95} ms)`);
       else ctx.skip(`the first-tile budget of 16 ms (p95 ${skimRow.p95} ms here; ${hw.reason})`);
       if (ram.rustHeapMb !== null) assert.ok(ram.rustHeapMb <= RUST_HEAP_LIMIT_MB, `live Rust heap ${ram.rustHeapMb} MB (regression limit ${RUST_HEAP_LIMIT_MB} MB)`);
-      if (COMMIT_LIMIT_MB !== null && ram.appPrivateBytesMb !== null) {
-        assert.ok(ram.appPrivateBytesMb <= COMMIT_LIMIT_MB, `committed private bytes ${ram.appPrivateBytesMb} MB (regression limit ${COMMIT_LIMIT_MB} MB)`);
+      if (ram.appPrivateMb !== null) {
+        assert.ok(ram.appPrivateMb <= RESIDENT_LIMIT_MB, `private working set ${ram.appPrivateMb} MB (regression limit ${RESIDENT_LIMIT_MB} MB)`);
       }
     },
   },

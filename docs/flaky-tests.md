@@ -115,7 +115,7 @@ its own model is invalid is the owner's call (changing a test's oracle).
   output), and compare where the wrong frame comes from.
 - **Review date:** 2027-02-27.
 
-## App e2e "background 200 files": committed private bytes over the 900 MB limit (CI runner)
+## App e2e "background 200 files": committed private bytes over the 900 MB limit (CI runner; resolved)
 
 - **What happened:** run 49507019034 (2026-12-15) measured 941.6 MB of committed private bytes after the 200-file flow,
   over `COMMIT_LIMIT_MB` (900, set from 782.6 MB plus 15 percent).
@@ -129,9 +129,11 @@ its own model is invalid is the owner's call (changing a test's oracle).
   memory instead.
 - **2026-12-22, both runs of PR #22 (50999962740, 50999977466):** committed 945.3 and 929.1 MB, with resident private
   memory 355.1 and 337.9 MB and the Rust heap 13.8 and 13.7 MB, all within their earlier range. The committed value is
-  now over the limit on most runs; since the release workflow publishes only when CI passes, this check blocks the
-  `v0.1.0-alpha.2` draft until the owner decides whether the limit should measure resident memory (the memory work is
-  a separate task after alpha 2, by the owner's decision of 2026-12-21).
+  now over the limit on most runs, and the release workflow publishes only when CI passes.
+- **Resolved 2026-12-22 (owner's decision):** the check now asserts the app's private working set, limit 450 MB (the
+  highest value seen, 408.1 MB, plus 10 percent). Across the last six CI runs it read 270.9–355.1 MB while the committed
+  bytes read 597.3–945.3 MB. The committed bytes are still logged. The memory work itself is a separate task after
+  alpha 2 (owner, 2026-12-21).
 - **Review date:** 2027-02-27.
 
 ## App e2e "create_multicam": the analysis could not be stored (Windows runner, once)
