@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { commands } from "./bridge";
+import { setLanguage } from "./i18n";
 import { Inspector } from "./Inspector";
 import { shortcutOf } from "./keymap/live";
 
@@ -30,6 +31,22 @@ describe("agent activity on the timeline", () => {
 });
 
 describe("viewer guides menu", () => {
+  it("names a new safe zone in the interface language", async () => {
+    await openEditor();
+    act(() => setLanguage("en-XA"));
+    try {
+      fireEvent.click(screen.getByTestId("guides-button"));
+      fireEvent.click(screen.getByTestId("guides-edit-presets"));
+      const before = screen.getAllByTestId(/^guides-preset-name-/).length;
+      fireEvent.click(screen.getByTestId("guides-preset-add"));
+      const name = await screen.findByTestId<HTMLInputElement>(`guides-preset-name-${before}`);
+      expect(name.value).not.toBe("New zone");
+      expect(name.value).toMatch(/^\[.*\]$/);
+    } finally {
+      act(() => setLanguage("en"));
+    }
+  });
+
   it("closes on Escape, like the other menus of the viewer", async () => {
     await openEditor();
     fireEvent.click(screen.getByTestId("guides-button"));

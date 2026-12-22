@@ -247,7 +247,7 @@ export function GuidesMenu({
                 onClick={() =>
                   onPresets([
                     ...presets,
-                    { id: `zone-${Date.now().toString(36)}`, name: "New zone", top: 10, right: 10, bottom: 10, left: 10 },
+                    { id: `zone-${Date.now().toString(36)}`, name: t("guides.newZone"), top: 10, right: 10, bottom: 10, left: 10 },
                   ])
                 }
               >

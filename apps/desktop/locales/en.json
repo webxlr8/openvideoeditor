@@ -1861,5 +1861,6 @@
   "inspector.caption.end": "End",
   "captions.lineAt": "Caption at {time}",
   "editor.exportTitle": "Export ({shortcut})",
-  "markers.unnamed": "Marker"
+  "markers.unnamed": "Marker",
+  "guides.newZone": "New zone"
 }

@@ -687,6 +687,7 @@ export type MessageKey =
   | "guides.grid"
   | "guides.label"
   | "guides.mask"
+  | "guides.newZone"
   | "guides.off"
   | "guides.platform"
   | "guides.removeZone"
