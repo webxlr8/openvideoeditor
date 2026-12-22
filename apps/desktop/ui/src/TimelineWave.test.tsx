@@ -137,4 +137,8 @@ describe("ruler and timeline controls", () => {
     expect(ruler.textContent).not.toContain("0.3s");
   });
 
+  it("names the snap-to-beats button", async () => {
+    await openEditor();
+    expect(screen.getByRole("button", { name: "Snap to beats" })).toBe(screen.getByTestId("snap-beats"));
+  });
 });

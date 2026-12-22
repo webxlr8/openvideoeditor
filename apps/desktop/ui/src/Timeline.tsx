@@ -770,6 +770,7 @@ export function Timeline(props: TimelineProps) {
       <ContextMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} testId="clip-menu" />
       <button
         className={`beats-toggle icon-btn${snapBeats ? " on" : ""}`}
+        aria-label={tr("timeline.snapBeats")}
         aria-pressed={snapBeats}
         data-testid="snap-beats"
         title={
