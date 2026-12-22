@@ -68,3 +68,13 @@ describe("layout menu", () => {
     expect(button.title).toBe("Layout: Edit");
   });
 });
+
+describe("timeline tools", () => {
+  it("names the select and trim tools by what they do, not by their shortcut letter", async () => {
+    await openEditor();
+    const tools = screen.getByRole("group", { name: "Timeline tool" });
+    expect(screen.getByTestId("tool-select").getAttribute("aria-label")).toBe("Select tool: move and trim (V)");
+    expect(screen.getByTestId("tool-trim").getAttribute("aria-label")).toMatch(/^Trim tool: /);
+    expect(tools.contains(screen.getByRole("button", { name: /^Select tool/ }))).toBe(true);
+  });
+});

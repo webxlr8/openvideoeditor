@@ -1041,6 +1041,7 @@ function TransportBar({
               key={id}
               className={`icon-btn tool-btn${tool === id ? " on" : ""}`}
               title={title}
+              aria-label={title}
               aria-pressed={tool === id}
               data-testid={`tool-${id}`}
               onClick={() => setTool(id)}
