@@ -1231,6 +1231,10 @@ kbd {
   min-height: 0;
   overflow-y: auto;
 }
+/* The card scrolls; its parts keep their height (a short window squeezed the key field and Save key to 18 px). */
+.chat > .key-card > * {
+  flex-shrink: 0;
+}
 /* Lists and command boxes take the card's width; buttons keep their own. */
 .key-card > :not(.btn) {
   align-self: stretch;
