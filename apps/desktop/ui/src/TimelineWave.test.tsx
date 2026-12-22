@@ -112,4 +112,19 @@ describe("clips from the keyboard", () => {
     await waitFor(() => expect(screen.getAllByTestId("clip")).toHaveLength(2));
     await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Second/));
   });
+
+  it("open their menu with the menu key, take the arrows in it and give the focus back on Escape", async () => {
+    const { second } = await threeClips();
+    second.focus();
+    fireEvent.keyDown(second, { key: "F10", shiftKey: true });
+    const menu = await screen.findByTestId("clip-menu");
+    const items = [...menu.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)")];
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1], { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("clip-menu")).toBeNull());
+    expect(document.activeElement).toBe(second);
+  });
 });
+

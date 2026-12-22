@@ -417,9 +417,11 @@ export function Timeline(props: TimelineProps) {
   };
 
   const clipMenu = (e: React.MouseEvent, item: ItemView_Serialize) => {
-    const at = { x: e.clientX, y: e.clientY };
     e.preventDefault();
     e.stopPropagation();
+    openClipMenu({ x: e.clientX, y: e.clientY }, item);
+  };
+  const openClipMenu = (at: { x: number; y: number }, item: ItemView_Serialize) => {
     if (!selection.includes(item.id)) onSelect(item);
     const ids = selection.includes(item.id) ? selection : [item.id];
     const inside = playhead > (item.start ?? 0) && playhead < (item.end ?? 0);
@@ -438,7 +440,7 @@ export function Timeline(props: TimelineProps) {
       ...(syncable(item, ids).length > 0 ? [{ id: "sync", label: tr("clipMenu.sync"), onSelect: () => synchronise(item, ids) }] : []),
       ...(item.kind === "video" || item.kind === "image" || item.kind === "audio" ? [{ id: "ai", label: tr("clipMenu.ai"), onSelect: () => aiMenu(at, item) }] : []),
     ];
-    setMenu({ at: { x: e.clientX, y: e.clientY }, items: list });
+    setMenu({ at, items: list });
   };
 
   // Synchronise selection: the other selected sound items line up against the clicked one (a camera, usually).
@@ -498,7 +500,16 @@ export function Timeline(props: TimelineProps) {
   const focused = useRef<{ id: string; trackId: string; start: number } | null>(null);
   const focusClip = (id: string) => rows.current?.querySelector<HTMLElement>(`.clip[data-id="${CSS.escape(id)}"]`)?.focus();
   const clipKey = (e: React.KeyboardEvent, item: ItemView_Serialize) => {
-    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (e.target !== e.currentTarget) return;
+    // The menu key (Shift+F10 where there is none) opens the clip's menu under it, as a right-click does.
+    if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+      const r = e.currentTarget.getBoundingClientRect();
+      openClipMenu({ x: r.left, y: r.bottom }, item);
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     const row = byTrack.findIndex((list) => list[0].trackId === item.trackId);
     const list = byTrack[row] ?? [];
     const at = list.findIndex((i) => i.id === item.id);
