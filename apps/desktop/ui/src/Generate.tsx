@@ -449,6 +449,18 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
   const [confirmFor, setConfirmFor] = useState<string | null>(null);
   const confirming = confirmFor === reqKey;
   const setConfirming = (on: boolean) => setConfirmFor(on ? reqKey : null);
+  // Escape takes the confirmation back, as Cancel does; while it shows, it gets Escape before the editor's keys.
+  useEffect(() => {
+    if (!confirming) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setConfirmFor(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [confirming]);
 
   const start = async () => {
     if (!confirming) return setConfirming(true);
@@ -751,7 +763,11 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
         <button
           className={`btn primary${confirming ? " warn" : ""}`}
           disabled={!plan || !key?.hasKey}
-          onClick={() => fire(start(), fail)}
+          onClick={(e) => {
+            // The second click of a double-click on Generate lands on Confirm: it does not confirm the spend.
+            if (confirming && e.detail > 1) return;
+            fire(start(), fail);
+          }}
           data-testid="gen-start"
         >
           {confirming ? t("generate.confirm", { cost: usd(plan?.estimateUsd) }) : t("generate.start")}

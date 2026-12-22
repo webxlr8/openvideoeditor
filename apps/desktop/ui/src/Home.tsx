@@ -24,6 +24,7 @@ import {
 import { Icon, type IconName } from "./icons";
 import { formatDuration, formatWhen } from "./timecode";
 import { type MessageKey, useT } from "./i18n";
+import { useModalKeys } from "./useModalKeys";
 
 const NAV: { id: string; label: MessageKey; icon: IconName }[] = [
   { id: "home", label: "home.nav.home", icon: "home" },
@@ -448,6 +449,7 @@ function TemplateDialog({
   onStart: (values: TemplateValues) => void;
 }) {
   const t = useT();
+  const box = useModalKeys<HTMLDivElement>(onClose);
   const [values, setValues] = useState<TemplateValues>(() =>
     templateDefaults(tpl),
   );
@@ -469,7 +471,7 @@ function TemplateDialog({
       aria-label={shown(tpl.name)}
       data-testid="template-dialog"
     >
-      <div className="modal xp-modal">
+      <div className="modal xp-modal" ref={box}>
         <header>
           <h3>{shown(tpl.name)}</h3>
           <button className="icon-btn" aria-label={t("home.template.close")} onClick={onClose}>
