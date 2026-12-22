@@ -477,7 +477,8 @@ export function ChatPanel({
 
   const send = async () => {
     const t = text.trim();
-    if (!t || running) return;
+    // Enter does what the Send button does: nothing until an assistant is set up.
+    if (!t || running || !ready) return;
     const sent = mentions;
     setNotices([]);
     setText("");
