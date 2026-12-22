@@ -335,11 +335,12 @@ export function Settings({
 
   return (
     <div className="settings" data-testid="settings">
-      <nav className="set-nav">
+      <nav className="set-nav" aria-label={t("settings.nav.label")}>
         {SECTIONS.map((s) => (
           <button
             key={s.id}
             className={`nav-item${section === s.id ? " active" : ""}`}
+            aria-current={section === s.id ? "page" : undefined}
             onClick={() => setSection(s.id)}
             data-testid={`set-${s.id}`}
           >
