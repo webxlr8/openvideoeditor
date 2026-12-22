@@ -268,6 +268,12 @@ export function Home({
               <Icon name="plus" size={15} /> {t("home.newProject")}
             </button>
           </header>
+          {/* Above the grid, where the eye goes first (under the Blank project card it was easy to miss). */}
+          {query.trim() && found.length === 0 && (
+            <p className="muted search-empty" data-testid="search-empty">
+              {t("home.projects.none", { query: query.trim() })}
+            </p>
+          )}
           <ProjectGrid
             projects={found}
             onOpen={onOpenProject}
@@ -275,11 +281,6 @@ export function Home({
             onChanged={onProjectsChanged}
             onError={onError}
           />
-          {query.trim() && found.length === 0 && (
-            <p className="muted" data-testid="search-empty">
-              {t("home.projects.none", { query: query.trim() })}
-            </p>
-          )}
         </main>
       ) : (
         <main className="home-main">
