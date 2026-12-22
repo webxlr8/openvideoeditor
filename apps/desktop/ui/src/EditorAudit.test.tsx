@@ -1,8 +1,9 @@
 // Fixes from the editor audit before the alpha: each test is one thing a person saw go wrong in the mock-bridge UI.
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
 import { commands } from "./bridge";
+import { Inspector } from "./Inspector";
 
 async function openEditor() {
   render(<App />);
@@ -76,5 +77,47 @@ describe("timeline tools", () => {
     expect(screen.getByTestId("tool-select").getAttribute("aria-label")).toBe("Select tool: move and trim (V)");
     expect(screen.getByTestId("tool-trim").getAttribute("aria-label")).toMatch(/^Trim tool: /);
     expect(tools.contains(screen.getByRole("button", { name: /^Select tool/ }))).toBe(true);
+  });
+});
+
+describe("inspector fields", () => {
+  async function inspect(kind: string) {
+    render(<App />);
+    fireEvent.click(screen.getByTestId("home-open"));
+    await screen.findByTestId("editor");
+    cleanup();
+    const v = await commands.projectView();
+    if (v.status !== "ok" || !v.data) throw new Error("no project");
+    const item = { ...v.data.items[0], kind };
+    const show = () => {
+      render(<Inspector project={v.data!} item={item} onEdit={() => {}} onClose={() => {}} onCollapse={() => {}} />);
+      return screen.getByTestId("inspector");
+    };
+    return { root: show(), show };
+  }
+
+  it("names a title's text box", async () => {
+    const { root } = await inspect("text");
+    await within(root).findByTestId("insp-text");
+    expect(within(root).getByRole("textbox", { name: "Content" })).toBe(within(root).getByTestId("insp-text"));
+  });
+
+  it("names the in and out transition pickers", async () => {
+    const { root } = await inspect("video");
+    await within(root).findByTestId("insp-transitionIn");
+    expect(within(root).getByRole("combobox", { name: "In" })).toBe(within(root).getByTestId("insp-transitionIn"));
+    expect(within(root).getByRole("combobox", { name: "Out" })).toBe(within(root).getByTestId("insp-transitionOut"));
+  });
+
+  it("names the start, end and text of each caption segment", async () => {
+    const { root, show } = await inspect("caption");
+    // The line is added to the project; the inspector shows it when it loads the clip again.
+    fireEvent.click(await within(root).findByTestId("caption-add-segment"));
+    await new Promise((r) => setTimeout(r, 50));
+    cleanup();
+    const segment = await within(show()).findByTestId("caption-segment");
+    expect(within(segment).getByRole("textbox", { name: "Start" })).toBeTruthy();
+    expect(within(segment).getByRole("textbox", { name: "End" })).toBeTruthy();
+    expect(within(segment).getByRole("textbox", { name: "Text" })).toBeTruthy();
   });
 });

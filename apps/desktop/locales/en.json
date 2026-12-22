@@ -1856,5 +1856,7 @@
   "settings.keys.removeConfirm": "Remove the {provider} API key saved on this computer? Features that use it stop working until you add a key again.",
   "settings.keys.removeKey": "Remove key",
   "settings.keys.cancel": "Cancel",
-  "layout.menuTitle": "Layout: {preset}"
+  "layout.menuTitle": "Layout: {preset}",
+  "inspector.caption.start": "Start",
+  "inspector.caption.end": "End"
 }

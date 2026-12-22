@@ -305,6 +305,7 @@ export function TransitionEditor({
       <div className="transition-row">
         <span>{title}</span>
         <select
+          aria-label={title}
           value={type || "none"}
           data-testid={`insp-${field}`}
           onChange={(e) =>
