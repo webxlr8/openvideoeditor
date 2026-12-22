@@ -1,5 +1,5 @@
 // Robustness: double submissions, repeated failures and switching projects (the alpha robustness pass).
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { commands } from "./bridge";
@@ -76,5 +76,29 @@ describe("undo and redo with nothing to undo", () => {
     expect(undo).not.toHaveBeenCalled();
     expect(redo).not.toHaveBeenCalled();
     expect(screen.queryByTestId("toast")).toBeNull();
+  });
+});
+
+describe("export double click", () => {
+  afterEach(() => {
+    window.__oveMock!.exportHold = false;
+  });
+
+  it("queues one export when Export is clicked twice while the save dialog opens", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByTestId("home-open"));
+    await screen.findByTestId("editor", {}, { timeout: 15_000 });
+    window.__oveMock!.exportHold = true;
+    fireEvent.click(screen.getByTestId("open-export"));
+    await screen.findByTestId("export-summary", {}, { timeout: 15_000 });
+    const start = screen.getByTestId<HTMLButtonElement>("export-start");
+    await waitFor(() => expect(start.disabled).toBe(false), { timeout: 15_000 });
+    slow("chooseExportPath");
+    const queue = vi.spyOn(commands, "queueExport");
+    fireEvent.click(start);
+    fireEvent.click(start);
+    await waitFor(() => expect(queue).toHaveBeenCalled(), { timeout: 15_000 });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(queue).toHaveBeenCalledTimes(1);
   });
 });
