@@ -1240,6 +1240,10 @@ kbd {
   min-height: 0;
   overflow-y: auto;
 }
+/* The card scrolls; its parts keep their height (a short window squeezed the key field and Save key to 18 px). */
+.chat > .key-card > * {
+  flex-shrink: 0;
+}
 /* Lists and command boxes take the card's width; buttons keep their own. */
 .key-card > :not(.btn) {
   align-self: stretch;
@@ -1373,6 +1377,39 @@ div.region-error {
 .project-card.damaged {
   opacity: 0.6;
   cursor: not-allowed;
+}
+/* A card's menu (Rename, Move to Trash) sits on the thumbnail's top-right corner, shown on hover, focus or open. */
+.project-card-wrap {
+  position: relative;
+  display: flex;
+}
+.project-card-wrap > .project-card {
+  flex: 1;
+  min-width: 0;
+}
+.project-card-wrap > .dropdown {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 2;
+  opacity: 0;
+}
+.project-card-wrap:hover > .dropdown,
+.project-card-wrap:focus-within > .dropdown,
+.project-card-wrap > .dropdown:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+.project-card-wrap > .dropdown > .pill {
+  height: 24px;
+  padding: 0 6px;
+  background: rgba(0, 0, 0, 0.6);
+}
+.project-card-wrap > .dropdown > .pill:hover {
+  background: rgba(0, 0, 0, 0.8);
+}
+/* Rename and Move to Trash ask in a small box (`.modal` is the wide default). */
+.modal.project-dialog {
+  width: min(440px, calc(100vw - 32px));
 }
 .project-thumb {
   position: relative;

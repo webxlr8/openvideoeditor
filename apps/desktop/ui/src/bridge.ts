@@ -2157,6 +2157,30 @@ function createMock(): {
       editProject("change aspect ratio", (p) => void (p.aspectRatio = aspect)),
     renameProject: (name: string) =>
       editProject("rename project", (p) => void (p.name = name)),
+    // Home → Projects: rename or trash a project of the library without opening it (the open one renames through the
+    // editor's path and is never trashed).
+    renameLibraryProject: async (bundle: string, name: string): Promise<Result<null>> => {
+      const p = library.find((x) => x.bundle === bundle);
+      if (!p) return fail("not_found", "That project is not in the library.");
+      if (!name.trim()) return fail("invalid_argument", "A project needs a name.");
+      if (project?.bundle === bundle) {
+        const r = await editProject("rename project", (q) => void (q.name = name.trim()));
+        return r.status === "ok" ? ok(null) : r;
+      }
+      p.name = name.trim();
+      return ok(null);
+    },
+    trashProject: (bundle: string) => {
+      const i = library.findIndex((x) => x.bundle === bundle);
+      if (i < 0) return fail("not_found", "That project is not in the library.");
+      if (project?.bundle === bundle)
+        return fail(
+          "unsupported",
+          "This project is open in the editor. Close it, then move it to the Trash.",
+        );
+      library.splice(i, 1);
+      return ok(null);
+    },
     setUseProxies: (on: boolean) =>
       editProject(on ? "use proxies" : "stop using proxies", (p) => {
         if (on) p.useProxies = true;

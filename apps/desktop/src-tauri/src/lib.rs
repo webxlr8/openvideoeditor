@@ -184,6 +184,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             projects::split_item,
             projects::set_aspect_ratio,
             projects::rename_project,
+            projects::rename_library_project,
+            projects::trash_project,
             projects::set_track_flag,
             projects::undo,
             projects::project_history,

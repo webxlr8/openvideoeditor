@@ -655,6 +655,7 @@ export function App() {
           <Home
             projects={projects}
             onLibraryChanged={() => fire(refreshProjects())}
+            onProjectsChanged={() => fire(refreshProjects())}
             onError={showError}
             onOpenFile={() => fire(importInto(null))}
             onSample={trySample}

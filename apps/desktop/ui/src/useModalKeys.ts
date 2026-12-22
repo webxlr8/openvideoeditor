@@ -1,7 +1,7 @@
 // The keyboard for a modal dialog: the focus moves into it when it opens (unless something inside already took it),
 // Tab and Shift+Tab stay inside it, Escape closes it, and the focus goes back to where it was when it closes.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
@@ -14,13 +14,17 @@ function focusables(root: HTMLElement): HTMLElement[] {
 export function useModalKeys<T extends HTMLElement>(onClose: () => void) {
   const ref = useRef<T>(null);
   const close = useRef(onClose);
+  // Where the focus was before the dialog drew: read while rendering, because a field inside with `autoFocus` has
+  // taken the focus by the time the effect below runs.
+  const [before] = useState(() =>
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
   useEffect(() => {
     close.current = onClose;
   });
   useEffect(() => {
     const root = ref.current;
     if (!root) return;
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!root.contains(document.activeElement)) {
       root.tabIndex = -1;
       root.focus({ preventScroll: true });
@@ -49,9 +53,11 @@ export function useModalKeys<T extends HTMLElement>(onClose: () => void) {
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
+      // A dialog still in the page is not closing (React's development check runs the effect twice).
+      if (root.isConnected) return;
       if (before?.isConnected && (document.activeElement === document.body || root.contains(document.activeElement)))
         before.focus({ preventScroll: true });
     };
-  }, []);
+  }, [before]);
   return ref;
 }
