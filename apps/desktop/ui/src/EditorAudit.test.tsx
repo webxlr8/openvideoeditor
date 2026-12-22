@@ -156,3 +156,13 @@ describe("captions panel", () => {
     }
   });
 });
+
+describe("media panel", () => {
+  it("puts a file's name in an element of its own, so a long name ends in an ellipsis instead of being cut", async () => {
+    await openEditor();
+    if (screen.queryByTestId("close-inspector")) fireEvent.click(screen.getByTestId("close-inspector"));
+    const card = (await screen.findAllByTestId("media-card"))[0];
+    const name = card.querySelector(".media-name-text");
+    expect(name?.textContent).toBe(card.title.split(/[\\/]/).pop());
+  });
+});

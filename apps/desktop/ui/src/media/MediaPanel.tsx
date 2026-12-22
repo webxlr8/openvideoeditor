@@ -525,7 +525,8 @@ export function MediaPanel({
                   {used.has(m.id) && <span className="badge added">{t("media.onTimeline")}</span>}
                 </div>
                 <div className="media-name">
-                  <Icon name={m.kind === "audio" ? "audio" : "play"} size={12} /> {m.name}
+                  <Icon name={m.kind === "audio" ? "audio" : "play"} size={12} />
+                  <span className="media-name-text">{m.name}</span>
                 </div>
                 {m.tags.length > 0 && <div className="ms-tags muted small">{m.tags.join(" · ")}</div>}
                 {m.timecode && (
