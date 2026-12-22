@@ -449,6 +449,18 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
   const [confirmFor, setConfirmFor] = useState<string | null>(null);
   const confirming = confirmFor === reqKey;
   const setConfirming = (on: boolean) => setConfirmFor(on ? reqKey : null);
+  // Escape takes the confirmation back, as Cancel does; while it shows, it gets Escape before the editor's keys.
+  useEffect(() => {
+    if (!confirming) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setConfirmFor(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [confirming]);
 
   const start = async () => {
     if (!confirming) return setConfirming(true);
