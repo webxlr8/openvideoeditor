@@ -22,3 +22,13 @@ describe("agent activity on the timeline", () => {
     expect(parseFloat(outline.style.top)).toBe(30 + 22 + row * 41 + 2);
   });
 });
+
+describe("viewer guides menu", () => {
+  it("closes on Escape, like the other menus of the viewer", async () => {
+    await openEditor();
+    fireEvent.click(screen.getByTestId("guides-button"));
+    expect(screen.getByTestId("guides-menu")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("guides-menu")).toBeNull();
+  });
+});
