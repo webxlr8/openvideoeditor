@@ -82,7 +82,7 @@ export function altAt(ev: PointerEvent, lastMove: boolean): boolean {
 }
 
 function fmtTick(s: number) {
-  return s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : `${Math.round(s * 10) / 10}s`;
+  return s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : `${Math.round(s * 100) / 100}s`;
 }
 
 export function Timeline(props: TimelineProps) {

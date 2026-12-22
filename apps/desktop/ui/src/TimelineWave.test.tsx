@@ -128,3 +128,13 @@ describe("clips from the keyboard", () => {
   });
 });
 
+describe("ruler and timeline controls", () => {
+  it("labels quarter-second ticks with their real time when zoomed in", async () => {
+    await openEditor();
+    for (let n = 0; n < 20; n++) fireEvent.keyDown(document.body, { key: "=" });
+    const ruler = screen.getByTestId("ruler");
+    await waitFor(() => expect(ruler.textContent).toContain("0.25s"));
+    expect(ruler.textContent).not.toContain("0.3s");
+  });
+
+});
