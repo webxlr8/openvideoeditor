@@ -246,3 +246,13 @@ describe("marker lane", () => {
     expect(marker.title).toBe("Marker · Open");
   });
 });
+
+describe("track headers", () => {
+  it("names the mute button and says whether the track is muted and shown", async () => {
+    await openEditor();
+    const head = screen.getByTestId("track-Main");
+    const mute = within(head).getByRole("button", { name: "Mute track" });
+    expect(mute.getAttribute("aria-pressed")).toBe("false");
+    expect(within(head).getByRole("button", { name: "Visibility" }).getAttribute("aria-pressed")).toBe("true");
+  });
+});

@@ -553,6 +553,8 @@ export function Timeline(props: TimelineProps) {
                     {t.kind !== "caption" && (
                       <button
                         className={`tiny${t.muted ? " on" : ""}`}
+                        aria-label={tr("timeline.muteTrack")}
+                        aria-pressed={t.muted}
                         title={t.muted ? tr("timeline.unmuteTrack") : tr("timeline.muteTrack")}
                         onClick={() => onEdit(commands.setTrackFlag(t.id, "muted", !t.muted))}
                       >
@@ -562,6 +564,7 @@ export function Timeline(props: TimelineProps) {
                     <button
                       className={`tiny${t.visible ? "" : " on"}`}
                       aria-label={tr("timeline.visibility")}
+                      aria-pressed={t.visible}
                       title={t.visible ? tr("timeline.hideTrack") : tr("timeline.showTrack")}
                       onClick={() => onEdit(commands.setTrackFlag(t.id, "visible", !t.visible))}
                     >
