@@ -109,6 +109,28 @@ describe("inspector fields", () => {
     expect(within(root).getByRole("combobox", { name: "Out" })).toBe(within(root).getByTestId("insp-transitionOut"));
   });
 
+  it("writes the alignment, italic and blend choices as words, and says which alignment is on", async () => {
+    const { root } = await inspect("text");
+    await within(root).findByTestId("insp-text");
+    expect(["left", "center", "right"].map((a) => within(root).getByTestId(`insp-align-${a}`).textContent)).toEqual(["Left", "Center", "Right"]);
+    expect(within(root).getByTestId("insp-align-center").getAttribute("aria-pressed")).toBe("true");
+    expect(within(root).getByTestId("insp-align-left").getAttribute("aria-pressed")).toBe("false");
+    expect(within(root).getByRole("button", { name: "Italic" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(within(root).getByRole("tab", { name: "General" }));
+    const blend = await within(root).findByRole("combobox", { name: "Blend" });
+    expect([...blend.querySelectorAll("option")].map((o) => o.textContent)).toEqual([
+      "Normal",
+      "Multiply",
+      "Screen",
+      "Overlay",
+      "Darken",
+      "Lighten",
+      "Soft light",
+      "Hard light",
+      "Difference",
+    ]);
+  });
+
   it("names the start, end and text of each caption segment", async () => {
     const { root, show } = await inspect("caption");
     // The line is added to the project; the inspector shows it when it loads the clip again.

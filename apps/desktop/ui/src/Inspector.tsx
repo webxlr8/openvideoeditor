@@ -1026,6 +1026,7 @@ export function Inspector({
                   <button
                     key={a}
                     className={`chip-sm${str(d.textAlign, "center") === a ? " on" : ""}`}
+                    aria-pressed={str(d.textAlign, "center") === a}
                     data-testid={`insp-align-${a}`}
                     onClick={() => set({ textAlign: a }, "align")}
                   >
@@ -1034,6 +1035,7 @@ export function Inspector({
                 ))}
                 <button
                   className={`chip-sm${d.fontStyle === "italic" ? " on" : ""}`}
+                  aria-pressed={d.fontStyle === "italic"}
                   onClick={() =>
                     d.fontStyle === "italic"
                       ? unset(["fontStyle"], "upright")
