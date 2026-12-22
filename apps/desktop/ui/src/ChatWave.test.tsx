@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
@@ -66,4 +66,24 @@ describe("Chat panel", () => {
     const end = scrollLog(log, 0);
     await waitFor(() => expect(end).toHaveBeenCalled(), { timeout: 20000 });
   }, 60000);
+
+  it("keeps a running turn in its own chat while the person opens another one", async () => {
+    const composer = await openBlankProject();
+    type(composer, "Switch test first chat");
+    await screen.findByTestId("turn-usage", {}, { timeout: 20000 });
+    fireEvent.click(screen.getByTestId("new-chat"));
+    window.__oveMock!.agent.stepMs = 30;
+    type(screen.getByTestId("composer"), "Switch test second chat");
+    await waitFor(() => expect(screen.getAllByTestId("tool-chip").length).toBeGreaterThan(0), { timeout: 20000 });
+    fireEvent.click(screen.getByTestId("chat-history-button"));
+    fireEvent.click(within(screen.getByTestId("chat-history-menu")).getByText("Switch test first chat"));
+    await waitFor(() => expect(screen.queryByTestId("stop")).toBeNull(), { timeout: 30000 });
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    // The open chat shows its own turn only: nothing streamed in from the other, and it did not come back.
+    expect(screen.getAllByTestId("msg-user").map((m) => m.textContent)).toEqual(["Switch test first chat"]);
+    expect(screen.getAllByTestId("turn-usage").length).toBe(1);
+    fireEvent.click(screen.getByTestId("chat-history-button"));
+    expect(screen.getByTestId("chat-history-menu").textContent).toMatch(/Switch test first chat\s*open/);
+  }, 90000);
 });
+
