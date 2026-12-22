@@ -39,22 +39,45 @@ export function Dropdown({
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
+    // The items that can be chosen, for the keyboard: opening puts the focus on the first one.
+    const choosable = () => [...(list.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
+    choosable()[0]?.focus({ preventScroll: true });
     const close = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        if (root.current?.contains(document.activeElement)) button.current?.focus({ preventScroll: true });
+        return;
+      }
+      const items = choosable();
+      const at = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next =
+        e.key === "ArrowDown" ? (at + 1) % items.length
+        : e.key === "ArrowUp" ? (at - 1 + items.length) % items.length
+        : e.key === "Home" ? 0
+        : e.key === "End" ? items.length - 1
+        : null;
+      if (next === null || items.length === 0) return;
+      e.preventDefault();
+      items[next].focus({ preventScroll: true });
+    };
     document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
+    document.addEventListener("keydown", keys);
     return () => {
       document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", esc);
+      document.removeEventListener("keydown", keys);
     };
   }, [open]);
   return (
     <div className="dropdown" ref={root}>
       <button
+        ref={button}
         className="pill"
         data-testid={`${testId}-button`}
         title={title}
@@ -68,7 +91,7 @@ export function Dropdown({
         <Icon name="chevronDown" size={14} />
       </button>
       {open && (
-        <div className={`menu menu-${align} menu-${direction}`} role="menu" data-testid={`${testId}-menu`}>
+        <div ref={list} className={`menu menu-${align} menu-${direction}`} role="menu" data-testid={`${testId}-menu`}>
           {items.map((item) => (
             <button
               key={item.id}
@@ -79,6 +102,9 @@ export function Dropdown({
               title={item.title}
               onClick={() => {
                 setOpen(false);
+                // The item goes away with the menu: the focus goes back to the button (a dialog the item opens takes
+                // it from there and gives it back when it closes).
+                button.current?.focus({ preventScroll: true });
                 item.onSelect?.();
               }}
             >
