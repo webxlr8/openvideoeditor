@@ -1,7 +1,7 @@
 // The marker lane under the ruler: markers as flags (ranges as bars), a status filter, and a popover editor on click.
 // The filter is view state; adding (Alt+M), saving and deleting are each one revision.
 
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import "./markers.css";
 import type { MarkerView_Serialize as MarkerView } from "./bindings";
 import { commands } from "./bridge";
@@ -146,6 +146,18 @@ export function markerChanges(
 
 export function MarkerPopover({ marker, left, onEdit, onClose }: MarkerPopoverProps) {
   const t = useT();
+  // The focus moves to the name when it opens (so Escape, handled here, reaches it) and back to the marker when it
+  // closes. A popover, not a modal: keys pressed elsewhere stay where they are.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = box.current;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    root?.querySelector<HTMLElement>("input")?.focus({ preventScroll: true });
+    return () => {
+      if (before?.isConnected && (document.activeElement === document.body || root?.contains(document.activeElement)))
+        before.focus({ preventScroll: true });
+    };
+  }, []);
   const [draft, setDraft] = useState({
     name: marker.name ?? "",
     note: marker.note ?? "",
@@ -162,6 +174,7 @@ export function MarkerPopover({ marker, left, onEdit, onClose }: MarkerPopoverPr
   const colorChoices = Object.keys(MARKER_COLORS);
   return (
     <div
+      ref={box}
       className="marker-popover"
       role="dialog"
       aria-label={t("markers.edit")}

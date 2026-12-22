@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
+import { commands } from "./bridge";
 
 async function openEditor() {
   render(<App />);
@@ -30,5 +31,31 @@ describe("viewer guides menu", () => {
     expect(screen.getByTestId("guides-menu")).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("guides-menu")).toBeNull();
+  });
+});
+
+describe("marker popover", () => {
+  it("takes the focus when it opens, closes on Escape and gives the focus back to the marker", async () => {
+    await openEditor();
+    await commands.markerAdd(1, JSON.stringify({ name: "Tighten" }));
+    const marker = await screen.findByTestId("marker");
+    marker.focus();
+    fireEvent.click(marker);
+    const pop = await screen.findByTestId("marker-popover");
+    await waitFor(() => expect(pop.contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByTestId("marker-popover")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("marker"));
+  });
+
+  it("leaves the keys pressed elsewhere alone while it is open", async () => {
+    await openEditor();
+    await commands.markerAdd(1, JSON.stringify({ name: "Tighten" }));
+    fireEvent.click(await screen.findByTestId("marker"));
+    const pop = await screen.findByTestId("marker-popover");
+    const outside = screen.getByTestId("history");
+    outside.focus();
+    fireEvent.keyDown(outside, { key: "Tab" });
+    expect(pop.contains(document.activeElement)).toBe(false);
   });
 });
