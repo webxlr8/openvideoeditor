@@ -460,7 +460,13 @@ function TemplateDialog({
   };
   const start = () => {
     const m = missingFields(tpl, values);
-    if (m.length) return setMissing(m);
+    if (m.length) {
+      setMissing(m);
+      // The first field to fill in takes the focus (on a short window it can be scrolled out of view).
+      const first = templateFields(tpl).find((f) => m.includes(f.label));
+      if (first) document.getElementById(`tf-${first.id}`)?.focus();
+      return;
+    }
     onStart(values);
   };
   return (
@@ -535,6 +541,13 @@ function TemplateDialog({
                     {...common}
                     placeholder={f.placeholder && shown(f.placeholder)}
                     onChange={(e) => set(f.id, e.target.value)}
+                    onKeyDown={(e) => {
+                      // Enter in a one-line field starts, as in the app's other dialogs.
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        start();
+                      }
+                    }}
                   />
                 )}
               </label>
