@@ -12,6 +12,7 @@ import { Icon } from "./icons";
 import { fire, logError, runCommand } from "./notify";
 import { getPreferences } from "./prefs/store";
 import { RELEASE_NOTES } from "./releaseNotes";
+import { useModalKeys } from "./useModalKeys";
 import "./support.css";
 
 /** Settings → Privacy: whether the person agreed to put crash reports in feedback (the preferences file). */
@@ -53,13 +54,7 @@ export function Modal({
   hidden?: boolean;
 }) {
   const t = useT();
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
+  const box = useModalKeys<HTMLDivElement>(onClose);
   return (
     <div
       className="modal-backdrop"
@@ -69,6 +64,7 @@ export function Modal({
     >
       <div
         className={`modal ${className}`}
+        ref={box}
         role="dialog"
         aria-modal="true"
         aria-label={label}
