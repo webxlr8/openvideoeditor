@@ -132,8 +132,13 @@
 /* Export dialog with presets and the Advanced section. */
 .xp-modal.xp-wide {
   width: min(620px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
+  /* What is left below the top margin, less 24 px at the bottom: the box never runs past the window. */
+  max-height: calc(100vh - 24px - max(24px, calc(50vh - 400px)));
   overflow-y: auto;
+  /* The top stays put when a tab of another height is picked (centred, the tabs jumped under the pointer): about
+     where the tallest tab, Media file, is centred. */
+  align-self: start;
+  margin-top: max(24px, calc(50vh - 400px));
 }
 .xp-presets {
   display: flex;
