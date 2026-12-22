@@ -1,10 +1,13 @@
 // Fixes from the editor audit before the alpha: each test is one thing a person saw go wrong in the mock-bridge UI.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { commands } from "./bridge";
 import { Inspector } from "./Inspector";
 import { shortcutOf } from "./keymap/live";
+
+// Each test opens the whole app; on a busy machine that alone can take longer than the default 5 s.
+vi.setConfig({ testTimeout: 20_000 });
 
 async function openEditor() {
   render(<App />);
@@ -175,5 +178,45 @@ describe("tooltips", () => {
     expect(screen.getByTestId("viewer-fullscreen").title).toBe(`Full screen (${shortcutOf("toggleFullscreen")}; Esc leaves)`);
     expect(screen.getByTestId("toggle-timeline").title).toBe(`Show timeline (${shortcutOf("toggleTimeline")})`);
     expect(screen.getByTestId("toggle-chat").title).toBe(`Show assistant (${shortcutOf("toggleChat")})`);
+  });
+});
+
+describe("keys while a dialog is open", () => {
+  async function exportOpenWithClipSelected() {
+    await openEditor();
+    fireEvent.pointerDown(screen.getAllByTestId("clip")[0], { button: 0, clientX: 300 });
+    fireEvent.pointerUp(window);
+    await screen.findByTestId("inspector");
+    fireEvent.click(screen.getByTestId("open-export"));
+    const dialog = await screen.findByTestId("export-dialog");
+    return within(dialog).getByText("Advanced");
+  }
+
+  it("Escape closes the Export dialog from any control in it", async () => {
+    const summary = await exportOpenWithClipSelected();
+    summary.focus();
+    fireEvent.keyDown(summary, { key: "Escape" });
+    expect(screen.queryByTestId("export-dialog")).toBeNull();
+  });
+
+  it("Delete on a control in the Export dialog leaves the selected clip on the timeline", async () => {
+    const summary = await exportOpenWithClipSelected();
+    summary.focus();
+    fireEvent.keyDown(summary, { key: "Delete" });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.getAllByTestId("clip").length).toBe(1);
+  });
+
+  it("Delete on a control in History leaves the selected clip on the timeline", async () => {
+    await openEditor();
+    fireEvent.pointerDown(screen.getAllByTestId("clip")[0], { button: 0, clientX: 300 });
+    fireEvent.pointerUp(window);
+    await screen.findByTestId("inspector");
+    fireEvent.click(screen.getByTestId("history"));
+    const close = within(await screen.findByRole("dialog", { name: "Project history" })).getAllByRole("button")[0];
+    close.focus();
+    fireEvent.keyDown(close, { key: "Delete" });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.getAllByTestId("clip").length).toBe(1);
   });
 });

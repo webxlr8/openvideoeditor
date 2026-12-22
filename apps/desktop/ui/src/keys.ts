@@ -113,6 +113,14 @@ function isTextEntry(target: EventTarget | null): boolean {
   );
 }
 
+/** A key pressed inside a modal dialog belongs to it: the editor and the app behind it do not act on it (Delete on
+ * a button of the Export dialog removed the selected clip, and the editor's Escape kept the dialog open). Popovers
+ * and inline dialogs are not modal: the editor's keys keep working from them. */
+function inDialog(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return typeof el?.closest === "function" && el.closest('[aria-modal="true"]') !== null;
+}
+
 const transport = (command: TransportCommand): KeyAction => ({ type: "transport", command });
 
 /** What a keymap action (`keymap/registry.ts`) does. */
@@ -195,7 +203,7 @@ export function keyToAction(e: KeyLike): KeyAction | null {
   // Playback diagnostics, even while typing.
   if (mod && e.shiftKey && !e.altKey && (e.key.toLowerCase() === "d" || e.code === "KeyD"))
     return { type: "toggleDiagnostics" };
-  if (isTextEntry(e.target)) return null;
+  if (isTextEntry(e.target) || inDialog(e.target)) return null;
   const id = actionFor(e, currentChords());
   if (id) return actionFromId(id);
   return fixedKeyToAction(e);
