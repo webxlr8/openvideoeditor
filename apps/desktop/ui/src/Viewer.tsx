@@ -7,6 +7,7 @@ import { GuideLayer, GuidesMenu } from "./overlay/GuideLayer";
 import { type Guides, type Preset, loadGuides, loadPresets, saveGuides, savePresets } from "./overlay/guides";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActionRequest } from "./keymap/actions";
+import { shortcutOf } from "./keymap/live";
 import type {
   Diagnostics_Serialize,
   MediaInfo_Serialize,
@@ -277,7 +278,7 @@ export function Viewer({
         <button
           className="pill"
           data-testid="viewer-fullscreen"
-          title={t("viewer.fullscreen")}
+          title={t("viewer.fullscreen", { shortcut: shortcutOf("toggleFullscreen") })}
           onClick={() => setFullscreen(true)}
         >
           <Icon name="expand" size={14} />

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "./App";
 import { commands } from "./bridge";
 import { Inspector } from "./Inspector";
+import { shortcutOf } from "./keymap/live";
 
 async function openEditor() {
   render(<App />);
@@ -164,5 +165,15 @@ describe("media panel", () => {
     const card = (await screen.findAllByTestId("media-card"))[0];
     const name = card.querySelector(".media-name-text");
     expect(name?.textContent).toBe(card.title.split(/[\\/]/).pop());
+  });
+});
+
+describe("tooltips", () => {
+  it("show the keyboard shortcut of the export, full screen, timeline and assistant buttons", async () => {
+    await openEditor();
+    expect(screen.getByTestId("open-export").title).toBe(`Export (${shortcutOf("export")})`);
+    expect(screen.getByTestId("viewer-fullscreen").title).toBe(`Full screen (${shortcutOf("toggleFullscreen")}; Esc leaves)`);
+    expect(screen.getByTestId("toggle-timeline").title).toBe(`Show timeline (${shortcutOf("toggleTimeline")})`);
+    expect(screen.getByTestId("toggle-chat").title).toBe(`Show assistant (${shortcutOf("toggleChat")})`);
   });
 });

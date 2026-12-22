@@ -1189,7 +1189,7 @@
   "viewer.copyFrame": "Copy frame",
   "viewer.zoomFit": "Fit",
   "viewer.empty": "Import media to see it here.",
-  "viewer.fullscreen": "Full screen (Esc leaves)",
+  "viewer.fullscreen": "Full screen ({shortcut}; Esc leaves)",
   "viewer.leaveFullscreen": "Leave full screen (Esc)",
   "viewer.play": "Play",
   "viewer.pause": "Pause",
@@ -1279,8 +1279,8 @@
   "transport.unmute": "Unmute",
   "transport.volume": "Volume",
   "transport.expandTimeline": "Expand timeline (hide viewer)",
-  "transport.showTimeline": "Show timeline",
-  "transport.showAssistant": "Show assistant",
+  "transport.showTimeline": "Show timeline ({shortcut})",
+  "transport.showAssistant": "Show assistant ({shortcut})",
   "editor.export": "Export",
   "viewer.mode": "Viewer shows",
   "viewer.modeTimeline": "Timeline",
@@ -1859,5 +1859,6 @@
   "layout.menuTitle": "Layout: {preset}",
   "inspector.caption.start": "Start",
   "inspector.caption.end": "End",
-  "captions.lineAt": "Caption at {time}"
+  "captions.lineAt": "Caption at {time}",
+  "editor.exportTitle": "Export ({shortcut})"
 }

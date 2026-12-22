@@ -1188,7 +1188,7 @@ function TransportBar({
         </button>
         <button
           className={`icon-btn${layout.timelineOpen ? " on" : ""}`}
-          title={t("transport.showTimeline")}
+          title={t("transport.showTimeline", { shortcut: shortcutOf("toggleTimeline") })}
           aria-pressed={layout.timelineOpen}
           data-testid="toggle-timeline"
           onClick={() => toggle("timelineOpen")}
@@ -1197,7 +1197,7 @@ function TransportBar({
         </button>
         <button
           className={`icon-btn${layout.chatOpen ? " on" : ""}`}
-          title={t("transport.showAssistant")}
+          title={t("transport.showAssistant", { shortcut: shortcutOf("toggleChat") })}
           aria-pressed={layout.chatOpen}
           data-testid="toggle-chat"
           onClick={() => toggle("chatOpen")}

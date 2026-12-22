@@ -372,6 +372,7 @@ export type MessageKey =
   | "duck.under"
   | "editor.collapsePanel"
   | "editor.export"
+  | "editor.exportTitle"
   | "editor.home"
   | "editor.noProject"
   | "editor.placeSourceFirst"
