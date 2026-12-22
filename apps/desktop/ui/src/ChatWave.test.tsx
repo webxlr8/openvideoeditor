@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
 async function openBlankProject() {
@@ -9,6 +9,17 @@ async function openBlankProject() {
   await act(() => new Promise((r) => setTimeout(r, 50)));
   if (!screen.queryByTestId("chat")) fireEvent.click(screen.getByTestId("toggle-chat"));
   return screen.findByTestId("composer");
+}
+
+/** Gives the log a size (jsdom lays nothing out) and puts its scroll position `fromEnd` pixels above the end. */
+function scrollLog(log: HTMLElement, fromEnd: number) {
+  Object.defineProperty(log, "scrollHeight", { configurable: true, value: 2000 });
+  Object.defineProperty(log, "clientHeight", { configurable: true, value: 500 });
+  log.scrollTop = 1500 - fromEnd;
+  fireEvent.scroll(log);
+  const to = vi.fn();
+  log.scrollTo = to;
+  return to;
 }
 
 function type(el: HTMLElement, text: string) {
@@ -42,4 +53,17 @@ describe("Chat panel", () => {
     expect(screen.queryByTestId("msg-user")).toBeNull();
     expect(screen.queryByTestId("msg-error")).toBeNull();
   }, 30000);
+
+  it("keeps the log where the person scrolled to while a reply streams in, and follows it from the end", async () => {
+    window.__oveMock!.agent.stepMs = 30;
+    const composer = await openBlankProject();
+    type(composer, "Add an opening title");
+    const log = await screen.findByTestId("chat-log");
+    const up = scrollLog(log, 800);
+    await waitFor(() => expect(screen.getAllByTestId("tool-chip").length).toBeGreaterThanOrEqual(2), { timeout: 20000 });
+    expect(up).not.toHaveBeenCalled();
+    // Back at the end, the log follows the reply as it grows.
+    const end = scrollLog(log, 0);
+    await waitFor(() => expect(end).toHaveBeenCalled(), { timeout: 20000 });
+  }, 60000);
 });

@@ -471,8 +471,10 @@ export function ChatPanel({
     return () => unlisten(un);
   }, [loadChat, loadChats, loadTotals, loadStatus, report, onSeek, endReasoning, flushReasoning, t]);
 
+  // The log follows new text only while the person is at its end: scrolled up to read, it stays where they are.
+  const atEnd = useRef(true);
   useEffect(() => {
-    scroller.current?.scrollTo?.({ top: scroller.current.scrollHeight });
+    if (atEnd.current) scroller.current?.scrollTo?.({ top: scroller.current.scrollHeight });
   }, [items, thinking]);
 
   const send = async () => {
@@ -484,6 +486,7 @@ export function ChatPanel({
     setText("");
     setMentions([]);
     setMenu(null);
+    atEnd.current = true;
     setItems((xs) => [...xs, { role: "user", text: t, mentions: sent.map(chipOf) }]);
     setRunning(true);
     const r = await commands.agentSendContext(chatRef.current, t, mentionInputs(sent));
@@ -606,6 +609,7 @@ export function ChatPanel({
   };
 
   const openChat = (id: string) => {
+    atEnd.current = true;
     chatRef.current = id;
     setChatId(id);
     onShowTurn?.(null, []);
@@ -613,6 +617,7 @@ export function ChatPanel({
   };
 
   const newChat = () => {
+    atEnd.current = true;
     chatRef.current = null;
     setChatId(null);
     setItems([]);
@@ -727,7 +732,15 @@ export function ChatPanel({
           <StarterPrompts onPick={setText} />
         </div>
       ) : (
-        <div className="chat-log" ref={scroller} data-testid="chat-log">
+        <div
+          className="chat-log"
+          ref={scroller}
+          data-testid="chat-log"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          }}
+        >
           {items.map((it, i) => (
             <ChatLine
               key={i}
