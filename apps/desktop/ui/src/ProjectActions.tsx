@@ -10,6 +10,14 @@ import { Dropdown } from "./Menu";
 import { runCommand } from "./notify";
 import { useModalKeys } from "./useModalKeys";
 
+/** Windows calls it the Recycle Bin; elsewhere it is the Trash. */
+function trashWords() {
+  const windows = typeof navigator !== "undefined" && /^win/i.test(navigator.platform);
+  return windows
+    ? ({ action: "home.project.recycle", confirm: "home.project.recycleConfirm" } as const)
+    : ({ action: "home.project.trash", confirm: "home.project.trashConfirm" } as const);
+}
+
 export function ProjectActions({
   project,
   onChanged,
@@ -36,7 +44,7 @@ export function ProjectActions({
           ...(project.damaged
             ? []
             : [{ id: "rename", label: t("home.project.rename"), onSelect: () => setAsking("rename") }]),
-          { id: "trash", label: t("home.project.trash"), danger: true, onSelect: () => setAsking("trash") },
+          { id: "trash", label: t(trashWords().action), danger: true, onSelect: () => setAsking("trash") },
         ]}
       />
       {asking === "rename" && (
@@ -120,6 +128,7 @@ function TrashProjectConfirm({
 }) {
   const t = useT();
   const box = useModalKeys<HTMLDivElement>(onCancel);
+  const words = trashWords();
   return (
     <div className="modal-backdrop" onMouseDown={onCancel} data-testid="project-trash">
       <div
@@ -127,16 +136,16 @@ function TrashProjectConfirm({
         ref={box}
         role="dialog"
         aria-modal="true"
-        aria-label={t("home.project.trash")}
+        aria-label={t(words.action)}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <p>{t("home.project.trashConfirm", { name })}</p>
+        <p>{t(words.confirm, { name })}</p>
         <div className="xp-actions">
           <button className="btn" onClick={onCancel} data-testid="project-trash-cancel">
             {t("home.project.cancel")}
           </button>
           <button className="btn primary warn" onClick={onTrash} data-testid="project-trash-yes">
-            {t("home.project.trash")}
+            {t(words.action)}
           </button>
         </div>
       </div>

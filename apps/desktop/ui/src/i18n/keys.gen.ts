@@ -752,6 +752,8 @@ export type MessageKey =
   | "home.project.damaged"
   | "home.project.meta"
   | "home.project.nameLabel"
+  | "home.project.recycle"
+  | "home.project.recycleConfirm"
   | "home.project.rename"
   | "home.project.renameConfirm"
   | "home.project.renameTitle"
