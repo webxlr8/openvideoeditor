@@ -933,6 +933,7 @@ export type MessageKey =
   | "layout.assistant"
   | "layout.edit"
   | "layout.maximise"
+  | "layout.menuTitle"
   | "layout.notNow"
   | "layout.resize.chat"
   | "layout.resize.panel"

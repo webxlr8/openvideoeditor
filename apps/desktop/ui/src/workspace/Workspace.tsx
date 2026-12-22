@@ -116,6 +116,7 @@ export function LayoutMenu<L extends PanelsOpen>({
       testId="layout-menu"
       icon={<Icon name="layout" size={14} />}
       label={<span className="layout-menu-label">{t(presetOf(preset).label)}</span>}
+      title={t("layout.menuTitle", { preset: t(presetOf(preset).label) })}
       direction="up"
       align="right"
       items={[

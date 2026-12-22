@@ -59,3 +59,12 @@ describe("marker popover", () => {
     expect(pop.contains(document.activeElement)).toBe(false);
   });
 });
+
+describe("layout menu", () => {
+  it("has a name and a tooltip of its own, for the narrow editor where only its icon shows", async () => {
+    await openEditor();
+    const button = screen.getByTestId("layout-menu-button");
+    expect(button.getAttribute("aria-label")).toBe("Layout: Edit");
+    expect(button.title).toBe("Layout: Edit");
+  });
+});
