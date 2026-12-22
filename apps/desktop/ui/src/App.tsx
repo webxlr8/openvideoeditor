@@ -264,12 +264,30 @@ export function App() {
     [preview, showError, showTimeline],
   );
 
+  /** Starting a project (sample, blank, a file, a prompt, a template, a project on Home) is under way: a second click
+   * before the first answers starts nothing, so a slow disk does not make two projects. */
+  const starting = useRef(false);
+  const startOnce = useCallback((work: () => Promise<unknown>) => {
+    if (starting.current) return;
+    starting.current = true;
+    fire(
+      work().finally(() => {
+        starting.current = false;
+      }),
+    );
+  }, []);
+
   // Onboarding: the welcome on a first run, the getting-started row, and what Help reopens.
   const onboarding = useOnboarding(project);
   /** "Try the sample": a new copy of the sample project, opened in the editor. */
   const trySample = useCallback(
-    () => runCommand(commands.createSampleProject(), openProjectView, showError),
-    [openProjectView, showError],
+    () =>
+      startOnce(async () => {
+        const r = await commands.createSampleProject();
+        if (r.status === "error") showError(r.error);
+        else openProjectView(r.data);
+      }),
+    [openProjectView, showError, startOnce],
   );
   const { showWelcome, setChecklistClosed, standAside } = onboarding;
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -657,21 +675,21 @@ export function App() {
             onLibraryChanged={() => fire(refreshProjects())}
             onProjectsChanged={() => fire(refreshProjects())}
             onError={showError}
-            onOpenFile={() => fire(importInto(null))}
+            onOpenFile={() => startOnce(() => importInto(null))}
             onSample={trySample}
             help={help}
             onBlank={() =>
-              runCommand(
-                commands.createProject("Untitled Project", null),
-                openProjectView,
-                showError,
-              )
+              startOnce(async () => {
+                const r = await commands.createProject("Untitled Project", null);
+                if (r.status === "error") showError(r.error);
+                else openProjectView(r.data);
+              })
             }
             onPrompt={(text) =>
-              fire(startWithAssistant(text, projectNameFrom(text)))
+              startOnce(() => startWithAssistant(text, projectNameFrom(text)))
             }
             onTemplate={(t, values) =>
-              fire(
+              startOnce(() =>
                 startWithAssistant(
                   templateMessage(t, values),
                   templateProjectName(t, values),
@@ -681,11 +699,11 @@ export function App() {
               )
             }
             onOpenProject={(bundle) =>
-              runCommand(
-                commands.openProject(bundle),
-                openProjectView,
-                showError,
-              )
+              startOnce(async () => {
+                const r = await commands.openProject(bundle);
+                if (r.status === "error") showError(r.error);
+                else openProjectView(r.data);
+              })
             }
           />
         </ErrorBoundary>
