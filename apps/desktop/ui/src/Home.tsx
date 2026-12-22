@@ -4,6 +4,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { reportError } from "./notify";
 import { Essentials } from "./storage/Essentials";
 import { type HelpActions, HelpMenu } from "./onboarding/HelpMenu";
+import { ProjectActions } from "./ProjectActions";
 import { Settings, type SettingsSection } from "./Settings";
 import { FeedbackDialog, WhatsNew } from "./Support";
 import { keyToAction } from "./keys";
@@ -68,10 +69,13 @@ export function Home({
   onSample,
   help,
   onLibraryChanged,
+  onProjectsChanged,
 }: {
   projects: ProjectSummary_Serialize[];
   /** The library folder was changed in Settings: the project list is another one now. */
   onLibraryChanged?: () => void;
+  /** A project was renamed or moved to the Trash from its card: the project list should be read again. */
+  onProjectsChanged?: () => void;
   onOpenFile: () => void;
   onBlank: () => void;
   /** Opens a new copy of the sample project. */
@@ -268,6 +272,8 @@ export function Home({
             projects={found}
             onOpen={onOpenProject}
             onBlank={onBlank}
+            onChanged={onProjectsChanged}
+            onError={onError}
           />
           {query.trim() && found.length === 0 && (
             <p className="muted" data-testid="search-empty">
@@ -388,6 +394,8 @@ export function Home({
                 projects={projects.slice(0, 8)}
                 onOpen={onOpenProject}
                 onBlank={onBlank}
+                onChanged={onProjectsChanged}
+                onError={onError}
               />
             )}
           </section>
@@ -560,10 +568,14 @@ function ProjectGrid({
   projects,
   onOpen,
   onBlank,
+  onChanged,
+  onError,
 }: {
   projects: ProjectSummary_Serialize[];
   onOpen: (bundle: string) => void;
   onBlank: () => void;
+  onChanged?: () => void;
+  onError?: (e: AppError) => void;
 }) {
   const t = useT();
   return (
@@ -577,35 +589,37 @@ function ProjectGrid({
         <span>{t("home.blank")}</span>
       </button>
       {projects.map((p) => (
-        <button
-          key={p.bundle}
-          className={`project-card${p.damaged ? " damaged" : ""}`}
-          onClick={() => !p.damaged && onOpen(p.bundle)}
-          disabled={!!p.damaged}
-          title={p.damaged ?? p.bundle}
-          data-testid="project-card"
-        >
-          <div
-            className={`project-thumb aspect-${(p.aspectRatio || "16:9").replace(":", "x")}`}
+        <div key={p.bundle} className="project-card-wrap">
+          <button
+            className={`project-card${p.damaged ? " damaged" : ""}`}
+            onClick={() => !p.damaged && onOpen(p.bundle)}
+            disabled={!!p.damaged}
+            title={p.damaged ?? p.bundle}
+            data-testid="project-card"
           >
-            {p.thumbnail && <img src={p.thumbnail} alt="" />}
-            <span className="badge">
-              {p.damaged ? t("home.project.damaged") : formatDuration(p.durationSeconds ?? 0)}
-            </span>
-          </div>
-          <div className="project-meta">
-            <strong>{p.name}</strong>
-            <span className="muted small">
-              {p.damaged
-                ? p.damaged
-                : t("home.project.meta", {
-                    count: p.itemCount,
-                    aspect: p.aspectRatio,
-                    when: formatWhen(p.updatedAt ?? 0),
-                  })}
-            </span>
-          </div>
-        </button>
+            <div
+              className={`project-thumb aspect-${(p.aspectRatio || "16:9").replace(":", "x")}`}
+            >
+              {p.thumbnail && <img src={p.thumbnail} alt="" />}
+              <span className="badge">
+                {p.damaged ? t("home.project.damaged") : formatDuration(p.durationSeconds ?? 0)}
+              </span>
+            </div>
+            <div className="project-meta">
+              <strong>{p.name}</strong>
+              <span className="muted small">
+                {p.damaged
+                  ? p.damaged
+                  : t("home.project.meta", {
+                      count: p.itemCount,
+                      aspect: p.aspectRatio,
+                      when: formatWhen(p.updatedAt ?? 0),
+                    })}
+              </span>
+            </div>
+          </button>
+          <ProjectActions project={p} onChanged={onChanged ?? (() => {})} onError={onError} />
+        </div>
       ))}
     </div>
   );
