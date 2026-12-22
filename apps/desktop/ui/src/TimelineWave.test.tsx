@@ -44,3 +44,72 @@ describe("agent outlines", () => {
     expect(parseFloat(outline.style.top)).toBe(30 + 22 + row * 41 + 2 * 24 + 2);
   });
 });
+
+describe("clips from the keyboard", () => {
+  /** The editor's clip on Main, a second clip after it on Main and a title above on Text. */
+  async function threeClips() {
+    await openEditor();
+    const first = (await view()).items[0];
+    await act(async () => {
+      await addItems([
+        { trackId: first.trackId, type: "text", startTime: (first.end ?? 0) + 1, endTime: (first.end ?? 0) + 3, name: "Second", textContent: "Second" },
+        { trackId: "t_text", type: "text", startTime: 0, endTime: 2, name: "Above", textContent: "Above" },
+      ]);
+    });
+    await waitFor(() => expect(screen.getAllByTestId("clip")).toHaveLength(3));
+    const clip = (name: string) => screen.getAllByTestId("clip").find((c) => c.getAttribute("aria-label")?.startsWith(name))!;
+    return { first: clip(first.name), second: clip("Second"), above: clip("Above") };
+  }
+  const transportCalls = () => window.__oveMock!.calls.filter((c) => c.startsWith("transport:step")).length;
+
+  it("are one tab stop, named, in a list per track", async () => {
+    const { first, second, above } = await threeClips();
+    // With nothing selected the first clip in track order (Text comes before Main) takes the tab stop; the others wait
+    // for the arrows. A selected clip takes it instead.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect([above, first, second].map((c) => c.tabIndex)).toEqual([0, -1, -1]));
+    fireEvent.pointerDown(second, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerUp(window, { clientX: 0, clientY: 0 });
+    await waitFor(() => expect([above, first, second].map((c) => c.tabIndex)).toEqual([-1, -1, 0]));
+    expect(above.getAttribute("role")).toBe("option");
+    expect(above.getAttribute("aria-label")).toMatch(/^Above, 00:00\.00 to 00:02\.00$/);
+    expect(screen.getByRole("listbox", { name: "Main" }).contains(first)).toBe(true);
+  });
+
+  it("move along a track and between tracks with the arrows, selecting as they go, instead of stepping frames", async () => {
+    const { first, second, above } = await threeClips();
+    const steps = transportCalls();
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(second);
+    await waitFor(() => expect(second.getAttribute("aria-selected")).toBe("true"));
+    expect(second.tabIndex).toBe(0);
+    fireEvent.keyDown(second, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(first);
+    // Captions and Overlay hold no clips: up goes on to Text.
+    fireEvent.keyDown(first, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(above);
+    await waitFor(() => expect(above.getAttribute("aria-selected")).toBe("true"));
+    fireEvent.keyDown(above, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(first);
+    expect(transportCalls()).toBe(steps);
+  });
+
+  it("keep the arrows stepping frames after a mouse click on a clip", async () => {
+    const { first } = await threeClips();
+    // A press does not give the clip the keyboard focus (the default of mousedown is prevented).
+    expect(fireEvent.mouseDown(first)).toBe(false);
+    expect(document.activeElement).not.toBe(first);
+  });
+
+  it("hand the focus to the next clip on the track when the focused one is deleted", async () => {
+    const { first, second } = await threeClips();
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    fireEvent.keyDown(second, { key: "ArrowLeft" });
+    await waitFor(() => expect(first.getAttribute("aria-selected")).toBe("true"));
+    fireEvent.keyDown(first, { key: "Delete" });
+    await waitFor(() => expect(screen.getAllByTestId("clip")).toHaveLength(2));
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Second/));
+  });
+});

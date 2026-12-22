@@ -486,6 +486,50 @@ export function Timeline(props: TimelineProps) {
     setMenu({ at: { x: e.clientX, y: e.clientY }, items: list });
   };
 
+  // Keyboard: the clips are one tab stop (the selected clip, else the first); the arrows move along a track and
+  // between tracks, selecting as they go. A mouse press does not focus a clip, so after a click the arrows still step
+  // frames.
+  const byTrack = tracks
+    .map((t) => items.filter((i) => i.trackId === t.id).sort((a, b) => (a.start ?? 0) - (b.start ?? 0)))
+    .filter((list) => list.length > 0);
+  const primary = selection[selection.length - 1];
+  const tabStop = byTrack.some((list) => list.some((i) => i.id === primary)) ? primary : byTrack[0]?.[0]?.id;
+  // The clip that had the keyboard focus, so the focus can go to its neighbour when it is deleted.
+  const focused = useRef<{ id: string; trackId: string; start: number } | null>(null);
+  const focusClip = (id: string) => rows.current?.querySelector<HTMLElement>(`.clip[data-id="${CSS.escape(id)}"]`)?.focus();
+  const clipKey = (e: React.KeyboardEvent, item: ItemView_Serialize) => {
+    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const row = byTrack.findIndex((list) => list[0].trackId === item.trackId);
+    const list = byTrack[row] ?? [];
+    const at = list.findIndex((i) => i.id === item.id);
+    let next: ItemView_Serialize | undefined;
+    if (e.key === "ArrowLeft") next = list[at - 1];
+    else if (e.key === "ArrowRight") next = list[at + 1];
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      // The clip of the next track with clips that is nearest in time.
+      const other = byTrack[row + (e.key === "ArrowUp" ? -1 : 1)] ?? [];
+      const t = item.start ?? 0;
+      const dist = (i: ItemView_Serialize) => ((i.start ?? 0) <= t && t < (i.end ?? 0) ? 0 : Math.min(Math.abs((i.start ?? 0) - t), Math.abs((i.end ?? 0) - t)));
+      next = [...other].sort((a, b) => dist(a) - dist(b))[0];
+    } else return;
+    // At the first or last clip the arrow does nothing rather than stepping a frame.
+    e.preventDefault();
+    e.stopPropagation();
+    if (!next) return;
+    onSelect(next);
+    focusClip(next.id);
+  };
+  useLayoutEffect(() => {
+    const last = focused.current;
+    if (!last || items.some((i) => i.id === last.id)) return;
+    focused.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    // The focused clip went (deleted, cut): the next clip on its track takes the focus, else the one before.
+    const list = byTrack.find((l) => l[0].trackId === last.trackId) ?? [];
+    const next = list.find((i) => (i.start ?? 0) >= last.start) ?? list[list.length - 1];
+    if (next) focusClip(next.id);
+  });
+
   const geometry = (i: ItemView_Serialize) => {
     let start = i.start ?? 0;
     let end = i.end ?? 0;
@@ -583,6 +627,9 @@ export function Timeline(props: TimelineProps) {
                 <div
                   className="track-lane"
                   data-testid={`lane-${t.name}`}
+                  role={items.some((i) => i.trackId === t.id) ? "listbox" : undefined}
+                  aria-label={items.some((i) => i.trackId === t.id) ? t.name : undefined}
+                  aria-multiselectable={items.some((i) => i.trackId === t.id) ? true : undefined}
                   onPointerDown={(e) => (e.target === e.currentTarget && e.button === 0 ? seekAt(e.clientX) : undefined)}
                   onContextMenu={(e) => laneMenu(e, t.id, t.kind)}
                   onDragOver={(e) => {
@@ -612,6 +659,7 @@ export function Timeline(props: TimelineProps) {
                       const g = geometry(i);
                       const thumb = project?.media.find((m) => m.id === i.mediaId)?.thumbnail;
                       const sel = selection.includes(i.id);
+                      const label = i.kind === "text" || i.kind === "caption" ? (i.text ?? i.name) : i.name;
                       return (
                         <div
                           key={i.id}
@@ -621,8 +669,26 @@ export function Timeline(props: TimelineProps) {
                           data-clip-kind={clipKindOf(i, project?.media) ?? undefined}
                           style={{ left: g.left, width: g.width, transform: g.top ? `translateY(${g.top}px)` : undefined, backgroundImage: thumb ? `url(${thumb})` : undefined }}
                           title={`${i.name} · ${fmtTime(i.start ?? 0)}–${fmtTime(i.end ?? 0)}`}
+                          role="option"
+                          aria-selected={sel}
+                          aria-label={tr("timeline.clipLabel", { name: label, start: fmtTime(i.start ?? 0), end: fmtTime(i.end ?? 0) })}
+                          tabIndex={i.id === tabStop ? 0 : -1}
                           data-testid="clip"
                           data-id={i.id}
+                          onKeyDown={(e) => clipKey(e, i)}
+                          onFocus={(e) => {
+                            if (e.target === e.currentTarget) focused.current = { id: i.id, trackId: i.trackId, start: i.start ?? 0 };
+                          }}
+                          onBlur={(e) => {
+                            // Focus that moved elsewhere ends it; a clip removed while focused keeps it (see above).
+                            if (e.target === e.currentTarget && e.relatedTarget) focused.current = null;
+                          }}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            // As a press anywhere else would: the field or control that had the focus lets it go.
+                            const active = document.activeElement;
+                            if (active instanceof HTMLElement && !e.currentTarget.contains(active)) active.blur();
+                          }}
                           onPointerDown={(e) => startMove(e, i)}
                           onContextMenu={(e) => clipMenu(e, i)}
                           onDoubleClick={i.nested && props.onOpenTimeline ? () => props.onOpenTimeline?.(i.nested!) : undefined}
@@ -643,7 +709,7 @@ export function Timeline(props: TimelineProps) {
                           {(i.transitionIn ?? 0) > 0 && <span className="fade-in" style={{ width: x(i.transitionIn ?? 0) }} />}
                           {(i.transitionOut ?? 0) > 0 && <span className="fade-out" style={{ width: x(i.transitionOut ?? 0) }} />}
                           <span className="clip-label">
-                            {i.muted && <Icon name="mute" size={11} />} {i.kind === "text" || i.kind === "caption" ? (i.text ?? i.name) : i.name}
+                            {i.muted && <Icon name="mute" size={11} />} {label}
                             {i.kind === "multicam" && i.angle && <em className="angle-tag"> {tracks.find((t) => t.id === i.angle)?.member?.label ?? project?.tracks.find((t) => t.id === i.angle)?.member?.label ?? i.angle}</em>}
                             {(i.speed ?? 1) !== 1 && <em className="speed-tag"> {i.speed}×</em>}
                           </span>

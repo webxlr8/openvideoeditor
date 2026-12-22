@@ -1703,6 +1703,7 @@ export type MessageKey =
   | "template.tutorial.steps"
   | "template.tutorial.subject"
   | "template.tutorial.subject.placeholder"
+  | "timeline.clipLabel"
   | "timeline.dismiss"
   | "timeline.drift"
   | "timeline.empty"
