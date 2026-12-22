@@ -1329,6 +1329,7 @@ export type MessageKey =
   | "settings.limits.turnCap"
   | "settings.limits.turnCap.hint"
   | "settings.limits.wholeNumbers"
+  | "settings.nav.label"
   | "settings.notifications"
   | "settings.privacy.assistant"
   | "settings.privacy.crashOptIn"
