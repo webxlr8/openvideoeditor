@@ -1,0 +1,24 @@
+// Fixes from the editor audit before the alpha: each test is one thing a person saw go wrong in the mock-bridge UI.
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { App } from "./App";
+
+async function openEditor() {
+  render(<App />);
+  fireEvent.click(screen.getByTestId("home-open"));
+  await screen.findByTestId("editor");
+  await waitFor(() => expect(screen.getAllByTestId("clip").length).toBeGreaterThan(0));
+}
+
+describe("agent activity on the timeline", () => {
+  it("outlines a changed clip on its own track row, below the ruler and the marker lane", async () => {
+    await openEditor();
+    const clip = screen.getAllByTestId("clip")[0];
+    const rows = [...document.querySelectorAll(".tracks > .track")];
+    const row = rows.findIndex((r) => r.contains(clip));
+    act(() => window.__oveMock!.activity({ actor: "mcp:s1", name: "Claude Code", kind: "change", ids: [clip.dataset.id!] }));
+    const outline = await screen.findByTestId("activity-outline");
+    // The ruler is 30 px and the marker lane 22 px; each track row is 41 px and the outline is inset by 2 px.
+    expect(parseFloat(outline.style.top)).toBe(30 + 22 + row * 41 + 2);
+  });
+});
