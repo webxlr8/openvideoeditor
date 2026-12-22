@@ -234,13 +234,21 @@ export function Timeline(props: TimelineProps) {
     window.addEventListener("pointerup", up);
   };
 
+  // Rows are ROW_H tall, plus LANE_H per keyframe lane of an expanded track.
+  const rowHeight = (trackId: string) => ROW_H + (expanded.includes(trackId) ? (lanesByTrack.get(trackId)?.length ?? 0) * LANE_H : 0);
+  const rowTops = new Map<string, number>();
+  let rowY = 0;
+  for (const t of tracks) {
+    rowTops.set(t.id, rowY);
+    rowY += rowHeight(t.id);
+  }
+
   const trackAtY = (clientY: number) => {
     const r = rows.current?.getBoundingClientRect();
     if (!r) return null;
-    // Rows are ROW_H tall, plus LANE_H per keyframe lane of an expanded track.
     let y = clientY - r.top;
     for (const t of tracks) {
-      const h = ROW_H + (expanded.includes(t.id) ? (lanesByTrack.get(t.id)?.length ?? 0) * LANE_H : 0);
+      const h = rowHeight(t.id);
       if (y < h) return t;
       y -= h;
     }
@@ -678,7 +686,7 @@ export function Timeline(props: TimelineProps) {
               data-testid="cut-preview"
             />
           ))}
-          <ActivityLayer items={items} tracks={tracks} x={x} headerW={HEADER_W} rowH={ROW_H} rulerH={31} tracksTop={TRACKS_TOP} />
+          <ActivityLayer items={items} tracks={tracks} x={x} headerW={HEADER_W} rowH={ROW_H} rowTop={(id) => rowTops.get(id) ?? 0} rulerH={31} tracksTop={TRACKS_TOP} />
           <div className="playhead" style={{ left: HEADER_W + x(playhead) }} data-testid="playhead" />
         </div>
       </div>
