@@ -220,3 +220,12 @@ describe("keys while a dialog is open", () => {
     expect(screen.getAllByTestId("clip").length).toBe(1);
   });
 });
+
+describe("marker lane", () => {
+  it("calls an unnamed marker a marker, not only by its status", async () => {
+    await openEditor();
+    fireEvent.keyDown(window, { key: "m", code: "KeyM", altKey: true });
+    const marker = await screen.findByTestId("marker");
+    expect(marker.title).toBe("Marker · Open");
+  });
+});

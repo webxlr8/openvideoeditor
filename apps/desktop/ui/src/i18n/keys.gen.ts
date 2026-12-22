@@ -972,6 +972,7 @@ export type MessageKey =
   | "markers.status.review"
   | "markers.statusLabel"
   | "markers.title"
+  | "markers.unnamed"
   | "media.allMedia"
   | "media.files.empty"
   | "media.folder"

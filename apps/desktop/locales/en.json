@@ -1860,5 +1860,6 @@
   "inspector.caption.start": "Start",
   "inspector.caption.end": "End",
   "captions.lineAt": "Caption at {time}",
-  "editor.exportTitle": "Export ({shortcut})"
+  "editor.exportTitle": "Export ({shortcut})",
+  "markers.unnamed": "Marker"
 }

@@ -91,7 +91,7 @@ export const MarkerLane = memo(function MarkerLane({ markers, pps, headerW, onEd
               data-id={m.id}
               data-status={m.status}
               style={{ left: at * pps, width: dur > 0 ? Math.max(6, dur * pps) : undefined, ["--marker-color" as string]: markerColor(m.color) }}
-              title={[m.name, m.note, status ? t(status) : m.status, m.assignee && t("markers.for", { who: m.assignee })]
+              title={[m.name || t("markers.unnamed"), m.note, status ? t(status) : m.status, m.assignee && t("markers.for", { who: m.assignee })]
                 .filter(Boolean)
                 .join(" · ")}
               onPointerDown={(e) => e.stopPropagation()}
