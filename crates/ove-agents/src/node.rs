@@ -50,14 +50,14 @@ fn ask_login_shell() -> Option<String> {
     None
 }
 
-/// The `PATH` the shell printed between the markers.
+/// The `PATH` the shell printed between the markers. `env` prints it with `:`, whatever this computer's own separator.
 pub(crate) fn path_from_shell_output(out: &str) -> Vec<PathBuf> {
     let Some(start) = out.find(START) else { return Vec::new() };
     let rest = &out[start + START.len()..];
     let body = rest.find(END).map_or(rest, |end| &rest[..end]);
     body.lines()
         .find_map(|l| l.strip_prefix("PATH="))
-        .map(|p| std::env::split_paths(p.trim_end_matches('\r')).collect())
+        .map(|p| p.trim_end_matches('\r').split(':').filter(|d| !d.is_empty()).map(PathBuf::from).collect())
         .unwrap_or_default()
 }
 
