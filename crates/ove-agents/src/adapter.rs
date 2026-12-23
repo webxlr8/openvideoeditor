@@ -104,11 +104,8 @@ fn npm_cache(npx: &Path) -> Option<PathBuf> {
             }
             let npm_name = if cfg!(windows) { "npm.cmd" } else { "npm" };
             let npm = npx.parent().map(|d| d.join(npm_name)).filter(|p| p.is_file());
-            let args = ["config".to_string(), "get".to_string(), "cache".to_string()];
-            if let Some(ran) = npm.and_then(|npm| crate::run::run_limited(&npm, &args, Duration::from_secs(15)))
-                && ran.success
-            {
-                let said = ran.stdout.trim();
+            if let Some(said) = npm.and_then(|npm| ask_npm_cache(&npm)) {
+                let said = said.trim();
                 if !said.is_empty() && Path::new(said).is_absolute() {
                     return Some(PathBuf::from(said));
                 }
@@ -120,6 +117,23 @@ fn npm_cache(npx: &Path) -> Option<PathBuf> {
             }
         })
         .clone()
+}
+
+/// What `npm config get cache` prints, asked in an empty folder (see [`empty_dir`]).
+fn ask_npm_cache(npm: &Path) -> Option<String> {
+    let dir = empty_dir().ok()?;
+    let mut cmd = Command::new(npm);
+    cmd.args(["config", "get", "cache"]).current_dir(dir.path());
+    if let Some(path) = Env::from_process().child_path(npm) {
+        cmd.env("PATH", path);
+    }
+    crate::run::output_within(cmd, Duration::from_secs(15))
+}
+
+/// An empty folder to run npm and npx in: they read the `.npmrc` and `node_modules` of the folder they start in, and
+/// the app may have been started in someone else's project.
+fn empty_dir() -> std::io::Result<tempfile::TempDir> {
+    tempfile::Builder::new().prefix("ove-npx-").tempdir()
 }
 
 /// The sentence for an agent whose connector needs Node.js, which is not on this computer.
@@ -167,8 +181,9 @@ fn run_npx(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<Result<(), String>, AcpError> {
+    let cwd = empty_dir().map_err(|e| AcpError::Start(format!("download folder: {e}")))?;
     let mut cmd = Command::new(npx);
-    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    cmd.args(args).current_dir(cwd.path()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     if let Some(path) = env.child_path(npx) {
         cmd.env("PATH", path);
     }
@@ -319,6 +334,21 @@ mod tests {
         assert!(err.contains("https://nodejs.org"), "{err}");
         assert!(!download(crate::agent("opencode").unwrap(), &nowhere, &never, &mut |_| {}).unwrap());
         assert_eq!(needs_download(crate::agent("claude").unwrap(), &nowhere), None);
+    }
+
+    /// npx looks at the folder it starts in (`node_modules/.bin`, `.npmrc`): it gets an empty one, not the app's.
+    #[cfg(unix)]
+    #[test]
+    fn npx_runs_in_an_empty_folder() {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = tempfile::tempdir().unwrap();
+        let npx = bin.path().join("npx");
+        std::fs::write(&npx, "#!/bin/sh\n{ pwd; ls -A; } >&2\nexit 1\n").unwrap();
+        std::fs::set_permissions(&npx, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let never = AtomicBool::new(false);
+        let said = run_npx(&npx, &[], &Env::default(), None, None, &never, &mut |_| {}).unwrap().unwrap_err();
+        assert_eq!(said.lines().count(), 1, "nothing in the folder: {said}");
+        assert!(said.contains("ove-npx-"), "{said}");
     }
 
     /// Stop during a download ends npx and everything it started, at once.

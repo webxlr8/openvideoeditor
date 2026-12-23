@@ -670,10 +670,16 @@ fn agent_installed(id: &str) -> bool {
             .is_some_and(|s| ove_agents::find_program(s.programs, &ove_agents::Env::from_process()).is_some())
 }
 
-/// The assistant the chat uses ([`effective_assistant`]), and whether the person chose it.
+/// Whether the person saved an API key in the app. Someone who did chose where the project's content goes, so the chat
+/// keeps using the key; a key that is only in the environment was not put there for this app.
+fn saved_key(a: &Assistant) -> bool {
+    matches!(a.keys.get(), Some((_, ove_agent::KeySource::Keychain)))
+}
+
+/// The assistant the chat uses ([`effective_assistant`]), and whether the person chose it (a saved API key counts).
 fn assistant_now(app: &AppHandle) -> (Option<String>, bool) {
     let Some(o) = app.try_state::<crate::onboarding::Onboarding>() else { return (None, false) };
-    let chosen = o.assistant_chosen();
+    let chosen = o.assistant_chosen() || app.try_state::<AppState>().is_some_and(|s| saved_key(&s.assistant));
     (effective_assistant(chosen, o.get().assistant, agent_installed), chosen)
 }
 
@@ -1679,7 +1685,17 @@ mod tests {
 
 #[cfg(test)]
 mod default_assistant_tests {
-    use super::effective_assistant;
+    use super::{Assistant, effective_assistant, saved_key};
+
+    /// The chat goes on with the key the person saved instead of moving to an agent they never picked.
+    #[test]
+    fn a_saved_key_is_a_choice() {
+        let a = Assistant::with_keys(Box::new(ove_agent::MemoryKeyStore::default()), None);
+        assert!(!saved_key(&a));
+        a.keys.set("placeholder-for-this-test").unwrap();
+        assert!(saved_key(&a));
+        assert_eq!(effective_assistant(saved_key(&a), None, |_| true), None);
+    }
 
     #[test]
     fn with_no_choice_claude_then_codex_when_installed() {
