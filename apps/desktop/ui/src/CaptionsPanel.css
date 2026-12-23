@@ -34,8 +34,17 @@
   text-align: left;
   cursor: pointer;
 }
-.captions-panel .select-row select {
-  max-width: 62%;
+/* The accuracy names its download's size at the end: under its label, the longest one fits whole. */
+.captions-panel .select-row.stacked {
+  flex-wrap: wrap;
+  gap: 2px;
+  height: auto;
+  padding-block: 7px;
+}
+.captions-panel .select-row.stacked select {
+  flex: 1 1 100%;
+  /* The select draws its text a little in: this lines it up with the label. */
+  margin-left: -4px;
 }
 .link-btn {
   padding: 0;
