@@ -304,7 +304,8 @@ export function Home({
                 data-testid="home-prompt"
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  // The Enter that ends a word typed with an input method (Japanese, Chinese…) only ends the word.
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     submit();
                   }
