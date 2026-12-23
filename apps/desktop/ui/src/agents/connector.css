@@ -25,3 +25,10 @@
   flex-direction: column;
   gap: 6px;
 }
+
+/* "Open Claude in Terminal" is what the note asks for: it reads as a link inside the note's sentence. */
+.chat-footer.key-error .link {
+  padding: 0;
+  color: var(--accent-text);
+  text-decoration: underline;
+}
