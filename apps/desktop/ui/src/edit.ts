@@ -15,6 +15,9 @@ export const updateItems = (edits: { id: string; set?: Fields; unset?: string[] 
 
 export const addItems = (items: Fields[], summary: string | null = null): EditResult => commands.addItems(JSON.stringify(items), summary);
 
+/** Adds one title or graphic; when its track is busy there, it goes on a free track above (a new one if need be). */
+export const addItemAbove = (item: Fields, summary: string): EditResult => commands.addItemAbove(JSON.stringify(item), summary);
+
 /** Full item JSON (document field names) for the inspector. */
 export async function itemDetail(id: string): Promise<Fields | null> {
   const r = await commands.itemDetail(id);

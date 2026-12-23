@@ -309,6 +309,11 @@ export const commands = {
 	updateItems: (editsJson: string, summary: string | null) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("update_items", { editsJson, summary })),
 	/**  Adds items (titles, captions, adjustment layers, …). Missing ids are generated. */
 	addItems: (itemsJson: string, summary: string | null) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("add_items", { itemsJson, summary })),
+	/**
+	 *  Adds one title or graphic without landing on another: items that overlap on one track blend into each other. A busy
+	 *  track gives way to the nearest free one above it, else to a new track on top. One revision either way.
+	 */
+	addItemAbove: (itemJson: string, summary: string) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("add_item_above", { itemJson, summary })),
 	/**  Duplicates items right after themselves on their track (or at the track's end when that is taken). */
 	duplicateItems: (ids: string[]) => typedError<ProjectView_Serialize, AppError>(__TAURI_INVOKE("duplicate_items", { ids })),
 	/**

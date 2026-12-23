@@ -2313,6 +2313,26 @@ function createMock(): {
         for (const d of JSON.parse(itemsJson) as Fields[])
           p.items.push(fromDetail({ ...d, id: d.id ?? `i${++seq}` }));
       }),
+    addItemAbove: (itemJson: string, summary: string) =>
+      editProject(summary, (p) => {
+        const d = fromDetail(JSON.parse(itemJson) as Fields);
+        const free = (id: string) =>
+          !p.items.some((i) => i.trackId === id && (i.start ?? 0) < (d.end ?? 0) && (d.start ?? 0) < (i.end ?? 0));
+        const at = p.tracks.findIndex((k) => k.id === d.trackId);
+        if (at >= 0 && !free(d.trackId)) {
+          const wanted = p.tracks[at];
+          const same = p.tracks.filter((k) => k.kind === wanted.kind);
+          const above = p.tracks.slice(0, at).reverse().find((k) => k.kind === wanted.kind && !k.locked && k.visible && free(k.id));
+          if (above) d.trackId = above.id;
+          else {
+            let n = 2;
+            while (same.some((k) => k.name === `${wanted.name} ${n}`)) n++;
+            d.trackId = `t${++seq}`;
+            p.tracks.unshift({ ...wanted, id: d.trackId, name: `${wanted.name} ${n}`, locked: false, visible: true, muted: false });
+          }
+        }
+        p.items.push(d);
+      }),
     // Markers (add-markers-keyframe-lanes-and-versions 2.5): one revision per add, save or delete.
     markerAdd: (at: number | null, fieldsJson: string | null) =>
       editProject("add marker", (p) => {

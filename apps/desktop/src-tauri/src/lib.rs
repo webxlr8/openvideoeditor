@@ -270,6 +270,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             edits::update_item,
             edits::update_items,
             edits::add_items,
+            edits::add_item_above,
             edits::duplicate_items,
             edits::paste_items,
             edits::trim_item,

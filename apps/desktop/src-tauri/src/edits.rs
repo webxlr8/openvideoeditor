@@ -4,9 +4,9 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use ove_core::Item;
 use ove_core::ops::Op;
 use ove_core::time::{Micros, json_to_micros, micros_to_json, secs_to_micros};
+use ove_core::{Document, Item, Track};
 use ove_store::project::Project;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -130,6 +130,59 @@ pub async fn add_items(app: AppHandle, items_json: String, summary: Option<Strin
         edit(app, state, ops, &summary)
     })
     .await
+}
+
+/// Adds one title or graphic without landing on another: items that overlap on one track blend into each other. A busy
+/// track gives way to the nearest free one above it, else to a new track on top. One revision either way.
+#[tauri::command]
+#[specta::specta]
+pub async fn add_item_above(app: AppHandle, item_json: String, summary: String) -> AppResult<ProjectView> {
+    serial(&app, "add_item_above", move |app, state| {
+        let item = prepare_new(parse(&item_json, "the new item")?)?;
+        let ops = with_project(state, |p| Ok(above_ops(p.doc(), item)))?;
+        edit(app, state, ops, &summary)
+    })
+    .await
+}
+
+/// The edit behind [`add_item_above`]. An item whose track or times are not valid is passed on as it is, for the
+/// document's own checks to refuse.
+fn above_ops(doc: &Document, mut item: Value) -> Vec<Op> {
+    let time = |k: &str| item.get(k).and_then(Value::as_f64).and_then(secs_to_micros);
+    let wanted = item.get("trackId").and_then(Value::as_str).and_then(|id| doc.track(id));
+    let (Some(wanted), Some(start), Some(end)) = (wanted, time("startTime"), time("endTime")) else {
+        return vec![Op::AddItem { item }];
+    };
+    let free = |id: &str| !doc.items_on_track(id).iter().any(|i| i.start < end && start < i.end);
+    let flag = |t: &Track, k: &str| t.fields.get(k).and_then(Value::as_bool);
+    let mut ops = Vec::new();
+    if !free(&wanted.id) {
+        let beside =
+            || doc.project.tracks.iter().filter(|t| t.kind == wanted.kind && t.timeline_id() == wanted.timeline_id());
+        let above = beside()
+            .filter(|t| t.order < wanted.order && free(&t.id))
+            .filter(|t| flag(t, "locked") != Some(true) && flag(t, "visible") != Some(false))
+            .max_by_key(|t| t.order);
+        let id = match above {
+            Some(t) => t.id.clone(),
+            None => {
+                let id = format!("t_{}", new_item_id().trim_start_matches("i_"));
+                let name = (2..)
+                    .map(|n| format!("{} {n}", wanted.name))
+                    .find(|name| !beside().any(|t| t.name == *name))
+                    .unwrap_or_default();
+                let mut track = json!({"id": id, "name": name, "order": 0, "type": wanted.kind});
+                if let Some(t) = wanted.fields.get("timelineId") {
+                    track["timelineId"] = t.clone();
+                }
+                ops.push(Op::AddTrack { track });
+                id
+            }
+        };
+        item["trackId"] = id.into();
+    }
+    ops.push(Op::AddItem { item });
+    ops
 }
 
 /// Free span on a track starting at `from` for `dur`, else the track's end.
@@ -519,5 +572,72 @@ mod tests {
         let mut bad_set = Map::new();
         bad_set.insert("opacity".into(), json!(3));
         assert!(p.apply(edit_ops(vec![ItemEdit { id, set: bad_set, unset: vec![] }]), Source::Gui, None).is_err());
+    }
+
+    #[test]
+    fn a_new_title_does_not_land_on_another() {
+        let d = tempfile::tempdir().unwrap();
+        let lib = Library::open(d.path(), crate::projects::clock()).unwrap();
+        let mut p = lib.create("Titles").unwrap();
+        p.apply(crate::projects::default_tracks(), Source::Gui, None).unwrap();
+        let tracks = p.doc().project.tracks.len();
+        let mut add = |start: f64, end: f64| {
+            let item = prepare_new(
+                json!({"trackId": "t_text", "type": "text", "startTime": start, "endTime": end, "textContent": "Hi"}),
+            )
+            .unwrap();
+            let id = item["id"].as_str().unwrap().to_string();
+            p.apply(above_ops(p.doc(), item), Source::Gui, None).unwrap();
+            let track = p.doc().item(&id).unwrap().track_id.clone();
+            (track, p.doc().project.tracks.len())
+        };
+        assert_eq!(add(0.0, 3.0), ("t_text".into(), tracks));
+        // Right after it is free.
+        assert_eq!(add(3.0, 5.0), ("t_text".into(), tracks));
+        // Over both: a new track on top, which the next one that clashes uses too.
+        let (second, n) = add(1.0, 4.0);
+        assert_ne!(second, "t_text");
+        assert_eq!(n, tracks + 1);
+        assert_eq!(add(4.0, 6.0), (second.clone(), n));
+        // Neither has room: a third.
+        let (third, n) = add(2.0, 5.0);
+        assert_eq!(n, tracks + 2);
+        let doc = p.doc();
+        let (text, second, third) =
+            (doc.track("t_text").unwrap(), doc.track(&second).unwrap(), doc.track(&third).unwrap());
+        assert!(third.order < second.order && second.order < text.order, "the newest is on top");
+        assert_eq!(second.name, format!("{} 2", text.name));
+        assert_eq!(third.name, format!("{} 3", text.name));
+        // The title and its new track are one undo step.
+        assert!(p.undo().unwrap().is_some());
+        assert_eq!(p.doc().project.tracks.len(), tracks + 1);
+    }
+
+    #[test]
+    fn a_new_title_skips_locked_and_hidden_tracks_and_other_timelines() {
+        let track = |id: &str, order: u32, extra: Value| {
+            let mut t = json!({"id": id, "name": id, "order": order, "type": "video"});
+            t.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            Op::AddTrack { track: t }
+        };
+        let text = |id: &str| json!({"id": id, "trackId": "v", "type": "text", "startTime": 0, "endTime": 2});
+        let doc = ove_core::ops::apply_batch(
+            &Document::new("p", "Tracks", 1),
+            &[
+                track("locked", 0, json!({"locked": true})),
+                track("hidden", 1, json!({"visible": false})),
+                track("v", 2, json!({})),
+                track("below", 3, json!({})),
+                Op::AddItem { item: text("a") },
+            ],
+        )
+        .unwrap()
+        .doc;
+        let ops = above_ops(&doc, text("b"));
+        assert!(matches!(ops.as_slice(), [Op::AddTrack { .. }, Op::AddItem { .. }]), "{ops:?}");
+        // A track that is not there is left for the document to refuse.
+        let lost = json!({"id": "c", "trackId": "nope", "type": "text", "startTime": 0, "endTime": 2});
+        let ops = above_ops(&doc, lost.clone());
+        assert!(matches!(ops.as_slice(), [Op::AddItem { item }] if *item == lost));
     }
 }
