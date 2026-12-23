@@ -13,9 +13,12 @@
 #![forbid(unsafe_code)]
 
 pub mod acp;
+pub mod adapter;
 pub mod clients;
 mod detect;
+mod node;
 mod run;
+mod sign_in;
 mod tree;
 
 use std::path::{Path, PathBuf};
@@ -24,6 +27,7 @@ use serde::Serialize;
 
 pub use detect::{Detected, Env, State, detect, detect_all, find_program};
 pub use run::Limits;
+pub use sign_in::signed_in;
 pub use tree::Killer;
 
 /// The name the app's MCP server is registered under in every agent.
@@ -282,50 +286,10 @@ pub fn launch(spec: &AgentSpec, program: Option<&Path>, env: &Env) -> Option<acp
 }
 
 /// Downloads the npm connector `spec`'s chat starts through (`npx`), so the first chat does not wait for it: hundreds
-/// of MB the first time, more than the start's time limit on a slow connection. `Ok(false)` when the agent speaks the
-/// protocol itself and needs none. A half-written earlier download is removed and fetched again, once.
+/// of MB the first time. `Ok(false)` when the agent speaks the protocol itself and needs none. See
+/// [`adapter::download`], which also reports progress and can be stopped.
 pub fn prepare_adapter(spec: &AgentSpec, env: &Env) -> Result<bool, acp::AcpError> {
-    let AcpStart::Adapter { package, version } = spec.acp else {
-        return Ok(false);
-    };
-    let npx = find_program(&["npx"], env).ok_or_else(|| {
-        acp::AcpError::Start(format!(
-            "{} needs Node.js (npx) on this computer to chat from the app: install Node.js, then try again",
-            spec.name
-        ))
-    })?;
-    let fetch = || -> Result<(), String> {
-        let mut cmd = std::process::Command::new(&npx);
-        cmd.args(["-y", "--package", &format!("{package}@{version}"), "--", "node", "-e", ""])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped());
-        if let Some(path) = env.child_path(&npx) {
-            cmd.env("PATH", path);
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            // CREATE_NO_WINDOW: npx must not flash a console over the app.
-            cmd.creation_flags(0x0800_0000);
-        }
-        let out = cmd.output().map_err(|e| format!("npx could not be started: {e}"))?;
-        if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).into_owned()) }
-    };
-    let Err(stderr) = fetch() else { return Ok(true) };
-    if let Some(acp::StartProblem::BrokenNpxCache(dir)) = acp::start_problem(&stderr)
-        && dir.is_dir()
-        && !dir.join("package.json").exists()
-    {
-        std::fs::remove_dir_all(&dir).map_err(|e| {
-            acp::AcpError::Start(format!(
-                "the incomplete connector download {} could not be removed: {e}",
-                dir.display()
-            ))
-        })?;
-        return fetch().map(|()| true).map_err(|stderr| acp::AcpError::Exited { stderr });
-    }
-    Err(acp::AcpError::Exited { stderr })
+    adapter::download(spec, env, &std::sync::atomic::AtomicBool::new(false), &mut |_| {})
 }
 
 /// What Connect did.

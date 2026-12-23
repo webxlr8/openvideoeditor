@@ -26,9 +26,15 @@ export const commands = {
 	openAgentTerminal: (id: string) => typedError<null, AppError>(__TAURI_INVOKE("open_agent_terminal", { id })),
 	/**
 	 *  Downloads the connector an installed agent's chat starts through, ahead of the first chat (Home and Settings →
-	 *  Storage offer it with the essentials). `false` when the agent needs none.
+	 *  Storage offer it with the essentials), reporting `AgentPrepareProgress`. `false` when the agent needs none.
 	 */
 	prepareAgent: (id: string) => typedError<boolean, AppError>(__TAURI_INVOKE("prepare_agent", { id })),
+	/**
+	 *  Whether the person is signed in to an installed agent, asked of the agent's own status command (`claude auth
+	 *  status`, `codex login status`), off the main thread: `true`, `false`, or `null` when it cannot tell (another
+	 *  agent, an API key in the environment, no clear answer). The chat's "sign in" card (`needsSignIn`) follows it.
+	 */
+	agentSignIn: (id: string) => typedError<boolean | null, AppError>(__TAURI_INVOKE("agent_sign_in", { id })),
 	/**
 	 *  Paths the app was launched with (or that arrived before the UI was ready). Marks the UI ready:
 	 *  later paths arrive as `OpenPathsRequested` events. The first call also starts the hardware encoder probe, off the
@@ -621,6 +627,7 @@ export const commands = {
 export const events = {
 	agentAccessChanged: makeEvent<AgentAccessChanged_Serialize, AgentAccessChanged_Deserialize>("agent-access-changed"),
 	agentActivity: makeEvent<AgentActivity_Serialize, AgentActivity_Deserialize>("agent-activity"),
+	agentPrepareProgress: makeEvent<AgentPrepareProgress_Serialize, AgentPrepareProgress_Deserialize>("agent-prepare-progress"),
 	agentUiEvent: makeEvent<AgentUiEvent_Serialize, AgentUiEvent_Deserialize>("agent-ui-event"),
 	appErrorRaised: makeEvent<AppErrorRaised, AppErrorRaised>("app-error-raised"),
 	audioAnalysisChanged: makeEvent<AudioAnalysisChanged, AudioAnalysisChanged>("audio-analysis-changed"),
@@ -770,6 +777,8 @@ export type AgentInfo_Deserialize = {
 	connectRuns: boolean,
 	/**  The command Connect runs, or what to do by hand. */
 	connectInstructions: string,
+	/**  Installed, but its chat starts through an npm connector and Node.js (npx) is not on this computer. */
+	needsNode?: boolean | null,
 };
 
 /**  One supported agent as found on this computer. */
@@ -786,6 +795,8 @@ export type AgentInfo_Serialize = {
 	connectRuns: boolean,
 	/**  The command Connect runs, or what to do by hand. */
 	connectInstructions: string,
+	/**  Installed, but its chat starts through an npm connector and Node.js (npx) is not on this computer. */
+	needsNode?: boolean,
 };
 
 /**  Spending and size limits for the assistant (Settings → Assistant). */
@@ -815,6 +826,27 @@ export type AgentLimits_Serialize = {
 	maxMinutes: number,
 };
 
+/**  How far `prepare_agent`'s download of an agent's connector is, about once a second while it runs. */
+export type AgentPrepareProgress = AgentPrepareProgress_Serialize | AgentPrepareProgress_Deserialize;
+
+/**  How far `prepare_agent`'s download of an agent's connector is, about once a second while it runs. */
+export type AgentPrepareProgress_Deserialize = {
+	/**  The agent's id. */
+	id: string,
+	doneBytes: number | null,
+	/**  About how many bytes in all, when the size of the pinned connector is known. */
+	totalBytes?: number | null,
+};
+
+/**  How far `prepare_agent`'s download of an agent's connector is, about once a second while it runs. */
+export type AgentPrepareProgress_Serialize = {
+	/**  The agent's id. */
+	id: string,
+	doneBytes: number | null,
+	/**  About how many bytes in all, when the size of the pinned connector is known. */
+	totalBytes: number | null,
+};
+
 export type AgentState = 
 /**  Installed, and it answered with its version. */
 "ready" | 
@@ -831,8 +863,13 @@ export type AgentStatus_Deserialize = {
 	models: ModelOption[],
 	running: boolean,
 	limits: AgentLimits_Deserialize,
-	/**  The assistant the chat uses: an installed agent's id, `"api-key"` (the built-in one), or `None`. */
+	/**
+	 *  The assistant the chat uses: an installed agent's id, `"api-key"` (the built-in one), or `None`. When nobody
+	 *  chose, Claude or Codex if installed ([`effective_assistant`]).
+	 */
 	assistant?: string | null,
+	/**  Whether the person chose `assistant` (or "I'll edit by hand") themselves; `false` while the default applies. */
+	assistantChosen?: boolean | null,
 	/**  The chosen agent's name, when the chat uses an installed agent. */
 	agentName?: string | null,
 	/**  The chosen agent's last start failed because it needs its person to sign in. */
@@ -849,8 +886,13 @@ export type AgentStatus_Serialize = {
 	models: ModelOption[],
 	running: boolean,
 	limits: AgentLimits_Serialize,
-	/**  The assistant the chat uses: an installed agent's id, `"api-key"` (the built-in one), or `None`. */
+	/**
+	 *  The assistant the chat uses: an installed agent's id, `"api-key"` (the built-in one), or `None`. When nobody
+	 *  chose, Claude or Codex if installed ([`effective_assistant`]).
+	 */
 	assistant: string | null,
+	/**  Whether the person chose `assistant` (or "I'll edit by hand") themselves; `false` while the default applies. */
+	assistantChosen?: boolean,
 	/**  The chosen agent's name, when the chat uses an installed agent. */
 	agentName: string | null,
 	/**  The chosen agent's last start failed because it needs its person to sign in. */
@@ -869,7 +911,9 @@ plan?: string | null;
 /**  With `plan`: billed to the API key in this environment variable instead of the plan. */
 apiKeyEnv?: string | null } | 
 /**  What the assistant is doing when it shows nothing else yet (an installed agent starting). */
-{ kind: "status"; message: string } | { kind: "error"; code: string; message: string } | 
+{ kind: "status"; message: string; 
+/**  While an installed agent's connector downloads (the first time): how far it is. */
+progress?: DownloadProgress_Deserialize | null } | { kind: "error"; code: string; message: string } | 
 /**  The assistant asked to show a timeline time. */
 { kind: "seek"; seconds: number | null };
 
@@ -880,7 +924,9 @@ plan: string | null;
 /**  With `plan`: billed to the API key in this environment variable instead of the plan. */
 apiKeyEnv: string | null } | 
 /**  What the assistant is doing when it shows nothing else yet (an installed agent starting). */
-{ kind: "status"; message: string } | { kind: "error"; code: string; message: string } | 
+{ kind: "status"; message: string; 
+/**  While an installed agent's connector downloads (the first time): how far it is. */
+progress?: DownloadProgress_Serialize } | { kind: "error"; code: string; message: string } | 
 /**  The assistant asked to show a timeline time. */
 { kind: "seek"; seconds: number | null };
 
@@ -1412,6 +1458,27 @@ export type Diagnostics_Serialize = {
 	audioDevice: string | null,
 	/**  How many times playback moved to another output device. */
 	audioDeviceChanges: number,
+};
+
+/**  How far an installed agent's connector download is (`npx`, the first time the agent is used). */
+export type DownloadProgress = DownloadProgress_Serialize | DownloadProgress_Deserialize;
+
+/**  How far an installed agent's connector download is (`npx`, the first time the agent is used). */
+export type DownloadProgress_Deserialize = {
+	/**  The agent's name. */
+	agent: string,
+	doneBytes: number | null,
+	/**  About how many bytes in all, when the size of the pinned connector is known. */
+	totalBytes?: number | null,
+};
+
+/**  How far an installed agent's connector download is (`npx`, the first time the agent is used). */
+export type DownloadProgress_Serialize = {
+	/**  The agent's name. */
+	agent: string,
+	doneBytes: number | null,
+	/**  About how many bytes in all, when the size of the pinned connector is known. */
+	totalBytes: number | null,
 };
 
 /**  What a duck would change. */

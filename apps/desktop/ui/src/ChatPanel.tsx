@@ -5,6 +5,7 @@ import type {
   AgentStatus_Serialize,
   AppError,
   ChatItem_Serialize,
+  DownloadProgress,
   ChatSummaryView,
   KeyCheck,
   MentionChip,
@@ -20,6 +21,8 @@ import { TERMINAL_AGENTS } from "./agents/AgentsSection";
  * ran a command without asking; the app refused its file write). */
 const TOOLS_OFF_AGENTS = ["claude"];
 import { NoKeyCard } from "./agents/NoKeyCard";
+import { ConnectorProgress } from "./agents/ConnectorProgress";
+import { SignInCard, useAgentSignIn } from "./agents/SignInCard";
 import { commands, events } from "./bridge";
 import { type MessageArgs, type MessageKey, useT } from "./i18n";
 import { tRich } from "./i18n/rich";
@@ -240,8 +243,8 @@ export function ChatPanel({
   const [items, setItems] = useState<Item[]>([]);
   const [running, setRunning] = useState(false);
   const [thinking, setThinking] = useState(false);
-  // What an installed agent is doing before it says anything (starting).
-  const [starting, setStarting] = useState<string | null>(null);
+  // What an installed agent is doing before it says anything (starting, or downloading its connector first).
+  const [starting, setStarting] = useState<{ message: string; progress?: DownloadProgress | null } | null>(null);
   const [text, setText] = useState(() => draft ?? takeDraft());
   const [footer, setFooter] = useState<string | null>(null);
   const [totals, setTotals] = useState<UsageTotals_Serialize | null>(null);
@@ -326,6 +329,9 @@ export function ChatPanel({
   /** The chat runs on an agent installed on this computer (no key needed). */
   const local = !!status?.agentName;
   const ready = !!status && (status.hasKey || local);
+  // Claude and Codex: signed in? Asked when the chat opens, and again while it says no (sign-in before the first
+  // message rather than after a failed one).
+  const signedIn = useAgentSignIn(local ? status?.assistant : null, loadStatus);
 
   // The installed agents: each can answer in this chat (the picker), and some can be started in a terminal on this
   // project (add-agent-cli-and-mcp 3.5: Settings is on Home, where no project is open, so the editor offers it here).
@@ -397,7 +403,7 @@ export function ChatPanel({
       if (ev.kind !== "status" && ev.kind !== "turnStarted" && ev.kind !== "seek") setStarting(null);
       switch (ev.kind) {
         case "status":
-          setStarting(ev.message);
+          setStarting({ message: ev.message, progress: ev.progress });
           break;
         case "turnStarted":
           if (chatRef.current !== ev.chatId) {
@@ -781,9 +787,10 @@ export function ChatPanel({
               {n}
             </div>
           ))}
-          {running && starting && (
+          {running && starting && starting.progress && <ConnectorProgress progress={starting.progress} />}
+          {running && starting && !starting.progress && (
             <div className="chat-thinking muted small" role="status" data-testid="chat-starting">
-              {starting}
+              {starting.message}
             </div>
           )}
           {running && thinking && !items.some((x) => x.id === LIVE_REASONING) && (
@@ -793,7 +800,10 @@ export function ChatPanel({
       )}
 
       {footer && <div className="chat-footer muted small" data-testid="chat-footer">{footer}</div>}
-      {local && status?.needsSignIn && (
+      {local && signedIn === false && status?.assistant && (
+        <SignInCard agent={status.assistant} name={status.agentName ?? ""} onError={report} />
+      )}
+      {local && status?.needsSignIn && signedIn !== false && (
         <div className="chat-footer key-error small" role="status" data-testid="chat-sign-in">
           {tRich("chatPanel.signIn", {
             name: status.agentName,

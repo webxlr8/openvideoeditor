@@ -6,8 +6,12 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { AgentInfo } from "../bindings";
 import { commands } from "../bridge";
 import { useT } from "../i18n";
+import { tRich } from "../i18n/rich";
 import { type ErrorSink, logError, runCommand } from "../notify";
 import { AgentsSection } from "./AgentsSection";
+
+/** Where to get Node.js, which Claude's and Codex's chats need (their connector runs with npx). */
+export const NODE_URL = "https://nodejs.org";
 
 export function NoKeyCard({
   children,
@@ -54,6 +58,25 @@ export function NoKeyCard({
               {t("noKey.chatHere", { name: a.name })}
             </button>
           ))}
+          {installed.some((a) => a.needsNode) && (
+            <p className="muted small" data-testid="chat-here-needs-node">
+              {tRich("noKey.needsNode", {
+                names: installed
+                  .filter((a) => a.needsNode)
+                  .map((a) => a.name)
+                  .join(", "),
+                link: (
+                  <button
+                    className="link"
+                    data-testid="get-node"
+                    onClick={() => runCommand(commands.openUrl(NODE_URL), undefined, onError)}
+                  >
+                    nodejs.org
+                  </button>
+                ),
+              })}
+            </p>
+          )}
         </div>
       )}
       <p className="muted">{t("noKey.connect", { chatHere: onChoose ? "yes" : "no" })}</p>

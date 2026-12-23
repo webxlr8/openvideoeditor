@@ -11,12 +11,17 @@ import { AgentIcon } from "./AgentIcon";
 /** `null` is "I'll edit by hand"; `"api-key"` is the built-in assistant on the person's own key. */
 export type AssistantChoice = string | null;
 
+/** The assistants the chat uses when nobody chose (`assistant::DEFAULT_AGENTS`), shown first when installed. */
+const FIRST = ["claude", "codex"];
+
 /** The version number out of what the program printed ("2.1.325 (Claude Code)" → "2.1.325"). */
 function versionNumber(printed: string): string {
   return /\d+(?:\.\d+)+/.exec(printed)?.[0] ?? printed;
 }
 
 export function stateText(a: AgentInfo): string {
+  // Installed, but its chat needs Node.js (npx), which is not on this computer.
+  if (a.needsNode) return t("agents.state.needsNode");
   if (a.state === "ready")
     return a.version ? t("agents.state.readyVersion", { version: versionNumber(a.version) }) : t("agents.state.ready");
   if (a.state === "found") return t("agents.state.installed");
@@ -62,7 +67,12 @@ export function AssistantPicker({
   // and by-hand choices: they cannot be picked, and with none installed they would push every choice that can be out
   // of sight (the welcome's list scrolls).
   const all = given ?? found;
-  const installed = all?.filter((a) => a.state !== "notInstalled") ?? null;
+  // Claude and Codex, the chat's defaults, lead the installed ones.
+  const rank = (a: AgentInfo) => {
+    const i = FIRST.indexOf(a.id);
+    return i < 0 ? FIRST.length : i;
+  };
+  const installed = all?.filter((a) => a.state !== "notInstalled").sort((a, b) => rank(a) - rank(b)) ?? null;
   const missing = all?.filter((a) => a.state === "notInstalled") ?? [];
   const row = (a: AgentInfo) => (
     <button

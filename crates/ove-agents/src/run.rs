@@ -104,6 +104,46 @@ pub(crate) fn run_limited(program: &Path, args: &[String], limit: Duration) -> O
     Some(Ran { success: status.success(), stdout: read(out), stderr: read(err) })
 }
 
+/// Runs `cmd` with nothing on stdin and waits at most `limit` for it to end; what it printed on stdout, whatever its
+/// exit status. `None` when it could not be started or took too long: it is ended then, with everything it started.
+/// The search path is left as `cmd` has it (used to ask the login shell for its own).
+pub(crate) fn output_within(mut cmd: Command, limit: Duration) -> Option<String> {
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    crate::tree::prepare(&mut cmd);
+    let mut child = cmd.spawn().ok()?;
+    let killer = crate::tree::adopt(&child);
+    let out = child.stdout.take().map(drain);
+    let deadline = Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                killer.kill();
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    out.and_then(|rx| rx.recv_timeout(Duration::from_secs(1)).ok())
+}
+
+#[cfg(all(test, unix))]
+mod output_within_tests {
+    #[test]
+    fn output_is_returned_and_a_slow_program_is_ended() {
+        let mut quick = std::process::Command::new("/bin/sh");
+        quick.args(["-c", "echo hello; exit 3"]);
+        assert_eq!(super::output_within(quick, super::Duration::from_secs(10)).as_deref(), Some("hello\n"));
+        let mut slow = std::process::Command::new("/bin/sh");
+        slow.args(["-c", "sleep 30"]);
+        let t = std::time::Instant::now();
+        assert_eq!(super::output_within(slow, super::Duration::from_millis(300)), None);
+        assert!(t.elapsed() < super::Duration::from_secs(10));
+    }
+}
+
 #[cfg(all(test, unix))]
 mod child_path_tests {
     /// An npm-installed program starts with `#!/usr/bin/env node`: it runs when node sits beside it, even when this
