@@ -1246,6 +1246,7 @@ export type MessageKey =
   | "panels.transitions.outTitle"
   | "panels.transitions.sound"
   | "picker.builtIn"
+  | "picker.builtInLetters"
   | "picker.builtInNote"
   | "picker.byHand"
   | "picker.byHandNote"

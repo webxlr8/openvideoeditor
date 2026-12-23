@@ -15,6 +15,7 @@ import type {
   UpdateInfo_Serialize as UpdateInfo,
 } from "./bindings";
 import { AgentsSection } from "./agents/AgentsSection";
+import { AssistantPicker } from "./agents/AssistantPicker";
 import { ConnectorsSection } from "./agents/ConnectorsSection";
 import { SkillsSection } from "./skills/SkillsSection";
 import { StoragePane } from "./storage/StoragePane";
@@ -326,6 +327,14 @@ export function Settings({
     );
   }, [onError]);
 
+  /** Who answers in the chat, the same choice as in the welcome and in the chat's own menu. */
+  const chooseAssistant = (assistant: string | null) =>
+    runCommand(
+      commands.onboardingUpdate({ kind: "setAssistant", assistant }),
+      () => runCommand(commands.agentStatus(), setAgent, onError),
+      onError,
+    );
+
   /** Tries the saved key with a real (free) request. */
   const testAgentKey = () => {
     setKeyCheck("checking");
@@ -535,6 +544,10 @@ export function Settings({
           <section>
             <h3>{t("settings.section.assistant")}</h3>
             <p className="muted">{t("settings.assistant.intro")}</p>
+            {agent && (
+              // Nothing chosen but a key: the built-in assistant answers in the chat.
+              <AssistantPicker value={agent.assistant ?? (agent.hasKey ? "api-key" : null)} onChange={chooseAssistant} />
+            )}
             <AssistantDataList />
             <KeysPointer
               what="settings.keysPointer.anthropic"
