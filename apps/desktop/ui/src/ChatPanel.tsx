@@ -248,6 +248,8 @@ export function ChatPanel({
   const [keyCheck, setKeyCheck] = useState<KeyCheck | null>(null);
   const [removingKey, setRemovingKey] = useState(false);
   const chatRef = useRef<string | null>(null);
+  // The chat whose turn is running: what it streams shows only while that chat is the one open.
+  const turnChat = useRef<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   // Focus Chat (/ by default): the composer takes the keyboard.
@@ -389,6 +391,8 @@ export function ChatPanel({
   useEffect(() => {
     const un = events.agentUiEvent.listen((e) => {
       const ev = e.payload;
+      /** The running turn belongs to a chat other than the one open. */
+      const elsewhere = () => turnChat.current !== null && turnChat.current !== chatRef.current;
       if (ev.kind !== "thinkingDelta" && ev.kind !== "seek" && ev.kind !== "retrying") endReasoning();
       if (ev.kind !== "status" && ev.kind !== "turnStarted" && ev.kind !== "seek") setStarting(null);
       switch (ev.kind) {
@@ -405,11 +409,13 @@ export function ChatPanel({
             );
           }
           chatRef.current = ev.chatId;
+          turnChat.current = ev.chatId;
           setChatId(ev.chatId);
           setRunning(true);
           setFooter(null);
           break;
         case "textDelta":
+          if (elsewhere()) break;
           setThinking(false);
           setItems((xs) => {
             const last = xs[xs.length - 1];
@@ -420,29 +426,44 @@ export function ChatPanel({
           });
           break;
         case "thinkingDelta":
+          if (elsewhere()) break;
           setThinking(true);
           reasoningBuf.current += ev.text;
           if (reasoningFrame.current === null) reasoningFrame.current = nextFrame(flushReasoning);
           break;
         case "toolCall":
+          if (elsewhere()) break;
           setThinking(false);
           setItems((xs) => [...xs.map((x) => (x.id === "live" ? { ...x, id: null } : x)), { role: "tool", text: ev.label, id: ev.id, ok: null }]);
           break;
         case "toolResult":
+          if (elsewhere()) break;
           setItems((xs) => xs.map((x) => (x.id === ev.id && x.role === "tool" ? { ...x, ok: ev.ok, summary: ev.summary } : x)));
           break;
         case "question":
+          if (elsewhere()) break;
           setItems((xs) => [...xs, { role: "question", text: ev.question, id: ev.id, options: ev.options, answered: false }]);
           break;
         case "retrying":
+          if (elsewhere()) break;
           setFooter(t("chatPanel.retrying", { message: ev.message, seconds: Math.round(ev.seconds ?? 0) }));
           break;
         case "error":
+          if (elsewhere()) break;
           setItems((xs) => [...xs, { role: "error", text: ev.message }]);
           break;
         case "turnDone": {
           setRunning(false);
           setThinking(false);
+          turnChat.current = null;
+          // A failed start (sign-in) changes what the chat shows about the agent.
+          if (ev.plan) loadStatus();
+          loadChats();
+          // Another chat is open: the finished turn stays in its own chat, shown when it is opened.
+          if (ev.chatId !== chatRef.current) {
+            loadTotals(chatRef.current);
+            break;
+          }
           const cost = ev.costUsd ?? 0;
           const secs = (ev.durationMs ?? 0) / 1000;
           // A limit the turn stopped at shows in the log (it is kept there), not twice. A turn on an installed
@@ -456,10 +477,7 @@ export function ChatPanel({
                   ? planLine(t, ev.durationMs, ev.plan, ev.apiKeyEnv)
                   : t("chatPanel.turn.cost", { seconds: secs.toFixed(1), cost: usd(cost) }),
           );
-          // A failed start (sign-in) changes what the chat shows about the agent.
-          if (ev.plan) loadStatus();
           loadChat(ev.chatId);
-          loadChats();
           loadTotals(ev.chatId);
           break;
         }
@@ -471,18 +489,22 @@ export function ChatPanel({
     return () => unlisten(un);
   }, [loadChat, loadChats, loadTotals, loadStatus, report, onSeek, endReasoning, flushReasoning, t]);
 
+  // The log follows new text only while the person is at its end: scrolled up to read, it stays where they are.
+  const atEnd = useRef(true);
   useEffect(() => {
-    scroller.current?.scrollTo?.({ top: scroller.current.scrollHeight });
+    if (atEnd.current) scroller.current?.scrollTo?.({ top: scroller.current.scrollHeight });
   }, [items, thinking]);
 
   const send = async () => {
     const t = text.trim();
-    if (!t || running) return;
+    // Enter does what the Send button does: nothing until an assistant is set up.
+    if (!t || running || !ready) return;
     const sent = mentions;
     setNotices([]);
     setText("");
     setMentions([]);
     setMenu(null);
+    atEnd.current = true;
     setItems((xs) => [...xs, { role: "user", text: t, mentions: sent.map(chipOf) }]);
     setRunning(true);
     const r = await commands.agentSendContext(chatRef.current, t, mentionInputs(sent));
@@ -605,17 +627,25 @@ export function ChatPanel({
   };
 
   const openChat = (id: string) => {
+    atEnd.current = true;
     chatRef.current = id;
     setChatId(id);
+    setThinking(false);
+    // What the panel said about the last turn and message belongs to the chat that was open.
+    setFooter(null);
+    setNotices([]);
     onShowTurn?.(null, []);
     loadChat(id);
   };
 
   const newChat = () => {
+    atEnd.current = true;
     chatRef.current = null;
     setChatId(null);
     setItems([]);
+    setThinking(false);
     setFooter(null);
+    setNotices([]);
     onShowTurn?.(null, []);
   };
 
@@ -726,7 +756,15 @@ export function ChatPanel({
           <StarterPrompts onPick={setText} />
         </div>
       ) : (
-        <div className="chat-log" ref={scroller} data-testid="chat-log">
+        <div
+          className="chat-log"
+          ref={scroller}
+          data-testid="chat-log"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          }}
+        >
           {items.map((it, i) => (
             <ChatLine
               key={i}
