@@ -945,11 +945,16 @@ pub fn chat_items(records: &[Record]) -> Vec<ChatItem> {
                 is_error, text, note, cost_usd, duration_ms, thread_usage: u, plan, api_key_env, ..
             } => {
                 flush(&mut out, &turn, &mut revs);
+                // An installed agent that never got to work (not signed in, stopped while it started) used no plan.
+                let unused = plan.is_some() && out.last().is_some_and(|i| i.role == "user");
                 if *is_error {
                     out.push(item("note", text.clone()));
                 }
                 if let Some(n) = note {
                     out.push(item("note", n.clone()));
+                }
+                if unused {
+                    continue;
                 }
                 out.push(ChatItem {
                     usage: Some(TurnUsageView {
@@ -1610,6 +1615,28 @@ mod tests {
         let mut records = records;
         records.push(Record::TurnUndone { turn: "u_1".into(), rev });
         assert!(chat_items(&records)[1].review.as_ref().unwrap().undone);
+    }
+
+    #[test]
+    fn a_message_an_agent_never_worked_on_shows_no_plan() {
+        let user = || Record::User { id: "u_1".into(), text: "tidy up".into(), time: 0 };
+        let result = |is_error: bool, text: &str| Record::Result {
+            is_error,
+            duration_ms: 1500,
+            cost_usd: 0.0,
+            text: text.into(),
+            thread_usage: Default::default(),
+            time: 1,
+            note: None,
+            plan: Some("Claude".into()),
+            api_key_env: None,
+        };
+        let roles = |r: &[Record]| chat_items(r).into_iter().map(|i| i.role).collect::<Vec<_>>();
+        assert_eq!(roles(&[user(), result(true, "Claude needs you to sign in.")]), ["user", "note"]);
+        assert_eq!(roles(&[user(), result(false, "")]), ["user"], "stopped before it started");
+        // It worked, then failed: that did use the plan.
+        let tool = Record::AgentTool { id: "t".into(), title: "Reading the timeline".into(), ok: Some(true) };
+        assert_eq!(roles(&[user(), tool, result(true, "Usage limit")]), ["user", "tool", "note", "usage"]);
     }
 
     #[test]

@@ -471,6 +471,8 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
 fn tool_label(allow: &Allow, title: &str) -> String {
     match allow.tool_in_title(title) {
         Some(tool) => ove_agent::tools::label(tool, &json!({})),
+        // Claude's own step of finding which of its tools to use.
+        None if title == "ToolSearch" => "Looking up its tools".into(),
         None => title.to_string(),
     }
 }
@@ -548,7 +550,7 @@ impl Done<'_> {
                 output_tokens: 0.0,
                 cache_read_tokens: 0.0,
                 cost_usd: 0.0,
-                note: if is_error { None } else { note },
+                note,
                 plan: Some(spec.name.into()),
                 api_key_env: self.api_key_env.clone(),
             },
@@ -672,6 +674,7 @@ mod tests {
         ] {
             assert_eq!(tool_label(&allow, t), "Reading the timeline", "{t}");
         }
+        assert_eq!(tool_label(&allow, "ToolSearch"), "Looking up its tools");
         assert_eq!(tool_label(&allow, "Something else"), "Something else");
         // Another server's tool, or one the chat's server does not offer, keeps the agent's own title.
         assert_eq!(tool_label(&allow, "openvideoeditor: print_timeline"), "openvideoeditor: print_timeline");

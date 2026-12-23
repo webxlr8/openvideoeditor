@@ -165,7 +165,7 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
             ))}
           </select>
         </label>
-        <label className="select-row">
+        <label className="select-row stacked">
           {t("captions.accuracy")}
           <select data-testid="caption-model" value={model} onChange={(e) => setModel(e.target.value)} disabled={busy}>
             {models.map((m) => (

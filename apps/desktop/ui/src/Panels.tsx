@@ -15,6 +15,7 @@ import {
   type Fields,
   LOOK_PRESETS,
   TEXT_PRESETS,
+  addItemAbove,
   addItems,
   firstTrack,
   itemDetail,
@@ -112,17 +113,15 @@ export function TextPanel({
           action={t("panels.text.hintAction")}
           onAction={() =>
             onEdit(
-              addItems(
-                [
-                  {
-                    trackId: track,
-                    type: "text",
-                    startTime: round(playhead),
-                    endTime: round(playhead + first.duration),
-                    name: first.label,
-                    ...first.fields,
-                  },
-                ],
+              addItemAbove(
+                {
+                  trackId: track,
+                  type: "text",
+                  startTime: round(playhead),
+                  endTime: round(playhead + first.duration),
+                  name: first.label,
+                  ...first.fields,
+                },
                 `add ${first.label.toLowerCase()}`,
               ),
             )
@@ -163,17 +162,15 @@ export function TextPanel({
             onClick={() =>
               track &&
               onEdit(
-                addItems(
-                  [
-                    {
-                      trackId: track,
-                      type: "text",
-                      startTime: round(playhead),
-                      endTime: round(playhead + p.duration),
-                      name: p.label,
-                      ...p.fields,
-                    },
-                  ],
+                addItemAbove(
+                  {
+                    trackId: track,
+                    type: "text",
+                    startTime: round(playhead),
+                    endTime: round(playhead + p.duration),
+                    name: p.label,
+                    ...p.fields,
+                  },
                   `add ${p.label.toLowerCase()}`,
                 ),
               )

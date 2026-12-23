@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FontFamily, ItemView_Serialize, ProjectView_Serialize } from "./bindings";
-import { type EditResult, type Fields, addItems, firstTrack, snapToFrame, updateItems } from "./edit";
+import { type EditResult, type Fields, addItemAbove, firstTrack, snapToFrame, updateItems } from "./edit";
 import { type MessageKey, useT } from "./i18n";
 import { Icon } from "./icons";
 import { fire } from "./notify";
@@ -316,7 +316,7 @@ export function MotionPanel({ project, playhead, onEdit, onSelect }: MotionPanel
         <PanelHint
           panel="motion"
           action={t("motion.hintAction", { name: first.name })}
-          onAction={() => onEdit(addItems([templateItem(first, track, start)], `add ${first.name.toLowerCase()}`))}
+          onAction={() => onEdit(addItemAbove(templateItem(first, track, start), `add ${first.name.toLowerCase()}`))}
         >
           {t("motion.hint")}
         </PanelHint>
@@ -326,7 +326,7 @@ export function MotionPanel({ project, playhead, onEdit, onSelect }: MotionPanel
       <h5 className="panel-sub">{t("motion.templates")}</h5>
       <div className="preset-grid motion-grid">
         {templates.map((m) => (
-          <TemplateCard key={m.id} template={m} disabled={!track} onAdd={() => track && onEdit(addItems([templateItem(m, track, start)], `add ${m.name.toLowerCase()}`))} />
+          <TemplateCard key={m.id} template={m} disabled={!track} onAdd={() => track && onEdit(addItemAbove(templateItem(m, track, start), `add ${m.name.toLowerCase()}`))} />
         ))}
       </div>
       <button
@@ -336,8 +336,8 @@ export function MotionPanel({ project, playhead, onEdit, onSelect }: MotionPanel
         onClick={() =>
           track &&
           onEdit(
-            addItems(
-              [{ trackId: track, type: "code", startTime: start, endTime: snapToFrame(start + 4), name: "Composition", codeComposition: { source: STARTER_SOURCE, props: { text: "Hello" } } }],
+            addItemAbove(
+              { trackId: track, type: "code", startTime: start, endTime: snapToFrame(start + 4), name: "Composition", codeComposition: { source: STARTER_SOURCE, props: { text: "Hello" } } },
               "add composition",
             ),
           )

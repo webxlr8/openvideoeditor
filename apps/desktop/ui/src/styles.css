@@ -1146,7 +1146,9 @@ kbd {
   margin: 4px 0 6px;
   padding-left: 20px;
 }
-.msg code {
+.msg code,
+.msg-note code,
+.msg-error code {
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--bg-4);

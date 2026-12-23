@@ -473,7 +473,7 @@ export function ChatPanel({
           }
           const cost = ev.costUsd ?? 0;
           const secs = (ev.durationMs ?? 0) / 1000;
-          // A limit the turn stopped at shows in the log (it is kept there), not twice. A turn on an installed
+          // An error, or a limit the turn stopped at, shows in the log (it is kept there), not twice. A turn on an installed
           // agent runs on the person's plan with it: no price.
           setFooter(
             ev.stopped
@@ -1124,13 +1124,13 @@ function ChatLine({
         </div>
       );
     case "note":
-      return <div className="msg-note muted small">{item.text}</div>;
+      return <div className="msg-note muted small">{inline(item.text)}</div>;
     case "reasoning":
       return <Reasoning text={item.text} started={item.started} ended={item.ended} />;
     case "error":
       return (
         <div className="msg-error" role="alert" data-testid="msg-error">
-          {item.text}
+          {inline(item.text)}
         </div>
       );
   }
