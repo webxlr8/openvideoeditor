@@ -15,6 +15,7 @@ import { commands } from "../bridge";
 import { useT } from "../i18n";
 import { tRich } from "../i18n/rich";
 import { type ErrorSink, runCommand } from "../notify";
+import { useModalKeys } from "../useModalKeys";
 import "./skills.css";
 
 type Tab = "installed" | "community" | "local";
@@ -54,6 +55,27 @@ function Badges({ s, update }: { s: SkillRow; update?: string }) {
   );
 }
 
+/** Removing a skill deletes its folder: one click on Remove only asks, naming the skill. The focus starts on Cancel
+ * and Escape cancels. */
+function RemoveSkillConfirm({ skill, onRemove, onCancel }: { skill: SkillRow; onRemove: () => void; onCancel: () => void }) {
+  const t = useT();
+  const box = useModalKeys<HTMLDivElement>(onCancel);
+  const text = t("skills.remove.confirm", { name: skill.name, id: skill.id });
+  return (
+    <div ref={box} className="key-remove-confirm skill-remove-confirm" role="alertdialog" aria-label={text} data-testid="skill-remove-confirm">
+      <p>{text}</p>
+      <div className="key-remove-actions">
+        <button className="btn primary warn" onClick={onRemove} data-testid="skill-remove-yes">
+          {t("skills.remove.yes")}
+        </button>
+        <button className="btn" onClick={onCancel} data-testid="skill-remove-cancel" autoFocus>
+          {t("skills.cancel")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ExportMenu({
   skill,
   view,
@@ -70,7 +92,12 @@ function ExportMenu({
     runCommand(commands.skillExport(skill.id, targets, overwrite), setResults, onError);
   return (
     <span className="skill-export">
-      <button className="btn" data-testid={`skill-export-${skill.id}`} onClick={() => setOpen((o) => !o)}>
+      <button
+        className="btn"
+        aria-expanded={open}
+        data-testid={`skill-export-${skill.id}`}
+        onClick={() => setOpen((o) => !o)}
+      >
         {t("skills.export")}
       </button>
       {open && (
@@ -132,17 +159,18 @@ function Editor({
 }) {
   const t = useT();
   const [text, setText] = useState(editing.text);
+  const title = editing.id
+    ? editing.readOnly
+      ? t("skills.editor.readOnly", { id: editing.id })
+      : editing.id
+    : t("skills.new");
   return (
     <div className="skill-editor" data-testid="skill-editor">
-      <h4>
-        {editing.id
-          ? editing.readOnly
-            ? t("skills.editor.readOnly", { id: editing.id })
-            : editing.id
-          : t("skills.new")}
-      </h4>
+      <h4>{title}</h4>
       <textarea
         className="mono"
+        aria-label={title}
+        autoFocus
         rows={18}
         value={text}
         readOnly={editing.readOnly}
@@ -236,7 +264,7 @@ function Community({
       </p>
       <p className="muted small">{t("skills.community.note")}</p>
       {message && (
-        <p className="small" data-testid="skills-community-message">
+        <p className="small" role="status" data-testid="skills-community-message">
           {message}
         </p>
       )}
@@ -378,6 +406,7 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
   const [message, setMessage] = useState<string | null>(null);
   const [drafting, setDrafting] = useState(false);
   const [withChat, setWithChat] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
 
   const refresh = useCallback(() => runCommand(commands.skillsView(), setView, onError), [onError]);
   useEffect(refresh, [refresh]);
@@ -413,7 +442,8 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
       onError,
     );
   };
-  const remove = (s: SkillRow) =>
+  const remove = (s: SkillRow) => {
+    setRemoving(null);
     runCommand(
       commands.skillRemove(s.id),
       () => {
@@ -422,6 +452,7 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
       },
       onError,
     );
+  };
 
   if (!view) return <p className="muted small">{t("skills.reading")}</p>;
   const installed = view.skills.filter((s) => s.kind === "builtin" || s.kind === "catalog");
@@ -443,11 +474,14 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
             </button>
             {!s.invalid && <ExportMenu skill={s} view={view} onError={onError} />}
             {!s.builtin && (
-              <button className="btn" data-testid={`skill-remove-${s.id}`} onClick={() => remove(s)}>
+              <button className="btn" data-testid={`skill-remove-${s.id}`} onClick={() => setRemoving(s.id)}>
                 {t("settings.remove")}
               </button>
             )}
           </div>
+          {removing === s.id && (
+            <RemoveSkillConfirm skill={s} onRemove={() => remove(s)} onCancel={() => setRemoving(null)} />
+          )}
         </li>
       ))}
     </ul>
@@ -484,7 +518,7 @@ export function SkillsSection({ onError }: { onError: ErrorSink }) {
         ))}
       </div>
       {message && (
-        <p className="small" data-testid="skills-message">
+        <p className="small" role="status" data-testid="skills-message">
           {message}
         </p>
       )}

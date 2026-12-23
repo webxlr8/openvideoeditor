@@ -141,12 +141,19 @@ export function SpendCapField({ onError }: { onError: (e: AppError) => void }) {
             setValue(e.target.value);
             setSaved(false);
           }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") save();
+          }}
         />
         <button className="btn" onClick={save} data-testid="spend-cap-save">
           {saved ? t("settings.saved") : t("settings.save")}
         </button>
       </div>
-      {problem && <p className="key-error">{problem}</p>}
+      {problem && (
+        <p className="key-error" role="alert">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 // The estimate is shown before anything is spent; generating needs a second, explicit confirmation. A pending
 // placeholder appears on the timeline at once and is filled when the job finishes.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { commands, events } from "./bridge";
 import type { AppError, KeyCheck } from "./bindings";
 import { type MessageKey, t as tr, useT } from "./i18n";
@@ -147,6 +147,8 @@ export function KeyEntry({
   const [key, setKey] = useState("");
   const [check, setCheck] = useState<KeyCheck | "checking" | null>(null);
   const [removing, setRemoving] = useState(false);
+  // Save disables itself (the field empties) and Remove goes with the key: the focus comes back to the field.
+  const field = useRef<HTMLInputElement>(null);
   // fal.ai has no free request to try a key with; it is checked on first use.
   const testable = status.provider !== "fal";
   const test = () => {
@@ -160,6 +162,7 @@ export function KeyEntry({
     const r = await commands.setProviderKey(status.provider, key);
     if (r.status === "error") return onError(r.error);
     setKey("");
+    field.current?.focus();
     onSaved(JSON.parse(r.data) as Catalog);
     if (testable) test();
   };
@@ -168,6 +171,7 @@ export function KeyEntry({
     const r = await commands.clearProviderKey(status.provider);
     if (r.status === "error") return onError(r.error);
     setCheck(null);
+    field.current?.focus();
     onSaved(JSON.parse(r.data) as Catalog);
   };
   return (
@@ -191,8 +195,12 @@ export function KeyEntry({
           placeholder={
             status.hasKey ? t("settings.keys.replace") : t("settings.keys.paste")
           }
+          ref={field}
           value={key}
           onChange={(e) => setKey(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && key.trim()) fire(save(), onError);
+          }}
           aria-label={t("settings.keys.label", { provider: status.label })}
         />
         <button

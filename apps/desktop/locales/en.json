@@ -122,6 +122,7 @@
   "layout.suggestVertical": "This project is vertical. Use the Vertical layout?",
   "layout.useVertical": "Use Vertical",
   "layout.notNow": "Not now",
+
   "keymap.category.playback": "Playback",
   "keymap.category.timeline": "Timeline",
   "keymap.category.general": "General",
@@ -154,6 +155,7 @@
   "keymap.notice.body": "B now splits at the playhead (the blade tool is C), S turns snapping on and off, M mutes the selection (Alt+M adds a marker), and {mod}+D duplicates.",
   "keymap.notice.keep": "Keep my old keys",
   "keymap.notice.accept": "Use the new keys",
+
   "settings.general": "General",
   "settings.shortcuts": "Shortcuts",
   "settings.appearance": "Appearance",
@@ -174,8 +176,10 @@
   "clipKind.caption": "Caption",
   "clipKind.motion": "Motion",
   "clipKind.generated": "Generated",
+
   "prefs.recovered": "Your preferences file could not be read, so the app started with default preferences. A copy of the old file is kept at {path}.",
   "status.items": "{count, plural, one {# item} other {# items}}",
+
   "error.not_found": "Not found.",
   "error.unsupported": "This is not supported.",
   "error.corrupt": "The file is damaged.",
@@ -186,6 +190,7 @@
   "error.gpu": "The viewer could not draw.",
   "error.io": "A file could not be read or written.",
   "error.internal": "Something went wrong inside the app.",
+
   "menu.app.about": "About {app}",
   "menu.app.settings": "Settings…",
   "menu.app.hide": "Hide {app}",
@@ -1870,5 +1875,12 @@
   "markers.unnamed": "Marker",
   "guides.newZone": "New zone",
   "timeline.clipLabel": "{name}, {start} to {end}",
-  "shortcuts.layouts": "Layouts: edit, assistant, review, vertical"
+  "shortcuts.layouts": "Layouts: edit, assistant, review, vertical",
+  "keymap.bind.label": "{action}: {chord}",
+  "keymap.reset.label": "Reset the shortcut for “{action}”",
+  "skills.remove.confirm": "Delete the skill “{name}” ({id})? Its folder is removed from this computer, and this can't be undone.",
+  "skills.remove.yes": "Delete skill",
+  "settings.copy.label": "Copy {text}",
+  "agents.copy.label": "Copy the steps for {name}",
+  "connectors.copy.label": "Copy the configuration for {name}"
 }

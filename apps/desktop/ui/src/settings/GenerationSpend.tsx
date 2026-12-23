@@ -116,6 +116,9 @@ export function GenerationSpend({
           inputMode="decimal"
           value={budget}
           onChange={(e) => setBudget(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") save();
+          }}
           data-testid="project-budget"
         />
         <button
@@ -126,7 +129,11 @@ export function GenerationSpend({
           {t("settings.save")}
         </button>
       </div>
-      {problem && <p className="key-error small">{problem}</p>}
+      {problem && (
+        <p className="key-error small" role="alert">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }
