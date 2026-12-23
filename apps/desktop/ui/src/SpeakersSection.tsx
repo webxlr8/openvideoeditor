@@ -43,10 +43,8 @@ export function SpeakersSection({ project, onEdit, onError }: SpeakersSectionPro
   };
   const identify = (redo = false) => {
     setBusy(true);
+    // `run` hands the result to `onEdit`, which shows an error as a toast (once).
     run("identify_speakers", { threshold, redo })
-      .then((r) => {
-        if (r.status === "error") onError?.(r.error);
-      })
       .catch(() => undefined)
       .finally(() => setBusy(false));
   };
@@ -71,8 +69,19 @@ export function SpeakersSection({ project, onEdit, onError }: SpeakersSectionPro
       .filter(([, m]) => m.ranges.some((r) => r[2] === id))
       .map(([k]) => k);
 
+  // Escape closes an open download prompt or merge/split choice and puts the focus back on the button that opened it.
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Escape" || !(confirm || mergeFrom || splitOf)) return;
+    e.stopPropagation();
+    const back = confirm ? "speakers-download" : mergeFrom ? `speaker-merge-${mergeFrom}` : `speaker-split-${splitOf}`;
+    setConfirm(false);
+    setMergeFrom(null);
+    setSplitOf(null);
+    e.currentTarget.querySelector<HTMLElement>(`[data-testid="${CSS.escape(back)}"]`)?.focus();
+  };
+
   return (
-    <div className="speakers" data-testid="speakers">
+    <div className="speakers" data-testid="speakers" onKeyDown={onKeyDown}>
       <h5 className="panel-sub">{t("speakers.title")}</h5>
       {view && !view.model.installed && (
         <p className="muted small" data-testid="speakers-model">
@@ -161,10 +170,22 @@ export function SpeakersSection({ project, onEdit, onError }: SpeakersSectionPro
             }}
           />
           <span className="muted small">{s.id}</span>
-          <button className="chip-sm" data-testid={`speaker-merge-${s.id}`} onClick={() => setMergeFrom(mergeFrom === s.id ? null : s.id)}>
+          <button
+            className="chip-sm"
+            aria-label={t("speakers.mergeOf", { name: s.name })}
+            aria-expanded={mergeFrom === s.id}
+            data-testid={`speaker-merge-${s.id}`}
+            onClick={() => setMergeFrom(mergeFrom === s.id ? null : s.id)}
+          >
             {t("speakers.merge")}
           </button>
-          <button className="chip-sm" data-testid={`speaker-split-${s.id}`} onClick={() => setSplitOf(splitOf === s.id ? null : s.id)}>
+          <button
+            className="chip-sm"
+            aria-label={t("speakers.splitOf", { name: s.name })}
+            aria-expanded={splitOf === s.id}
+            data-testid={`speaker-split-${s.id}`}
+            onClick={() => setSplitOf(splitOf === s.id ? null : s.id)}
+          >
             {t("speakers.split")}
           </button>
           {mergeFrom === s.id && (

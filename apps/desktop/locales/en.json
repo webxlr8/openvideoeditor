@@ -1873,5 +1873,10 @@
   "captions.lineAt": "Caption at {time}",
   "editor.exportTitle": "Export ({shortcut})",
   "markers.unnamed": "Marker",
-  "guides.newZone": "New zone"
+  "guides.newZone": "New zone",
+  "transcript.retry": "Try again",
+  "transcript.openCaptions": "Open Captions",
+  "captions.newText": "Your words here",
+  "speakers.mergeOf": "Merge {name}…",
+  "speakers.splitOf": "Split {name}…"
 }
