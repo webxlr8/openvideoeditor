@@ -82,7 +82,7 @@ export function altAt(ev: PointerEvent, lastMove: boolean): boolean {
 }
 
 function fmtTick(s: number) {
-  return s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : `${Math.round(s * 10) / 10}s`;
+  return s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : `${Math.round(s * 100) / 100}s`;
 }
 
 export function Timeline(props: TimelineProps) {
@@ -234,17 +234,38 @@ export function Timeline(props: TimelineProps) {
     window.addEventListener("pointerup", up);
   };
 
+  // Rows are ROW_H tall, plus LANE_H per keyframe lane of an expanded track.
+  const rowHeight = (trackId: string) => ROW_H + (expanded.includes(trackId) ? (lanesByTrack.get(trackId)?.length ?? 0) * LANE_H : 0);
+  const rowTops = new Map<string, number>();
+  let rowY = 0;
+  for (const t of tracks) {
+    rowTops.set(t.id, rowY);
+    rowY += rowHeight(t.id);
+  }
+
   const trackAtY = (clientY: number) => {
     const r = rows.current?.getBoundingClientRect();
     if (!r) return null;
-    // Rows are ROW_H tall, plus LANE_H per keyframe lane of an expanded track.
     let y = clientY - r.top;
     for (const t of tracks) {
-      const h = ROW_H + (expanded.includes(t.id) ? (lanesByTrack.get(t.id)?.length ?? 0) * LANE_H : 0);
+      const h = rowHeight(t.id);
       if (y < h) return t;
       y -= h;
     }
     return tracks[tracks.length - 1] ?? null;
+  };
+
+  /** Where a clip moved by `dx` pixels starts: its start, or its end if that is closer to a snap point, on a frame. The
+   * drag shows the clip there, so it lands where it is drawn. */
+  const movedStart = (item: ItemView_Serialize, dx: number, ignore: string[]) => {
+    const raw = (item.start ?? 0) + dx / pps;
+    const len = (item.end ?? 0) - (item.start ?? 0);
+    // An edge with no snap point in reach does not count (it would always be the nearer one, at no distance).
+    const start = snapTime(raw, ignore);
+    const end = snapTime(raw + len, ignore);
+    const dStart = start === raw ? Infinity : Math.abs(start - raw);
+    const dEnd = end === raw + len ? Infinity : Math.abs(end - (raw + len));
+    return snapToFrame(dStart === Infinity && dEnd === Infinity ? raw : dStart <= dEnd ? start : end - len);
   };
 
   const startMove = (e: React.PointerEvent, item: ItemView_Serialize) => {
@@ -275,12 +296,12 @@ export function Timeline(props: TimelineProps) {
       const dx = ev.clientX - x0;
       const dy = ev.clientY - y0;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 6) {
-        last = { kind: "move", id: item.id, dx, dy, ids: group };
+        const start = movedStart(item, dx, group);
+        last = { kind: "move", id: item.id, dx: (start - (item.start ?? 0)) * pps, dy, ids: group };
         setDrag(last);
         if (group.length === 1 && item.link) {
           // Ask the planner what the move does to the link group; the latest answer wins.
           const seq = ++previewSeq.current;
-          const start = snapToFrame((item.start ?? 0) + dx / pps);
           const request = { op: "move", item: item.id, start, linked: !ev.altKey, crossfade: true };
           commands.editPreview(JSON.stringify(request)).then(
             (r) => {
@@ -298,13 +319,7 @@ export function Timeline(props: TimelineProps) {
       previewSeq.current++;
       setGhosts([]);
       if (!last) return;
-      const raw = (item.start ?? 0) + (ev.clientX - x0) / pps;
-      // Snap the start, or the end if that is closer to a snap point.
-      const len = (item.end ?? 0) - (item.start ?? 0);
-      const s1 = snapTime(raw, group);
-      const s2 = snapTime(raw + len, group) - len;
-      let start = Math.abs(s1 - raw) <= Math.abs(s2 - raw) ? s1 : s2;
-      start = snapToFrame(start);
+      const start = movedStart(item, ev.clientX - x0, group);
       const delta = start - (item.start ?? 0);
       const target = trackAtY(ev.clientY);
       const changeTrack = group.length === 1 && target && target.id !== item.trackId && trackAccepts(target.kind, item.kind) ? target.id : null;
@@ -373,12 +388,14 @@ export function Timeline(props: TimelineProps) {
     };
     if (neighbour) beginTwoUp();
     let alt = e.altKey;
+    // The edge snaps while it is dragged, so it is drawn where it will land.
+    const edgeAt = (clientX: number) => snapToFrame(snapTime(base + (clientX - x0) / pps, [item.id]));
     const move = (ev: PointerEvent) => {
       moved = true;
       alt = ev.altKey;
-      setDrag({ kind: "trim", id: item.id, edge, dt: (ev.clientX - x0) / pps });
+      setDrag({ kind: "trim", id: item.id, edge, dt: edgeAt(ev.clientX) - base });
       // A roll shows the frames either side of the new edit point (two-up).
-      if (neighbour) requestTwoUp(rollRequest(neighbour, base + (ev.clientX - x0) / pps, ev.altKey));
+      if (neighbour) requestTwoUp(rollRequest(neighbour, edgeAt(ev.clientX), ev.altKey));
     };
     const up = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move);
@@ -386,13 +403,13 @@ export function Timeline(props: TimelineProps) {
       setDrag(null);
       if (neighbour) endTwoUp();
       if (!moved) return;
-      const t = snapTime(base + (ev.clientX - x0) / pps, [item.id]);
+      const t = edgeAt(ev.clientX);
       if (neighbour) {
         onEdit(commands.editPlan(JSON.stringify(rollRequest(neighbour, t, altAt(ev, alt)))));
         return;
       }
       // Alt trims this side only (a J or L cut).
-      onEdit(commands.trimItem(item.id, edge, snapToFrame(t), altAt(ev, alt) ? false : null));
+      onEdit(commands.trimItem(item.id, edge, t, altAt(ev, alt) ? false : null));
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -409,9 +426,11 @@ export function Timeline(props: TimelineProps) {
   };
 
   const clipMenu = (e: React.MouseEvent, item: ItemView_Serialize) => {
-    const at = { x: e.clientX, y: e.clientY };
     e.preventDefault();
     e.stopPropagation();
+    openClipMenu({ x: e.clientX, y: e.clientY }, item);
+  };
+  const openClipMenu = (at: { x: number; y: number }, item: ItemView_Serialize) => {
     if (!selection.includes(item.id)) onSelect(item);
     const ids = selection.includes(item.id) ? selection : [item.id];
     const inside = playhead > (item.start ?? 0) && playhead < (item.end ?? 0);
@@ -430,7 +449,7 @@ export function Timeline(props: TimelineProps) {
       ...(syncable(item, ids).length > 0 ? [{ id: "sync", label: tr("clipMenu.sync"), onSelect: () => synchronise(item, ids) }] : []),
       ...(item.kind === "video" || item.kind === "image" || item.kind === "audio" ? [{ id: "ai", label: tr("clipMenu.ai"), onSelect: () => aiMenu(at, item) }] : []),
     ];
-    setMenu({ at: { x: e.clientX, y: e.clientY }, items: list });
+    setMenu({ at, items: list });
   };
 
   // Synchronise selection: the other selected sound items line up against the clicked one (a camera, usually).
@@ -477,6 +496,59 @@ export function Timeline(props: TimelineProps) {
     if (list.length === 0) list.push({ id: "none", label: tr("laneMenu.nothing") });
     setMenu({ at: { x: e.clientX, y: e.clientY }, items: list });
   };
+
+  // Keyboard: the clips are one tab stop (the selected clip, else the first); the arrows move along a track and
+  // between tracks, selecting as they go. A mouse press does not focus a clip, so after a click the arrows still step
+  // frames.
+  const byTrack = tracks
+    .map((t) => items.filter((i) => i.trackId === t.id).sort((a, b) => (a.start ?? 0) - (b.start ?? 0)))
+    .filter((list) => list.length > 0);
+  const primary = selection[selection.length - 1];
+  const tabStop = byTrack.some((list) => list.some((i) => i.id === primary)) ? primary : byTrack[0]?.[0]?.id;
+  // The clip that had the keyboard focus, so the focus can go to its neighbour when it is deleted.
+  const focused = useRef<{ id: string; trackId: string; start: number } | null>(null);
+  const focusClip = (id: string) => rows.current?.querySelector<HTMLElement>(`.clip[data-id="${CSS.escape(id)}"]`)?.focus();
+  const clipKey = (e: React.KeyboardEvent, item: ItemView_Serialize) => {
+    if (e.target !== e.currentTarget) return;
+    // The menu key (Shift+F10 where there is none) opens the clip's menu under it, as a right-click does.
+    if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+      const r = e.currentTarget.getBoundingClientRect();
+      openClipMenu({ x: r.left, y: r.bottom }, item);
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const row = byTrack.findIndex((list) => list[0].trackId === item.trackId);
+    const list = byTrack[row] ?? [];
+    const at = list.findIndex((i) => i.id === item.id);
+    let next: ItemView_Serialize | undefined;
+    if (e.key === "ArrowLeft") next = list[at - 1];
+    else if (e.key === "ArrowRight") next = list[at + 1];
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      // The clip of the next track with clips that is nearest in time.
+      const other = byTrack[row + (e.key === "ArrowUp" ? -1 : 1)] ?? [];
+      const t = item.start ?? 0;
+      const dist = (i: ItemView_Serialize) => ((i.start ?? 0) <= t && t < (i.end ?? 0) ? 0 : Math.min(Math.abs((i.start ?? 0) - t), Math.abs((i.end ?? 0) - t)));
+      next = [...other].sort((a, b) => dist(a) - dist(b))[0];
+    } else return;
+    // At the first or last clip the arrow does nothing rather than stepping a frame.
+    e.preventDefault();
+    e.stopPropagation();
+    if (!next) return;
+    onSelect(next);
+    focusClip(next.id);
+  };
+  useLayoutEffect(() => {
+    const last = focused.current;
+    if (!last || items.some((i) => i.id === last.id)) return;
+    focused.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    // The focused clip went (deleted, cut): the next clip on its track takes the focus, else the one before.
+    const list = byTrack.find((l) => l[0].trackId === last.trackId) ?? [];
+    const next = list.find((i) => (i.start ?? 0) >= last.start) ?? list[list.length - 1];
+    if (next) focusClip(next.id);
+  });
 
   const geometry = (i: ItemView_Serialize) => {
     let start = i.start ?? 0;
@@ -575,6 +647,9 @@ export function Timeline(props: TimelineProps) {
                 <div
                   className="track-lane"
                   data-testid={`lane-${t.name}`}
+                  role={items.some((i) => i.trackId === t.id) ? "listbox" : undefined}
+                  aria-label={items.some((i) => i.trackId === t.id) ? t.name : undefined}
+                  aria-multiselectable={items.some((i) => i.trackId === t.id) ? true : undefined}
                   onPointerDown={(e) => (e.target === e.currentTarget && e.button === 0 ? seekAt(e.clientX) : undefined)}
                   onContextMenu={(e) => laneMenu(e, t.id, t.kind)}
                   onDragOver={(e) => {
@@ -604,6 +679,7 @@ export function Timeline(props: TimelineProps) {
                       const g = geometry(i);
                       const thumb = project?.media.find((m) => m.id === i.mediaId)?.thumbnail;
                       const sel = selection.includes(i.id);
+                      const label = i.kind === "text" || i.kind === "caption" ? (i.text ?? i.name) : i.name;
                       return (
                         <div
                           key={i.id}
@@ -613,8 +689,26 @@ export function Timeline(props: TimelineProps) {
                           data-clip-kind={clipKindOf(i, project?.media) ?? undefined}
                           style={{ left: g.left, width: g.width, transform: g.top ? `translateY(${g.top}px)` : undefined, backgroundImage: thumb ? `url(${thumb})` : undefined }}
                           title={`${i.name} · ${fmtTime(i.start ?? 0)}–${fmtTime(i.end ?? 0)}`}
+                          role="option"
+                          aria-selected={sel}
+                          aria-label={tr("timeline.clipLabel", { name: label, start: fmtTime(i.start ?? 0), end: fmtTime(i.end ?? 0) })}
+                          tabIndex={i.id === tabStop ? 0 : -1}
                           data-testid="clip"
                           data-id={i.id}
+                          onKeyDown={(e) => clipKey(e, i)}
+                          onFocus={(e) => {
+                            if (e.target === e.currentTarget) focused.current = { id: i.id, trackId: i.trackId, start: i.start ?? 0 };
+                          }}
+                          onBlur={(e) => {
+                            // Focus that moved elsewhere ends it; a clip removed while focused keeps it (see above).
+                            if (e.target === e.currentTarget && e.relatedTarget) focused.current = null;
+                          }}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            // As a press anywhere else would: the field or control that had the focus lets it go.
+                            const active = document.activeElement;
+                            if (active instanceof HTMLElement && !e.currentTarget.contains(active)) active.blur();
+                          }}
                           onPointerDown={(e) => startMove(e, i)}
                           onContextMenu={(e) => clipMenu(e, i)}
                           onDoubleClick={i.nested && props.onOpenTimeline ? () => props.onOpenTimeline?.(i.nested!) : undefined}
@@ -635,7 +729,7 @@ export function Timeline(props: TimelineProps) {
                           {(i.transitionIn ?? 0) > 0 && <span className="fade-in" style={{ width: x(i.transitionIn ?? 0) }} />}
                           {(i.transitionOut ?? 0) > 0 && <span className="fade-out" style={{ width: x(i.transitionOut ?? 0) }} />}
                           <span className="clip-label">
-                            {i.muted && <Icon name="mute" size={11} />} {i.kind === "text" || i.kind === "caption" ? (i.text ?? i.name) : i.name}
+                            {i.muted && <Icon name="mute" size={11} />} {label}
                             {i.kind === "multicam" && i.angle && <em className="angle-tag"> {tracks.find((t) => t.id === i.angle)?.member?.label ?? project?.tracks.find((t) => t.id === i.angle)?.member?.label ?? i.angle}</em>}
                             {(i.speed ?? 1) !== 1 && <em className="speed-tag"> {i.speed}×</em>}
                           </span>
@@ -678,13 +772,14 @@ export function Timeline(props: TimelineProps) {
               data-testid="cut-preview"
             />
           ))}
-          <ActivityLayer items={items} tracks={tracks} x={x} headerW={HEADER_W} rowH={ROW_H} rulerH={31} tracksTop={TRACKS_TOP} />
+          <ActivityLayer items={items} tracks={tracks} x={x} headerW={HEADER_W} rowH={ROW_H} rowTop={(id) => rowTops.get(id) ?? 0} rulerH={31} tracksTop={TRACKS_TOP} />
           <div className="playhead" style={{ left: HEADER_W + x(playhead) }} data-testid="playhead" />
         </div>
       </div>
       <ContextMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} testId="clip-menu" />
       <button
         className={`beats-toggle icon-btn${snapBeats ? " on" : ""}`}
+        aria-label={tr("timeline.snapBeats")}
         aria-pressed={snapBeats}
         data-testid="snap-beats"
         title={

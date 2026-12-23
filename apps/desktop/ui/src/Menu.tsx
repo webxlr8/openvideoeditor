@@ -130,10 +130,34 @@ export function ContextMenu({
   onClose: () => void;
   testId?: string;
 }) {
+  const list = useRef<HTMLDivElement>(null);
+  // As in the dropdown: opening puts the focus on the first item and closing gives it back to where it was (a menu
+  // opened from the keyboard on a clip goes back to the clip).
+  useEffect(() => {
+    if (!at) return;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    list.current?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
+    return () => {
+      if (before?.isConnected && (!document.activeElement || document.activeElement === document.body)) before.focus({ preventScroll: true });
+    };
+  }, [at]);
   useEffect(() => {
     if (!at) return;
     const close = () => onClose();
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return onClose();
+      const items = [...(list.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
+      const now = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next =
+        e.key === "ArrowDown" ? (now + 1) % items.length
+        : e.key === "ArrowUp" ? (now - 1 + items.length) % items.length
+        : e.key === "Home" ? 0
+        : e.key === "End" ? items.length - 1
+        : null;
+      if (next === null || items.length === 0 || now < 0) return;
+      e.preventDefault();
+      items[next].focus({ preventScroll: true });
+    };
     window.addEventListener("mousedown", close);
     window.addEventListener("keydown", esc);
     window.addEventListener("blur", close);
@@ -146,6 +170,7 @@ export function ContextMenu({
   if (!at) return null;
   return createPortal(
     <div
+      ref={list}
       className="menu context-menu"
       role="menu"
       data-testid={testId}

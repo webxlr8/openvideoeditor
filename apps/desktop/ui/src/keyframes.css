@@ -1,6 +1,8 @@
 /* Keyframe lanes under an expanded track. */
+/* The closing line is a shadow, not a border: the lanes are exactly LANE_H each, so the rows below them (and the agent
+   outlines and drop targets measured from those heights) stay in line. */
 .kf-lanes {
-  border-bottom: 1px solid var(--line-1);
+  box-shadow: inset 0 -1px 0 var(--line-1);
   background: var(--bg-1);
 }
 .kf-lane {
