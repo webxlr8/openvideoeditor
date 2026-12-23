@@ -41,12 +41,10 @@ export function SpeakersSection({ project, onEdit, onError }: SpeakersSectionPro
   const act = (tool: string, args: Record<string, unknown>) => {
     run(tool, args).catch(() => undefined);
   };
+  // A failure is shown once, by the editor through `onEdit`.
   const identify = (redo = false) => {
     setBusy(true);
     run("identify_speakers", { threshold, redo })
-      .then((r) => {
-        if (r.status === "error") onError?.(r.error);
-      })
       .catch(() => undefined)
       .finally(() => setBusy(false));
   };
