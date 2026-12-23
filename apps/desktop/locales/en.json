@@ -1883,5 +1883,10 @@
   "settings.copy.label": "Copy {text}",
   "agents.copy.label": "Copy the steps for {name}",
   "connectors.copy.label": "Copy the configuration for {name}",
-  "viewer.fullscreenItem": "Full screen"
+  "viewer.fullscreenItem": "Full screen",
+  "transcript.retry": "Try again",
+  "transcript.openCaptions": "Open Captions",
+  "captions.newText": "Your words here",
+  "speakers.mergeOf": "Merge {name}…",
+  "speakers.splitOf": "Split {name}…"
 }

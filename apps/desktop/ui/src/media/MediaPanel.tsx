@@ -145,6 +145,60 @@ function Frame({ media, t }: { media?: MediaView_Serialize; t: number }) {
   );
 }
 
+/** The visual search download prompt: it takes the focus when it opens, and Escape closes it as "Not now" does,
+ * giving the focus back to what opened it. */
+function InstallOffer({
+  status,
+  onInstall,
+  onClose,
+}: {
+  status: MediaIndexStatus;
+  onInstall: () => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [before] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>("button")?.focus();
+  }, []);
+  const close = () => {
+    onClose();
+    if (before?.isConnected) before.focus();
+  };
+  return (
+    <div
+      ref={ref}
+      className="ms-install"
+      role="dialog"
+      aria-label={t("media.install.label")}
+      data-testid="install-offer"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        // Kept from the editor, whose Escape would clear the timeline selection.
+        e.stopPropagation();
+        close();
+      }}
+    >
+      <p>
+        {tRich("media.install.body", {
+          model: <strong data-testid="install-model">{status.modelName}</strong>,
+          licence: <span data-testid="install-licence">{status.licence}</span>,
+          size: sizeText(status.downloadBytes),
+          host: <span className="mono">{status.host}</span>,
+        })}
+      </p>
+      <div className="ms-install-actions">
+        <button className="btn primary" onClick={onInstall} data-testid="install-confirm">
+          {t("media.install.download", { size: sizeText(status.downloadBytes) })}
+        </button>
+        <button className="btn" onClick={close}>
+          {t("media.install.notNow")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function MediaPanel({
   project,
   panelProps,
@@ -266,6 +320,14 @@ export function MediaPanel({
             title={t("media.search.title")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              // Escape empties the field and brings the media back (the editor's own Escape is left alone when
+              // there is nothing to clear).
+              if (e.key !== "Escape" || !query) return;
+              e.stopPropagation();
+              setQuery("");
+              setDebounced("");
+            }}
             data-testid="media-search"
             aria-label={t("media.search.label")}
           />
@@ -340,24 +402,7 @@ export function MediaPanel({
         )}
       </div>
       {confirmInstall && visual && status && (
-        <div className="ms-install" role="dialog" aria-label={t("media.install.label")} data-testid="install-offer">
-          <p>
-            {tRich("media.install.body", {
-              model: <strong data-testid="install-model">{status.modelName}</strong>,
-              licence: <span data-testid="install-licence">{status.licence}</span>,
-              size: sizeText(status.downloadBytes),
-              host: <span className="mono">{status.host}</span>,
-            })}
-          </p>
-          <div className="ms-install-actions">
-            <button className="btn primary" onClick={install} data-testid="install-confirm">
-              {t("media.install.download", { size: sizeText(status.downloadBytes) })}
-            </button>
-            <button className="btn" onClick={() => setConfirmInstall(false)}>
-              {t("media.install.notNow")}
-            </button>
-          </div>
-        </div>
+        <InstallOffer status={status} onInstall={install} onClose={() => setConfirmInstall(false)} />
       )}
 
       {searchingNow ? (
@@ -391,7 +436,7 @@ export function MediaPanel({
                     >
                       <Frame media={byId.get(h.media)} t={h.best} />
                       <span className="ms-hit-text">
-                        <span className="ms-hit-name">{h.name}</span>
+                        <span className="ms-hit-name" title={h.name}>{h.name}</span>
                         <span className="muted small">
                           {secs(h.in)}–{secs(h.out)} · {Math.round(h.confidence * 100)}%
                         </span>
@@ -421,9 +466,9 @@ export function MediaPanel({
                     >
                       <Frame media={byId.get(h.media)} t={h.in} />
                       <span className="ms-hit-text">
-                        <span className="ms-hit-name">“{h.text}”</span>
-                        <span className="muted small">
-                          {h.name} · {secs(h.in)}–{secs(h.out)}
+                        <span className="ms-hit-name" title={h.text}>“{h.text}”</span>
+                        <span className="muted small" title={h.name}>
+                          {secs(h.in)}–{secs(h.out)} · {h.name}
                         </span>
                       </span>
                       <button className="icon-btn" title={t("media.saveSubclip")} onClick={() => saveSubclip(h)}>
@@ -460,7 +505,7 @@ export function MediaPanel({
                   {result!.timelines!.map((h) => (
                     <li key={h.item} className="ms-hit" data-testid="timeline-hit">
                       <button className="ms-hit-text link" onClick={() => panelProps?.onSeek?.(h.start)}>
-                        <span className="ms-hit-name">{h.name || h.text || h.item}</span>
+                        <span className="ms-hit-name" title={h.name || h.text || h.item}>{h.name || h.text || h.item}</span>
                         <span className="muted small">
                           {h.type} · {secs(h.start)}–{secs(h.end)}
                         </span>
@@ -483,7 +528,7 @@ export function MediaPanel({
                     return (
                       <li key={h.media} className="ms-hit" data-testid="file-hit">
                         <button className="ms-hit-text link" onClick={() => m && onPick(m)}>
-                          <span className="ms-hit-name">{h.name}</span>
+                          <span className="ms-hit-name" title={h.name}>{h.name}</span>
                           <span className="muted small">
                             {[h.folder, ...h.tags].filter(Boolean).join(" · ")}
                           </span>

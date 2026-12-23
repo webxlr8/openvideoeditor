@@ -102,13 +102,21 @@ export function TranscriptPanel({
   const [hits, setHits] = useState<Hit[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The words could not be read: the error shows in `message`, with a retry, instead of "Reading…". */
+  const [readFailed, setReadFailed] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const cutRef = useRef<HTMLButtonElement>(null);
 
   // The previewed cut is drawn over the clips on the timeline until it is applied or cancelled.
   useEffect(() => {
     setCutPreview(preview?.ranges ?? []);
   }, [preview]);
   useEffect(() => () => setCutPreview([]), []);
+  // The preview takes the focus on its Cut button: Enter applies it and Escape (the panel's key handler) cancels it.
+  const previewing = preview !== null;
+  useEffect(() => {
+    if (previewing) cutRef.current?.focus();
+  }, [previewing]);
 
   const fail = useCallback(
     (e: unknown) => {
@@ -122,10 +130,14 @@ export function TranscriptPanel({
   const refresh = useCallback(() => {
     query<{ words: Word[]; untranscribed: string[] }>("get_transcript", {})
       .then((r) => {
+        setReadFailed(false);
         setWords(r.words);
         setUntranscribed(r.untranscribed);
       })
-      .catch(fail);
+      .catch((e) => {
+        setReadFailed(true);
+        fail(e);
+      });
   }, [fail]);
 
   // Read again after every revision (a cut here, an edit elsewhere).
@@ -208,7 +220,8 @@ export function TranscriptPanel({
     const r = await p;
     setBusy(false);
     if (r.status === "error") {
-      fail(r.error);
+      // `onEdit` already shows the error as a toast; a second one from `fail` would repeat it.
+      setMessage(r.error.message);
       return;
     }
     setMessage(t("transcript.done", { summary: preview.summary }));
@@ -249,6 +262,8 @@ export function TranscriptPanel({
       e.preventDefault();
       cutSelected();
     } else if (e.key === "Escape") {
+      // A previewed cut closes first (back to the fillers review it came from), then the review itself.
+      if (!preview) setFillers(null);
       setSelected([]);
       setPreview(null);
     }
@@ -275,7 +290,11 @@ export function TranscriptPanel({
           type="search"
           placeholder={t("transcript.searchPlaceholder")}
           value={phrase}
-          onChange={(e) => setPhrase(e.target.value)}
+          onChange={(e) => {
+            setPhrase(e.target.value);
+            // An emptied field (typed away or its clear button) drops the old matches and their highlights.
+            if (!e.target.value.trim()) setHits(null);
+          }}
           data-testid="transcript-search"
           aria-label={t("transcript.searchLabel")}
         />
@@ -364,6 +383,7 @@ export function TranscriptPanel({
           )}
           <div className="transcript-actions">
             <button
+              ref={cutRef}
               className="btn primary"
               onClick={() => {
                 apply().catch(fail);
@@ -443,12 +463,36 @@ export function TranscriptPanel({
           </div>
         </div>
       )}
-      {words === null && <p className="muted small">{t("transcript.reading")}</p>}
+      {words === null && !readFailed && <p className="muted small">{t("transcript.reading")}</p>}
+      {readFailed && (
+        <button
+          className="link small"
+          onClick={() => {
+            setMessage(null);
+            refresh();
+          }}
+          data-testid="transcript-retry"
+        >
+          {t("transcript.retry")}
+        </button>
+      )}
       {words && words.length === 0 && (
         <p className="muted small panel-note" data-testid="transcript-empty">
           {untranscribed.length
             ? t("transcript.untranscribed", { command: "ove transcript transcribe" })
             : t("transcript.noSpeech")}
+          {untranscribed.length > 0 && (
+            <>
+              {" "}
+              <button
+                className="link"
+                onClick={() => window.dispatchEvent(new CustomEvent("ove:open-panel", { detail: "captions" }))}
+                data-testid="transcript-open-captions"
+              >
+                {t("transcript.openCaptions")}
+              </button>
+            </>
+          )}
         </p>
       )}
       <div
