@@ -9,7 +9,7 @@ import { Settings, type SettingsSection } from "./Settings";
 import { FeedbackDialog, WhatsNew } from "./Support";
 import { keyToAction } from "./keys";
 import { shortcutOf } from "./keymap/live";
-import { useActionRequest } from "./keymap/actions";
+import { requestAction, useActionRequest } from "./keymap/actions";
 import {
   PROJECT_TEMPLATES,
   type ProjectTemplate,
@@ -120,13 +120,19 @@ export function Home({
   // Search Projects (⌘F / Ctrl+F by default, Settings → Shortcuts), from the keyboard or the app menu.
   useActionRequest("searchProjects", () => searchRef.current?.focus());
   useActionRequest("openSettings", () => openSettings("shortcuts"));
+  // Help → Keyboard shortcuts in the app menu, and its key (? by default): Settings → Shortcuts, as Help does here.
+  useActionRequest("help", () => openSettings("shortcuts"));
   // What's new → "Try it" on background mode.
   useActionRequest("openSettingsGeneral", () => openSettings("general"));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (keyToAction(e)?.type === "searchProjects") {
+      const action = keyToAction(e)?.type;
+      if (action === "searchProjects") {
         e.preventDefault();
         searchRef.current?.focus();
+      } else if (action === "help") {
+        e.preventDefault();
+        requestAction("help");
       }
     };
     window.addEventListener("keydown", onKey);

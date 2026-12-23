@@ -1873,5 +1873,6 @@
   "captions.lineAt": "Caption at {time}",
   "editor.exportTitle": "Export ({shortcut})",
   "markers.unnamed": "Marker",
-  "guides.newZone": "New zone"
+  "guides.newZone": "New zone",
+  "shortcuts.layouts": "Layouts: edit, assistant, review, vertical"
 }

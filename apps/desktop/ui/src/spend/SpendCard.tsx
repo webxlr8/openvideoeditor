@@ -7,11 +7,11 @@ import type { AppError, SpendRequested } from "../bindings";
 import { commands, events } from "../bridge";
 import { useT } from "../i18n";
 import { fire, logError, runCommand } from "../notify";
+import { useModalKeys } from "../useModalKeys";
 import "./spend.css";
 
 /** Price cards from agents, one at a time, oldest first. Mounted once for the whole app. */
 export function SpendCards() {
-  const t = useT();
   const [cards, setCards] = useState<SpendRequested[]>([]);
   useEffect(() => {
     const shown = events.spendRequested.listen((e) =>
@@ -34,11 +34,28 @@ export function SpendCards() {
     setCards((cs) => cs.filter((c) => c.quoteId !== card.quoteId));
     runCommand(commands.answerSpend(card.quoteId, approved), undefined, logError);
   };
+  return <PriceCard card={card} more={cards.length - 1} answer={answer} />;
+}
+
+/** One price card: a dialog like the app's others (Tab stays in it, the focus goes back when it is answered), and
+ * Escape declines, as the focused Decline does with Enter. */
+function PriceCard({
+  card,
+  more,
+  answer,
+}: {
+  card: SpendRequested;
+  more: number;
+  answer: (approved: boolean) => void;
+}) {
+  const t = useT();
+  const box = useModalKeys<HTMLDivElement>(() => answer(false));
   const usd = card.estimateUsd ?? 0;
   const price = `$${usd.toFixed(usd < 0.1 ? 3 : 2)}`;
   return (
     <div className="modal-backdrop" data-testid="spend-card-backdrop">
       <div
+        ref={box}
         className="modal spend-card"
         role="alertdialog"
         aria-modal="true"
@@ -55,7 +72,7 @@ export function SpendCards() {
         <p className="spend-text" data-testid="spend-text">
           {card.text}
         </p>
-        <p className="muted small">{t("spend.card.note", { more: cards.length - 1 })}</p>
+        <p className="muted small">{t("spend.card.note", { more })}</p>
         <div className="xp-actions">
           <button
             className="btn"

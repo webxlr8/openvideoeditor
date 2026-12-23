@@ -1410,6 +1410,7 @@ export type MessageKey =
   | "shortcuts.help"
   | "shortcuts.insert"
   | "shortcuts.jump"
+  | "shortcuts.layouts"
   | "shortcuts.list"
   | "shortcuts.listKeys"
   | "shortcuts.mark"
