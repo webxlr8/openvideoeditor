@@ -296,3 +296,11 @@
   padding: 0 8px;
   font-size: 11px;
 }
+
+/* The export dialog's footer: the settings, or why Export cannot start, beside the buttons and always in view. */
+.xp-actions > .xp-status {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  align-self: center;
+}
