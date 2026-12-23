@@ -142,3 +142,54 @@ describe("ruler and timeline controls", () => {
     expect(screen.getByRole("button", { name: "Snap to beats" })).toBe(screen.getByTestId("snap-beats"));
   });
 });
+
+describe("dragging with snapping on", () => {
+  /** The editor's clip A on Main, and clip B two seconds after it; the scale in pixels per second. */
+  async function twoClips() {
+    await openEditor();
+    const a = (await view()).items[0];
+    await act(async () => {
+      await addItems([{ trackId: a.trackId, type: "text", startTime: (a.end ?? 0) + 2, endTime: (a.end ?? 0) + 4, name: "B", textContent: "B" }]);
+    });
+    await waitFor(() => expect(screen.getAllByTestId("clip")).toHaveLength(2));
+    const [elA, elB] = [a.id, (await view()).items.find((i) => i.name === "B")!.id].map(
+      (id) => screen.getAllByTestId("clip").find((c) => c.dataset.id === id)!,
+    );
+    const pps = parseFloat(elB.style.left) / ((a.end ?? 0) + 2);
+    return { a, elA, elB, pps };
+  }
+
+  it("lands a moved clip on the edge its start comes near, though its end has nothing near", async () => {
+    const { a, elB, pps } = await twoClips();
+    const dx = -2 * pps + 3;
+    fireEvent.pointerDown(elB, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { clientX: dx, clientY: 0 });
+    fireEvent.pointerUp(window, { clientX: dx, clientY: 0 });
+    await waitFor(async () => expect((await view()).items.find((i) => i.name === "B")!.start).toBeCloseTo(a.end ?? 0, 3));
+  });
+
+  it("shows a moved clip where it will land: snapped to the edge it comes near", async () => {
+    const { a, elB, pps } = await twoClips();
+    // B's start dragged to 3 px after A's end: within reach of the snap, so it lands on A's end.
+    const dx = -2 * pps + 3;
+    fireEvent.pointerDown(elB, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { clientX: dx, clientY: 0 });
+    await waitFor(() => expect(elB.classList.contains("dragging")).toBe(true));
+    expect(parseFloat(elB.style.left)).toBeCloseTo((a.end ?? 0) * pps, 3);
+    fireEvent.pointerUp(window, { clientX: dx, clientY: 0 });
+    await waitFor(async () => expect((await view()).items.find((i) => i.name === "B")!.start).toBeCloseTo(a.end ?? 0, 3));
+  });
+
+  it("shows a trimmed edge where it will land: snapped to the edge it comes near", async () => {
+    const { a, elA, pps } = await twoClips();
+    fireEvent.pointerDown(elA, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerUp(window, { clientX: 0, clientY: 0 });
+    const handle = await waitFor(() => elA.querySelector<HTMLElement>("[data-testid=trim-end]")!);
+    // A's end dragged to 3 px before B's start (two seconds later): it snaps onto B's start.
+    const dx = 2 * pps - 3;
+    fireEvent.pointerDown(handle, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { clientX: dx, clientY: 0 });
+    await waitFor(() => expect(parseFloat(elA.style.width)).toBeCloseTo(((a.end ?? 0) + 2 - (a.start ?? 0)) * pps, 3));
+    fireEvent.pointerUp(window, { clientX: dx, clientY: 0 });
+  });
+});

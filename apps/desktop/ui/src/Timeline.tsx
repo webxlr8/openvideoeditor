@@ -255,6 +255,19 @@ export function Timeline(props: TimelineProps) {
     return tracks[tracks.length - 1] ?? null;
   };
 
+  /** Where a clip moved by `dx` pixels starts: its start, or its end if that is closer to a snap point, on a frame. The
+   * drag shows the clip there, so it lands where it is drawn. */
+  const movedStart = (item: ItemView_Serialize, dx: number, ignore: string[]) => {
+    const raw = (item.start ?? 0) + dx / pps;
+    const len = (item.end ?? 0) - (item.start ?? 0);
+    // An edge with no snap point in reach does not count (it would always be the nearer one, at no distance).
+    const start = snapTime(raw, ignore);
+    const end = snapTime(raw + len, ignore);
+    const dStart = start === raw ? Infinity : Math.abs(start - raw);
+    const dEnd = end === raw + len ? Infinity : Math.abs(end - (raw + len));
+    return snapToFrame(dStart === Infinity && dEnd === Infinity ? raw : dStart <= dEnd ? start : end - len);
+  };
+
   const startMove = (e: React.PointerEvent, item: ItemView_Serialize) => {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -283,12 +296,12 @@ export function Timeline(props: TimelineProps) {
       const dx = ev.clientX - x0;
       const dy = ev.clientY - y0;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 6) {
-        last = { kind: "move", id: item.id, dx, dy, ids: group };
+        const start = movedStart(item, dx, group);
+        last = { kind: "move", id: item.id, dx: (start - (item.start ?? 0)) * pps, dy, ids: group };
         setDrag(last);
         if (group.length === 1 && item.link) {
           // Ask the planner what the move does to the link group; the latest answer wins.
           const seq = ++previewSeq.current;
-          const start = snapToFrame((item.start ?? 0) + dx / pps);
           const request = { op: "move", item: item.id, start, linked: !ev.altKey, crossfade: true };
           commands.editPreview(JSON.stringify(request)).then(
             (r) => {
@@ -306,13 +319,7 @@ export function Timeline(props: TimelineProps) {
       previewSeq.current++;
       setGhosts([]);
       if (!last) return;
-      const raw = (item.start ?? 0) + (ev.clientX - x0) / pps;
-      // Snap the start, or the end if that is closer to a snap point.
-      const len = (item.end ?? 0) - (item.start ?? 0);
-      const s1 = snapTime(raw, group);
-      const s2 = snapTime(raw + len, group) - len;
-      let start = Math.abs(s1 - raw) <= Math.abs(s2 - raw) ? s1 : s2;
-      start = snapToFrame(start);
+      const start = movedStart(item, ev.clientX - x0, group);
       const delta = start - (item.start ?? 0);
       const target = trackAtY(ev.clientY);
       const changeTrack = group.length === 1 && target && target.id !== item.trackId && trackAccepts(target.kind, item.kind) ? target.id : null;
@@ -381,12 +388,14 @@ export function Timeline(props: TimelineProps) {
     };
     if (neighbour) beginTwoUp();
     let alt = e.altKey;
+    // The edge snaps while it is dragged, so it is drawn where it will land.
+    const edgeAt = (clientX: number) => snapToFrame(snapTime(base + (clientX - x0) / pps, [item.id]));
     const move = (ev: PointerEvent) => {
       moved = true;
       alt = ev.altKey;
-      setDrag({ kind: "trim", id: item.id, edge, dt: (ev.clientX - x0) / pps });
+      setDrag({ kind: "trim", id: item.id, edge, dt: edgeAt(ev.clientX) - base });
       // A roll shows the frames either side of the new edit point (two-up).
-      if (neighbour) requestTwoUp(rollRequest(neighbour, base + (ev.clientX - x0) / pps, ev.altKey));
+      if (neighbour) requestTwoUp(rollRequest(neighbour, edgeAt(ev.clientX), ev.altKey));
     };
     const up = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move);
@@ -394,13 +403,13 @@ export function Timeline(props: TimelineProps) {
       setDrag(null);
       if (neighbour) endTwoUp();
       if (!moved) return;
-      const t = snapTime(base + (ev.clientX - x0) / pps, [item.id]);
+      const t = edgeAt(ev.clientX);
       if (neighbour) {
         onEdit(commands.editPlan(JSON.stringify(rollRequest(neighbour, t, altAt(ev, alt)))));
         return;
       }
       // Alt trims this side only (a J or L cut).
-      onEdit(commands.trimItem(item.id, edge, snapToFrame(t), altAt(ev, alt) ? false : null));
+      onEdit(commands.trimItem(item.id, edge, t, altAt(ev, alt) ? false : null));
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
