@@ -22,7 +22,8 @@ impl Env {
     pub fn from_process() -> Env {
         let path_dirs = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
         let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
-        let mut extra_dirs = Vec::new();
+        // The person's own shell first: it has whatever version manager they set up (nvm, fnm, volta, asdf, mise).
+        let mut extra_dirs: Vec<PathBuf> = crate::node::login_shell_dirs().to_vec();
         if let Some(h) = &home {
             for d in [".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".opencode/bin", "bin"] {
                 extra_dirs.push(d.split('/').fold(h.clone(), |p, part| p.join(part)));
@@ -41,6 +42,8 @@ impl Env {
         } else {
             extra_dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
         }
+        // Then where Node.js installs and version managers keep node and npx, for when the shell could not be asked.
+        extra_dirs.extend(crate::node::node_dirs(home.as_deref(), &|k| std::env::var_os(k), cfg!(windows)));
         Env { path_dirs, home, extra_dirs }
     }
 
