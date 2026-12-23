@@ -824,16 +824,17 @@ export function ExportDialog({
   };
   const start = async () => {
     if (!effective) return;
-    let dest = path;
-    if (!dest) {
-      const r = await commands.chooseExportPath(projectName || "Export", ext);
-      if (r.status === "error") return onError(r.error);
-      if (!r.data) return;
-      dest = r.data;
-      setPath(dest);
-    }
+    // Busy from the click on, so a second click while the save dialog opens does not queue the export twice.
     setBusy(true);
     try {
+      let dest = path;
+      if (!dest) {
+        const chosen = await commands.chooseExportPath(projectName || "Export", ext);
+        if (chosen.status === "error") return onError(chosen.error);
+        if (!chosen.data) return;
+        dest = chosen.data;
+        setPath(dest);
+      }
       const r = await commands.queueExport(effective, dest);
       if (r.status === "error") onError(r.error);
       else setPhase({ kind: "queued", id: r.data.id });
