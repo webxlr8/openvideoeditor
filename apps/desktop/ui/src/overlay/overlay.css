@@ -86,12 +86,17 @@
   gap: 6px;
   padding: 8px;
   min-width: 220px;
+  overflow-y: auto;
 }
 .guides-panel .guide-option {
   display: flex;
   align-items: center;
   gap: 6px;
   justify-content: space-between;
+}
+/* A checkbox's words sit beside it; a select's label and the select sit at the two ends of the row. */
+.guides-panel .guide-option:has(> input[type="checkbox"]) {
+  justify-content: flex-start;
 }
 .guides-panel .guide-actions {
   display: flex;

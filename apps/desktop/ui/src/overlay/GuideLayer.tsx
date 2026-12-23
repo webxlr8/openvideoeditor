@@ -1,7 +1,7 @@
 // Guides drawn over the viewer (add-viewer-interaction-and-text-fills task 3.1) and the menu that turns them on. The
 // layer ignores the pointer; it sits under the handles. Nothing here reaches the project or an export.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type MessageKey, useT } from "../i18n";
 import { Icon } from "../icons";
 import {
@@ -101,23 +101,42 @@ export function GuidesMenu({
   onChange,
   onPresets,
   testId = "guides",
+  direction = "down",
 }: {
   guides: Guides;
   presets: Preset[];
   onChange: (g: Guides) => void;
   onPresets: (p: Preset[]) => void;
   testId?: string;
+  /** Where the panel opens: up from the full-screen controls at the bottom of the screen. */
+  direction?: "down" | "up";
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  // The panel scrolls within the viewer rather than running past its edge (the zone editor is tall).
+  useLayoutEffect(() => {
+    const el = panel.current;
+    const area = el?.closest(".viewer-area");
+    if (!el || !area) return;
+    const a = area.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    el.style.maxHeight = `${Math.max(120, Math.floor(direction === "up" ? r.bottom - a.top - 8 : a.bottom - r.top - 8))}px`;
+  }, [open, editing, direction]);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      // The panel goes away: the focus goes back to its button rather than to the page.
+      if (root.current?.contains(document.activeElement)) button.current?.focus({ preventScroll: true });
+    };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
     return () => {
@@ -137,6 +156,7 @@ export function GuidesMenu({
   return (
     <div className="dropdown guides-menu" ref={root}>
       <button
+        ref={button}
         className={`pill${anyGuide(guides) ? " on" : ""}`}
         data-testid={`${testId}-button`}
         aria-haspopup="menu"
@@ -148,7 +168,7 @@ export function GuidesMenu({
         <span className="pill-label">{t("guides.label")}</span>
       </button>
       {open && (
-        <div className="menu menu-right menu-down guides-panel" data-testid={`${testId}-menu`}>
+        <div ref={panel} className={`menu menu-right menu-${direction} guides-panel`} data-testid={`${testId}-menu`}>
           {check("thirds", t("guides.thirds"), guides.thirds, () => set({ thirds: !guides.thirds }))}
           <label className="guide-option">
             {t("guides.grid")}

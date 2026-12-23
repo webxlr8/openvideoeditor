@@ -11,6 +11,7 @@ import {
   type EffectSpec,
   type FxCatalog,
   type ParamSpec,
+  EASING_LABEL,
   GROUP_LABEL,
   effectStack,
   hexToRgb,
@@ -22,7 +23,7 @@ import {
 } from "./fx";
 import { type MessageKey, useT } from "./i18n";
 import { Icon } from "./icons";
-import { Slider } from "./Inspector";
+import { ColorInput, Slider } from "./Inspector";
 import { fire, logError, runCommand } from "./notify";
 
 const obj = (v: unknown): Fields => (v && typeof v === "object" && !Array.isArray(v) ? (v as Fields) : {});
@@ -85,8 +86,9 @@ export function ParamEditor({
       return (
         <label className="color-field">
           <span>{label(spec.name)}</span>
-          <input type="color" value={rgbToHex(v)} data-testid={id} onChange={(e) => onCommit(spec.name, hexToRgb(e.target.value))} />
-          <code>{rgbToHex(v)}</code>
+          <ColorInput value={rgbToHex(v)} testId={id} onCommit={(hex) => onCommit(spec.name, hexToRgb(hex))}>
+            {(shown) => <code>{shown}</code>}
+          </ColorInput>
         </label>
       );
     case "point":
@@ -300,6 +302,7 @@ export function TransitionEditor({
   const put = (patch: Fields, summary: string) => set({ [field]: { duration: 0.5, ...tr, ...patch } }, summary);
   // The revision summary names the transition in English (agents read it), whatever language `title` is in.
   const edge = field === "transitionIn" ? "in" : "out";
+  const easing = str(tr.easing, "linear");
   return (
     <div className="transition-edit" data-testid={`insp-${field}-editor`}>
       <div className="transition-row">
@@ -326,9 +329,12 @@ export function TransitionEditor({
           <Slider label={t("fx.transition.duration")} value={num(tr.duration, 0.5)} min={0.1} max={3} step={0.05} format={(v) => `${v.toFixed(2)}s`} testId={`insp-${field}-duration`} onCommit={(v) => put({ duration: v }, "transition duration")} />
           <label className="select-row">
             <span>{t("fx.transition.easing")}</span>
-            <select value={str(tr.easing, "linear")} data-testid={`insp-${field}-easing`} onChange={(e) => put({ easing: e.target.value }, "transition easing")}>
+            <select value={easing} data-testid={`insp-${field}-easing`} onChange={(e) => put({ easing: e.target.value }, "transition easing")}>
+              {!catalog.easings.includes(easing) && <option value={easing}>{easing}</option>}
               {catalog.easings.map((x) => (
-                <option key={x}>{x}</option>
+                <option key={x} value={x}>
+                  {EASING_LABEL[x] ? t(EASING_LABEL[x]) : x}
+                </option>
               ))}
             </select>
           </label>

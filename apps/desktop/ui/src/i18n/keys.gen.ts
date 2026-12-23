@@ -1816,6 +1816,7 @@ export type MessageKey =
   | "viewer.copyFrame"
   | "viewer.empty"
   | "viewer.fullscreen"
+  | "viewer.fullscreenItem"
   | "viewer.keySampler.cancel"
   | "viewer.keySampler.hint"
   | "viewer.keySampler.outside"

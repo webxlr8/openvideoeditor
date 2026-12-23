@@ -266,7 +266,9 @@ export function Viewer({
           onTransport={transport.onTransport}
           onExit={() => setFullscreen(false)}
           activity={activity}
-          guidesMenu={<GuidesMenu guides={guides} presets={presets} onChange={setGuides} onPresets={setPresets} testId="fs-guides" />}
+          guidesMenu={
+            <GuidesMenu guides={guides} presets={presets} onChange={setGuides} onPresets={setPresets} testId="fs-guides" direction="up" />
+          }
         />
       )}
       {/* One row: the project bar on the left, the viewer's own tools on the right. They never overlap; on a narrow
@@ -276,7 +278,7 @@ export function Viewer({
       <div className="viewer-tools" hidden={full}>
         <GuidesMenu guides={guides} presets={presets} onChange={setGuides} onPresets={setPresets} />
         <button
-          className="pill"
+          className="pill viewer-fullscreen"
           data-testid="viewer-fullscreen"
           title={t("viewer.fullscreen", { shortcut: shortcutOf("toggleFullscreen") })}
           onClick={() => setFullscreen(true)}
@@ -286,7 +288,16 @@ export function Viewer({
         <Dropdown
           testId="viewer-zoom"
           label={zoomLabel(zoom)}
-          items={ZOOMS.map((z) => ({ id: z.id, label: zoomLabel(z), onSelect: () => setZoom(z) }))}
+          items={[
+            ...ZOOMS.map((z) => ({ id: z.id, label: zoomLabel(z), onSelect: () => setZoom(z) })),
+            // A narrow viewer hides the full-screen button (styles.css); the zoom menu keeps it within reach.
+            {
+              id: "fullscreen",
+              label: t("viewer.fullscreenItem"),
+              hint: shortcutOf("toggleFullscreen"),
+              onSelect: () => setFullscreen(true),
+            },
+          ]}
         />
       </div>
       </div>

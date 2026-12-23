@@ -627,6 +627,13 @@ kbd {
     max-width: 120px;
   }
 }
+/* Narrowest (the side panel and the chat open in the smallest window): full screen moves into the zoom menu (it is
+   also F), so the project bar keeps two rows and Export stays beside the viewer switch. */
+@container viewer (max-width: 480px) {
+  .viewer-tools .viewer-fullscreen {
+    display: none;
+  }
+}
 .project-name {
   max-width: 220px;
   overflow: hidden;
@@ -1532,6 +1539,8 @@ div.region-error {
 }
 .insp-tabs button {
   flex: 1 1 auto;
+  /* Tighter than other tab rows: four tabs (General, Color, Effects, Audio) keep one row in the narrow side panel. */
+  padding: 0 6px;
 }
 .quick-actions {
   display: flex;
@@ -2461,6 +2470,17 @@ button.preset-card:disabled {
 }
 .lut-card.on {
   border-color: var(--accent-9);
+}
+/* The swatch sits above the name, so a name has the card's width and wraps between words ("Cinemat|ic" did not fit
+   beside the swatch in the narrow side panel). */
+.lut-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  text-align: center;
+}
+.lut-card .fx-thumb {
+  width: 100%;
 }
 .scopes {
   display: flex;

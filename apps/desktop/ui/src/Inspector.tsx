@@ -3,7 +3,7 @@
 
 import { AiSection } from "./ai/AiSection";
 import { WordStyles } from "./WordStyles";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ItemView_Serialize, ProjectView_Serialize } from "./bindings";
 import { commands } from "./bridge";
 import {
@@ -154,7 +154,16 @@ export function Slider({
   );
 }
 
-/** A number field that commits on Enter or blur. */
+/** The number typed in a field: its unit may follow it ("72px"); nothing, or anything else, is not a number. */
+export function parseNumber(text: string, unit?: string): number | null {
+  let s = text.trim();
+  if (unit && s.endsWith(unit)) s = s.slice(0, -unit.length).trim();
+  if (s === "") return null;
+  const v = Number(s);
+  return Number.isFinite(v) ? v : null;
+}
+
+/** A number field that commits on Enter or blur; the arrow keys step it (Shift: ten steps), one revision a press. */
 export function NumberField({
   label,
   value,
@@ -176,10 +185,14 @@ export function NumberField({
   const [text, setText] = useState<string | null>(null);
   const commit = () => {
     if (text !== null) {
-      const v = Number(text);
-      if (Number.isFinite(v) && v !== value) onCommit(v);
+      const v = parseNumber(text, unit);
+      if (v !== null && v !== value) onCommit(v);
     }
     setText(null);
+  };
+  const stepBy = (dir: 1 | -1, big: boolean) => {
+    const from = parseNumber(text ?? String(value), unit) ?? value;
+    setText(String(Math.round((from + dir * step * (big ? 10 : 1)) * 1e6) / 1e6));
   };
   return (
     <label className="num-field">
@@ -198,7 +211,14 @@ export function NumberField({
             setText(null);
             (e.target as HTMLInputElement).blur();
           }
+          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault();
+            stepBy(e.key === "ArrowUp" ? 1 : -1, e.shiftKey);
+          }
           e.stopPropagation();
+        }}
+        onKeyUp={(e) => {
+          if (e.key === "ArrowUp" || e.key === "ArrowDown") commit();
         }}
       />
       {unit && <em>{unit}</em>}
@@ -283,6 +303,51 @@ function Section({
   );
 }
 
+/** A colour well that follows the picker while it is dragged and commits once, when the picker closes (or the well is
+ * left): React's onChange is the DOM's input event, sent for every move in the picker; the DOM's change event ends it. */
+export function ColorInput({
+  value,
+  onCommit,
+  testId,
+  children,
+}: {
+  value: string;
+  onCommit: (v: string) => void;
+  testId?: string;
+  /** Shown after the well, given the colour on screen (the hex code). */
+  children?: (shown: string) => React.ReactNode;
+}) {
+  const [live, setLive] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    const done = () => {
+      setLive(null);
+      if (el.value !== value) onCommit(el.value);
+    };
+    el.addEventListener("change", done);
+    return () => el.removeEventListener("change", done);
+  }, [value, onCommit]);
+  const shown = live ?? value;
+  return (
+    <>
+      <input
+        ref={input}
+        type="color"
+        value={shown}
+        data-testid={testId}
+        onChange={(e) => setLive(e.target.value)}
+        onBlur={() => {
+          if (live !== null && live !== value) onCommit(live);
+          setLive(null);
+        }}
+      />
+      {children?.(shown)}
+    </>
+  );
+}
+
 function ColorField({
   label,
   value,
@@ -296,12 +361,9 @@ function ColorField({
   return (
     <label className="color-field">
       <span>{label}</span>
-      <input
-        type="color"
-        value={hex}
-        onChange={(e) => onCommit(e.target.value)}
-      />
-      <code>{hex}</code>
+      <ColorInput value={hex} onCommit={onCommit}>
+        {(shown) => <code>{shown}</code>}
+      </ColorInput>
     </label>
   );
 }
