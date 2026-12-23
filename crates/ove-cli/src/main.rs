@@ -157,7 +157,10 @@ enum Cmd {
     /// slide, roll, move. One revision each; --dry-run prints the plan only.
     Edit(Box<edit::EditArgs>),
     /// Report problems: overlaps, gaps, clips past their source, missing media, pending items.
-    Verify { project: String },
+    Verify {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Multicam groups: create (synced by sound), switch angles over a range, show the program cut.
     Multicam {
         #[command(subcommand)]
@@ -184,7 +187,10 @@ enum Cmd {
         cmd: versions::VersionCmd,
     },
     /// List revisions, oldest first.
-    History { project: String },
+    History {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// The words said on the timeline (with word ids and timeline times), transcript search, fillers and
     /// transcription. `ove transcript <project>` prints the words.
     Transcript(TranscriptArgs),
@@ -637,9 +643,16 @@ struct TranscriptArgs {
 #[derive(clap::Subcommand)]
 enum TranscriptCmd {
     /// Find a phrase in everything said in the project's transcribed media.
-    Search { project: String, phrase: String },
+    Search {
+        /// Project name, id or bundle path.
+        project: String,
+        phrase: String,
+    },
     /// Filler candidates for review (nothing is cut).
-    Fillers { project: String },
+    Fillers {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Recognise a media file's speech on this computer and cache it in the project.
     Transcribe {
         /// Project name, id or bundle path.

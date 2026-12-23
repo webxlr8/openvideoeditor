@@ -25,9 +25,16 @@ pub enum ProjectCmd {
         open: bool,
     },
     /// Name, id, aspect ratio, duration, tracks, media and revision.
-    Show { project: String },
+    Show {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Rename (the bundle folder keeps its name).
-    Rename { project: String, name: String },
+    Rename {
+        /// Project name, id or bundle path.
+        project: String,
+        name: String,
+    },
     /// Copy a project (new id; media owned by the bundle is copied, linked media stays linked).
     Duplicate {
         /// Project name, id or bundle path.
@@ -46,9 +53,15 @@ pub enum ProjectCmd {
         yes: bool,
     },
     /// Open the project in the running app.
-    Open { project: String },
+    Open {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Show the project bundle in the file manager.
-    Reveal { project: String },
+    Reveal {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Copy the project and every media file it uses into DEST, a folder that opens on another computer. Runs in
     /// the export queue and waits for it (--detach returns the job id).
     Package {

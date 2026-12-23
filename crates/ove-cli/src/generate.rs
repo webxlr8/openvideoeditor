@@ -195,7 +195,10 @@ pub enum GenerateCmd {
         cancel: bool,
     },
     /// Jobs of a project, newest first.
-    List { project: String },
+    List {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Models with provider, kind, durations, aspects, list price, modes and actions (the catalog).
     Models {
         #[arg(long)]

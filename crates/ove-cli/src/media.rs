@@ -59,7 +59,11 @@ pub enum MediaCmd {
         folder: Option<PathBuf>,
     },
     /// Container, streams, codecs, duration and frame rate of a media item or any file.
-    Probe { project: String, media: String },
+    Probe {
+        /// Project name, id or bundle path.
+        project: String,
+        media: String,
+    },
     /// Decode one frame to a PNG.
     Grab {
         /// Project name, id or bundle path.
@@ -166,7 +170,11 @@ pub enum MediaCmd {
     },
     /// Organise media in one revision: OPS is a JSON array of steps (see organize_media), or @FILE.
     #[command(alias = "organise")]
-    Organize { project: String, ops: String },
+    Organize {
+        /// Project name, id or bundle path.
+        project: String,
+        ops: String,
+    },
 }
 
 pub fn run(ctx: &Ctx, cmd: &MediaCmd) -> Out {

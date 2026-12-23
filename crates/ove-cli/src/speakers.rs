@@ -25,11 +25,24 @@ pub enum SpeakersCmd {
     },
     /// The project's speakers with how long each speaks in each file.
     #[command(alias = "ls")]
-    List { project: String },
+    List {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Rename a speaker.
-    Rename { project: String, id: String, name: String },
+    Rename {
+        /// Project name, id or bundle path.
+        project: String,
+        id: String,
+        name: String,
+    },
     /// Change a speaker's colour (#rrggbb).
-    Color { project: String, id: String, color: String },
+    Color {
+        /// Project name, id or bundle path.
+        project: String,
+        id: String,
+        color: String,
+    },
     /// Merge speaker FROM into INTO (in one file with --media, else everywhere).
     Merge {
         /// Project name, id or bundle path.
