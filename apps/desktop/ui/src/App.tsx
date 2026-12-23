@@ -38,6 +38,7 @@ import { FeedbackQueue } from "./feedback/FeedbackQueue";
 import { FeedbackDialog } from "./Support";
 import { WhatsNewSlides, useWhatsNew } from "./whatsNew/WhatsNewSlides";
 import { TasksButton } from "./tasks/TasksPopover";
+import { whenChatListens } from "./chat/listening";
 import { EDIT_ACTIONS, type KeyAction, actionFromId, keyToAction } from "./keys";
 import { onMenuAction, requestAction } from "./keymap/actions";
 import { KeymapNotice } from "./keymap/KeymapNotice";
@@ -470,6 +471,8 @@ export function App() {
     setLayout((l) => ({ ...l, chatOpen: true }));
     openProjectView(view);
     if (ready) {
+      // The chat that just opened must hear the turn start, or it would show nothing of it.
+      await whenChatListens();
       const sent = await commands.agentSend(null, text);
       if (sent.status === "error") showError(sent.error);
     }

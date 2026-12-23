@@ -28,7 +28,7 @@ export const RELEASE_NOTES: ReleaseNotes = {
     },
     {
       title: "Your own assistant in the chat",
-      text: "If Claude Code or Codex is installed, the chat uses it from the start, on your own plan and with no API key; other supported assistants can be chosen in the chat. It says when you need to sign in first, and shows the progress of the one-time connector download. It sees and edits only the open project, through the app's tools; it gets no files, no terminal and no other projects, and anything else it asks for is refused and shown in the chat. Each turn shows what changed and can be undone.",
+      text: "If Claude Code or Codex is installed, the chat uses it from the start, on your own plan and with no API key (a chat that already has an API key keeps using it); other supported assistants can be chosen in the chat. It says when you need to sign in first, and shows the progress of the one-time connector download. It sees and edits only the open project, through the app's tools; it gets no files, no terminal and no other projects, and anything else it asks for is refused and shown in the chat. Each turn shows what changed and can be undone.",
     },
     {
       title: "Agents at work",

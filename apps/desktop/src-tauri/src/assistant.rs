@@ -653,9 +653,9 @@ fn status(a: &Assistant) -> AppResult<AgentStatus> {
 pub const DEFAULT_AGENTS: [&str; 2] = ["claude", "codex"];
 
 /// The assistant the chat uses. What the person chose (an agent, `"api-key"`, or `None` for "I'll edit by hand") is
-/// kept, and so is a chat that already has an API key. With no choice at all (the welcome skipped or never shown, or a file from before the choice was recorded;
-/// see `onboarding`), the first installed of [`DEFAULT_AGENTS`]; with neither installed, `None` as before (the chat
-/// offers the agents found and the API key).
+/// kept, and so is a chat that already has an API key. With no choice at all (the welcome skipped or never shown, or a
+/// file from before the choice was recorded; see `onboarding`), the first installed of [`DEFAULT_AGENTS`]; with neither
+/// installed, `None` as before (the chat offers the agents found and the API key).
 pub fn effective_assistant(chosen: bool, stored: Option<String>, installed: impl Fn(&str) -> bool) -> Option<String> {
     if chosen {
         return stored;

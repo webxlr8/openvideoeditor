@@ -48,6 +48,7 @@ import {
   slashQuery,
 } from "./chat/mentions";
 import { type AssistantRequest, onAssistantRequest, takeAssistantRequest } from "./chat/handoff";
+import { setChatListening } from "./chat/listening";
 import { TemplateIntake } from "./chat/TemplateIntake";
 import { Reasoning } from "./chat/Reasoning";
 import { PROJECT_TEMPLATES, type ProjectTemplate, shown } from "./templates";
@@ -492,7 +493,17 @@ export function ChatPanel({
           break;
       }
     });
-    return () => unlisten(un);
+    // A turn from Home waits for this before it is sent. A failed subscription is reported by `unlisten`.
+    let gone = false;
+    un.then(
+      () => !gone && setChatListening(true),
+      () => {},
+    );
+    return () => {
+      gone = true;
+      setChatListening(false);
+      unlisten(un);
+    };
   }, [loadChat, loadChats, loadTotals, loadStatus, report, onSeek, endReasoning, flushReasoning, t]);
 
   // The log follows new text only while the person is at its end: scrolled up to read, it stays where they are.
