@@ -83,7 +83,10 @@ export function ConnectorsSection({ onError }: { onError: ErrorSink }) {
     );
   const copy = (c: ConnectorInfo) =>
     fire(
-      copyText(c.snippet).then(() => setCopied(c.id)),
+      copyText(c.snippet).then(() => {
+        setCopied(c.id);
+        setTimeout(() => setCopied((now) => (now === c.id ? null : now)), 1500);
+      }),
       onError,
     );
 
@@ -133,7 +136,7 @@ export function ConnectorsSection({ onError }: { onError: ErrorSink }) {
               </p>
             )}
             {message[c.id] && (
-              <p className="small" data-testid={`connector-message-${c.id}`}>
+              <p className="small" role="status" data-testid={`connector-message-${c.id}`}>
                 {message[c.id]}
               </p>
             )}
@@ -148,7 +151,12 @@ export function ConnectorsSection({ onError }: { onError: ErrorSink }) {
               <pre className="set-code mono" data-testid={`connector-snippet-${c.id}`}>
                 {c.snippet}
               </pre>
-              <button className="btn" data-testid={`connector-copy-${c.id}`} onClick={() => copy(c)}>
+              <button
+                className="btn"
+                aria-label={copied === c.id ? t("settings.copied") : t("connectors.copy.label", { name: c.name })}
+                data-testid={`connector-copy-${c.id}`}
+                onClick={() => copy(c)}
+              >
                 {copied === c.id ? t("settings.copied") : t("settings.copy")}
               </button>
             </details>

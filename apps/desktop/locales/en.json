@@ -1873,5 +1873,12 @@
   "captions.lineAt": "Caption at {time}",
   "editor.exportTitle": "Export ({shortcut})",
   "markers.unnamed": "Marker",
-  "guides.newZone": "New zone"
+  "guides.newZone": "New zone",
+  "keymap.bind.label": "{action}: {chord}",
+  "keymap.reset.label": "Reset the shortcut for “{action}”",
+  "skills.remove.confirm": "Delete the skill “{name}” ({id})? Its folder is removed from this computer, and this can't be undone.",
+  "skills.remove.yes": "Delete skill",
+  "settings.copy.label": "Copy {text}",
+  "agents.copy.label": "Copy the steps for {name}",
+  "connectors.copy.label": "Copy the configuration for {name}"
 }

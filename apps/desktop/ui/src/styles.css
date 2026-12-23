@@ -2713,11 +2713,38 @@ button.preset-card:disabled {
   flex-direction: column;
   gap: 2px;
 }
+/* The body scrolls as a whole, so the wheel works anywhere right of the nav and the scrollbar sits at the window's
+   edge; the reading width is kept on the section inside. */
 .set-body {
   flex: 1;
+  min-width: 0;
   overflow: auto;
   padding: 28px 36px;
-  max-width: 760px;
+}
+.set-body > * {
+  max-width: 688px;
+}
+/* A button on its own line in a section is as wide as its label, not the whole column. */
+.set-body section > .btn {
+  align-self: flex-start;
+}
+/* Fields no other rule styles (language, theme, preset, the shortcut search, the catalog, the skill editor) look like
+   the app's other fields instead of the browser's light grey ones. No specificity: a field a rule styles keeps its
+   look. */
+:where(.set-body) :where(select, textarea, input[type="text"], input[type="search"], input:not([type])) {
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-2);
+  color: var(--text);
+  font: inherit;
+}
+:where(.set-body) :where(select, input[type="text"], input[type="search"], input:not([type])) {
+  height: 28px;
+}
+:where(.set-body) textarea[readonly] {
+  color: var(--muted);
 }
 .set-body section {
   display: flex;

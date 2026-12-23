@@ -74,3 +74,10 @@
 .skill-diff .del {
   color: var(--state-danger-8);
 }
+/* Remove asks under the skill's row, across its whole width. */
+.gen-job:has(> .skill-remove-confirm) {
+  flex-wrap: wrap;
+}
+.skill-remove-confirm {
+  flex-basis: 100%;
+}

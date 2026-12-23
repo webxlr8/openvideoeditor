@@ -97,7 +97,7 @@ export function CachesSection({ onError }: { onError: ErrorSink }) {
         <p className="muted small">{t("caches.noProject")}</p>
       )}
       {message && (
-        <p className="small" data-testid="caches-message">
+        <p className="small" role="status" data-testid="caches-message">
           {message}
         </p>
       )}
