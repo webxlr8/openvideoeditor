@@ -653,7 +653,7 @@ fn status(a: &Assistant) -> AppResult<AgentStatus> {
 pub const DEFAULT_AGENTS: [&str; 2] = ["claude", "codex"];
 
 /// The assistant the chat uses. What the person chose (an agent, `"api-key"`, or `None` for "I'll edit by hand") is
-/// kept. With no choice at all (the welcome skipped or never shown, or a file from before the choice was recorded;
+/// kept, and so is a chat that already has an API key. With no choice at all (the welcome skipped or never shown, or a file from before the choice was recorded;
 /// see `onboarding`), the first installed of [`DEFAULT_AGENTS`]; with neither installed, `None` as before (the chat
 /// offers the agents found and the API key).
 pub fn effective_assistant(chosen: bool, stored: Option<String>, installed: impl Fn(&str) -> bool) -> Option<String> {
@@ -670,16 +670,16 @@ fn agent_installed(id: &str) -> bool {
             .is_some_and(|s| ove_agents::find_program(s.programs, &ove_agents::Env::from_process()).is_some())
 }
 
-/// Whether the person saved an API key in the app. Someone who did chose where the project's content goes, so the chat
-/// keeps using the key; a key that is only in the environment was not put there for this app.
-fn saved_key(a: &Assistant) -> bool {
-    matches!(a.keys.get(), Some((_, ove_agent::KeySource::Keychain)))
+/// Whether the chat has an API key, saved in the app or from the environment. Such a chat already works, on an account
+/// the person set up, so it is not moved to an agent they never picked.
+fn has_key(a: &Assistant) -> bool {
+    a.keys.get().is_some()
 }
 
-/// The assistant the chat uses ([`effective_assistant`]), and whether the person chose it (a saved API key counts).
+/// The assistant the chat uses ([`effective_assistant`]), and whether the person chose it (an API key counts).
 fn assistant_now(app: &AppHandle) -> (Option<String>, bool) {
     let Some(o) = app.try_state::<crate::onboarding::Onboarding>() else { return (None, false) };
-    let chosen = o.assistant_chosen() || app.try_state::<AppState>().is_some_and(|s| saved_key(&s.assistant));
+    let chosen = o.assistant_chosen() || app.try_state::<AppState>().is_some_and(|s| has_key(&s.assistant));
     (effective_assistant(chosen, o.get().assistant, agent_installed), chosen)
 }
 
@@ -1685,16 +1685,16 @@ mod tests {
 
 #[cfg(test)]
 mod default_assistant_tests {
-    use super::{Assistant, effective_assistant, saved_key};
+    use super::{Assistant, effective_assistant, has_key};
 
-    /// The chat goes on with the key the person saved instead of moving to an agent they never picked.
+    /// The chat goes on with the key it has instead of moving to an agent the person never picked.
     #[test]
-    fn a_saved_key_is_a_choice() {
+    fn an_api_key_is_a_choice() {
         let a = Assistant::with_keys(Box::new(ove_agent::MemoryKeyStore::default()), None);
-        assert!(!saved_key(&a));
+        assert!(!has_key(&a));
         a.keys.set("placeholder-for-this-test").unwrap();
-        assert!(saved_key(&a));
-        assert_eq!(effective_assistant(saved_key(&a), None, |_| true), None);
+        assert!(has_key(&a));
+        assert_eq!(effective_assistant(has_key(&a), None, |_| true), None);
     }
 
     #[test]
