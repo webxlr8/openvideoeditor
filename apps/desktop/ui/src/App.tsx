@@ -69,6 +69,8 @@ interface Toast {
 }
 
 let toastId = 0;
+/** How long a toast stays when nobody is on it. */
+const TOAST_MS = 6000;
 
 const CHAT_OPEN_KEY = "ove.chatOpen";
 
@@ -157,8 +159,8 @@ export function App() {
     selectionRef.current = selection;
   }, [project, selection]);
 
-  /** Shows a toast for six seconds, at most four at once. The same message again replaces the one showing (and
-   * starts its time again) instead of stacking a copy, so a repeated failure is one toast. */
+  /** Shows a toast (it goes by itself, see `ToastItem`), at most four at once. The same message again replaces the
+   * one showing (and starts its time again) instead of stacking a copy, so a repeated failure is one toast. */
   const pushToast = useCallback((toast: Omit<Toast, "id">) => {
     const id = ++toastId;
     setToasts((t) => [
@@ -167,8 +169,8 @@ export function App() {
         .slice(-3),
       { id, ...toast },
     ]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
   }, []);
+  const dropToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const showError = useCallback((error: AppError) => pushToast({ error }), [pushToast]);
   /** A confirmation toast (same place as errors, neutral colour). */
   const showInfo = useCallback(
@@ -817,23 +819,46 @@ export function App() {
       <div className="toasts" role="status" aria-live="polite">
         <KeymapNotice />
         {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={t.info ? "toast info" : "toast"}
-            data-testid="toast"
-            data-code={t.info ? "info" : t.error.code}
-          >
-            {t.info ? t.error.message : errorText(t.error)}
-            <button
-              className="icon-btn"
-              aria-label={dismiss}
-              onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}
-            >
-              ×
-            </button>
-          </div>
+          <ToastItem key={t.id} toast={t} dismissLabel={dismiss} onDismiss={dropToast} />
         ))}
       </div>
+    </div>
+  );
+}
+
+/** One toast. It goes after `TOAST_MS`, but not while the pointer or the focus is on it, so a long message can be
+ * read to the end; leaving it starts its time again. */
+function ToastItem({
+  toast,
+  dismissLabel,
+  onDismiss,
+}: {
+  toast: Toast;
+  dismissLabel: string;
+  onDismiss: (id: number) => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const held = hovered || focused;
+  useEffect(() => {
+    if (held) return;
+    const timer = setTimeout(() => onDismiss(toast.id), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [held, onDismiss, toast.id]);
+  return (
+    <div
+      className={toast.info ? "toast info" : "toast"}
+      data-testid="toast"
+      data-code={toast.info ? "info" : toast.error.code}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
+      {toast.info ? toast.error.message : errorText(toast.error)}
+      <button className="icon-btn" aria-label={dismissLabel} onClick={() => onDismiss(toast.id)}>
+        ×
+      </button>
     </div>
   );
 }
