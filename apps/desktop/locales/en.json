@@ -627,7 +627,7 @@
   "panels.exports.new": "Export…",
   "panels.exports.clear": "Clear finished",
   "panels.exports.reading": "Reading the export queue…",
-  "panels.exports.hint": "Exports you start here, from the command line or from an agent wait, run and finish in this list.",
+  "panels.exports.hint": "Your exports show here while they wait, run and finish, including the ones started from the command line or by an agent.",
   "panels.exports.inProgress": "In progress ({count})",
   "panels.exports.finished": "Finished",
   "captions.animation.word": "Word highlight",

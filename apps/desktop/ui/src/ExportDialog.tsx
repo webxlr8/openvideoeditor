@@ -1183,20 +1183,21 @@ export function ExportDialog({
                 </button>
               </div>
             </div>
-            {empty ? (
-              <p className="muted small" data-testid="export-empty">
-                {t("export.empty")}
-              </p>
-            ) : check && !check.ok ? (
-              <p className="xp-error small" role="alert" data-testid="export-invalid">
-                {check.message}
-              </p>
-            ) : (
-              <p className="muted small" data-testid="export-summary">
-                {check?.summary ?? ""}
-              </p>
-            )}
             <div className="xp-actions">
+              {/* In the footer, which stays in view: the settings, or why Export cannot start, next to the button. */}
+              {empty ? (
+                <p className="xp-status muted small" data-testid="export-empty">
+                  {t("export.empty")}
+                </p>
+              ) : check && !check.ok ? (
+                <p className="xp-status xp-error small" role="alert" data-testid="export-invalid">
+                  {check.message}
+                </p>
+              ) : (
+                <p className="xp-status muted small" data-testid="export-summary">
+                  {check?.summary ?? ""}
+                </p>
+              )}
               <button className="btn" onClick={onClose}>
                 {t("export.close")}
               </button>
