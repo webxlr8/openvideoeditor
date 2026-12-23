@@ -147,6 +147,8 @@ export interface MockControl {
     keyWorks?: boolean;
     /** The key comes from the `ANTHROPIC_API_KEY` environment variable, not the credential store. */
     keyFromEnv?: boolean;
+    /** The installed agent does not start: its next turns end with this message and nothing done. */
+    startError?: string;
     /** The installed agent's last start failed because it needs its person to sign in. */
     needsSignIn?: boolean;
     /** Whether the onboarding's assistant was chosen on purpose (the native `assistantChosen`). Unset: whatever a test
@@ -1745,6 +1747,26 @@ function createMock(): {
       }
       if (!t.stop) control.agent.connectorMissing = control.agent.connectorMissing.filter((x) => x !== agentId);
       agentEvent({ kind: "status", message: `Starting ${name}…` });
+    }
+    const startError = agentId && control.agent.startError;
+    if (startError) {
+      turn = null;
+      chat.items.push(item("note", startError));
+      agentEvent({ kind: "error", code: "agent.failed", message: startError });
+      agentEvent({
+        kind: "turnDone",
+        chatId,
+        stopped: false,
+        durationMs: Date.now() - started,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        costUsd: 0,
+        note: startError,
+        plan: localAgentName(),
+        apiKeyEnv: null,
+      });
+      return;
     }
     // Streamed reasoning, when a test sets it: one delta per word, kept in the log as the native side does.
     const reasoning = control.agent.reasoning;
