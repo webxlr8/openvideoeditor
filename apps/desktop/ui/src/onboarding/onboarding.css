@@ -241,7 +241,7 @@
 }
 .starter-what {
   margin-top: 6px;
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
 }
 .starter-answer {

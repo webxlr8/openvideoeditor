@@ -492,6 +492,8 @@ kbd {
   padding: 2px 6px;
   border-radius: 5px;
   background: rgba(0, 0, 0, 0.6);
+  /* Light on the dark scrim in both themes (the theme's text is dark in the light theme). */
+  color: var(--text-13);
   font-size: 11px;
 }
 .media-tc {
@@ -831,7 +833,7 @@ kbd {
 }
 .speed {
   font-size: 12px;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-left: 4px;
 }
 .volume {
@@ -1306,6 +1308,13 @@ kbd {
   background: var(--state-danger-1);
   border: 1px solid var(--state-danger-3);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  /* A path with no spaces wraps inside the toast instead of pushing its dismiss button out of sight. */
+  overflow-wrap: anywhere;
+}
+/* The dismiss button sits at the right edge of every toast, however short its text. */
+.toast > .icon-btn {
+  flex: none;
+  margin-left: auto;
 }
 .toast.info {
   background: var(--accent-2);
@@ -1625,13 +1634,20 @@ div.region-error {
   border-radius: 8px;
   background: var(--bg-2);
 }
+/* A long label (a translation) gives up its room before the value does: it ends in an ellipsis, the number stays whole. */
 .num-field span {
   color: var(--text-5);
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .num-field input {
+  /* Takes the room left over and never less than a short number, so only an overlong label is shortened. */
+  flex: 1 1 0;
   width: 100%;
-  min-width: 0;
+  min-width: 2.5ch;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -1708,6 +1724,16 @@ div.region-error {
 }
 .select-row select option {
   background: var(--bg-2);
+}
+/* The font weight, half a row beside the size: a long label ends in an ellipsis so the weight ("400") stays whole. */
+.select-row.compact > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.select-row.compact select {
+  flex: none;
 }
 .color-field input[type="color"] {
   margin-left: auto;
@@ -2521,7 +2547,8 @@ button.preset-card:disabled {
   left: 12px;
   top: 12px;
   font-size: 11px;
-  color: var(--muted);
+  /* --text-1, not --muted: muted text is under 4.5:1 on the lighter end of the cards' gradients. */
+  color: var(--text-1);
 }
 
 /* ---------------------------------------------------------------- Generate panel */
@@ -2612,6 +2639,11 @@ button.preset-card:disabled {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+}
+/* On a narrow side panel the description wraps between the name and the key state; the state stays on one line. */
+.gen-key-head > .muted {
+  min-width: 0;
 }
 /* Settings → Generation → Model catalog: one field per row, labels above their fields. */
 .catalog-settings {
@@ -2635,10 +2667,13 @@ button.preset-card:disabled {
 }
 .gen-key-head .badge {
   position: static;
+  flex: none;
+  white-space: nowrap;
   padding: 2px 6px;
   border-radius: 5px;
   font-size: 11px;
   background: var(--bg-4);
+  color: var(--text);
 }
 .gen-key-head .badge.ok {
   background: rgba(60, 140, 90, 0.5);
@@ -2795,6 +2830,21 @@ button.preset-card:disabled {
   margin: 8px 0 0;
   font-size: 13px;
 }
+/* Settings fields without a style of their own (Language, Theme, Palette, Preset, the shortcut search, the model
+   catalog) take the look of the other fields here rather than the system's light control. :where() keeps this at
+   no weight, so a field's own rule still wins. */
+:where(.set-body) :where(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])) {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-1);
+  color: var(--text);
+  font: inherit;
+}
+:where(.set-body) :where(textarea) {
+  padding: 6px 8px;
+}
 .set-row {
   display: flex;
   gap: 10px;
@@ -2893,7 +2943,7 @@ pre.set-code {
 }
 .template-desc {
   -webkit-line-clamp: 3;
-  color: var(--muted);
+  color: var(--text-1);
 }
 .template-bring {
   -webkit-line-clamp: 2;

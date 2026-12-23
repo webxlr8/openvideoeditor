@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { formatIn } from "./i18n";
 import { Icon } from "./icons";
@@ -98,6 +98,15 @@ export function Dropdown({
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState(align);
+  // A list that would run past the window's edge opens toward the other side (the Layout menu when the transport bar
+  // wraps onto two rows in a narrow window, its button then at the left).
+  useLayoutEffect(() => {
+    const r = open ? list.current?.getBoundingClientRect() : undefined;
+    if (!r) return setSide(align);
+    if (align === "right" && r.left < 0) setSide("left");
+    else if (align === "left" && r.right > window.innerWidth) setSide("right");
+  }, [open, align]);
   useMenuKeys(open, setOpen, { root, button, list });
   return (
     <div className="dropdown" ref={root}>
@@ -116,7 +125,7 @@ export function Dropdown({
         <Icon name="chevronDown" size={14} />
       </button>
       {open && (
-        <div ref={list} className={`menu menu-${align} menu-${direction}`} role="menu" data-testid={`${testId}-menu`}>
+        <div ref={list} className={`menu menu-${side} menu-${direction}`} role="menu" data-testid={`${testId}-menu`}>
           {items.map((item) => (
             <button
               key={item.id}
