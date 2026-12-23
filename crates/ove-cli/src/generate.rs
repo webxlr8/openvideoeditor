@@ -17,7 +17,9 @@ use crate::common::{Ctx, Fail, Out, edit, now_ms, via};
 
 #[derive(Args, Clone)]
 pub struct GenArgs {
+    /// Project name, id or bundle path.
     pub project: String,
+    /// What to make (for voice: the text to speak).
     pub prompt: String,
     /// Model id (`ove generate models`); any fal endpoint as fal:<owner>/<model>.
     #[arg(long)]
@@ -34,15 +36,19 @@ pub struct GenArgs {
     /// Voice name or id (voice).
     #[arg(long)]
     pub voice: Option<String>,
+    /// Speaking rate, 1 is normal (voice).
     #[arg(long)]
     pub speed: Option<f64>,
+    /// How steady the delivery is, 0 to 1 (voice).
     #[arg(long)]
     pub stability: Option<f64>,
+    /// How strongly the voice's style is exaggerated, 0 to 1 (voice).
     #[arg(long)]
     pub style: Option<f64>,
     /// What to avoid (models that support it).
     #[arg(long)]
     pub negative: Option<String>,
+    /// Random seed, to repeat a result (models that support it).
     #[arg(long)]
     pub seed: Option<u64>,
     /// No vocals (music).
@@ -73,6 +79,7 @@ pub struct GenArgs {
 pub struct ActionArgs {
     /// upscale, reframe, lipsync, edit, rerun, enhance, v2sfx, v2music, dub, cleanup, voicechange or voiceclone.
     pub kind: String,
+    /// Project name, id or bundle path.
     pub project: String,
     /// The clip to change.
     #[arg(long)]
@@ -132,6 +139,7 @@ pub struct ActionArgs {
 /// `ove generate transition <project> --track <id> --at <seconds>`.
 #[derive(Args, Clone)]
 pub struct TransitionArgs {
+    /// Project name, id or bundle path.
     pub project: String,
     /// The video track with the gap or cut (id or name).
     #[arg(long)]
@@ -142,14 +150,19 @@ pub struct TransitionArgs {
     /// Fit the result to the gap by `trim` (default, no distortion) or `speed`.
     #[arg(long)]
     pub fit: Option<String>,
+    /// Model id (`ove generate models --kind video`).
     #[arg(long)]
     pub model: Option<String>,
+    /// What should happen between the two frames.
     #[arg(long)]
     pub prompt: Option<String>,
+    /// Confirm spending (required to start).
     #[arg(short, long)]
     pub yes: bool,
+    /// Show the plan and estimate; spend nothing.
     #[arg(long)]
     pub dry_run: bool,
+    /// Return once started; a background worker finishes the job (`ove generate status <job>`).
     #[arg(long)]
     pub no_wait: bool,
 }
@@ -172,9 +185,12 @@ pub enum GenerateCmd {
     Transition(TransitionArgs),
     /// A job's status; --wait until it finishes, --cancel to stop it.
     Status {
+        /// The job id (from the generate command or `ove generate list`).
         job: String,
+        /// Return when the job has finished.
         #[arg(long)]
         wait: bool,
+        /// Ask the job to stop; its placeholder is removed when it stops.
         #[arg(long)]
         cancel: bool,
     },

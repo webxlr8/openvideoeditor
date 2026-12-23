@@ -374,7 +374,7 @@ pub fn search_media(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
             ));
         }
         if !untranscribed.is_empty() {
-            text.push(format!("  {} files not transcribed (transcribe_media makes transcripts)", untranscribed.len()));
+            text.push(untranscribed_line(untranscribed.len()));
         }
         spoken_health = json!({"transcribed": speech.len() - untranscribed.len(), "untranscribed": untranscribed.len(),
             "untranscribedMedia": untranscribed});
@@ -574,9 +574,20 @@ pub fn inspect_media(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
     Ok(Receipt::new(v, text).with_images(vec![png]))
 }
 
+/// The line about media the spoken search could not read.
+fn untranscribed_line(n: usize) -> String {
+    format!("  {n} file{} not transcribed (transcribe_media makes transcripts)", if n == 1 { "" } else { "s" })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_untranscribed_file_is_one_file() {
+        assert_eq!(untranscribed_line(1), "  1 file not transcribed (transcribe_media makes transcripts)");
+        assert_eq!(untranscribed_line(3), "  3 files not transcribed (transcribe_media makes transcripts)");
+    }
 
     #[test]
     fn clip_fragments_are_projection_elements() {

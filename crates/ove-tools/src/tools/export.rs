@@ -227,18 +227,22 @@ pub fn settings_from_args(a: &Args, out: &Path) -> Result<ExportSettings, Fail> 
         s.range = Some([start, end]);
     }
     // The file's extension must say what is inside.
-    if let Some(ext) = from_ext
-        && ext != s.container
-    {
-        return Err(invalid(format!(
+    match from_ext {
+        Some(ext) if ext != s.container => Err(invalid(format!(
             "{} has the extension of {} but the settings write {}; name the file .{}",
             out.display(),
             ext.label(),
             s.container.label(),
             s.container.extension()
-        )));
+        ))),
+        Some(_) => Ok(s),
+        None => Err(invalid(format!(
+            "{} does not end in the extension of a format (.mp4, .mov, .mkv, .webm, .m4a, .wav or .flac); name the \
+             file .{}",
+            out.display(),
+            s.container.extension()
+        ))),
     }
-    Ok(s)
 }
 
 #[cfg(feature = "media")]
@@ -360,6 +364,20 @@ mod tests {
         assert!(e.message.contains("[start, end]"));
         let s = settings(json!({"audioCodec": "none"}), "a.mp4").unwrap();
         assert!(s.audio.is_none());
+    }
+
+    /// An output name whose extension names no format (or none at all) would get an MP4 under a misleading name:
+    /// refused, with the extension to use.
+    #[test]
+    fn an_out_file_without_a_format_extension_is_refused() {
+        for (out, args) in [("cut.txt", json!({})), ("cut", json!({})), ("cut", json!({"format": "mov"}))] {
+            let e = settings(args, out).unwrap_err();
+            assert_eq!(e.code, "export.invalid", "{out}");
+            assert!(e.message.contains("does not end in the extension of a format"), "{out}: {}", e.message);
+        }
+        let e = settings(json!({"format": "mov"}), "cut").unwrap_err();
+        assert!(e.message.ends_with("name the file .mov"), "{}", e.message);
+        assert!(settings(json!({}), "cut.MP4").is_ok(), "the extension is matched ignoring case");
     }
 }
 

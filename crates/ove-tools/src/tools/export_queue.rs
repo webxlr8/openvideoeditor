@@ -103,6 +103,12 @@ pub fn enqueue(ctx: &mut dyn ToolCtx, a: &Args) -> Result<ExportJob, Fail> {
     let bundle = ctx.bundle(a.project())?;
     let (doc, bundle, rev) = crate::ctx::snapshot(ctx, &bundle)?;
     ove_render::export::prepare(&doc, Some(&bundle), &settings).map_err(export_fail)?;
+    // The export makes the output's folder; one that cannot be made is refused now, not after the render.
+    if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| {
+            Fail::new("file.unwritable", format!("could not make the folder {} for the export: {e}", dir.display()))
+        })?;
+    }
     let q = queue()?;
     let by = requested_by(ctx);
     let job = q

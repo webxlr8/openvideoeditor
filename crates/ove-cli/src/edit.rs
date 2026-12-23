@@ -40,6 +40,7 @@ pub enum Verb {
 #[derive(Args)]
 pub struct EditArgs {
     pub verb: Verb,
+    /// Project name, id or bundle path.
     pub project: String,
     /// The item to edit.
     #[arg(long)]

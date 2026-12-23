@@ -31,7 +31,11 @@ pub const TOPICS: &[(&str, &str, &str)] = &[
         "app context / open / seek / play / pause and how edits reach the running app",
         include_str!("../../../../docs/cli/app.md"),
     ),
-    ("export", "export to MP4", include_str!("../../../../docs/cli/export.md")),
+    (
+        "export",
+        "export to a video or audio file: presets, formats and codecs, ranges, the export queue",
+        include_str!("../../../../docs/cli/export.md"),
+    ),
     ("color", "color inspect: numeric colour readout and shot matching", include_str!("../../../../docs/cli/color.md")),
     (
         "geometry",
@@ -73,6 +77,26 @@ pub const TOPICS: &[(&str, &str, &str)] = &[
         "skills",
         "skills: playbooks agents read (store, builtin skills, list / show)",
         include_str!("../../../../docs/cli/skills.md"),
+    ),
+    (
+        "versions",
+        "named versions: save, list, print, diff, restore, fork and port",
+        include_str!("../../../../docs/cli/versions.md"),
+    ),
+    (
+        "timelines",
+        "timelines, nests and multicam groups: list, new, rename, remove, nest, flatten",
+        include_str!("../../../../docs/cli/timelines.md"),
+    ),
+    (
+        "generate",
+        "AI generation with the person's provider keys: quotes, confirmation, jobs, clip actions",
+        include_str!("../../../../docs/cli/generate.md"),
+    ),
+    (
+        "media-search",
+        "media search by picture and speech, the media transcript, folders, tags and subclips",
+        include_str!("../../../../docs/cli/media-search.md"),
     ),
 ];
 

@@ -51,6 +51,9 @@ pub fn print_receipt_of(p: &Project, timeline: &str, from: Option<usize>, lines:
 pub fn print_model(r: &Receipt) -> String {
     let text = r.json["text"].as_str().unwrap_or_default();
     match r.json.get("range") {
+        Some(g) if g["from"].as_u64() > g["total"].as_u64() => {
+            format!("[no lines: `from` {} is past the end, the text has {} lines]", g["from"], g["total"])
+        }
         Some(g) => format!("{text}\n[lines {}–{} of {}]", g["from"], g["to"], g["total"]),
         None => text.to_string(),
     }

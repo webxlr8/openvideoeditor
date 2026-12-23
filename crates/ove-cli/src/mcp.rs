@@ -243,6 +243,11 @@ pub fn handle(msg: &Value, ctx: &mut dyn ToolCtx) -> Option<Value> {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").and_then(Value::as_object).cloned().unwrap_or_default();
             match ove_tools::find(name).filter(|t| t.on(surface)) {
+                None if name.is_empty() => Err((
+                    -32602,
+                    "tools/call needs params.name, the tool to call (tools/list lists them)".to_string(),
+                    Some(json!({"code": "argument.missing"})),
+                )),
                 Some(t) if CHAT.load(Ordering::SeqCst) && !ove_tools::in_chat(t) => Err((
                     -32602,
                     format!(
@@ -396,5 +401,16 @@ mod tests {
         // In-app-only tools are not served.
         let reply = handle(&call_msg("ask_user", json!({"question": "?"})), &mut ctx).unwrap();
         assert_eq!(reply["error"]["data"]["code"], "tool.unknown");
+    }
+
+    /// A `tools/call` without a tool name says so, instead of "unknown tool: " with an empty name.
+    #[test]
+    fn a_call_without_a_tool_name_says_what_is_missing() {
+        let d = tempfile::tempdir().unwrap();
+        let mut ctx = Panicky(Library::open(d.path(), crate::common::clock()).unwrap());
+        let reply = handle(&json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call"}), &mut ctx).unwrap();
+        assert_eq!(reply["error"]["code"], -32602);
+        assert_eq!(reply["error"]["data"]["code"], "argument.missing", "{reply}");
+        assert!(reply["error"]["message"].as_str().unwrap().contains("params.name"), "{reply}");
     }
 }

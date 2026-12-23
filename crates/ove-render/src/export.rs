@@ -312,10 +312,11 @@ fn check_settings(settings: &ExportSettings, duration: Micros) -> Result<(Plan, 
 pub fn prepare(doc: &Document, bundle: Option<&Path>, settings: &ExportSettings) -> Result<Prepared, ExportError> {
     let pending = doc.project.items.values().filter(|i| i.is_pending()).count();
     if pending > 0 {
-        return Err(ExportError::Refused(format!(
-            "{pending} pending placeholder{} still need media; fill or remove them before exporting",
-            if pending == 1 { "" } else { "s" }
-        )));
+        return Err(ExportError::Refused(if pending == 1 {
+            "1 pending placeholder still needs media; fill or remove it before exporting".to_string()
+        } else {
+            format!("{pending} pending placeholders still need media; fill or remove them before exporting")
+        }));
     }
     let duration = doc.duration();
     if duration <= 0 {

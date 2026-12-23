@@ -14,6 +14,7 @@ pub enum TimelineCmd {
     List { project: String },
     /// Add an empty timeline.
     New {
+        /// Project name, id or bundle path.
         project: String,
         name: String,
         /// 16:9, 4:3, 3:4, 9:16, 1:1 or 4:5 (default the project's).
@@ -30,6 +31,7 @@ pub enum TimelineCmd {
     Rm { project: String, timeline: String },
     /// Move items into a new timeline and put one nest item in their place (item ids are kept).
     Nest {
+        /// Project name, id or bundle path.
         project: String,
         #[arg(required = true)]
         items: Vec<String>,

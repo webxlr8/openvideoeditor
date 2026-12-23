@@ -10,6 +10,7 @@ use crate::common::{Ctx, Out};
 pub enum VersionCmd {
     /// Save the current revision as a named version.
     Save {
+        /// Project name, id or bundle path.
         project: String,
         name: String,
         #[arg(long)]
@@ -20,6 +21,7 @@ pub enum VersionCmd {
     List { project: String },
     /// Print a version's timeline projection.
     Print {
+        /// Project name, id or bundle path.
         project: String,
         name: String,
         #[arg(long)]
@@ -33,6 +35,7 @@ pub enum VersionCmd {
     Restore { project: String, name: String },
     /// Fork a version into a new timeline (--as-timeline), to edit it beside the current cut.
     Fork {
+        /// Project name, id or bundle path.
         project: String,
         name: String,
         /// Fork into a timeline of the project (the only kind of fork).
@@ -47,6 +50,7 @@ pub enum VersionCmd {
     },
     /// Port a fork's changes back onto the timeline it came from, with the three-way merge.
     Port {
+        /// Project name, id or bundle path.
         project: String,
         /// The fork's timeline id.
         timeline: String,

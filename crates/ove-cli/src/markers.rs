@@ -11,6 +11,7 @@ pub enum MarkersCmd {
     /// List markers in time order, with the items under each one.
     #[command(alias = "ls")]
     List {
+        /// Project name, id or bundle path.
         project: String,
         /// Only markers with this status: open, review or resolved.
         #[arg(long)]
@@ -21,6 +22,7 @@ pub enum MarkersCmd {
     },
     /// Add a marker at a time in seconds (a range with --dur).
     Add {
+        /// Project name, id or bundle path.
         project: String,
         /// Timeline time in seconds.
         #[arg(long)]
@@ -43,6 +45,7 @@ pub enum MarkersCmd {
     },
     /// Change a marker.
     Update {
+        /// Project name, id or bundle path.
         project: String,
         id: String,
         #[arg(long)]
@@ -66,6 +69,7 @@ pub enum MarkersCmd {
     /// Remove markers by id.
     #[command(alias = "rm")]
     Remove {
+        /// Project name, id or bundle path.
         project: String,
         #[arg(required = true)]
         ids: Vec<String>,
@@ -85,7 +89,9 @@ pub fn run(ctx: &Ctx, cmd: &MarkersCmd) -> Out {
         MarkersCmd::Update { project, id, at, dur, name, color, note, status, assignee, unset } => ctx.tool(
             "update_marker",
             json!({"project": project, "id": id, "at": at, "dur": dur, "name": name, "color": color, "note": note,
-                   "status": status, "assignee": assignee, "unset": unset}),
+                   "status": status, "assignee": assignee,
+                   // Left out when empty: the tool refuses an empty list.
+                   "unset": (!unset.is_empty()).then_some(unset)}),
         ),
         MarkersCmd::Remove { project, ids } => ctx.tool("remove_markers", json!({"project": project, "ids": ids})),
     }

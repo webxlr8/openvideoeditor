@@ -93,6 +93,11 @@ struct Reader<'a> {
     new_media: Vec<NewMedia>,
 }
 
+/// The item element names a projection may use, in schema order (`clip` for video items).
+fn item_elements() -> Vec<&'static str> {
+    schema::ITEM_TYPES.iter().map(|t| if *t == "video" { "clip" } else { *t }).collect()
+}
+
 fn diag(sev: Severity, pos: Pos, code: &str, msg: impl Into<String>) -> Diagnostic {
     Diagnostic { severity: sev, line: pos.line, column: pos.column, code: code.into(), message: msg.into() }
 }
@@ -296,10 +301,7 @@ impl Reader<'_> {
                 Severity::Error,
                 el.pos,
                 "structure.element",
-                format!(
-                    "unknown element <{}>; items are clip, image, audio, text, caption, code, adjustment, shader",
-                    el.tag
-                ),
+                format!("unknown element <{}>; items are {}", el.tag, item_elements().join(", ")),
             ));
             return None;
         };
@@ -627,4 +629,21 @@ pub fn new_media_json(m: &NewMedia, now_ms: i64) -> (Value, Value) {
         json!({"id": m.id, "createdAt": now_ms, "addedAt": now_ms, "data": {"type": media_type_for(&m.path), "fileName": file_name}}),
         entry,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The refusal of an unknown element lists every element the reader takes, so an agent is not told that
+    /// `<lottie>`, `<nest>` or `<multicam>` do not exist.
+    #[test]
+    fn the_unknown_element_message_lists_every_item_element() {
+        let names = item_elements();
+        for t in ["clip", "lottie", "nest", "multicam", "shader"] {
+            assert!(names.contains(&t), "{t} missing from {names:?}");
+        }
+        assert!(!names.contains(&"video"), "video items are written <clip>");
+        assert!(names.iter().all(|n| kind_for(n).is_some()), "every listed element is read: {names:?}");
+    }
 }

@@ -111,8 +111,12 @@ mod imp {
     }
 
     pub fn grab_frame(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
-        let file = media_or_file(ctx, a)?;
         let at = a.f64("at").unwrap_or(0.0);
+        // A negative time would show the first frame labelled with a time it is not at.
+        if at < 0.0 {
+            return Err(Fail::new("argument.invalid", format!("`at` must be 0 seconds or later, not {at}")));
+        }
+        let file = media_or_file(ctx, a)?;
         let width = a.i64("width").map(|w| w.clamp(2, 7680) as u32);
         let out = out(a);
         let raw = ove_analyze::grab(&file, at, width).map_err(fail)?;
@@ -342,6 +346,15 @@ mod imp {
             Some(s) => parse_times(s)?,
             None => ove_analyze::timeline_times(&doc, a.u32_or("count", 6).max(1), a.f64("every")),
         };
+        // A time outside the timeline would render an empty frame that looks like a black picture in the cut.
+        let end = doc.duration() as f64 / 1e6;
+        if let Some(t) = times.iter().find(|t| **t < 0.0 || **t > end) {
+            return Err(Fail::new(
+                "time.pastEnd",
+                format!("{t} s is outside the timeline, which runs from 0 to {end} s"),
+            )
+            .details(json!({"durationSeconds": end})));
+        }
         if times.is_empty() {
             return Err(Fail::new("argument.invalid", "no times to render"));
         }
@@ -416,8 +429,9 @@ mod imp {
             frames.push(f);
         }
         let mut text = format!(
-            "{} frames at {} s",
+            "{} frame{} at {} s",
             frames.len(),
+            if frames.len() == 1 { "" } else { "s" },
             times.iter().map(|t| format!("{t:.2}")).collect::<Vec<_>>().join(", ")
         );
         if let Some(dir) = &out {

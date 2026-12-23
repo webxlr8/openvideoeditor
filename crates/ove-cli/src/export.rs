@@ -103,6 +103,7 @@ pub struct ExportArgs {
     /// Output height in pixels (same as --size N).
     #[arg(long)]
     pub height: Option<u32>,
+    /// Frames per second, a whole number from 1 to 120 (default 30, or the preset's).
     #[arg(long)]
     pub fps: Option<u32>,
     /// Write the mix alone (no video): m4a (AAC), wav (24-bit) or flac; the format comes from --format or OUT.
