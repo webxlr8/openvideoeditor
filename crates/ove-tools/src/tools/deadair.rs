@@ -181,11 +181,11 @@ pub fn detect_dead_air(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail>
     let media = a.str("media").map(str::to_string);
     let mut out = None;
     ctx.read(&bundle, &mut |p| {
+        // By id, file name, the name the printed timeline uses (`src`) or path, as every media argument.
+        let id = media.as_deref().map(|m| crate::tools::media::find_media(p.doc(), p.bundle(), m)).transpose()?;
         let (_, _, clips) = words_of(p.bundle(), p.doc(), a)?;
-        let clips: Vec<SourceClip> = clips
-            .into_iter()
-            .filter(|c| media.as_deref().is_none_or(|m| c.media_id == m || c.path.file_name().is_some_and(|f| f == m)))
-            .collect();
+        let clips: Vec<SourceClip> =
+            clips.into_iter().filter(|c| id.as_deref().is_none_or(|m| c.media_id == m)).collect();
         if clips.is_empty() {
             return Err(Fail::new("media.notFound", "no clip with sound uses that media"));
         }
@@ -212,8 +212,9 @@ pub fn find_fillers(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
                     "selected": w.filler && !w.context_filler, "context": w.context_filler}));
             }
         }
-        // Voiced gaps need a cached speech mask (made by dead-air detection); none are guessed without one.
-        for clip in &clips {
+        // Voiced gaps need a cached speech mask (made by dead-air detection); none are guessed without one. Media
+        // with no transcript is skipped: no word covers any of its speech, so every line would count as a filler.
+        for clip in clips.iter().filter(|c| !untranscribed.contains(&c.media_id)) {
             let Some(key) = content_id(p.doc(), &clip.media_id) else { continue };
             let Some(mask) = ove_transcribe::vad::load(p.bundle(), &key) else { continue };
             let t = ove_transcribe::Transcript {
@@ -242,7 +243,7 @@ pub fn find_fillers(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> {
             }
         }
         let selected = list.iter().filter(|f| f["selected"] == true).count();
-        let text = format!("{} filler candidates, {selected} selected by default", list.len());
+        let text = fillers_text(&list, selected);
         out = Some(Receipt::new(json!({"rev": p.rev(), "fillers": list, "untranscribed": untranscribed}), text));
         Ok(())
     })?;
@@ -256,5 +257,47 @@ pub fn detect_silence(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail> 
         "speech" => detect_dead_air(ctx, a),
         "level" => crate::tools::analyze::detect_silence(ctx, a),
         other => Err(Fail::new("argument.invalid", format!("`mode` is level or speech, not {other}"))),
+    }
+}
+
+/// The command line's text for `find_fillers`: the count, then one line per candidate (word id or clip, times,
+/// the word, and whether it is selected by default).
+fn fillers_text(list: &[Value], selected: usize) -> String {
+    let mut lines = vec![format!("{} filler candidates, {selected} selected by default", list.len())];
+    for f in list {
+        let s = |k: &str| f[k].as_str().unwrap_or_default().to_string();
+        let what = if f["kind"] == "word" {
+            format!("{}\t\"{}\"", s("id"), s("text"))
+        } else {
+            format!("{}\t(voiced)", s("clipId"))
+        };
+        let mark = if f["selected"] == true { "selected" } else { "context" };
+        lines.push(format!(
+            "{what}\t{:.2}–{:.2} s\t{mark}",
+            f["start"].as_f64().unwrap_or_default(),
+            f["end"].as_f64().unwrap_or_default()
+        ));
+    }
+    lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without --json the command line lists the candidates, not only how many there are.
+    #[test]
+    fn the_filler_text_lists_each_candidate() {
+        let list = vec![
+            json!({"kind": "word", "id": "m@800", "text": "um", "start": 0.8, "end": 1.1, "selected": true}),
+            json!({"kind": "word", "id": "m@4700", "text": "like", "start": 4.7, "end": 5.0, "selected": false}),
+            json!({"kind": "voiced", "clipId": "v", "start": 2.5, "end": 3.0, "selected": true}),
+        ];
+        let text = fillers_text(&list, 2);
+        assert_eq!(
+            text,
+            "3 filler candidates, 2 selected by default\nm@800\t\"um\"\t0.80–1.10 s\tselected\n\
+             m@4700\t\"like\"\t4.70–5.00 s\tcontext\nv\t(voiced)\t2.50–3.00 s\tselected"
+        );
     }
 }

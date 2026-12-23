@@ -363,11 +363,7 @@ pub fn spans_from_transcripts(doc: &Document, bundle: &Path, dialogue: &[String]
         let trim = item.time_field("trimStart");
         let to_tl = |src: i64| item.start + ((src - trim) as f64 / speed) as i64;
         for w in t.get("words").and_then(Value::as_array).into_iter().flatten() {
-            let (Some(a), Some(b)) =
-                (w.get("start_us").and_then(Value::as_i64), w.get("end_us").and_then(Value::as_i64))
-            else {
-                continue;
-            };
+            let Some((a, b)) = word_times(w) else { continue };
             let (a, b) = (to_tl(a).max(item.start), to_tl(b).min(item.end));
             if b > a {
                 spans.push(Span { start_us: a, end_us: b });
@@ -375,6 +371,13 @@ pub fn spans_from_transcripts(doc: &Document, bundle: &Path, dialogue: &[String]
         }
     }
     found.then_some(spans)
+}
+
+/// A cached word's source times (µs): `startUs` / `endUs` as the transcript cache writes them (`start_us` /
+/// `end_us` also read).
+fn word_times(w: &Value) -> Option<(i64, i64)> {
+    let t = |camel: &str, snake: &str| w.get(camel).or_else(|| w.get(snake)).and_then(Value::as_i64);
+    Some((t("startUs", "start_us")?, t("endUs", "end_us")?))
 }
 
 /// 10 ms window levels (dBFS, RMS of both channels) of the dialogue items alone, as heard, from `from_us` to `to_us`.
@@ -514,6 +517,15 @@ mod tests {
 
     fn s(a: f64, b: f64) -> Span {
         Span { start_us: (a * 1e6) as i64, end_us: (b * 1e6) as i64 }
+    }
+
+    /// The transcript cache writes word times in camelCase (`startUs`); reading only `start_us` found no word, so
+    /// a cached transcript made every duck fail with "no speech".
+    #[test]
+    fn cached_word_times_are_read_as_the_cache_writes_them() {
+        assert_eq!(word_times(&json!({"text": "Hi", "startUs": 240000, "endUs": 615000})), Some((240_000, 615_000)));
+        assert_eq!(word_times(&json!({"text": "Hi", "start_us": 1, "end_us": 2})), Some((1, 2)));
+        assert_eq!(word_times(&json!({"text": "Hi"})), None);
     }
 
     #[test]

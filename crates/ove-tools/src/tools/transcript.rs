@@ -448,16 +448,12 @@ pub fn transcribe_media(ctx: &mut dyn ToolCtx, a: &Args) -> Result<Receipt, Fail
     let mut found: Option<(String, std::path::PathBuf, Option<String>)> = None;
     ctx.read(&bundle, &mut |p| {
         let doc = p.doc();
-        let id = doc
+        // By id, file name, the name the printed timeline uses (`src`) or path, as every media argument.
+        let id = crate::tools::media::find_media(doc, p.bundle(), &media_q)?;
+        let e = doc
             .registry
-            .iter()
-            .find(|(id, e)| {
-                **id == media_q
-                    || Path::new(e.native_path.as_str()).file_name().is_some_and(|f| f.to_string_lossy() == media_q)
-            })
-            .map(|(id, _)| id.clone())
-            .ok_or_else(|| Fail::new("media.notFound", format!("no media {media_q} in the project")))?;
-        let e = doc.registry.get(&id).ok_or_else(|| Fail::new("media.notFound", media_q.clone()))?;
+            .get(&id)
+            .ok_or_else(|| Fail::new("media.unregistered", format!("media {media_q} has no file")))?;
         found = Some((
             id.clone(),
             ove_store::media::resolve_media_path(p.bundle(), e.native_path.as_str()),

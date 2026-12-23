@@ -12,6 +12,7 @@ use crate::common::{Ctx, Out};
 pub enum CaptionsCmd {
     /// Import an SRT or WebVTT file as caption items on a new caption track.
     Import {
+        /// Project name, id or bundle path.
         project: String,
         file: PathBuf,
         /// Name of the new caption track (default the file name).
@@ -26,6 +27,7 @@ pub enum CaptionsCmd {
     },
     /// Write a caption track as SRT or WebVTT (format from the extension or --format).
     Export {
+        /// Project name, id or bundle path.
         project: String,
         out: PathBuf,
         #[arg(long)]
@@ -39,6 +41,7 @@ pub enum CaptionsCmd {
     },
     /// Translate a caption track into a new caption track through the connected agent.
     Translate {
+        /// Project name, id or bundle path.
         project: String,
         /// Target language (ISO 639-1, for example es).
         language: String,

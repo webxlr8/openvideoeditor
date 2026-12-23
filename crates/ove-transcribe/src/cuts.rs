@@ -162,15 +162,21 @@ pub fn select(words: &[TimelineWord], sel: &Selection) -> Result<Vec<usize>, Cut
         }
     }
     let norm: Vec<String> = words.iter().map(|w| normalise(&w.text)).collect();
+    let mut unmatched = Vec::new();
     for phrase in &sel.matches {
         let want: Vec<String> = phrase.split_whitespace().map(normalise).filter(|s| !s.is_empty()).collect();
         if want.is_empty() {
             continue;
         }
+        let mut found = false;
         for start in 0..norm.len().saturating_sub(want.len() - 1) {
             if norm[start..start + want.len()] == want[..] {
                 out.extend(start..start + want.len());
+                found = true;
             }
+        }
+        if !found {
+            unmatched.push(phrase.clone());
         }
     }
     if !missing.is_empty() {
@@ -178,6 +184,18 @@ pub fn select(words: &[TimelineWord], sel: &Selection) -> Result<Vec<usize>, Cut
             "transcript.wordMissing",
             format!("these words are not on the timeline: {}", missing.join(", ")),
             missing,
+        ));
+    }
+    if out.is_empty() && !unmatched.is_empty() {
+        let quoted: Vec<String> = unmatched.iter().map(|p| format!("\"{p}\"")).collect();
+        return Err(CutError::new(
+            "transcript.phraseMissing",
+            format!(
+                "{} not said on the timeline: {}; search_transcript finds what was said",
+                if unmatched.len() == 1 { "this phrase is" } else { "these phrases are" },
+                quoted.join(", ")
+            ),
+            unmatched,
         ));
     }
     if out.is_empty() {

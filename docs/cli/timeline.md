@@ -9,7 +9,8 @@ Output: results on stdout, errors on stderr. With `--json`, stdout is exactly on
 Exit codes: `0` ok, `1` refused (nothing changed), `2` usage error.
 
 While another process has the project open for writing, `source apply` and `undo` are refused (exit 1) with
-`project is open in <process> (pid N) on <host>`. Routing through the running app arrives with the control socket.
+`project is open in <process> (pid N) on <host>`. While the app has the project open, these commands send the edit
+to the app instead (`ove docs app`).
 
 ## Commands
 
@@ -108,7 +109,7 @@ keeps its static value. A track on an effect id the item does not have, or on a 
 is refused (`keyframe.effect.exists` / `keyframe.effect.param`), naming the effect and the parameter.
 
 ```tsx
-<video id="i_clip" start={0} end={4} src="clip" effects={[{id: "b", type: "zoom-blur", intensity: 0}]}
+<clip id="i_clip" start={0} end={4} src="clip" effects={[{id: "b", type: "zoom-blur", intensity: 0}]}
   keyframeTracks={[{property: "effects.b.intensity", keyframes: [{time: 0, value: 0}, {time: 1, value: 20}]}]} />
 ```
 

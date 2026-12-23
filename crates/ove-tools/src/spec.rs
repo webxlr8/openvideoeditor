@@ -210,20 +210,23 @@ pub fn validate(t: &ToolSpec, args: &Map<String, Value>, surface: Surface) -> Re
             }
             continue;
         };
+        // The type a JSON-schema argument names (object, array or string), if it names one.
+        let json_type = match a.kind {
+            Kind::Json(s) => serde_json::from_str::<Value>(s).ok().and_then(|s| s["type"].as_str().map(str::to_string)),
+            _ => None,
+        };
         let ok = match a.kind {
             Kind::Str => v.is_string(),
             Kind::Num => v.as_f64().is_some_and(f64::is_finite),
             Kind::Int => v.is_i64() || v.is_u64(),
             Kind::Bool => v.is_boolean(),
             Kind::List => v.as_array().is_some_and(|l| !l.is_empty() && l.iter().all(Value::is_string)),
-            Kind::Json(s) => {
-                match serde_json::from_str::<Value>(s).ok().and_then(|s| s["type"].as_str().map(str::to_string)) {
-                    Some(t) if t == "object" => v.is_object(),
-                    Some(t) if t == "array" => v.is_array(),
-                    Some(t) if t == "string" => v.is_string(),
-                    _ => true,
-                }
-            }
+            Kind::Json(_) => match json_type.as_deref() {
+                Some("object") => v.is_object(),
+                Some("array") => v.is_array(),
+                Some("string") => v.is_string(),
+                _ => true,
+            },
         };
         if !ok {
             let want = match a.kind {
@@ -232,7 +235,12 @@ pub fn validate(t: &ToolSpec, args: &Map<String, Value>, surface: Surface) -> Re
                 Kind::Int => "an integer",
                 Kind::Bool => "true or false",
                 Kind::List => "a non-empty list of strings",
-                Kind::Json(_) => "of the type its schema gives",
+                Kind::Json(_) => match json_type.as_deref() {
+                    Some("object") => "an object",
+                    Some("array") => "an array",
+                    Some("string") => "a string",
+                    _ => "of the type its schema gives",
+                },
             };
             return Err(Fail::new("argument.invalid", format!("`{}` must be {want}", a.name)));
         }

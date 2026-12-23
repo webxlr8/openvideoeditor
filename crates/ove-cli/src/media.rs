@@ -13,6 +13,7 @@ pub enum MediaCmd {
     /// List the project's media: id, kind, duration, status (online / offline / changed) and how often it is used.
     #[command(alias = "ls")]
     List {
+        /// Project name, id or bundle path.
         project: String,
         /// Also media no clip uses.
         #[arg(long)]
@@ -20,6 +21,7 @@ pub enum MediaCmd {
     },
     /// Add files: probes each, registers it and places a clip on the timeline (one revision).
     Add {
+        /// Project name, id or bundle path.
         project: String,
         #[arg(required = true)]
         paths: Vec<PathBuf>,
@@ -39,15 +41,20 @@ pub enum MediaCmd {
     /// Remove media and every clip that uses it.
     #[command(alias = "rm")]
     Remove {
+        /// Project name, id or bundle path.
         project: String,
         #[arg(required = true)]
         media: Vec<String>,
     },
     /// Point media at a new file, or find every offline file by name under --folder.
     Relink {
+        /// Project name, id or bundle path.
         project: String,
+        /// The offline media item (id or name) to point at PATH.
         media: Option<String>,
+        /// The file MEDIA should use now.
         path: Option<PathBuf>,
+        /// Instead of MEDIA and PATH: find every offline file by name in this folder and its subfolders.
         #[arg(long)]
         folder: Option<PathBuf>,
     },
@@ -55,46 +62,62 @@ pub enum MediaCmd {
     Probe { project: String, media: String },
     /// Decode one frame to a PNG.
     Grab {
+        /// Project name, id or bundle path.
         project: String,
+        /// Media id, file name, the name the timeline uses, or a file path.
         media: String,
+        /// Source time in seconds.
         #[arg(long, default_value_t = 0.0)]
         at: f64,
+        /// Width in pixels (default: the source width).
         #[arg(long)]
         width: Option<u32>,
+        /// The PNG file to write.
         #[arg(long)]
         out: PathBuf,
     },
     /// A contact sheet of frames across the file (or a range).
     #[command(alias = "sheet")]
     Filmstrip {
+        /// Project name, id or bundle path.
         project: String,
+        /// Media id, file name, the name the timeline uses, or a file path.
         media: String,
+        /// The PNG file to write.
         #[arg(long)]
         out: PathBuf,
+        /// Frames, evenly spread.
         #[arg(long, default_value_t = 8)]
         count: u32,
         /// One frame every N seconds (instead of --count).
         #[arg(long)]
         every: Option<f64>,
+        /// Start of the range, in source seconds.
         #[arg(long, default_value_t = 0.0)]
         from: f64,
+        /// End of the range, in source seconds (default: the end of the file).
         #[arg(long)]
         to: Option<f64>,
         /// Columns (default: up to 5).
         #[arg(long, default_value_t = 0)]
         columns: u32,
+        /// Width of each frame in pixels.
         #[arg(long, default_value_t = 240)]
         tile_width: u32,
     },
     /// Hard cuts in a video: times and scores.
     Scenes {
+        /// Project name, id or bundle path.
         project: String,
+        /// Media id, file name, the name the timeline uses, or a file path.
         media: String,
+        /// How different two frames must be to count as a cut, 0 to 1 (lower finds more cuts).
         #[arg(long, default_value_t = 0.3)]
         threshold: f64,
     },
     /// Extract a media file's sound into the library as a new WAV or FLAC media entry.
     ExtractAudio {
+        /// Project name, id or bundle path.
         project: String,
         media: String,
         /// wav (24-bit) or flac.
@@ -104,6 +127,7 @@ pub enum MediaCmd {
     /// Search footage by what it shows and what is said: moments, spoken, timelines and files. Each hit carries a
     /// clip line to paste into timeline.tsx. Works on a closed project.
     Search {
+        /// Project name, id or bundle path.
         project: String,
         /// Words, or a quoted phrase for exact spoken matches.
         query: Option<String>,
@@ -122,6 +146,7 @@ pub enum MediaCmd {
     },
     /// The transcript of one media file, in source seconds.
     Transcript {
+        /// Project name, id or bundle path.
         project: String,
         media: String,
         #[arg(long)]
@@ -131,6 +156,7 @@ pub enum MediaCmd {
     },
     /// One sheet of up to 36 tiles, one per shot, with time labels.
     Overview {
+        /// Project name, id or bundle path.
         project: String,
         media: String,
         #[arg(long)]

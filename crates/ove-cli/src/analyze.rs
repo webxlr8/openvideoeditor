@@ -11,6 +11,7 @@ use crate::common::{Ctx, Out};
 pub enum AudioCmd {
     /// Build caption items from the timeline transcript (dry run unless --apply).
     Captions {
+        /// Project name, id or bundle path.
         project: String,
         /// Most words per caption.
         #[arg(long)]
@@ -45,6 +46,7 @@ pub enum AudioCmd {
     },
     /// Peak and RMS level (dBFS) per bucket across the file.
     Levels {
+        /// Project name, id or bundle path.
         project: String,
         media: String,
         #[arg(long, default_value_t = 100)]
@@ -52,6 +54,7 @@ pub enum AudioCmd {
     },
     /// The waveform as a PNG.
     Waveform {
+        /// Project name, id or bundle path.
         project: String,
         media: String,
         #[arg(long)]
@@ -63,6 +66,7 @@ pub enum AudioCmd {
     },
     /// Ranges quieter than --threshold for at least --min seconds.
     Silence {
+        /// Project name, id or bundle path.
         project: String,
         media: String,
         #[arg(long, default_value_t = -40.0, allow_negative_numbers = true)]
@@ -72,6 +76,7 @@ pub enum AudioCmd {
     },
     /// Integrated loudness (LUFS), loudness range, sample and true peak of a media file, or of the timeline mix.
     Loudness {
+        /// Project name, id or bundle path.
         project: String,
         /// Media id, file name or path (omit with --timeline).
         media: Option<String>,
@@ -81,6 +86,7 @@ pub enum AudioCmd {
     },
     /// Lower music under dialogue: volume keyframes on the music items, as one revision.
     Duck {
+        /// Project name, id or bundle path.
         project: String,
         /// Music item ids or track ids/names, comma-separated.
         #[arg(long)]
@@ -115,6 +121,7 @@ pub enum AudioCmd {
     },
     /// Line up recordings against a reference item by timecode or sound, with drift correction, as one revision.
     Sync {
+        /// Project name, id or bundle path.
         project: String,
         /// Reference item id (usually the camera).
         #[arg(long = "ref")]
@@ -140,6 +147,7 @@ pub enum AudioCmd {
     },
     /// Set the speech clean-up amount of items (a blend of the original and a cleaned copy made in the background).
     Denoise {
+        /// Project name, id or bundle path.
         project: String,
         /// Item ids or track ids/names, comma-separated.
         items: String,
@@ -152,6 +160,7 @@ pub enum AudioCmd {
     },
     /// Beats, downbeats, bars, meter and tempo of music (local beat model; never downloads).
     Beats {
+        /// Project name, id or bundle path.
         project: String,
         /// Item id (times also in timeline seconds) or media id, file name or path.
         target: String,

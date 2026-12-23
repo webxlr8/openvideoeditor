@@ -10,6 +10,7 @@ use crate::common::{Ctx, Out};
 pub enum MulticamCmd {
     /// Make a group from camera and microphone files (the first is the sync reference), synced by sound.
     Create {
+        /// Project name, id or bundle path.
         project: String,
         #[arg(required = true, num_args = 2..)]
         media: Vec<String>,
@@ -24,6 +25,7 @@ pub enum MulticamCmd {
     },
     /// Switch program items to an angle (track id, label or number) or audio members over a range.
     Switch {
+        /// Project name, id or bundle path.
         project: String,
         /// Angle member: track id, label or number (1, 2, …).
         angle: Option<String>,
@@ -42,6 +44,7 @@ pub enum MulticamCmd {
     },
     /// The program cut: ranges with their angle and audio members, and the groups.
     Show {
+        /// Project name, id or bundle path.
         project: String,
         #[arg(long)]
         timeline: Option<String>,

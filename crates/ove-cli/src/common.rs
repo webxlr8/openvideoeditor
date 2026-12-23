@@ -2,6 +2,7 @@
 //! that is also an agent tool runs that tool's handler, so the command line and the tools agree by construction).
 
 use std::cell::RefCell;
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -33,7 +34,9 @@ impl Ctx {
         let mut tools = LinkCtx::open(library, Surface::Cli, source)?;
         tools.inner.actor = Some(ove_core::revision::Actor::new(ove_core::revision::ActorKind::Cli));
         tools.inner.runner = Some(crate::generate::runner(tools.root().to_path_buf()));
-        if progress {
+        // Text progress redraws one line with carriage returns: only on a terminal. Captured by a program or an
+        // agent, it would be a hundred "exporting N%" fragments.
+        if progress && (json || std::io::stderr().is_terminal()) {
             tools.progress = Some(if json { ProgressStyle::JsonLines } else { ProgressStyle::Text });
         }
         let root = tools.root().to_path_buf();
