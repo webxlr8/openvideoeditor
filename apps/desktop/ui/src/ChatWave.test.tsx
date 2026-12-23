@@ -85,5 +85,18 @@ describe("Chat panel", () => {
     fireEvent.click(screen.getByTestId("chat-history-button"));
     expect(screen.getByTestId("chat-history-menu").textContent).toMatch(/Switch test first chat\s*open/);
   }, 90000);
+
+  it("opening another chat leaves the last turn's footer with its own chat", async () => {
+    const composer = await openBlankProject();
+    type(composer, "Footer test first chat");
+    await screen.findByTestId("chat-footer", {}, { timeout: 20000 });
+    fireEvent.click(screen.getByTestId("new-chat"));
+    type(screen.getByTestId("composer"), "Footer test second chat");
+    await screen.findByTestId("chat-footer", {}, { timeout: 20000 });
+    fireEvent.click(screen.getByTestId("chat-history-button"));
+    fireEvent.click(within(screen.getByTestId("chat-history-menu")).getByText("Footer test first chat"));
+    await waitFor(() => expect(screen.getByTestId("msg-user").textContent).toBe("Footer test first chat"));
+    expect(screen.queryByTestId("chat-footer")).toBeNull();
+  }, 90000);
 });
 

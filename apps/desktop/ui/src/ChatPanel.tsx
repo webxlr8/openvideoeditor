@@ -631,6 +631,9 @@ export function ChatPanel({
     chatRef.current = id;
     setChatId(id);
     setThinking(false);
+    // What the panel said about the last turn and message belongs to the chat that was open.
+    setFooter(null);
+    setNotices([]);
     onShowTurn?.(null, []);
     loadChat(id);
   };
@@ -642,6 +645,7 @@ export function ChatPanel({
     setItems([]);
     setThinking(false);
     setFooter(null);
+    setNotices([]);
     onShowTurn?.(null, []);
   };
 
