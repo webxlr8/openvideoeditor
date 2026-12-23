@@ -615,12 +615,13 @@ function ProjectGrid({
             className={`project-card${p.damaged ? " damaged" : ""}`}
             onClick={() => !p.damaged && onOpen(p.bundle)}
             disabled={!!p.damaged}
-            // The whole name (the card cuts a long one short), then where it is kept or what is wrong with it.
-            title={`${p.name}\n${p.damaged ?? p.bundle}`}
+            // The whole name: the card cuts a long one short. The picture says where the project is kept.
+            title={p.name}
             data-testid="project-card"
           >
             <div
               className={`project-thumb aspect-${(p.aspectRatio || "16:9").replace(":", "x")}`}
+              title={p.damaged ?? p.bundle}
             >
               {p.thumbnail && <img src={p.thumbnail} alt="" />}
               <span className="badge">
