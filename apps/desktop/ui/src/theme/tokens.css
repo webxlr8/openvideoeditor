@@ -63,6 +63,8 @@
   --accent-7: #7c6cff;
   --accent-8: #7ad1ff;
   --accent-9: #e8e8ee;
+  /* Text in the accent colour (links, busy states): --accent itself is under 4.5:1 on the raised surfaces. */
+  --accent-text: #8585f4;
   /* ok */
   --state-ok-1: #30a46c;
   --state-ok-2: #4fc28a;
@@ -223,6 +225,7 @@
   --accent-7: #5b4be0;
   --accent-8: #1b6c9c;
   --accent-9: #2a2a33;
+  --accent-text: #4545c8;
   /* ok */
   --state-ok-1: #1e7a4c;
   --state-ok-2: #227a52;

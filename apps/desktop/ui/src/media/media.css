@@ -53,7 +53,7 @@
 }
 
 .ms-pill.busy {
-  color: var(--accent, var(--accent-5));
+  color: var(--accent-text);
 }
 
 .ms-install {
