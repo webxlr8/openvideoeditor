@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { tRich } from "../i18n/rich";
+import { useDefaultAssistant } from "../agents/useDefaultAssistant";
 import { AssistantStep } from "./AssistantStep";
 import "./onboarding.css";
 
@@ -22,7 +23,8 @@ export function Welcome({
 }) {
   const t = useT();
   const [step, setStep] = useState(0);
-  const [assistant, setAssistant] = useState<string | null>(initial ?? null);
+  // Starts on Claude (else Codex) when installed and nobody chose yet; an earlier choice is kept.
+  const [assistant, setAssistant] = useDefaultAssistant(initial);
   const root = useRef<HTMLDivElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const screen = SCREENS[step];

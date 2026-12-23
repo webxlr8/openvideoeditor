@@ -7,6 +7,7 @@ import type { LocalModelInstallProgress_Serialize, LocalModels_Serialize } from 
 import { commands, events } from "../bridge";
 import { type ErrorSink, runCommand, unlisten } from "../notify";
 import { type MessageKey, t as translate, useT } from "../i18n";
+import { ConnectorBar, usePrepareProgress, useProgressText } from "../agents/ConnectorProgress";
 
 export interface EssentialGroup {
   key: string;
@@ -104,6 +105,9 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
   const t = useT();
   const { list, downloads, failed, setFailed } = useModels(onError);
   const agents = useConnectors();
+  // How far each connector download is (about once a second while it runs).
+  const prepared = usePrepareProgress();
+  const progressText = useProgressText();
   const [preparing, setPreparing] = useState<string[]>([]);
   const [ready, setReady] = useState<string[]>([]);
   const [agentsPicked, setAgentsPicked] = useState<Record<string, boolean>>({});
@@ -215,9 +219,18 @@ export function Essentials({ onError, home = false }: { onError: ErrorSink; home
               />{" "}
               <strong>{t("essentials.agent", { name: c.name })}</strong>{" "}
               <span className="muted small">
-                {c.ready ? t("essentials.ready") : c.busy ? t("essentials.downloading") : t("essentials.agent.size")}
+                {c.ready
+                  ? t("essentials.ready")
+                  : c.busy && prepared[c.id]
+                    ? progressText(prepared[c.id].doneBytes, prepared[c.id].totalBytes)
+                    : c.busy
+                      ? t("essentials.downloading")
+                      : t("essentials.agent.size")}
               </span>
             </label>
+            {c.busy && prepared[c.id] && (
+              <ConnectorBar done={prepared[c.id].doneBytes} total={prepared[c.id].totalBytes} />
+            )}
             <div className="muted small">{t("essentials.agent.detail")}</div>
           </li>
         ))}

@@ -2,8 +2,9 @@
 
 use std::path::PathBuf;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
+use tauri_specta::Event;
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::worker;
@@ -34,6 +35,10 @@ pub struct AgentInfo {
     pub connect_runs: bool,
     /// The command Connect runs, or what to do by hand.
     pub connect_instructions: String,
+    /// Installed, but its chat starts through an npm connector and Node.js (npx) is not on this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub needs_node: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -67,9 +72,18 @@ pub(crate) fn ove_program(env: &ove_agents::Env) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
-fn info(d: ove_agents::Detected, ove: &std::path::Path) -> AgentInfo {
+/// Whether an installed agent cannot chat from the app because its connector needs npx, which is not there.
+fn needs_node(d: &ove_agents::Detected, npx_found: bool) -> bool {
+    !npx_found
+        && d.state != ove_agents::State::NotInstalled
+        && ove_agents::agent(&d.id).is_some_and(|s| matches!(s.acp, ove_agents::AcpStart::Adapter { .. }))
+}
+
+fn info(d: ove_agents::Detected, ove: &std::path::Path, npx_found: bool) -> AgentInfo {
     let instructions = ove_agents::agent(&d.id).map(|s| ove_agents::connect_instructions(s, ove)).unwrap_or_default();
+    let needs_node = needs_node(&d, npx_found).then_some(true);
     AgentInfo {
+        needs_node,
         state: match d.state {
             ove_agents::State::Ready => AgentState::Ready,
             ove_agents::State::Found => AgentState::Found,
@@ -94,31 +108,78 @@ pub async fn detect_agents() -> AppResult<Vec<AgentInfo>> {
         let env = ove_agents::Env::from_process();
         let ove = ove_program(&env);
         let found = ove_agents::detect_all(&env, &ove_agents::Limits::default());
+        let npx_found = ove_agents::find_program(&["npx"], &env).is_some();
         Ok(found
             .into_iter()
             .map(|mut d| {
                 // The end-to-end suite's stand-in takes an agent's place (development builds only).
-                if crate::local_agent::override_launch(&d.id).is_some() {
+                let stand_in = crate::local_agent::override_launch(&d.id).is_some();
+                if stand_in {
                     d.state = ove_agents::State::Ready;
                     d.version = Some("stand-in".into());
                 }
-                info(d, &ove)
+                info(d, &ove, npx_found || stand_in)
             })
             .collect())
     })
     .await
 }
 
+/// How far `prepare_agent`'s download of an agent's connector is, about once a second while it runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentPrepareProgress {
+    /// The agent's id.
+    pub id: String,
+    pub done_bytes: f64,
+    /// About how many bytes in all, when the size of the pinned connector is known.
+    pub total_bytes: Option<f64>,
+}
+
 /// Downloads the connector an installed agent's chat starts through, ahead of the first chat (Home and Settings →
-/// Storage offer it with the essentials). `false` when the agent needs none.
+/// Storage offer it with the essentials), reporting `AgentPrepareProgress`. `false` when the agent needs none.
 #[tauri::command]
 #[specta::specta]
-pub async fn prepare_agent(id: String) -> AppResult<bool> {
+pub async fn prepare_agent(app: tauri::AppHandle, id: String) -> AppResult<bool> {
     worker::blocking("prepare_agent", move || {
         let spec = ove_agents::agent(&id)
             .ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("{id} is not an agent this app supports.")))?;
-        ove_agents::prepare_adapter(spec, &ove_agents::Env::from_process())
+        let never = std::sync::atomic::AtomicBool::new(false);
+        let mut report = |p: ove_agents::adapter::Progress| {
+            let _ = AgentPrepareProgress {
+                id: id.clone(),
+                done_bytes: p.done_bytes as f64,
+                total_bytes: p.total_bytes.map(|t| t as f64),
+            }
+            .emit(&app);
+        };
+        ove_agents::adapter::download(spec, &ove_agents::Env::from_process(), &never, &mut report)
             .map_err(|e| AppError::new(ErrorCode::Io, format!("{} could not be prepared: {e}", spec.name)))
+    })
+    .await
+}
+
+/// Whether the person is signed in to an installed agent, asked of the agent's own status command (`claude auth
+/// status`, `codex login status`), off the main thread: `true`, `false`, or `null` when it cannot tell (another
+/// agent, an API key in the environment, no clear answer). The chat's "sign in" card (`needsSignIn`) follows it.
+#[tauri::command]
+#[specta::specta]
+pub async fn agent_sign_in(app: tauri::AppHandle, id: String) -> AppResult<Option<bool>> {
+    use tauri::Manager;
+    worker::blocking("agent_sign_in", move || {
+        let spec = ove_agents::agent(&id)
+            .ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("{id} is not an agent this app supports.")))?;
+        // A stand-in (end-to-end suite) or an API key: signing in is not what the agent needs.
+        if crate::local_agent::override_launch(spec.id).is_some() || crate::local_agent::api_key_env(spec).is_some() {
+            return Ok(None);
+        }
+        let env = ove_agents::Env::from_process();
+        let Some(program) = ove_agents::find_program(spec.programs, &env) else { return Ok(None) };
+        let signed_in = ove_agents::signed_in(spec, &program);
+        if let (Some(s), Some(agents)) = (signed_in, app.try_state::<crate::local_agent::LocalAgents>()) {
+            agents.set_needs_sign_in(spec.id, !s);
+        }
+        Ok(signed_in)
     })
     .await
 }
@@ -290,5 +351,41 @@ mod tests {
         let out = std::process::Command::new("/bin/sh").arg(&script).output().unwrap();
         let shown = std::path::PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
         assert_eq!(shown.canonicalize().unwrap(), work.canonicalize().unwrap(), "runs in the folder");
+    }
+}
+
+#[cfg(test)]
+mod needs_node_tests {
+    use super::*;
+
+    fn found(id: &str, state: ove_agents::State) -> ove_agents::Detected {
+        ove_agents::Detected {
+            id: id.into(),
+            name: id.into(),
+            vendor: String::new(),
+            state,
+            path: None,
+            version: None,
+            get_it: String::new(),
+            connect_runs: false,
+        }
+    }
+
+    #[test]
+    fn only_installed_agents_with_an_npm_connector_need_node_when_npx_is_missing() {
+        use ove_agents::State::{NotInstalled, Ready};
+        assert!(needs_node(&found("claude", Ready), false));
+        assert!(needs_node(&found("codex", Ready), false));
+        assert!(!needs_node(&found("claude", Ready), true), "npx is there");
+        assert!(!needs_node(&found("claude", NotInstalled), false), "not installed: nothing to warn about");
+        assert!(!needs_node(&found("opencode", Ready), false), "speaks the protocol itself");
+        let shown = info(found("codex", Ready), std::path::Path::new("/x/ove"), false);
+        assert_eq!(shown.needs_node, Some(true));
+        assert_eq!(
+            serde_json::to_value(info(found("codex", Ready), std::path::Path::new("/x/ove"), true))
+                .unwrap()
+                .get("needsNode"),
+            None
+        );
     }
 }

@@ -149,6 +149,17 @@ export interface MockControl {
     keyFromEnv?: boolean;
     /** The installed agent's last start failed because it needs its person to sign in. */
     needsSignIn?: boolean;
+    /** Whether the onboarding's assistant was chosen on purpose (the native `assistantChosen`). Unset: whatever a test
+     * puts in `onboarding.assistant` counts as chosen. `false`: nobody chose, so the chat uses Claude, else Codex,
+     * when installed (`assistant::effective_assistant`). */
+    assistantChosen?: boolean;
+    /** What the agent's own status command says about signing in (`agentSignIn`); unset: it cannot tell. */
+    signedIn?: boolean | null;
+    /** Installed agents whose npm connector is not downloaded yet: their next turn (or `prepareAgent`) downloads it
+     * first, with progress, and takes it off this list. */
+    connectorMissing?: string[];
+    /** Node.js (npx) is not on this computer: Claude's and Codex's chats cannot start (`needsNode`). */
+    noNode?: boolean;
     turnCost?: number;
     /** The mentions of the last message sent. */
     sent?: MentionInput[];
@@ -1615,9 +1626,16 @@ function createMock(): {
     isDefault: chosenLibrary === null,
     fromEnv: false,
   });
+  /** The assistant the chat uses, as the native side decides it: the onboarding choice, or with no choice, Claude
+   * (else Codex) when installed. */
+  const assistantNow = (): string | null => {
+    const stored = control.onboarding.assistant ?? null;
+    if (control.agent.assistantChosen !== false || stored) return stored;
+    return ["claude", "codex"].find((id) => control.localAgents.includes(id)) ?? null;
+  };
   /** The installed agent the chat uses, as the native side decides it (the onboarding choice, when installed). */
   const localAgentName = (): string | null => {
-    const id = control.onboarding.assistant ?? null;
+    const id = assistantNow();
     const names: Record<string, string> = {
       claude: "Claude",
       codex: "Codex",
@@ -1635,7 +1653,8 @@ function createMock(): {
     models: MODELS,
     running: turn !== null,
     limits: agentLimits,
-    assistant: control.onboarding.assistant ?? null,
+    assistant: assistantNow(),
+    assistantChosen: control.agent.assistantChosen ?? true,
     agentName: localAgentName(),
     needsSignIn: control.agent.needsSignIn ?? false,
     agentApiKeyEnv: null,
@@ -1709,6 +1728,24 @@ function createMock(): {
       agentEvent({ kind: "toolResult", id, ok: true, summary });
     };
     agentEvent({ kind: "turnStarted", chatId });
+    // An installed agent whose connector is not downloaded yet: it downloads first, with progress, as the native side
+    // does before the agent starts.
+    const agentId = localAgentName() ? assistantNow() : null;
+    if (agentId && control.agent.connectorMissing?.includes(agentId)) {
+      const name = localAgentName()!;
+      const total = 440_000_000;
+      for (const done of [0, 110_000_000, 220_000_000, 330_000_000]) {
+        if (t.stop) break;
+        agentEvent({
+          kind: "status",
+          message: `Downloading ${name}'s connector (one time)…`,
+          progress: { agent: name, doneBytes: done, totalBytes: total },
+        });
+        await wait();
+      }
+      if (!t.stop) control.agent.connectorMissing = control.agent.connectorMissing.filter((x) => x !== agentId);
+      agentEvent({ kind: "status", message: `Starting ${name}…` });
+    }
     // Streamed reasoning, when a test sets it: one delta per word, kept in the log as the native side does.
     const reasoning = control.agent.reasoning;
     if (reasoning) {
@@ -1860,6 +1897,8 @@ function createMock(): {
         ).map(([id, name, vendor, version]) => {
           const installed = control.localAgents.includes(id);
           return {
+            // As in the app: an installed agent whose chat needs npx, which is not there.
+            ...(installed && control.agent.noNode && (id === "claude" || id === "codex") ? { needsNode: true } : {}),
             id,
             name,
             vendor,
@@ -1879,7 +1918,24 @@ function createMock(): {
       ),
     openAgentTerminal: (id: string) => (track(`openAgentTerminal:${id}`), ok<null>(null)),
     // As in the app: Claude's and Codex's chats start through an npm connector, downloaded here.
-    prepareAgent: (id: string) => (track(`prepareAgent:${id}`), ok<boolean>(id === "claude" || id === "codex")),
+    prepareAgent: async (id: string) => {
+      track(`prepareAgent:${id}`);
+      // A connector not downloaded yet arrives in steps, reported as the app does (`agentPrepareProgress`).
+      if (control.agent.connectorMissing?.includes(id)) {
+        for (const done of [0, 220_000_000, 440_000_000]) {
+          emit("agent-prepare-progress", { id, doneBytes: done, totalBytes: 440_000_000 });
+          await new Promise((r) => setTimeout(r, control.agent.stepMs));
+        }
+        control.agent.connectorMissing = control.agent.connectorMissing.filter((x) => x !== id);
+      }
+      return ok<boolean>(id === "claude" || id === "codex");
+    },
+    agentSignIn: (id: string) => {
+      track(`agentSignIn:${id}`);
+      const signedIn = control.agent.signedIn ?? null;
+      if (signedIn !== null) control.agent.needsSignIn = !signedIn;
+      return ok<boolean | null>(signedIn);
+    },
     connectAgent: (id: string) => (
       track(`connectAgent:${id}`),
       ok<AgentConnect>({
@@ -4179,6 +4235,8 @@ function createMock(): {
     onboardingUpdate: (change: OnboardingChange) => {
       track(`onboardingUpdate:${change.kind}`);
       control.onboarding = applyChange(control.onboarding, change);
+      // Choosing (an agent, the key, or "by hand") is a choice from now on, as on the native side.
+      if (change.kind === "finishWelcome" || change.kind === "setAssistant") control.agent.assistantChosen = true;
       return ok(control.onboarding);
     },
     createSampleProject: () => {
@@ -4261,6 +4319,7 @@ function createMock(): {
     captionJobProgress: makeEvent("caption-job-progress"),
     localModelsChanged: makeEvent("local-models-changed"),
     localModelInstallProgress: makeEvent("local-model-install-progress"),
+    agentPrepareProgress: makeEvent("agent-prepare-progress"),
     exportProgress: makeEvent("export-progress"),
     openPathsRequested: makeEvent("open-paths-requested"),
     playbackChanged: makeEvent("playback-changed"),
