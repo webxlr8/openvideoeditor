@@ -346,10 +346,7 @@ impl Session {
         limit: Duration,
         cancel: &AtomicBool,
     ) -> Result<Session, AcpError> {
-        let cwd = tempfile::Builder::new()
-            .prefix("ove-agent-")
-            .tempdir()
-            .map_err(|e| AcpError::Start(format!("session folder: {e}")))?;
+        let cwd = crate::adapter::own_dir("ove-agent-").map_err(|e| AcpError::Start(format!("session folder: {e}")))?;
         let mut child = spawn(launch, cwd.path())?;
         let killer = tree::adopt(&child);
         let (Some(mut stdin), Some(stdout), stderr_pipe) =

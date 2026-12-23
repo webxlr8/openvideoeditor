@@ -119,9 +119,9 @@ fn npm_cache(npx: &Path) -> Option<PathBuf> {
         .clone()
 }
 
-/// What `npm config get cache` prints, asked in an empty folder (see [`empty_dir`]).
+/// What `npm config get cache` prints, asked in a folder of its own (see [`own_dir`]).
 fn ask_npm_cache(npm: &Path) -> Option<String> {
-    let dir = empty_dir().ok()?;
+    let dir = own_dir("ove-npx-").ok()?;
     let mut cmd = Command::new(npm);
     cmd.args(["config", "get", "cache"]).current_dir(dir.path());
     if let Some(path) = Env::from_process().child_path(npm) {
@@ -130,10 +130,13 @@ fn ask_npm_cache(npm: &Path) -> Option<String> {
     crate::run::output_within(cmd, Duration::from_secs(15))
 }
 
-/// An empty folder to run npm and npx in: they read the `.npmrc` and `node_modules` of the folder they start in, and
-/// the app may have been started in someone else's project.
-fn empty_dir() -> std::io::Result<tempfile::TempDir> {
-    tempfile::Builder::new().prefix("ove-npx-").tempdir()
+/// A folder of its own (only this user can open it) to run npm and npx in: they read the `.npmrc` and `node_modules`
+/// of the folder they start in, or of the nearest one above it with a `package.json` or `node_modules`. The empty
+/// `package.json` ends that search here.
+pub(crate) fn own_dir(prefix: &str) -> std::io::Result<tempfile::TempDir> {
+    let dir = tempfile::Builder::new().prefix(prefix).tempdir()?;
+    std::fs::write(dir.path().join("package.json"), "{}")?;
+    Ok(dir)
 }
 
 /// The sentence for an agent whose connector needs Node.js, which is not on this computer.
@@ -181,7 +184,7 @@ fn run_npx(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<Result<(), String>, AcpError> {
-    let cwd = empty_dir().map_err(|e| AcpError::Start(format!("download folder: {e}")))?;
+    let cwd = own_dir("ove-npx-").map_err(|e| AcpError::Start(format!("download folder: {e}")))?;
     let mut cmd = Command::new(npx);
     cmd.args(args).current_dir(cwd.path()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     if let Some(path) = env.child_path(npx) {
@@ -336,10 +339,10 @@ mod tests {
         assert_eq!(needs_download(crate::agent("claude").unwrap(), &nowhere), None);
     }
 
-    /// npx looks at the folder it starts in (`node_modules/.bin`, `.npmrc`): it gets an empty one, not the app's.
+    /// npx looks at the folder it starts in (`node_modules/.bin`, `.npmrc`) and above: it gets its own, not the app's.
     #[cfg(unix)]
     #[test]
-    fn npx_runs_in_an_empty_folder() {
+    fn npx_runs_in_a_folder_of_its_own() {
         use std::os::unix::fs::PermissionsExt;
         let bin = tempfile::tempdir().unwrap();
         let npx = bin.path().join("npx");
@@ -347,8 +350,9 @@ mod tests {
         std::fs::set_permissions(&npx, std::fs::Permissions::from_mode(0o755)).unwrap();
         let never = AtomicBool::new(false);
         let said = run_npx(&npx, &[], &Env::default(), None, None, &never, &mut |_| {}).unwrap().unwrap_err();
-        assert_eq!(said.lines().count(), 1, "nothing in the folder: {said}");
-        assert!(said.contains("ove-npx-"), "{said}");
+        let lines: Vec<&str> = said.lines().collect();
+        assert!(lines[0].contains("ove-npx-"), "{said}");
+        assert_eq!(lines[1..], ["package.json"], "only the file that ends npm's search");
     }
 
     /// Stop during a download ends npx and everything it started, at once.
