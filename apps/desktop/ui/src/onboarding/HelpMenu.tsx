@@ -1,11 +1,12 @@
 // The one Help entry, on Home (a sidebar row) and in the editor (a button in the transport bar): getting started,
 // the welcome, the sample project and the keyboard shortcuts, each one step away.
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "../icons";
 import { useT } from "../i18n";
 import { chordLabel } from "../keymap/keymap";
 import { useKeymap } from "../keymap/live";
+import { useMenuKeys } from "../Menu";
 import "./onboarding.css";
 
 /** What Help can reopen. The app provides these; without one, its entry shows disabled. */
@@ -39,40 +40,8 @@ export function HelpMenu({
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  // The keyboard as in the app's other menus (Menu.tsx): opening puts the focus on the first item, the arrow keys,
-  // Home and End move it, and Escape gives it back to the Help button.
-  useEffect(() => {
-    if (!open) return;
-    const choosable = () => [...(list.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
-    choosable()[0]?.focus({ preventScroll: true });
-    const close = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const keys = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        if (root.current?.contains(document.activeElement)) button.current?.focus({ preventScroll: true });
-        return;
-      }
-      const items = choosable();
-      const at = items.indexOf(document.activeElement as HTMLButtonElement);
-      const next =
-        e.key === "ArrowDown" ? (at + 1) % items.length
-        : e.key === "ArrowUp" ? (at - 1 + items.length) % items.length
-        : e.key === "Home" ? 0
-        : e.key === "End" ? items.length - 1
-        : null;
-      if (next === null || items.length === 0) return;
-      e.preventDefault();
-      items[next].focus({ preventScroll: true });
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", keys);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", keys);
-    };
-  }, [open]);
+  // The keys of the app's other menus: the focus goes to the first item, the arrow keys move, Escape gives it back.
+  useMenuKeys(open, setOpen, { root, button, list });
   const items: { id: string; label: string; hint?: string; run?: () => void }[] = [
     { id: "getting-started", label: t("help.gettingStarted"), run: actions?.gettingStarted },
     { id: "welcome", label: t("help.welcome"), run: actions?.welcome },
@@ -117,8 +86,8 @@ export function HelpMenu({
               disabled={!item.run}
               onClick={() => {
                 setOpen(false);
-                // The item goes away with the menu: the focus goes back to the Help button (a dialog the item opens
-                // takes it from there).
+                // The item goes away with the menu: the focus goes back to the button, where a dialog the item opens
+                // gives it back when it closes.
                 button.current?.focus({ preventScroll: true });
                 item.run?.();
               }}

@@ -1,33 +1,14 @@
 // The welcome: three screens before Home on a first launch (what the app does, pick an assistant, privacy), each
 // with Skip. It never asks for a key. Help → "Show the welcome again" opens the same thing later.
 
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { keepTabInside, useModalKeys } from "../useModalKeys";
 import { useT } from "../i18n";
 import { tRich } from "../i18n/rich";
-import { focusables } from "../useModalKeys";
 import { AssistantStep } from "./AssistantStep";
 import "./onboarding.css";
 
 const SCREENS = ["what", "assistant", "privacy"] as const;
-
-/** Tab and Shift+Tab go round the welcome's own buttons: the focus never moves to the window behind it, where Enter
- * or Space would press a button the person cannot see. */
-function keepTab(box: HTMLElement | null, e: KeyboardEvent | ReactKeyboardEvent) {
-  if (e.key !== "Tab" || !box) return;
-  const list = focusables(box);
-  if (list.length === 0) return;
-  const first = list[0];
-  const last = list[list.length - 1];
-  const at = document.activeElement;
-  const to = !box.contains(at)
-    ? e.shiftKey ? last : first
-    : e.shiftKey && at === first ? last
-    : !e.shiftKey && at === last ? first
-    : null;
-  if (!to) return;
-  e.preventDefault();
-  to.focus();
-}
 
 export function Welcome({
   assistant: initial,
@@ -43,7 +24,9 @@ export function Welcome({
   const t = useT();
   const [step, setStep] = useState(0);
   const [assistant, setAssistant] = useState<string | null>(initial ?? null);
-  const root = useRef<HTMLDivElement>(null);
+  // The focus goes back where it was when the welcome closes (Help, when it is shown again). Its keys stop at the
+  // welcome, so Tab is kept inside below.
+  const root = useModalKeys<HTMLDivElement>(onSkip);
   const primary = useRef<HTMLButtonElement>(null);
   const screen = SCREENS[step];
   const last = step === SCREENS.length - 1;
@@ -58,12 +41,12 @@ export function Welcome({
     const onKey = (e: KeyboardEvent) => {
       if (root.current?.contains(e.target as Node)) return;
       e.stopPropagation();
-      keepTab(root.current, e);
       if (e.key === "Escape") onSkip();
+      else if (root.current) keepTabInside(root.current, e);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onSkip]);
+  }, [onSkip, root]);
 
   return (
     <div
@@ -76,8 +59,8 @@ export function Welcome({
       onKeyDown={(e) => {
         // Keys pressed inside go no further than the welcome either.
         e.stopPropagation();
-        keepTab(root.current, e);
         if (e.key === "Escape") onSkip();
+        else if (root.current) keepTabInside(root.current, e);
       }}
     >
       <div className="welcome-card" data-testid={`welcome-screen-${screen}`}>

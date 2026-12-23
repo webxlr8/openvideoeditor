@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { formatIn } from "./i18n";
 import { Icon } from "./icons";
 
@@ -15,6 +15,63 @@ export interface MenuItem {
   title?: string;
   /** Without it the item shows disabled: a note ("No conversations yet") or a feature that isn't here yet. */
   onSelect?: () => void;
+}
+
+/** The keyboard and the pointer for an open dropdown menu: opening puts the focus on the first item that can be chosen,
+ * the arrow keys (and Home/End) move between the items, Escape closes it and gives the focus back to its button, Tab
+ * closes it and goes on from its button, and a press outside closes it. */
+export function useMenuKeys(
+  open: boolean,
+  setOpen: (open: boolean) => void,
+  refs: {
+    root: RefObject<HTMLElement | null>;
+    button: RefObject<HTMLButtonElement | null>;
+    list: RefObject<HTMLElement | null>;
+  },
+) {
+  const { root, button, list } = refs;
+  useEffect(() => {
+    if (!open) return;
+    const choosable = () => [...(list.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
+    choosable()[0]?.focus({ preventScroll: true });
+    const close = (e: MouseEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const keys = (e: KeyboardEvent) => {
+      const inside = root.current?.contains(document.activeElement) ?? false;
+      if (e.key === "Escape") {
+        // Handled here: a dialog the menu is in stays open.
+        e.preventDefault();
+        setOpen(false);
+        if (inside) button.current?.focus({ preventScroll: true });
+        return;
+      }
+      if (e.key === "Tab") {
+        // The list goes before the browser moves the focus, so Tab goes on from the button (it left the focus on an
+        // item of a menu still open, or on nothing once the list was gone).
+        if (inside) button.current?.focus({ preventScroll: true });
+        flushSync(() => setOpen(false));
+        return;
+      }
+      const items = choosable();
+      const at = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next =
+        e.key === "ArrowDown" ? (at + 1) % items.length
+        : e.key === "ArrowUp" ? (at - 1 + items.length) % items.length
+        : e.key === "Home" ? 0
+        : e.key === "End" ? items.length - 1
+        : null;
+      if (next === null || items.length === 0) return;
+      e.preventDefault();
+      items[next].focus({ preventScroll: true });
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", keys);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", keys);
+    };
+  }, [open, setOpen, root, button, list]);
 }
 
 /** A button that opens a dropdown list. The list is rendered by the web view, so it draws over
@@ -41,39 +98,7 @@ export function Dropdown({
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    // The items that can be chosen, for the keyboard: opening puts the focus on the first one.
-    const choosable = () => [...(list.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
-    choosable()[0]?.focus({ preventScroll: true });
-    const close = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const keys = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        if (root.current?.contains(document.activeElement)) button.current?.focus({ preventScroll: true });
-        return;
-      }
-      const items = choosable();
-      const at = items.indexOf(document.activeElement as HTMLButtonElement);
-      const next =
-        e.key === "ArrowDown" ? (at + 1) % items.length
-        : e.key === "ArrowUp" ? (at - 1 + items.length) % items.length
-        : e.key === "Home" ? 0
-        : e.key === "End" ? items.length - 1
-        : null;
-      if (next === null || items.length === 0) return;
-      e.preventDefault();
-      items[next].focus({ preventScroll: true });
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", keys);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", keys);
-    };
-  }, [open]);
+  useMenuKeys(open, setOpen, { root, button, list });
   return (
     <div className="dropdown" ref={root}>
       <button

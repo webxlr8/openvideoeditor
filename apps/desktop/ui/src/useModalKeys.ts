@@ -6,9 +6,25 @@ import { useEffect, useRef, useState } from "react";
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
-/** The controls inside `root` that Tab can reach. */
-export function focusables(root: HTMLElement): HTMLElement[] {
+function focusables(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((e) => !e.closest("[hidden], [inert]"));
+}
+
+/** Tab and Shift+Tab go round the dialog's controls and do not leave it (for a dialog that takes its keys itself). */
+export function keepTabInside(root: HTMLElement, e: Pick<KeyboardEvent, "key" | "shiftKey" | "preventDefault">): void {
+  if (e.key !== "Tab") return;
+  const list = focusables(root);
+  if (list.length === 0) return;
+  const first = list[0];
+  const last = list[list.length - 1];
+  const at = document.activeElement;
+  if (e.shiftKey && (at === first || at === root || !root.contains(at))) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (at === last || !root.contains(at))) {
+    e.preventDefault();
+    first.focus();
+  }
 }
 
 /** Attach the returned ref to the dialog's box; it is given `tabIndex={-1}` so it can hold the focus itself. */
@@ -37,19 +53,7 @@ export function useModalKeys<T extends HTMLElement>(onClose: () => void) {
         close.current();
         return;
       }
-      if (e.key !== "Tab") return;
-      const list = focusables(root);
-      if (list.length === 0) return;
-      const first = list[0];
-      const last = list[list.length - 1];
-      const at = document.activeElement;
-      if (e.shiftKey && (at === first || at === root || !root.contains(at))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (at === last || !root.contains(at))) {
-        e.preventDefault();
-        first.focus();
-      }
+      keepTabInside(root, e);
     };
     window.addEventListener("keydown", onKey);
     return () => {
