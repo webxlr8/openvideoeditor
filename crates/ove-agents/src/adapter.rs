@@ -346,7 +346,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let bin = tempfile::tempdir().unwrap();
         let npx = bin.path().join("npx");
-        std::fs::write(&npx, "#!/bin/sh\n{ pwd; ls -A; } >&2\nexit 1\n").unwrap();
+        std::fs::write(&npx, "#!/bin/sh\n{ pwd; /bin/ls -A; } >&2\nexit 1\n").unwrap();
         std::fs::set_permissions(&npx, std::fs::Permissions::from_mode(0o755)).unwrap();
         let never = AtomicBool::new(false);
         let said = run_npx(&npx, &[], &Env::default(), None, None, &never, &mut |_| {}).unwrap().unwrap_err();
@@ -362,7 +362,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let bin = tempfile::tempdir().unwrap();
         let npx = bin.path().join("npx");
-        std::fs::write(&npx, "#!/bin/sh\nsleep 60\n").unwrap();
+        std::fs::write(&npx, "#!/bin/sh\n/bin/sleep 60\n").unwrap();
         std::fs::set_permissions(&npx, std::fs::Permissions::from_mode(0o755)).unwrap();
         let env = Env { path_dirs: vec![bin.path().to_path_buf()], home: None, extra_dirs: vec![] };
         let cancel = std::sync::Arc::new(AtomicBool::new(false));
