@@ -375,6 +375,13 @@ export function ViewerOverlay({
     setFields({ id: d.itemId, transform: (c.set.transform as Transform) ?? d.transform, crop: (c.set.crop as Crop) ?? d.crop });
   };
 
+  /** The rotate handle: above the layer, or inside its top edge when above would leave the picture (a full-frame layer:
+   * the viewer's toolbar or the screen's edge is there). Rotation follows the pointer's angle, so either place works. */
+  const rotateAt = (q: Quad): Pt => {
+    const p = rotateHandle(q);
+    return p[0] < 0 || p[1] < 0 || p[0] > width || p[1] > height ? rotateHandle(q, -28) : p;
+  };
+
   const handle = (key: string, p: Pt, h: Handle, cursor: string, testId: string) => (
     <rect
       key={key}
@@ -412,21 +419,24 @@ export function ViewerOverlay({
           <g data-testid="overlay-handles" data-item={selected ?? ""}>
             {change?.summary === "crop" && <polygon className="overlay-source" points={points(showQuad)} />}
             <polygon className="overlay-box" data-testid="overlay-box" points={points(showCrop)} />
-            {showCrop.map((p, i) => handle(`s${i}`, p, { kind: "scale", corner: i }, "nwse-resize", `handle-scale-${i}`))}
+            {/* Corners run top left, top right, bottom right, bottom left: the cursor points along each one's diagonal. */}
+            {showCrop.map((p, i) =>
+              handle(`s${i}`, p, { kind: "scale", corner: i }, i % 2 === 0 ? "nwse-resize" : "nesw-resize", `handle-scale-${i}`),
+            )}
             {can.rotate && (
               <>
                 <line
                   className="overlay-stem"
                   x1={(showCrop[0][0] + showCrop[1][0]) / 2}
                   y1={(showCrop[0][1] + showCrop[1][1]) / 2}
-                  x2={rotateHandle(showCrop)[0]}
-                  y2={rotateHandle(showCrop)[1]}
+                  x2={rotateAt(showCrop)[0]}
+                  y2={rotateAt(showCrop)[1]}
                 />
                 <circle
                   className="overlay-handle overlay-rotate"
                   data-testid="handle-rotate"
-                  cx={rotateHandle(showCrop)[0]}
-                  cy={rotateHandle(showCrop)[1]}
+                  cx={rotateAt(showCrop)[0]}
+                  cy={rotateAt(showCrop)[1]}
                   r={6}
                   style={{ cursor: "grab" }}
                   data-handle="rotate"

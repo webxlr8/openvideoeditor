@@ -25,6 +25,7 @@ import {
 } from "./edit";
 import {
   type EffectSpec,
+  EASING_LABEL,
   GROUP_LABEL,
   type TransitionSpec,
   effectStack,
@@ -296,7 +297,9 @@ export function TransitionsPanel({
           {(
             catalog?.easings ?? ["linear", "ease-in", "ease-out", "ease-in-out"]
           ).map((x) => (
-            <option key={x}>{x}</option>
+            <option key={x} value={x}>
+              {EASING_LABEL[x] ? t(EASING_LABEL[x]) : x}
+            </option>
           ))}
         </select>
       </label>

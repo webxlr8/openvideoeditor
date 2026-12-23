@@ -566,7 +566,7 @@
   "panels.transitions.easing": "Easing",
   "panels.transitions.directionLabel": "Direction (wipe, push, fly)",
   "panels.transitions.direction": "Direction",
-  "panels.transitions.directionName": "{arrow} {direction, select, left {left} right {right} up {up} down {down} other {{direction}}}",
+  "panels.transitions.directionName": "{arrow} {direction, select, left {Left} right {Right} up {Up} down {Down} other {{direction}}}",
   "panels.transitions.loading": "Loading transitions…",
   "panels.transitions.none": "None",
   "panels.transitions.sound": "(sound)",
@@ -816,7 +816,7 @@
   "fx.transition.duration": "Duration",
   "fx.transition.easing": "Easing",
   "fx.transition.direction": "Direction",
-  "fx.transition.directionName": "{direction, select, left {left} right {right} up {up} down {down} other {{direction}}}",
+  "fx.transition.directionName": "{direction, select, left {Left} right {Right} up {Up} down {Down} other {{direction}}}",
   "fx.wheel.lift": "Lift",
   "fx.wheel.gamma": "Gamma",
   "fx.wheel.gain": "Gain",
@@ -1873,5 +1873,6 @@
   "captions.lineAt": "Caption at {time}",
   "editor.exportTitle": "Export ({shortcut})",
   "markers.unnamed": "Marker",
-  "guides.newZone": "New zone"
+  "guides.newZone": "New zone",
+  "viewer.fullscreenItem": "Full screen"
 }
