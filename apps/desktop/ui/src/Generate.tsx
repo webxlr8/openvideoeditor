@@ -193,6 +193,9 @@ export function KeyEntry({
           }
           value={key}
           onChange={(e) => setKey(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && key.trim()) fire(save(), onError);
+          }}
           aria-label={t("settings.keys.label", { provider: status.label })}
         />
         <button
@@ -301,7 +304,7 @@ function JobRow({ job, onError }: { job: GenJob; onError?: (e: AppError) => void
         <button
           className="icon-btn"
           title={t("generate.cancel")}
-          aria-label={t("generate.cancel")}
+          aria-label={t("generate.cancelJob", { prompt: job.request.prompt || job.model })}
           onClick={() => runCommand(commands.cancelGeneration(job.id))}
         >
           <Icon name="close" size={13} />
@@ -510,6 +513,7 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
         className="gen-prompt"
         rows={kind === "voice" ? 5 : 3}
         placeholder={t(PLACEHOLDER[kind])}
+        aria-label={t("generate.prompt")}
         value={prompt}
         onChange={(e) => setPrompt(e.target.value)}
         data-testid="gen-prompt"
@@ -601,6 +605,7 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
               <div className="gen-key-row">
                 <input
                   placeholder={t("generate.voiceDefault")}
+                  aria-label={t("generate.voice")}
                   value={voice}
                   onChange={(e) => setVoice(e.target.value)}
                 />
@@ -767,6 +772,10 @@ export function GeneratePanel({ project, playhead, onError }: PanelProps) {
             // The second click of a double-click on Generate lands on Confirm: it does not confirm the spend.
             if (confirming && e.detail > 1) return;
             fire(start(), fail);
+          }}
+          // Holding Enter repeats the key, and each repeat would click: the repeat would confirm the spend.
+          onKeyDown={(e) => {
+            if (e.repeat) e.preventDefault();
           }}
           data-testid="gen-start"
         >
