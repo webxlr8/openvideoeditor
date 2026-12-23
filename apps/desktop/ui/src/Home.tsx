@@ -268,6 +268,12 @@ export function Home({
               <Icon name="plus" size={15} /> {t("home.newProject")}
             </button>
           </header>
+          {/* Above the grid, where the eye goes first (under the Blank project card it was easy to miss). */}
+          {query.trim() && found.length === 0 && (
+            <p className="muted search-empty" data-testid="search-empty">
+              {t("home.projects.none", { query: query.trim() })}
+            </p>
+          )}
           <ProjectGrid
             projects={found}
             onOpen={onOpenProject}
@@ -275,11 +281,6 @@ export function Home({
             onChanged={onProjectsChanged}
             onError={onError}
           />
-          {query.trim() && found.length === 0 && (
-            <p className="muted" data-testid="search-empty">
-              {t("home.projects.none", { query: query.trim() })}
-            </p>
-          )}
         </main>
       ) : (
         <main className="home-main">
@@ -303,7 +304,8 @@ export function Home({
                 data-testid="home-prompt"
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  // The Enter that ends a word typed with an input method (Japanese, Chinese…) only ends the word.
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     submit();
                   }
@@ -460,7 +462,13 @@ function TemplateDialog({
   };
   const start = () => {
     const m = missingFields(tpl, values);
-    if (m.length) return setMissing(m);
+    if (m.length) {
+      setMissing(m);
+      // The first field to fill in takes the focus (on a short window it can be scrolled out of view).
+      const first = templateFields(tpl).find((f) => m.includes(f.label));
+      if (first) document.getElementById(`tf-${first.id}`)?.focus();
+      return;
+    }
     onStart(values);
   };
   return (
@@ -535,6 +543,13 @@ function TemplateDialog({
                     {...common}
                     placeholder={f.placeholder && shown(f.placeholder)}
                     onChange={(e) => set(f.id, e.target.value)}
+                    onKeyDown={(e) => {
+                      // Enter in a one-line field starts, as in the app's other dialogs.
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        start();
+                      }
+                    }}
                   />
                 )}
               </label>
@@ -594,7 +609,8 @@ function ProjectGrid({
             className={`project-card${p.damaged ? " damaged" : ""}`}
             onClick={() => !p.damaged && onOpen(p.bundle)}
             disabled={!!p.damaged}
-            title={p.damaged ?? p.bundle}
+            // The whole name (the card cuts a long one short), then where it is kept or what is wrong with it.
+            title={`${p.name}\n${p.damaged ?? p.bundle}`}
             data-testid="project-card"
           >
             <div

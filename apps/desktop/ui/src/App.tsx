@@ -9,7 +9,7 @@ import type {
   TransportCommand,
   ViewerBackend,
 } from "./bindings";
-import { commands, events, isTauri } from "./bridge";
+import { type Result, commands, events, isTauri } from "./bridge";
 import { setPendingDraft } from "./ChatPanel";
 import { setTimelineFps } from "./edit";
 import { Editor, type Layout } from "./Editor";
@@ -264,12 +264,38 @@ export function App() {
     [preview, showError, showTimeline],
   );
 
+  /** Making or opening a project takes a moment on disk: a second click meanwhile (a double click on Blank project,
+   * a project card or Start) is ignored instead of making or opening a second one. */
+  const starting = useRef(false);
+  const startOnce = useCallback(
+    (work: () => Promise<unknown>) => {
+      if (starting.current) return;
+      starting.current = true;
+      fire(
+        work().finally(() => {
+          starting.current = false;
+        }),
+        showError,
+      );
+    },
+    [showError],
+  );
+  /** Opens the project a command made or read, or shows why it could not. */
+  const openFrom = useCallback(
+    async (p: Promise<Result<ProjectView_Serialize>>) => {
+      const r = await p;
+      if (r.status === "ok") openProjectView(r.data);
+      else showError(r.error);
+    },
+    [openProjectView, showError],
+  );
+
   // Onboarding: the welcome on a first run, the getting-started row, and what Help reopens.
   const onboarding = useOnboarding(project);
   /** "Try the sample": a new copy of the sample project, opened in the editor. */
   const trySample = useCallback(
-    () => runCommand(commands.createSampleProject(), openProjectView, showError),
-    [openProjectView, showError],
+    () => startOnce(() => openFrom(commands.createSampleProject())),
+    [startOnce, openFrom],
   );
   const { showWelcome, setChecklistClosed, standAside } = onboarding;
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -661,17 +687,13 @@ export function App() {
             onSample={trySample}
             help={help}
             onBlank={() =>
-              runCommand(
-                commands.createProject("Untitled Project", null),
-                openProjectView,
-                showError,
-              )
+              startOnce(() => openFrom(commands.createProject("Untitled Project", null)))
             }
             onPrompt={(text) =>
-              fire(startWithAssistant(text, projectNameFrom(text)))
+              startOnce(() => startWithAssistant(text, projectNameFrom(text)))
             }
             onTemplate={(t, values) =>
-              fire(
+              startOnce(() =>
                 startWithAssistant(
                   templateMessage(t, values),
                   templateProjectName(t, values),
@@ -680,13 +702,7 @@ export function App() {
                 ),
               )
             }
-            onOpenProject={(bundle) =>
-              runCommand(
-                commands.openProject(bundle),
-                openProjectView,
-                showError,
-              )
-            }
+            onOpenProject={(bundle) => startOnce(() => openFrom(commands.openProject(bundle)))}
           />
         </ErrorBoundary>
       ) : (

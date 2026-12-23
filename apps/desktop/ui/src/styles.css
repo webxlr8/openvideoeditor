@@ -1461,6 +1461,22 @@ div.region-error {
   font-size: 22px;
   font-weight: 600;
 }
+.search-empty {
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}
+/* A long search (one unbroken word included) wraps instead of pushing New project out of the window. */
+.projects-head > div {
+  min-width: 0;
+}
+.projects-head h2 {
+  overflow-wrap: anywhere;
+}
+/* New project keeps its one line next to a long intro or search (it wrapped to two on a narrow window). */
+.projects-head > .btn {
+  flex: none;
+  white-space: nowrap;
+}
 .btn.primary {
   background: var(--text-10);
   color: var(--surface-4);

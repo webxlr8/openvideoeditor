@@ -11,7 +11,7 @@ export function AssistantStep({
   onChange: (v: string | null) => void;
 }) {
   return (
-    <div data-testid="assistant-step">
+    <div className="welcome-assistant" data-testid="assistant-step">
       <AssistantPicker value={value} onChange={onChange} />
     </div>
   );
