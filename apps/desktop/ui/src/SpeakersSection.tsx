@@ -41,6 +41,7 @@ export function SpeakersSection({ project, onEdit, onError }: SpeakersSectionPro
   const act = (tool: string, args: Record<string, unknown>) => {
     run(tool, args).catch(() => undefined);
   };
+  // A failure is shown once, by the editor through `onEdit`.
   const identify = (redo = false) => {
     setBusy(true);
     // `run` hands the result to `onEdit`, which shows an error as a toast (once).

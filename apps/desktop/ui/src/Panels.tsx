@@ -802,6 +802,7 @@ export function AudioPanel({
           className="chip-sm"
           disabled={!all.length}
           data-testid="audio-duck-open"
+          aria-expanded={ducking}
           title={t("panels.audio.duckTitle")}
           onClick={() => setDucking((d) => !d)}
         >

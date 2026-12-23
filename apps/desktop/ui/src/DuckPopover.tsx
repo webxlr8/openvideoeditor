@@ -32,16 +32,21 @@ export function DuckPopover({ project, onEdit, onClose }: DuckPopoverProps) {
   const [release, setRelease] = useState(0.4);
   const [hold, setHold] = useState(0.5);
   const [source, setSource] = useState("auto");
-  const [preview, setPreview] = useState<DuckPreview | null>(null);
+  // The preview is of the settings it was made with: once they change it no longer says what Duck would do.
+  const [previewed, setPreviewed] = useState<{ of: string; preview: DuckPreview } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const request = (): DuckRequest => ({ music: [music], under: [under], depth, attack, release, hold, source, mode: "replace" });
+  const asked = JSON.stringify(request());
+  const preview = previewed?.of === asked ? previewed.preview : null;
   const ready = !!music && !!under && music !== under;
+  // Where the focus was when the popover opened (its button): Escape closes the popover and puts the focus back.
+  const [before] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
 
   const runPreview = async () => {
     setError(null);
-    setPreview(null);
+    setPreviewed(null);
     const r = await commands.duckPreview(request());
-    if (r.status === "ok") setPreview(r.data);
+    if (r.status === "ok") setPreviewed({ of: asked, preview: r.data });
     else setError(r.error.message);
   };
 
@@ -60,7 +65,19 @@ export function DuckPopover({ project, onEdit, onClose }: DuckPopoverProps) {
   };
 
   return (
-    <div className="duck-popover" data-testid="duck-popover" role="dialog" aria-label={t("duck.label")}>
+    <div
+      className="duck-popover"
+      data-testid="duck-popover"
+      role="dialog"
+      aria-label={t("duck.label")}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        // Escape here closes the popover only, not the editor's selection behind it.
+        e.stopPropagation();
+        onClose();
+        before?.focus({ preventScroll: true });
+      }}
+    >
       <label className="duck-row">
         <span>{t("duck.lower")}</span>
         <select value={music} onChange={(e) => setMusic(e.target.value)} data-testid="duck-music">

@@ -3310,3 +3310,17 @@ button.timeline-tab {
 .essentials progress {
   width: 100%;
 }
+/* The Inspector's denoise chip when the clean-up failed: the reason wraps instead of running out of the chip, so it
+   can be read and "Try again" stays in view. */
+.denoise-chip.failed {
+  align-items: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+}
+.denoise-chip.failed .dot {
+  margin-top: 4px;
+}
+.denoise-chip .link {
+  flex-shrink: 0;
+}

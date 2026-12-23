@@ -1888,5 +1888,9 @@
   "transcript.openCaptions": "Open Captions",
   "captions.newText": "Your words here",
   "speakers.mergeOf": "Merge {name}…",
-  "speakers.splitOf": "Split {name}…"
+  "speakers.splitOf": "Split {name}…",
+  "tasks.reason": "{reason, select, user {paused by you} export {export running} playback {playing} battery {on battery} lowPower {low-power mode} thermal {computer is hot} other {{label}}}",
+  "generate.prompt": "Prompt",
+  "generate.cancelJob": "Cancel “{prompt}”",
+  "aiAction.unavailable": "not available"
 }

@@ -3,6 +3,7 @@
 // list the actions; the AI action card (AiActionHost) prices and starts one.
 
 import { commands } from "../bridge";
+import { t } from "../i18n";
 import type { MenuItem } from "../Menu";
 
 export interface ClipAction {
@@ -51,7 +52,7 @@ export function aiMenuItems(
     id: `ai-${a.kind}`,
     label: a.available
       ? a.label
-      : `${a.label} — ${a.reason ?? "not available"}`,
+      : `${a.label} — ${a.reason ?? t("aiAction.unavailable")}`,
     title: a.reason,
     onSelect: a.available ? () => pick(a) : undefined,
   }));
