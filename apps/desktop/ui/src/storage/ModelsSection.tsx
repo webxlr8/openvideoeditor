@@ -195,7 +195,7 @@ export function ModelsSection({ onError }: { onError: ErrorSink }) {
         ))}
       </ul>
       {message && (
-        <p className="small" data-testid="models-message">
+        <p className="small" role="status" data-testid="models-message">
           {message}
         </p>
       )}

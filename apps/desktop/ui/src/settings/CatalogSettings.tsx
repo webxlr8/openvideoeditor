@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { commands } from "../bridge";
 import type { AppError, ModelCatalogView } from "../bindings";
 import { useT } from "../i18n";
@@ -22,6 +22,10 @@ export function CatalogSettings({
   const [view, setView] = useState<ModelCatalogView | null>(null);
   const [keys, setKeys] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  // Every save sends the fields as shown: an address that was refused is sent again (and refused again, with the
+  // reason) when another setting changes, instead of the box keeping it while the saved address is another.
+  const urlField = useRef<HTMLInputElement>(null);
+  const fileField = useRef<HTMLInputElement>(null);
   const load = (v: ModelCatalogView) => {
     setView(v);
     setKeys(v.settings.trustedKeys.join("\n"));
@@ -34,7 +38,15 @@ export function CatalogSettings({
   const s = view.settings;
   const save = (patch: Partial<typeof s>) => {
     setMessage(null);
-    runCommand(commands.setCatalogSettings({ ...s, ...patch }), load, (e) => {
+    const shown = {
+      url: urlField.current?.value ?? s.url,
+      file: fileField.current?.value ?? s.file,
+      trustedKeys: keys
+        .split("\n")
+        .map((k) => k.trim())
+        .filter(Boolean),
+    };
+    runCommand(commands.setCatalogSettings({ ...s, ...shown, ...patch }), load, (e) => {
       setMessage(e.message);
       onError(e);
     });
@@ -66,6 +78,7 @@ export function CatalogSettings({
       </label>
       <label htmlFor="catalog-url">{t("settings.catalog.url")}</label>
       <input
+        ref={urlField}
         id="catalog-url"
         data-testid="catalog-url"
         placeholder={view.defaultUrl || t("settings.catalog.url.unset")}
@@ -73,9 +86,13 @@ export function CatalogSettings({
         onBlur={(e) =>
           e.target.value !== s.url && save({ url: e.target.value })
         }
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && e.currentTarget.value !== s.url) save({ url: e.currentTarget.value });
+        }}
       />
       <label htmlFor="catalog-file">{t("settings.catalog.file")}</label>
       <input
+        ref={fileField}
         id="catalog-file"
         data-testid="catalog-file"
         placeholder={t("settings.catalog.file.placeholder", { example: CATALOG_EXAMPLE, signature: "catalog.json.sig" })}
@@ -83,6 +100,9 @@ export function CatalogSettings({
         onBlur={(e) =>
           e.target.value !== s.file && save({ file: e.target.value })
         }
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && e.currentTarget.value !== s.file) save({ file: e.currentTarget.value });
+        }}
       />
       <label htmlFor="catalog-keys">
         {t("settings.catalog.keys")}

@@ -29,7 +29,7 @@ use serde_json::json;
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event as _;
 
-use crate::assistant::AgentUiEvent;
+use crate::assistant::{AgentUiEvent, DownloadProgress};
 use crate::worker::relock;
 
 /// An agent session nobody chatted with for this long ends.
@@ -102,6 +102,16 @@ impl LocalAgents {
         relock(&self.needs_sign_in).contains(agent_id)
     }
 
+    /// Records what the agent's own status command said about signing in (see `agents::agent_sign_in`).
+    pub fn set_needs_sign_in(&self, agent_id: &str, needs: bool) {
+        let mut s = relock(&self.needs_sign_in);
+        if needs {
+            s.insert(agent_id.to_string());
+        } else {
+            s.remove(agent_id);
+        }
+    }
+
     /// Ends the sessions nobody chatted with for `idle` (all idle ones with zero).
     pub fn close_idle(&self, idle: Duration) {
         let ended: Vec<Live> = {
@@ -134,6 +144,8 @@ impl LocalAgents {
 pub fn start_reaper(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("local-agent-idle".into()).spawn(move || {
+        // Reads the login shell's search path now, off the UI thread, so finding node and the agents is quick later.
+        let _ = ove_agents::Env::from_process();
         loop {
             std::thread::sleep(Duration::from_secs(60));
             if let Some(agents) = app.try_state::<LocalAgents>() {
@@ -205,7 +217,7 @@ fn launch_for(spec: &ove_agents::AgentSpec) -> Result<acp::Launch, String> {
     let program = found.path.map(PathBuf::from);
     ove_agents::launch(spec, program.as_deref(), &env).ok_or_else(|| match program {
         None => format!("{} is not installed on this computer.", spec.name),
-        Some(_) => format!("{} needs Node.js (npx) on this computer to be used from the app.", spec.name),
+        Some(_) => format!("{}.", ove_agents::adapter::needs_node(spec)),
     })
 }
 
@@ -284,12 +296,34 @@ fn prompt_text(text: &str, mentions: &[Mention]) -> String {
 
 /// What the chat shows while an agent starts.
 fn starting(spec: &ove_agents::AgentSpec) -> String {
-    match spec.acp {
-        ove_agents::AcpStart::Adapter { .. } => {
-            format!("Starting {}… The first start downloads its adapter, which can take a minute.", spec.name)
-        }
-        ove_agents::AcpStart::Own(_) => format!("Starting {}…", spec.name),
+    format!("Starting {}…", spec.name)
+}
+
+/// What the chat shows while an agent's connector downloads (the UI words it from the progress).
+fn downloading(spec: &ove_agents::AgentSpec) -> String {
+    format!("Downloading {}'s connector (one time)…", spec.name)
+}
+
+/// Downloads the chat's npm connector for `spec` when npm does not have it yet, as a step of its own before the
+/// agent starts: the chat shows its progress, and the start's time limit does not include it. Stop ends it.
+fn download_connector(app: &AppHandle, spec: &ove_agents::AgentSpec, cancel: &AtomicBool) -> Result<(), AcpError> {
+    if override_launch(spec.id).is_some() {
+        return Ok(());
     }
+    let env = ove_agents::Env::from_process();
+    if ove_agents::adapter::needs_download(spec, &env) != Some(true) {
+        return Ok(());
+    }
+    tracing::info!(agent = spec.id, "downloading the agent's connector before its first start");
+    let mut report = |p: ove_agents::adapter::Progress| {
+        emit(
+            app,
+            AgentUiEvent::Status { message: downloading(spec), progress: Some(DownloadProgress::new(spec.name, p)) },
+        );
+    };
+    ove_agents::adapter::download(spec, &env, cancel, &mut report)?;
+    emit(app, AgentUiEvent::Status { message: starting(spec), progress: None });
+    Ok(())
 }
 
 /// Runs one turn in the chat's agent session (starting the session first when needed). Appends the turn to the
@@ -327,8 +361,10 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
                 relock(&agents.links).remove(&old.token);
                 old.session.close();
             }
-            emit(app, AgentUiEvent::Status { message: starting(spec) });
-            match start_session(spec, &t.bundle, &t.cancel) {
+            emit(app, AgentUiEvent::Status { message: starting(spec), progress: None });
+            let started =
+                download_connector(app, spec, &t.cancel).and_then(|()| start_session(spec, &t.bundle, &t.cancel));
+            match started {
                 Ok(live) => {
                     relock(&agents.needs_sign_in).remove(spec.id);
                     live
@@ -452,6 +488,8 @@ fn failure(spec: &ove_agents::AgentSpec, e: &AcpError) -> String {
             )
         }
         AcpError::Start(m) => format!("{} could not be started: {m}", spec.name),
+        // The agent's own sentence ("You've hit your usage limit…"), as it said it.
+        AcpError::Agent(m) => format!("{}: {m}", spec.name),
         other => format!("{}: {other}", spec.name),
     }
 }
@@ -539,7 +577,8 @@ fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBoo
         ],
     };
     let allow = Allow { server: name, tools: app_tools() };
-    // Starting may download an adapter the first time (npx), so the start gets more time than a step.
+    // The connector was downloaded first ([`download_connector`]); when npm's cache could not be read, starting may
+    // still download it, so the start gets more time than a step.
     let start = || Session::start(&launch, &server, allow.clone(), Duration::from_secs(180), cancel);
     let session = match start() {
         Err(AcpError::Exited { stderr }) => match acp::start_problem(&stderr) {
@@ -685,5 +724,47 @@ mod tests {
     fn only_chat_turn_ids_are_admitted_by_the_chat() {
         assert!(ove_control::new_chat_turn().starts_with(ove_control::CHAT_TURN_PREFIX));
         assert_ne!(ove_control::new_chat_turn(), ove_control::new_chat_turn());
+    }
+}
+
+#[cfg(test)]
+mod wave_tests {
+    use super::*;
+
+    #[test]
+    fn an_agents_own_error_reads_as_its_sentence() {
+        let spec = ove_agents::agent("codex").unwrap();
+        let text = failure(spec, &AcpError::Agent("You've hit your usage limit. Try again later.".into()));
+        assert_eq!(text, "Codex: You've hit your usage limit. Try again later.");
+    }
+
+    #[test]
+    fn without_node_the_chat_says_where_to_get_it() {
+        let spec = ove_agents::agent("claude").unwrap();
+        let text = failure(spec, &AcpError::Start(ove_agents::adapter::needs_node(spec)));
+        assert!(text.contains("Node.js") && text.contains("https://nodejs.org"), "{text}");
+    }
+
+    #[test]
+    fn sign_in_answers_are_remembered_and_cleared() {
+        let a = LocalAgents::default();
+        a.set_needs_sign_in("claude", true);
+        assert!(a.needs_sign_in("claude"));
+        a.set_needs_sign_in("claude", false);
+        assert!(!a.needs_sign_in("claude"));
+    }
+
+    #[test]
+    fn download_progress_goes_to_the_chat_as_a_status() {
+        let p =
+            DownloadProgress::new("Claude", ove_agents::adapter::Progress { done_bytes: 42, total_bytes: Some(440) });
+        let e = AgentUiEvent::Status { message: "m".into(), progress: Some(p) };
+        let v = serde_json::to_value(&e).unwrap();
+        assert_eq!(v["kind"], "status");
+        assert_eq!(v["progress"]["doneBytes"], 42.0);
+        assert_eq!(v["progress"]["totalBytes"], 440.0);
+        assert_eq!(v["progress"]["agent"], "Claude");
+        let plain = serde_json::to_value(AgentUiEvent::Status { message: "m".into(), progress: None }).unwrap();
+        assert!(plain.get("progress").is_none(), "no progress field when nothing downloads: {plain}");
     }
 }

@@ -54,7 +54,15 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
     gap: "0.5",
     case: "asWritten",
   });
-  const num = (s: string) => (s.trim() === "" || !Number.isFinite(Number(s)) ? null : Number(s));
+  // What a limit field asks for: word, character and line counts are whole numbers of at least 1 (anything else is
+  // no limit, as the native side reads 0), and the gap is 0–2 s. A negative or fractional count would fail to load
+  // as the native side's unsigned number and stop the whole request.
+  const num = (k: "words" | "chars" | "lines" | "gap", s: string) => {
+    const n = Number(s);
+    if (s.trim() === "" || !Number.isFinite(n)) return null;
+    if (k === "gap") return Math.min(2, Math.max(0, n));
+    return Math.round(n) >= 1 ? Math.round(n) : null;
+  };
 
   const refreshModels = useCallback(() => runCommand(commands.captionModels(), setModels, onError), [onError]);
   useEffect(refreshModels, [refreshModels]);
@@ -104,10 +112,10 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
       presetId: style,
       replace,
       limits: {
-        maxWords: num(limits.words),
-        maxChars: num(limits.chars),
-        maxLines: num(limits.lines),
-        maxGap: num(limits.gap),
+        maxWords: num("words", limits.words),
+        maxChars: num("chars", limits.chars),
+        maxLines: num("lines", limits.lines),
+        maxGap: num("gap", limits.gap),
         case: limits.case,
       },
     });
@@ -198,6 +206,8 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
                 disabled={busy}
                 data-testid={`caption-limit-${k}`}
                 onChange={(e) => setLimits((l) => ({ ...l, [k]: e.target.value }))}
+                // The field shows the limit that will be used once the person leaves it.
+                onBlur={() => setLimits((l) => ({ ...l, [k]: String(num(k, l[k]) ?? "") }))}
               />
             </label>
           ))}
@@ -211,7 +221,7 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
             </select>
           </label>
         </div>
-        <button className={`toggle-row${replace ? " on" : ""}`} onClick={() => setReplace(!replace)} disabled={busy} data-testid="caption-replace">
+        <button className={`toggle-row${replace ? " on" : ""}`} role="switch" aria-checked={replace} onClick={() => setReplace(!replace)} disabled={busy} data-testid="caption-replace">
           {t("captions.replace")} <span className="switch" />
         </button>
         {current && !current.installed && !busy && (
@@ -251,10 +261,10 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
         <div className="cap-head">
           <h5 className="panel-sub">{t("captions.styles")}</h5>
           <div className="chips-row">
-            <button className={`chip-sm${styleScope === "auto" && selectedCaptions.length ? " on" : ""}`} disabled={selectedCaptions.length === 0} onClick={() => setStyleScope("auto")}>
+            <button className={`chip-sm${styleScope === "auto" && selectedCaptions.length ? " on" : ""}`} aria-pressed={styleScope === "auto" && selectedCaptions.length > 0} disabled={selectedCaptions.length === 0} onClick={() => setStyleScope("auto")}>
               {t("captions.selected", { count: selectedCaptions.length })}
             </button>
-            <button className={`chip-sm${styleScope === "all" || selectedCaptions.length === 0 ? " on" : ""}`} onClick={() => setStyleScope("all")} data-testid="caption-style-all">
+            <button className={`chip-sm${styleScope === "all" || selectedCaptions.length === 0 ? " on" : ""}`} aria-pressed={styleScope === "all" || selectedCaptions.length === 0} onClick={() => setStyleScope("all")} data-testid="caption-style-all">
               {t("captions.all")}
             </button>
           </div>
@@ -350,9 +360,9 @@ export function CaptionsPanel({ project, playhead, selection, onEdit, onSelect, 
                       type: "caption",
                       startTime: snapToFrame(playhead),
                       endTime: snapToFrame(playhead + 3),
-                      name: "Caption",
-                      captionText: "Your words here",
-                      captionSegments: [{ id: "s1", text: "Your words here", startTime: 0, endTime: 3 }],
+                      name: t("clipKind.caption"),
+                      captionText: t("captions.newText"),
+                      captionSegments: [{ id: "s1", text: t("captions.newText"), startTime: 0, endTime: 3 }],
                       captionPresetId: style,
                     },
                   ],

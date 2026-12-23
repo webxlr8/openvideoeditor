@@ -11,9 +11,13 @@ use crate::common::{Ctx, Out};
 pub enum TimelineCmd {
     /// List timelines: id, name, kind, aspect, frame rate, duration, projection file and the nests that use them.
     #[command(alias = "ls")]
-    List { project: String },
+    List {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Add an empty timeline.
     New {
+        /// Project name, id or bundle path.
         project: String,
         name: String,
         /// 16:9, 4:3, 3:4, 9:16, 1:1 or 4:5 (default the project's).
@@ -24,12 +28,22 @@ pub enum TimelineCmd {
         fps: Option<f64>,
     },
     /// Rename a timeline.
-    Rename { project: String, timeline: String, name: String },
+    Rename {
+        /// Project name, id or bundle path.
+        project: String,
+        timeline: String,
+        name: String,
+    },
     /// Remove a timeline with its tracks and items (refused while a nest or multicam item uses it).
     #[command(alias = "remove")]
-    Rm { project: String, timeline: String },
+    Rm {
+        /// Project name, id or bundle path.
+        project: String,
+        timeline: String,
+    },
     /// Move items into a new timeline and put one nest item in their place (item ids are kept).
     Nest {
+        /// Project name, id or bundle path.
         project: String,
         #[arg(required = true)]
         items: Vec<String>,
@@ -38,7 +52,11 @@ pub enum TimelineCmd {
         name: Option<String>,
     },
     /// Put a nest's items back in place of the nest item.
-    Flatten { project: String, item: String },
+    Flatten {
+        /// Project name, id or bundle path.
+        project: String,
+        item: String,
+    },
 }
 
 pub fn run(ctx: &Ctx, cmd: &TimelineCmd) -> Out {

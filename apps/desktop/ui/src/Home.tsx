@@ -9,7 +9,7 @@ import { Settings, type SettingsSection } from "./Settings";
 import { FeedbackDialog, WhatsNew } from "./Support";
 import { keyToAction } from "./keys";
 import { shortcutOf } from "./keymap/live";
-import { useActionRequest } from "./keymap/actions";
+import { requestAction, useActionRequest } from "./keymap/actions";
 import {
   PROJECT_TEMPLATES,
   type ProjectTemplate,
@@ -120,13 +120,19 @@ export function Home({
   // Search Projects (⌘F / Ctrl+F by default, Settings → Shortcuts), from the keyboard or the app menu.
   useActionRequest("searchProjects", () => searchRef.current?.focus());
   useActionRequest("openSettings", () => openSettings("shortcuts"));
+  // Help → Keyboard shortcuts in the app menu, and its key (? by default): Settings → Shortcuts, as Help does here.
+  useActionRequest("help", () => openSettings("shortcuts"));
   // What's new → "Try it" on background mode.
   useActionRequest("openSettingsGeneral", () => openSettings("general"));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (keyToAction(e)?.type === "searchProjects") {
+      const action = keyToAction(e)?.type;
+      if (action === "searchProjects") {
         e.preventDefault();
         searchRef.current?.focus();
+      } else if (action === "help") {
+        e.preventDefault();
+        requestAction("help");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -268,6 +274,12 @@ export function Home({
               <Icon name="plus" size={15} /> {t("home.newProject")}
             </button>
           </header>
+          {/* Above the grid, where the eye goes first (under the Blank project card it was easy to miss). */}
+          {query.trim() && found.length === 0 && (
+            <p className="muted search-empty" data-testid="search-empty">
+              {t("home.projects.none", { query: query.trim() })}
+            </p>
+          )}
           <ProjectGrid
             projects={found}
             onOpen={onOpenProject}
@@ -275,11 +287,6 @@ export function Home({
             onChanged={onProjectsChanged}
             onError={onError}
           />
-          {query.trim() && found.length === 0 && (
-            <p className="muted" data-testid="search-empty">
-              {t("home.projects.none", { query: query.trim() })}
-            </p>
-          )}
         </main>
       ) : (
         <main className="home-main">
@@ -303,7 +310,8 @@ export function Home({
                 data-testid="home-prompt"
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  // The Enter that ends a word typed with an input method (Japanese, Chinese…) only ends the word.
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     submit();
                   }
@@ -460,7 +468,13 @@ function TemplateDialog({
   };
   const start = () => {
     const m = missingFields(tpl, values);
-    if (m.length) return setMissing(m);
+    if (m.length) {
+      setMissing(m);
+      // The first field to fill in takes the focus (on a short window it can be scrolled out of view).
+      const first = templateFields(tpl).find((f) => m.includes(f.label));
+      if (first) document.getElementById(`tf-${first.id}`)?.focus();
+      return;
+    }
     onStart(values);
   };
   return (
@@ -535,6 +549,13 @@ function TemplateDialog({
                     {...common}
                     placeholder={f.placeholder && shown(f.placeholder)}
                     onChange={(e) => set(f.id, e.target.value)}
+                    onKeyDown={(e) => {
+                      // Enter in a one-line field starts, as in the app's other dialogs.
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        start();
+                      }
+                    }}
                   />
                 )}
               </label>
@@ -594,11 +615,13 @@ function ProjectGrid({
             className={`project-card${p.damaged ? " damaged" : ""}`}
             onClick={() => !p.damaged && onOpen(p.bundle)}
             disabled={!!p.damaged}
-            title={p.damaged ?? p.bundle}
+            // The whole name: the card cuts a long one short. The picture says where the project is kept.
+            title={p.name}
             data-testid="project-card"
           >
             <div
               className={`project-thumb aspect-${(p.aspectRatio || "16:9").replace(":", "x")}`}
+              title={p.damaged ?? p.bundle}
             >
               {p.thumbnail && <img src={p.thumbnail} alt="" />}
               <span className="badge">

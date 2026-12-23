@@ -14,6 +14,7 @@ pub enum AppCmd {
     Context,
     /// Open a project in the app.
     Open {
+        /// Project name, id or bundle path.
         project: String,
         /// Open it without bringing a window forward; with no window open (background mode), it opens headless.
         #[arg(long)]

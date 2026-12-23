@@ -171,8 +171,13 @@ pub struct AgentStatus {
     pub models: Vec<ModelOption>,
     pub running: bool,
     pub limits: AgentLimits,
-    /// The assistant the chat uses: an installed agent's id, `"api-key"` (the built-in one), or `None`.
+    /// The assistant the chat uses: an installed agent's id, `"api-key"` (the built-in one), or `None`. When nobody
+    /// chose, Claude or Codex if installed ([`effective_assistant`]).
     pub assistant: Option<String>,
+    /// Whether the person chose `assistant` (or "I'll edit by hand") themselves; `false` while the default applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub assistant_chosen: Option<bool>,
     /// The chosen agent's name, when the chat uses an installed agent.
     pub agent_name: Option<String>,
     /// The chosen agent's last start failed because it needs its person to sign in.
@@ -315,6 +320,27 @@ impl From<&ove_agent::Mention> for MentionChip {
     }
 }
 
+/// How far an installed agent's connector download is (`npx`, the first time the agent is used).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadProgress {
+    /// The agent's name.
+    pub agent: String,
+    pub done_bytes: f64,
+    /// About how many bytes in all, when the size of the pinned connector is known.
+    pub total_bytes: Option<f64>,
+}
+
+impl DownloadProgress {
+    pub fn new(agent: &str, p: ove_agents::adapter::Progress) -> Self {
+        DownloadProgress {
+            agent: agent.into(),
+            done_bytes: p.done_bytes as f64,
+            total_bytes: p.total_bytes.map(|t| t as f64),
+        }
+    }
+}
+
 /// Live assistant activity.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -366,6 +392,10 @@ pub enum AgentUiEvent {
     /// What the assistant is doing when it shows nothing else yet (an installed agent starting).
     Status {
         message: String,
+        /// While an installed agent's connector downloads (the first time): how far it is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        progress: Option<DownloadProgress>,
     },
     Error {
         code: String,
@@ -612,23 +642,59 @@ fn status(a: &Assistant) -> AppResult<AgentStatus> {
         running: lock(&a.running)?.is_some(),
         limits: lock(&a.limits)?.clone(),
         assistant: None,
+        assistant_chosen: None,
         agent_name: None,
         needs_sign_in: false,
         agent_api_key_env: None,
     })
 }
 
-/// The installed agent the chat uses, when the person chose one (Welcome, Settings or the chat).
+/// The agents the chat uses when nobody chose an assistant, the first installed one.
+pub const DEFAULT_AGENTS: [&str; 2] = ["claude", "codex"];
+
+/// The assistant the chat uses. What the person chose (an agent, `"api-key"`, or `None` for "I'll edit by hand") is
+/// kept, and so is a chat that already has an API key. With no choice at all (the welcome skipped or never shown, or a
+/// file from before the choice was recorded; see `onboarding`), the first installed of [`DEFAULT_AGENTS`]; with neither
+/// installed, `None` as before (the chat offers the agents found and the API key).
+pub fn effective_assistant(chosen: bool, stored: Option<String>, installed: impl Fn(&str) -> bool) -> Option<String> {
+    if chosen {
+        return stored;
+    }
+    stored.or_else(|| DEFAULT_AGENTS.iter().find(|id| installed(id)).map(|id| (*id).to_string()))
+}
+
+/// Whether the agent with this id is installed (its program is found; quick, it runs nothing).
+fn agent_installed(id: &str) -> bool {
+    crate::local_agent::override_launch(id).is_some()
+        || ove_agents::agent(id)
+            .is_some_and(|s| ove_agents::find_program(s.programs, &ove_agents::Env::from_process()).is_some())
+}
+
+/// Whether the chat has an API key, saved in the app or from the environment. Such a chat already works, on an account
+/// the person set up, so it is not moved to an agent they never picked.
+fn has_key(a: &Assistant) -> bool {
+    a.keys.get().is_some()
+}
+
+/// The assistant the chat uses ([`effective_assistant`]), and whether the person chose it (an API key counts).
+fn assistant_now(app: &AppHandle) -> (Option<String>, bool) {
+    let Some(o) = app.try_state::<crate::onboarding::Onboarding>() else { return (None, false) };
+    let chosen = o.assistant_chosen() || app.try_state::<AppState>().is_some_and(|s| has_key(&s.assistant));
+    (effective_assistant(chosen, o.get().assistant, agent_installed), chosen)
+}
+
+/// The installed agent the chat uses: the one the person chose (Welcome, Settings or the chat), or the default.
 pub fn chosen_agent(app: &AppHandle) -> Option<&'static ove_agents::AgentSpec> {
-    let choice = app.try_state::<crate::onboarding::Onboarding>()?.get().assistant?;
-    ove_agents::agent(&choice)
+    ove_agents::agent(&assistant_now(app).0?)
 }
 
 /// [`status`] with the chosen assistant filled in.
 fn full_status(app: &AppHandle, a: &Assistant) -> AppResult<AgentStatus> {
     let mut s = status(a)?;
-    s.assistant = app.try_state::<crate::onboarding::Onboarding>().and_then(|o| o.get().assistant);
-    if let Some(spec) = chosen_agent(app) {
+    let (assistant, chosen) = assistant_now(app);
+    s.assistant = assistant;
+    s.assistant_chosen = Some(chosen);
+    if let Some(spec) = s.assistant.as_deref().and_then(ove_agents::agent) {
         s.agent_name = Some(spec.name.into());
         s.needs_sign_in = app.try_state::<crate::local_agent::LocalAgents>().is_some_and(|l| l.needs_sign_in(spec.id));
         s.agent_api_key_env = crate::local_agent::api_key_env(spec);
@@ -1614,5 +1680,38 @@ mod tests {
         assert_eq!(s.models.len(), 3);
         a.keys.set("sk-ant-api03-0123456789abcdef").unwrap();
         assert!(status(&a).unwrap().has_key);
+    }
+}
+
+#[cfg(test)]
+mod default_assistant_tests {
+    use super::{Assistant, effective_assistant, has_key};
+
+    /// The chat goes on with the key it has instead of moving to an agent the person never picked.
+    #[test]
+    fn an_api_key_is_a_choice() {
+        let a = Assistant::with_keys(Box::new(ove_agent::MemoryKeyStore::default()), None);
+        assert!(!has_key(&a));
+        a.keys.set("placeholder-for-this-test").unwrap();
+        assert!(has_key(&a));
+        assert_eq!(effective_assistant(has_key(&a), None, |_| true), None);
+    }
+
+    #[test]
+    fn with_no_choice_claude_then_codex_when_installed() {
+        let only = |ids: &'static [&'static str]| move |id: &str| ids.contains(&id);
+        assert_eq!(effective_assistant(false, None, only(&["claude", "codex"])).as_deref(), Some("claude"));
+        assert_eq!(effective_assistant(false, None, only(&["codex", "grok"])).as_deref(), Some("codex"));
+        // Neither installed: as before, no assistant (the chat offers what is there and the key).
+        assert_eq!(effective_assistant(false, None, only(&["grok"])), None);
+    }
+
+    #[test]
+    fn a_choice_is_kept() {
+        let all = |_: &str| true;
+        assert_eq!(effective_assistant(true, None, all), None, "I'll edit by hand");
+        assert_eq!(effective_assistant(true, Some("api-key".into()), all).as_deref(), Some("api-key"));
+        assert_eq!(effective_assistant(true, Some("grok".into()), all).as_deref(), Some("grok"));
+        assert_eq!(effective_assistant(false, Some("api-key".into()), all).as_deref(), Some("api-key"));
     }
 }

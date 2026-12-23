@@ -2,9 +2,10 @@
 // Shortcuts), so a rebind shows here at once (add-preferences-i18n-and-keymaps 6.4).
 
 import { type MessageKey, t, useT } from "./i18n";
-import { chordLabel, sameChord } from "./keymap/keymap";
+import { actionFor, chordLabel, sameChord } from "./keymap/keymap";
 import { currentChords, useKeymap } from "./keymap/live";
 import { actionDef } from "./keymap/registry";
+import { useModalKeys } from "./useModalKeys";
 
 /** A bound action's chord as it reads now (zoom keys read best as + and − while they keep their defaults). */
 const k = (id: string) => {
@@ -74,6 +75,8 @@ export function shortcutGroups(): { group: string; keys: [string, string][] }[] 
         row("export"),
         row("importMedia"),
         pair(["toggleLeftPanel", "toggleTimeline", "toggleChat"], "shortcuts.panels"),
+        row("maximizePanel"),
+        pair(["layoutEdit", "layoutAssistant", "layoutReview", "layoutVertical"], "shortcuts.layouts"),
         row("focusChat"),
         [chordLabel({ key: "d", mod: true, shift: true }), t("shortcuts.diagnostics")],
       ],
@@ -91,11 +94,27 @@ export function shortcutGroups(): { group: string; keys: [string, string][] }[] 
 
 export function Shortcuts({ onClose }: { onClose: () => void }) {
   // Re-render when the keymap or the language changes while the list is open.
-  useKeymap();
+  const chords = useKeymap();
   useT();
+  // A dialog like the others: the focus goes in (the list scrolls with the keys), Tab stays inside, Escape closes it
+  // and the focus goes back. Keys pressed in it do not edit the timeline behind it.
+  const box = useModalKeys<HTMLDivElement>(onClose);
   return (
     <div className="modal-backdrop" onMouseDown={onClose} data-testid="shortcuts-overlay">
-      <div className="modal shortcuts" role="dialog" aria-label={t("menu.help.shortcuts")} onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        className="modal shortcuts"
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("menu.help.shortcuts")}
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          // The key that opened the list closes it, as it does with the focus outside.
+          if (actionFor(e, chords) !== "help") return;
+          e.preventDefault();
+          onClose();
+        }}
+      >
         <header>
           <h3>{t("menu.help.shortcuts")}</h3>
           <button className="icon-btn" onClick={onClose} aria-label={t("shortcuts.close")}>

@@ -73,7 +73,8 @@ ove edit remove-words Interview --match next --json                  # exit 0
 The fourth example refuses because no clip has that id; the ninth because no word has that id
 (`transcript.wordMissing`, naming it); the tenth because the speech model is a 78 MB download that needs your
 consent first (`ove models install whisper-tiny --yes`), or, in a build without speech recognition and no app
-running, `speech.unavailable`.
+running, `speech.unavailable`. When nothing else is selected, a `--match` phrase that is never said is refused with
+`transcript.phraseMissing`, naming the phrase.
 
 ## Search
 

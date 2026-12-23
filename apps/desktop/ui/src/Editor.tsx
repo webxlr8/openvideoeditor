@@ -348,6 +348,18 @@ export function Editor({
 
   // Editing shortcuts (transport, undo/redo and diagnostics are handled by the app).
   useEffect(() => {
+    // An action handed on to the component that owns it goes out as a menu action, which this effect also hears:
+    // it must not take its own hand-off as a new request (Shift+S re-sent itself until the stack ran out, and the
+    // open Transcript panel ran a pause search for every copy).
+    let relaying = false;
+    const relay = (id: string) => {
+      relaying = true;
+      try {
+        requestAction(id);
+      } finally {
+        relaying = false;
+      }
+    };
     const handle = (a: KeyAction) => {
       const at = snapToFrame(playhead);
       switch (a.type) {
@@ -433,13 +445,13 @@ export function Editor({
         case "removeSilences":
           // The transcript panel previews the cuts; the person confirms them there.
           window.dispatchEvent(new CustomEvent("ove:open-panel", { detail: "transcript" }));
-          requestAction("removeSilences");
+          relay("removeSilences");
           break;
         case "toggleSnapping":
           setSnap((v) => !v);
           break;
         case "toggleKeyframeLanes":
-          requestAction("toggleKeyframeLanes");
+          relay("toggleKeyframeLanes");
           break;
         case "exportFrame":
           onError({ code: "unsupported", message: t("menu.exportFrameLater") });
@@ -483,6 +495,7 @@ export function Editor({
     window.addEventListener("keydown", onKey);
     // The app menu (macOS) runs the same actions.
     const offMenu = onMenuAction((id) => {
+      if (relaying) return;
       const a = actionFromId(id);
       if (a && EDIT_ACTIONS.has(a.type)) handle(a);
     });

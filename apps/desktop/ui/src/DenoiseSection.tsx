@@ -56,7 +56,7 @@ export function DenoiseChip({ itemId, amount, rev }: { itemId: string; amount: n
   if (!status || !text) return null;
   const busy = status.state === "cleaning" || status.state === "waiting";
   return (
-    <div className={`tool-chip${status.state === "failed" ? " failed" : ""}`} data-testid="denoise-chip" title={text}>
+    <div className={`tool-chip denoise-chip${status.state === "failed" ? " failed" : ""}`} data-testid="denoise-chip" title={text}>
       <span className={`dot${busy ? " busy" : ""}`} />
       <span>{text}</span>
       {status.state === "failed" && (

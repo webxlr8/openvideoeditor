@@ -346,10 +346,7 @@ impl Session {
         limit: Duration,
         cancel: &AtomicBool,
     ) -> Result<Session, AcpError> {
-        let cwd = tempfile::Builder::new()
-            .prefix("ove-agent-")
-            .tempdir()
-            .map_err(|e| AcpError::Start(format!("session folder: {e}")))?;
+        let cwd = crate::adapter::own_dir("ove-agent-").map_err(|e| AcpError::Start(format!("session folder: {e}")))?;
         let mut child = spawn(launch, cwd.path())?;
         let killer = tree::adopt(&child);
         let (Some(mut stdin), Some(stdout), stderr_pipe) =
@@ -772,9 +769,45 @@ fn agent_error(e: &Value) -> AcpError {
             e.get("data").filter(|d| !d.is_null()).map(|d| d.as_str().map_or(d.to_string(), str::to_string))
         });
     if let Some(d) = details.filter(|d| !d.trim().is_empty()) {
-        message = format!("{message}: {}", d.trim().chars().take(600).collect::<String>());
+        message = match said_in_json(&d) {
+            // Codex: `{"codexErrorInfo":"usageLimitExceeded","message":"You've hit your usage limit…"}`. The sentence
+            // is all the person needs; "Internal error" and the JSON around it say nothing to them.
+            Some(said) => said,
+            None => format!("{message}: {}", d.trim().chars().take(600).collect::<String>()),
+        };
     }
     if code == -32000 || looks_like_sign_in(&message) { AcpError::SignIn { message } } else { AcpError::Agent(message) }
+}
+
+/// The `message` of an error an agent gave as JSON (an object, or the text of one), when it has one.
+fn said_in_json(text: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(text.trim()).ok()?;
+    let said = v.get("message")?.as_str()?.trim();
+    (!said.is_empty()).then(|| said.chars().take(600).collect())
+}
+
+#[cfg(test)]
+mod agent_error_tests {
+    use super::*;
+
+    #[test]
+    fn an_error_given_as_json_reads_as_its_sentence() {
+        let e = json!({"code": -32603, "message": "Internal error", "data": {
+            "codexErrorInfo": "usageLimitExceeded",
+            "message": "You've hit your usage limit. Try again in 3 hours."
+        }});
+        let AcpError::Agent(m) = agent_error(&e) else { panic!("not an agent error") };
+        assert_eq!(m, "You've hit your usage limit. Try again in 3 hours.");
+        // The same JSON as text.
+        let as_text = json!({"code": -32603, "message": "Internal error", "data":
+            "{\"codexErrorInfo\":\"usageLimitExceeded\",\"message\":\"You've hit your usage limit.\"}"});
+        let AcpError::Agent(m) = agent_error(&as_text) else { panic!("not an agent error") };
+        assert_eq!(m, "You've hit your usage limit.");
+        // Plain details are kept as they were.
+        let plain = json!({"code": -32603, "message": "Internal error", "data": {"details": "model not found"}});
+        let AcpError::Agent(m) = agent_error(&plain) else { panic!("not an agent error") };
+        assert_eq!(m, "Internal error: model not found");
+    }
 }
 
 /// A short description of a tool call, for the person and the log.

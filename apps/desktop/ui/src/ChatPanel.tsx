@@ -5,6 +5,7 @@ import type {
   AgentStatus_Serialize,
   AppError,
   ChatItem_Serialize,
+  DownloadProgress,
   ChatSummaryView,
   KeyCheck,
   MentionChip,
@@ -20,6 +21,8 @@ import { TERMINAL_AGENTS } from "./agents/AgentsSection";
  * ran a command without asking; the app refused its file write). */
 const TOOLS_OFF_AGENTS = ["claude"];
 import { NoKeyCard } from "./agents/NoKeyCard";
+import { ConnectorProgress } from "./agents/ConnectorProgress";
+import { SignInCard, useAgentSignIn } from "./agents/SignInCard";
 import { commands, events } from "./bridge";
 import { type MessageArgs, type MessageKey, useT } from "./i18n";
 import { tRich } from "./i18n/rich";
@@ -45,6 +48,7 @@ import {
   slashQuery,
 } from "./chat/mentions";
 import { type AssistantRequest, onAssistantRequest, takeAssistantRequest } from "./chat/handoff";
+import { setChatListening } from "./chat/listening";
 import { TemplateIntake } from "./chat/TemplateIntake";
 import { Reasoning } from "./chat/Reasoning";
 import { PROJECT_TEMPLATES, type ProjectTemplate, shown } from "./templates";
@@ -240,14 +244,16 @@ export function ChatPanel({
   const [items, setItems] = useState<Item[]>([]);
   const [running, setRunning] = useState(false);
   const [thinking, setThinking] = useState(false);
-  // What an installed agent is doing before it says anything (starting).
-  const [starting, setStarting] = useState<string | null>(null);
+  // What an installed agent is doing before it says anything (starting, or downloading its connector first).
+  const [starting, setStarting] = useState<{ message: string; progress?: DownloadProgress | null } | null>(null);
   const [text, setText] = useState(() => draft ?? takeDraft());
   const [footer, setFooter] = useState<string | null>(null);
   const [totals, setTotals] = useState<UsageTotals_Serialize | null>(null);
   const [keyCheck, setKeyCheck] = useState<KeyCheck | null>(null);
   const [removingKey, setRemovingKey] = useState(false);
   const chatRef = useRef<string | null>(null);
+  // The chat whose turn is running: what it streams shows only while that chat is the one open.
+  const turnChat = useRef<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   // Focus Chat (/ by default): the composer takes the keyboard.
@@ -324,6 +330,9 @@ export function ChatPanel({
   /** The chat runs on an agent installed on this computer (no key needed). */
   const local = !!status?.agentName;
   const ready = !!status && (status.hasKey || local);
+  // Claude and Codex: signed in? Asked when the chat opens, and again while it says no (sign-in before the first
+  // message rather than after a failed one).
+  const signedIn = useAgentSignIn(local ? status?.assistant : null, loadStatus);
 
   // The installed agents: each can answer in this chat (the picker), and some can be started in a terminal on this
   // project (add-agent-cli-and-mcp 3.5: Settings is on Home, where no project is open, so the editor offers it here).
@@ -389,11 +398,13 @@ export function ChatPanel({
   useEffect(() => {
     const un = events.agentUiEvent.listen((e) => {
       const ev = e.payload;
+      /** The running turn belongs to a chat other than the one open. */
+      const elsewhere = () => turnChat.current !== null && turnChat.current !== chatRef.current;
       if (ev.kind !== "thinkingDelta" && ev.kind !== "seek" && ev.kind !== "retrying") endReasoning();
       if (ev.kind !== "status" && ev.kind !== "turnStarted" && ev.kind !== "seek") setStarting(null);
       switch (ev.kind) {
         case "status":
-          setStarting(ev.message);
+          setStarting({ message: ev.message, progress: ev.progress });
           break;
         case "turnStarted":
           if (chatRef.current !== ev.chatId) {
@@ -405,11 +416,13 @@ export function ChatPanel({
             );
           }
           chatRef.current = ev.chatId;
+          turnChat.current = ev.chatId;
           setChatId(ev.chatId);
           setRunning(true);
           setFooter(null);
           break;
         case "textDelta":
+          if (elsewhere()) break;
           setThinking(false);
           setItems((xs) => {
             const last = xs[xs.length - 1];
@@ -420,29 +433,44 @@ export function ChatPanel({
           });
           break;
         case "thinkingDelta":
+          if (elsewhere()) break;
           setThinking(true);
           reasoningBuf.current += ev.text;
           if (reasoningFrame.current === null) reasoningFrame.current = nextFrame(flushReasoning);
           break;
         case "toolCall":
+          if (elsewhere()) break;
           setThinking(false);
           setItems((xs) => [...xs.map((x) => (x.id === "live" ? { ...x, id: null } : x)), { role: "tool", text: ev.label, id: ev.id, ok: null }]);
           break;
         case "toolResult":
+          if (elsewhere()) break;
           setItems((xs) => xs.map((x) => (x.id === ev.id && x.role === "tool" ? { ...x, ok: ev.ok, summary: ev.summary } : x)));
           break;
         case "question":
+          if (elsewhere()) break;
           setItems((xs) => [...xs, { role: "question", text: ev.question, id: ev.id, options: ev.options, answered: false }]);
           break;
         case "retrying":
+          if (elsewhere()) break;
           setFooter(t("chatPanel.retrying", { message: ev.message, seconds: Math.round(ev.seconds ?? 0) }));
           break;
         case "error":
+          if (elsewhere()) break;
           setItems((xs) => [...xs, { role: "error", text: ev.message }]);
           break;
         case "turnDone": {
           setRunning(false);
           setThinking(false);
+          turnChat.current = null;
+          // A failed start (sign-in) changes what the chat shows about the agent.
+          if (ev.plan) loadStatus();
+          loadChats();
+          // Another chat is open: the finished turn stays in its own chat, shown when it is opened.
+          if (ev.chatId !== chatRef.current) {
+            loadTotals(chatRef.current);
+            break;
+          }
           const cost = ev.costUsd ?? 0;
           const secs = (ev.durationMs ?? 0) / 1000;
           // A limit the turn stopped at shows in the log (it is kept there), not twice. A turn on an installed
@@ -456,10 +484,7 @@ export function ChatPanel({
                   ? planLine(t, ev.durationMs, ev.plan, ev.apiKeyEnv)
                   : t("chatPanel.turn.cost", { seconds: secs.toFixed(1), cost: usd(cost) }),
           );
-          // A failed start (sign-in) changes what the chat shows about the agent.
-          if (ev.plan) loadStatus();
           loadChat(ev.chatId);
-          loadChats();
           loadTotals(ev.chatId);
           break;
         }
@@ -468,21 +493,35 @@ export function ChatPanel({
           break;
       }
     });
-    return () => unlisten(un);
+    // A turn from Home waits for this before it is sent. A failed subscription is reported by `unlisten`.
+    let gone = false;
+    un.then(
+      () => !gone && setChatListening(true),
+      () => {},
+    );
+    return () => {
+      gone = true;
+      setChatListening(false);
+      unlisten(un);
+    };
   }, [loadChat, loadChats, loadTotals, loadStatus, report, onSeek, endReasoning, flushReasoning, t]);
 
+  // The log follows new text only while the person is at its end: scrolled up to read, it stays where they are.
+  const atEnd = useRef(true);
   useEffect(() => {
-    scroller.current?.scrollTo?.({ top: scroller.current.scrollHeight });
+    if (atEnd.current) scroller.current?.scrollTo?.({ top: scroller.current.scrollHeight });
   }, [items, thinking]);
 
   const send = async () => {
     const t = text.trim();
-    if (!t || running) return;
+    // Enter does what the Send button does: nothing until an assistant is set up.
+    if (!t || running || !ready) return;
     const sent = mentions;
     setNotices([]);
     setText("");
     setMentions([]);
     setMenu(null);
+    atEnd.current = true;
     setItems((xs) => [...xs, { role: "user", text: t, mentions: sent.map(chipOf) }]);
     setRunning(true);
     const r = await commands.agentSendContext(chatRef.current, t, mentionInputs(sent));
@@ -605,17 +644,25 @@ export function ChatPanel({
   };
 
   const openChat = (id: string) => {
+    atEnd.current = true;
     chatRef.current = id;
     setChatId(id);
+    setThinking(false);
+    // What the panel said about the last turn and message belongs to the chat that was open.
+    setFooter(null);
+    setNotices([]);
     onShowTurn?.(null, []);
     loadChat(id);
   };
 
   const newChat = () => {
+    atEnd.current = true;
     chatRef.current = null;
     setChatId(null);
     setItems([]);
+    setThinking(false);
     setFooter(null);
+    setNotices([]);
     onShowTurn?.(null, []);
   };
 
@@ -726,7 +773,15 @@ export function ChatPanel({
           <StarterPrompts onPick={setText} />
         </div>
       ) : (
-        <div className="chat-log" ref={scroller} data-testid="chat-log">
+        <div
+          className="chat-log"
+          ref={scroller}
+          data-testid="chat-log"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          }}
+        >
           {items.map((it, i) => (
             <ChatLine
               key={i}
@@ -743,9 +798,10 @@ export function ChatPanel({
               {n}
             </div>
           ))}
-          {running && starting && (
+          {running && starting && starting.progress && <ConnectorProgress progress={starting.progress} />}
+          {running && starting && !starting.progress && (
             <div className="chat-thinking muted small" role="status" data-testid="chat-starting">
-              {starting}
+              {starting.message}
             </div>
           )}
           {running && thinking && !items.some((x) => x.id === LIVE_REASONING) && (
@@ -755,7 +811,10 @@ export function ChatPanel({
       )}
 
       {footer && <div className="chat-footer muted small" data-testid="chat-footer">{footer}</div>}
-      {local && status?.needsSignIn && (
+      {local && signedIn === false && status?.assistant && (
+        <SignInCard agent={status.assistant} name={status.agentName ?? ""} onError={report} />
+      )}
+      {local && status?.needsSignIn && signedIn !== false && (
         <div className="chat-footer key-error small" role="status" data-testid="chat-sign-in">
           {tRich("chatPanel.signIn", {
             name: status.agentName,

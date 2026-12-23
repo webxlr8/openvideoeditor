@@ -10,6 +10,7 @@ use crate::common::{Ctx, Out};
 pub enum SpeakersCmd {
     /// Find who speaks when in media files (default every file with sound) and match them across files.
     Identify {
+        /// Project name, id or bundle path.
         project: String,
         media: Vec<String>,
         /// How alike one file's stretches must sound to be one speaker, 0.2–0.9 (default 0.45).
@@ -24,13 +25,27 @@ pub enum SpeakersCmd {
     },
     /// The project's speakers with how long each speaks in each file.
     #[command(alias = "ls")]
-    List { project: String },
+    List {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Rename a speaker.
-    Rename { project: String, id: String, name: String },
+    Rename {
+        /// Project name, id or bundle path.
+        project: String,
+        id: String,
+        name: String,
+    },
     /// Change a speaker's colour (#rrggbb).
-    Color { project: String, id: String, color: String },
+    Color {
+        /// Project name, id or bundle path.
+        project: String,
+        id: String,
+        color: String,
+    },
     /// Merge speaker FROM into INTO (in one file with --media, else everywhere).
     Merge {
+        /// Project name, id or bundle path.
         project: String,
         from: String,
         into: String,
@@ -39,6 +54,7 @@ pub enum SpeakersCmd {
     },
     /// Split a speaker in one media file in two.
     Split {
+        /// Project name, id or bundle path.
         project: String,
         id: String,
         #[arg(long)]

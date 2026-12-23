@@ -17,6 +17,7 @@ export function ActivityLayer({
   x,
   headerW,
   rowH,
+  rowTop,
   rulerH,
   tracksTop = rulerH,
 }: {
@@ -26,6 +27,9 @@ export function ActivityLayer({
   x: (t: number) => number;
   headerW: number;
   rowH: number;
+  /** Where a track's row starts below the first one (rows grow when their keyframe lanes are open); `rowH` apart when
+   * not given. */
+  rowTop?: (trackId: string) => number;
   /** Height of the ruler (the reading band's). */
   rulerH: number;
   /** Where the first track starts (below the ruler and the marker lane); right under the ruler when not given. */
@@ -90,7 +94,7 @@ export function ActivityLayer({
         ))}
       {shown.map((o) => {
         const i = byId.get(o.id)!;
-        const n = row.get(i.trackId) ?? 0;
+        const y = rowTop ? rowTop(i.trackId) : (row.get(i.trackId) ?? 0) * rowH;
         const start = i.start ?? 0;
         return (
           <OutlineBox
@@ -99,7 +103,7 @@ export function ActivityLayer({
             kind={o.kind}
             left={headerW + x(start)}
             width={Math.max(4, x((i.end ?? 0) - start))}
-            top={tracksTop + n * rowH + 2}
+            top={tracksTop + y + 2}
             height={rowH - 5}
           />
         );

@@ -74,6 +74,7 @@ enum Cmd {
     },
     /// Render composited timeline frames (PNG files, a contact sheet, or brightness stats).
     Look {
+        /// Project name, id or bundle path.
         project: String,
         /// Times in seconds, comma-separated (default: --count frames across the timeline).
         #[arg(long)]
@@ -81,8 +82,10 @@ enum Cmd {
         /// One frame every N seconds.
         #[arg(long)]
         every: Option<f64>,
+        /// Frames spread across the timeline when neither --at nor --every is given.
         #[arg(long, default_value_t = 6)]
         count: u32,
+        /// Frame width in pixels.
         #[arg(long, default_value_t = 640)]
         width: u32,
         /// Folder for one PNG per frame.
@@ -91,6 +94,7 @@ enum Cmd {
         /// One contact-sheet PNG.
         #[arg(long)]
         sheet: Option<PathBuf>,
+        /// Columns of the contact sheet (0: as square as the frame count allows).
         #[arg(long, default_value_t = 0)]
         columns: u32,
         /// Mean brightness and black / clipped pixel shares per frame.
@@ -112,6 +116,7 @@ enum Cmd {
     },
     /// Where each visible layer is on screen at a time: corners after transform and crop, stacking order.
     Geometry {
+        /// Project name, id or bundle path.
         project: String,
         /// Timeline time in seconds.
         #[arg(long)]
@@ -127,7 +132,9 @@ enum Cmd {
     },
     /// Render the frame under the running app's playhead.
     Screenshot {
+        /// The PNG file to write.
         out: PathBuf,
+        /// Width in pixels.
         #[arg(long, default_value_t = 1280)]
         width: u32,
     },
@@ -150,7 +157,10 @@ enum Cmd {
     /// slide, roll, move. One revision each; --dry-run prints the plan only.
     Edit(Box<edit::EditArgs>),
     /// Report problems: overlaps, gaps, clips past their source, missing media, pending items.
-    Verify { project: String },
+    Verify {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Multicam groups: create (synced by sound), switch angles over a range, show the program cut.
     Multicam {
         #[command(subcommand)]
@@ -177,20 +187,28 @@ enum Cmd {
         cmd: versions::VersionCmd,
     },
     /// List revisions, oldest first.
-    History { project: String },
+    History {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// The words said on the timeline (with word ids and timeline times), transcript search, fillers and
     /// transcription. `ove transcript <project>` prints the words.
     Transcript(TranscriptArgs),
     /// Revert the latest revision, or return to revision REV, as a new revision. With --any and --session (or
     /// --turn), revert only that agent session's (or turn's) changes, keeping everyone else's.
     Undo {
+        /// Project name, id or bundle path.
         project: String,
+        /// Return to the state of this revision (from `ove history`) instead.
         rev: Option<i64>,
         /// Undo another actor's changes: the session (and turn) named by --session / --turn.
         #[arg(long, requires = "session")]
         any: bool,
+        /// With --any: the agent session whose changes to undo (the `session` of its revisions in `ove history
+        /// --json`).
         #[arg(long)]
         session: Option<String>,
+        /// With --any: only this turn of the session.
         #[arg(long)]
         turn: Option<String>,
         /// The session's actor kind (mcp, assistant, cli).
@@ -254,6 +272,7 @@ enum ColorCmd {
     /// Measure the colour of the exported frame at a time (or of one item alone), optionally against a reference
     /// item or media frame with a suggested grade patch.
     Inspect {
+        /// Project name, id or bundle path.
         project: String,
         /// Timeline time in seconds (snapped to the frame grid; default: the item's middle).
         #[arg(long)]
@@ -294,7 +313,9 @@ enum TasksCmd {
     },
     /// Wait until the matching tasks are done, or the time-out; prints whether they are done and how many remain.
     Wait {
+        /// Only this project's tasks (name, id or bundle path).
         project: Option<String>,
+        /// Only tasks of this kind (thumbnails, proxies, captions, export, …).
         #[arg(long)]
         kind: Option<String>,
         /// Seconds to wait at most (at most 600).
@@ -317,8 +338,11 @@ enum AgentsCmd {
 enum TimelineCmd {
     /// Write the timeline to FILE. The format comes from --format or the extension (.fcpxml .xml .edl .otio).
     Export {
+        /// Project name, id or bundle path.
         project: String,
+        /// The file to write.
         file: PathBuf,
+        /// fcpxml, xml, edl or otio (default: from the file's extension).
         #[arg(long)]
         format: Option<String>,
         /// Frame rate of the exchange file (29.97 and 23.976 allowed).
@@ -334,10 +358,14 @@ enum TimelineCmd {
     /// Add the tracks and clips of FILE to the project as one revision (new media awaits probing; clips whose media
     /// cannot be found become pending placeholders).
     Import {
+        /// Project name, id or bundle path.
         project: String,
+        /// The FCPXML, XML, EDL or OTIO file to read.
         file: PathBuf,
+        /// fcpxml, xml, edl or otio (default: from the file's extension).
         #[arg(long)]
         format: Option<String>,
+        /// Frame rate of an EDL (its timecodes count frames).
         #[arg(long, default_value_t = 30.0)]
         fps: f64,
         /// FCPXML only: read the file as written for resolve or fcp (default: as the file says).
@@ -355,6 +383,7 @@ enum TimelineCmd {
 enum SourceCmd {
     /// Print the projection of the current revision.
     Print {
+        /// Project name, id or bundle path.
         project: String,
         /// First line to print (1-based).
         #[arg(long)]
@@ -369,6 +398,7 @@ enum SourceCmd {
     /// Check a projection file (default: the bundle's timeline.tsx, or timelines/<id>.tsx with --timeline; `-`
     /// reads stdin) without applying it.
     Check {
+        /// Project name, id or bundle path.
         project: String,
         file: Option<String>,
         #[arg(long, value_enum, default_value_t = Side::File)]
@@ -379,6 +409,7 @@ enum SourceCmd {
     },
     /// Apply a projection file onto the current document as one revision. A file changes only its own timeline.
     Apply {
+        /// Project name, id or bundle path.
         project: String,
         file: Option<String>,
         #[arg(long, value_enum, default_value_t = Side::File)]
@@ -612,11 +643,19 @@ struct TranscriptArgs {
 #[derive(clap::Subcommand)]
 enum TranscriptCmd {
     /// Find a phrase in everything said in the project's transcribed media.
-    Search { project: String, phrase: String },
+    Search {
+        /// Project name, id or bundle path.
+        project: String,
+        phrase: String,
+    },
     /// Filler candidates for review (nothing is cut).
-    Fillers { project: String },
+    Fillers {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Recognise a media file's speech on this computer and cache it in the project.
     Transcribe {
+        /// Project name, id or bundle path.
         project: String,
         media: String,
         /// tiny, base (default) or small.

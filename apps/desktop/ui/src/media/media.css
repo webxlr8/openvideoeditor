@@ -15,11 +15,33 @@
   padding: 0 12px 8px;
 }
 
+/* The search field, Import and the chips stay at the top of the panel: the side panel lays the media panel out as a
+   column and only the media (or the search results) scroll, so a long library never scrolls the search away. */
+.side-panel:has(> .media-panel) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Stock search has no grid of its own: the whole panel scrolls there. */
+.side-panel > .media-panel {
+  overflow-y: auto;
+}
+
+.media-panel > .media-grid,
+.media-panel > .ms-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+}
+
+/* A chip row narrower than this moves under "Ask the assistant" instead of stacking one chip per line beside it. */
 .ms-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  flex: 1;
+  flex: 1 1 200px;
 }
 
 .ms-chip {
@@ -53,7 +75,7 @@
 }
 
 .ms-pill.busy {
-  color: var(--accent, var(--accent-5));
+  color: var(--accent-text);
 }
 
 .ms-install {
@@ -117,7 +139,8 @@
   padding: 0;
 }
 
-.ms-hit-name {
+.ms-hit-name,
+.ms-hit-text > .muted {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

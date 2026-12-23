@@ -137,11 +137,13 @@ impl Inventory {
     }
 
     /// This inventory as the probe found it: an encoder whose 8-bit test failed or timed out is left out, and one whose
-    /// 10-bit test failed no longer takes 10-bit 4:2:0 pictures.
+    /// 10-bit test failed no longer takes 10-bit 4:2:0 pictures. VideoToolbox stays when its test only timed out: every
+    /// Mac has it, so a slow answer means a busy computer, and an export that finds it stuck gives up on it anyway.
     pub fn after_probe(&self, results: &[ProbeResult]) -> Inventory {
         let mut inv = self.clone();
         for ProbeResult { case, outcome, .. } in results {
-            if *outcome == ProbeOutcome::Works {
+            let only_slow = *outcome == ProbeOutcome::TimedOut && case.encoder.ends_with("_videotoolbox");
+            if *outcome == ProbeOutcome::Works || only_slow {
                 continue;
             }
             if case.ten_bit {
@@ -845,6 +847,25 @@ mod tests {
             assert!(e.message.contains("no HEVC encoder on this computer"), "{e}");
         }
         assert_eq!(run_probes(&[], Arc::new(|_: ProbeCase, _: &AtomicBool| Ok(())), PROBE_TIMEOUT), []);
+    }
+
+    /// On a busy Mac every test encode took over two seconds, and HEVC was "not available on this computer" for the
+    /// rest of the session.
+    #[test]
+    fn a_slow_videotoolbox_test_keeps_the_encoder_and_a_failed_one_does_not() {
+        let result = |encoder, outcome| ProbeResult {
+            case: case(encoder, VideoCodec::Hevc, false),
+            outcome,
+            took: Duration::ZERO,
+        };
+        let build = Inventory::from_names(["hevc_videotoolbox", "hevc_nvenc", "aac"], ALL_MUXERS);
+        let slow = build.after_probe(&[
+            result("hevc_videotoolbox", ProbeOutcome::TimedOut),
+            result("hevc_nvenc", ProbeOutcome::TimedOut),
+        ]);
+        assert!(slow.has_encoder("hevc_videotoolbox") && !slow.has_encoder("hevc_nvenc"));
+        let failed = build.after_probe(&[result("hevc_videotoolbox", ProbeOutcome::Failed("no".into()))]);
+        assert!(!failed.has_encoder("hevc_videotoolbox"));
     }
 
     #[test]

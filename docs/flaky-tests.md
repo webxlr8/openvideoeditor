@@ -162,3 +162,11 @@ its own model is invalid is the owner's call (changing a test's oracle).
 - **Cause:** not investigated; the change under test touched no Rust code, and the minimum (0.4 ms) is far under the
   budget, so a busy shared runner is the likely cause. The budget is the test's own and stays as it is.
 - **Review date:** 2027-02-27.
+
+## `ove-models` `tests/store.rs` `cancel_stops_within_a_second_and_leaves_nothing_visible` (Windows runner, once)
+
+- **What happened:** the first attempt of run 51062054242 (2026-12-22) failed this test on Windows; the second
+  attempt of the same commit passed.
+- **Cause:** not investigated. The test bounds a cancelled download at one second of wall-clock time, so a busy shared
+  runner is the likely cause. The bound is the test's own and stays as it is.
+- **Review date:** 2027-02-27.

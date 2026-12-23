@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { commands } from "../bridge";
 import type { AppError } from "../bindings";
-import { usd } from "../Generate";
+import { KeyEntry, type KeyStatus, loadCatalog, usd } from "../Generate";
 import { useT } from "../i18n";
 import { fire, reportError } from "../notify";
 import { useModalKeys } from "../useModalKeys";
@@ -78,6 +78,9 @@ function AiActionCard({
   const [problem, setProblem] = useState<string | null>(null);
   const [confirmFor, setConfirmFor] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // The provider's key: without one the card asks for it here, rather than after the spend is confirmed.
+  const [keys, setKeys] = useState<KeyStatus[] | null>(null);
+  useEffect(() => fire(loadCatalog().then((c) => setKeys(c.keys))), []);
 
   const request = useMemo(
     () =>
@@ -129,6 +132,8 @@ function AiActionCard({
   }, [json, kind]);
 
   const over = plan?.budget?.over ?? [];
+  const key = keys?.find((k) => k.provider === plan?.model.provider);
+  const needsKey = !!key && !key.hasKey;
   const start = async () => {
     if (!confirming) return setConfirmFor(json);
     const r = await commands.startGeneration("video", json);
@@ -315,6 +320,7 @@ function AiActionCard({
                 })}
               </p>
             )}
+            {key && needsKey && <KeyEntry status={key} onSaved={(c) => setKeys(c.keys)} onError={fail} />}
             {problem && <p className="xp-error small">{problem}</p>}
             {plan && (
               <p className="gen-estimate" data-testid="ai-estimate">
@@ -337,8 +343,16 @@ function AiActionCard({
               </button>
               <button
                 className={`btn primary${confirming ? " warn" : ""}`}
-                disabled={!plan}
-                onClick={() => fire(start(), fail)}
+                disabled={!plan || needsKey}
+                onClick={(e) => {
+                  // The second click of a double-click on Start lands on Confirm: it does not confirm the spend.
+                  if (confirming && e.detail > 1) return;
+                  fire(start(), fail);
+                }}
+                // Holding Enter repeats the key, and each repeat would click: the repeat would confirm the spend.
+                onKeyDown={(e) => {
+                  if (e.repeat) e.preventDefault();
+                }}
                 data-testid="ai-start"
               >
                 {confirming

@@ -30,7 +30,9 @@
   flex-direction: column;
   gap: 14px;
   width: min(560px, 100%);
-  min-height: 400px;
+  /* One height for every screen, so Next and Back stay where the pointer is (a taller screen moved them, and a quick
+     second click landed on an assistant instead). */
+  height: min(560px, calc(100vh - 32px - var(--titlebar-inset)));
   padding: 28px 32px 24px;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -105,9 +107,16 @@
   outline-offset: 2px;
 }
 
-/* The assistant list can be longer than the card on a small window. */
+/* The assistant list takes the card's free height and scrolls when it is longer. */
+.welcome-assistant {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
 .welcome .assistant-picker {
-  max-height: 44vh;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -232,7 +241,7 @@
 }
 .starter-what {
   margin-top: 6px;
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
 }
 .starter-answer {

@@ -100,8 +100,15 @@ fn track_for(doc: &Document, wanted: Option<&str>, kind: &str) -> Result<Option<
 
 #[cfg(feature = "media")]
 pub fn probe_json(path: &Path) -> Result<Value, Fail> {
-    let info = ove_media::probe(path).map_err(|e| Fail::new("media.unreadable", format!("{}: {e}", path.display())))?;
+    let info = ove_media::probe(path).map_err(|e| Fail::new("media.unreadable", unreadable_message(path, &e)))?;
     Ok(serde_json::to_value(&info).unwrap_or(Value::Null))
+}
+
+/// A media error as a message that names the file once: most media errors already start with its path.
+#[cfg(feature = "media")]
+fn unreadable_message(path: &Path, e: &ove_media::MediaError) -> String {
+    let m = e.to_string();
+    if m.starts_with(&path.display().to_string()) { m } else { format!("{}: {m}", path.display()) }
 }
 
 #[cfg(not(feature = "media"))]
@@ -546,5 +553,21 @@ fn index_folder(dir: &Path, depth: u32, out: &mut BTreeMap<String, PathBuf>) {
         } else if let Some(n) = p.file_name() {
             out.entry(n.to_string_lossy().to_lowercase()).or_insert(p);
         }
+    }
+}
+
+#[cfg(all(test, feature = "media"))]
+mod tests {
+    use super::*;
+
+    /// A file ove cannot read is named once in the message, not twice.
+    #[test]
+    fn an_unreadable_file_is_named_once() {
+        let path = Path::new("/tmp/notes.txt");
+        let corrupt = ove_media::MediaError::Corrupt { path: path.to_path_buf(), reason: "Invalid data".into() };
+        let m = unreadable_message(path, &corrupt);
+        assert_eq!(m.matches("/tmp/notes.txt").count(), 1, "{m}");
+        let m = unreadable_message(path, &ove_media::MediaError::NoStream("video"));
+        assert_eq!(m, "/tmp/notes.txt: no video stream in this file");
     }
 }

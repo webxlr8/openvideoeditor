@@ -113,6 +113,7 @@ export function AgentsSection({
                   <code data-testid={`agent-instructions-${a.id}`}>{a.connectInstructions}</code>
                   <button
                     className="btn"
+                    aria-label={copied === a.id ? t("settings.copied") : t("agents.copy.label", { name: a.name })}
                     onClick={() =>
                       fire(
                         copyText(a.connectInstructions).then(() => {

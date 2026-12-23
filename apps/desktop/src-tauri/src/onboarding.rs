@@ -4,6 +4,14 @@
 //! The native side keeps it in the app's configuration folder (`onboarding.json`, next to `window-state.json`), not
 //! in the web profile: clearing web data does not bring the welcome back, and every window sees the same state.
 //! A missing or unreadable file means "first run"; nothing here is ever an error shown to the person.
+//!
+//! Whether the assistant was chosen on purpose is kept beside the state, in the same file (`assistantChosen`). The
+//! chat uses Claude, else Codex, when they are installed and nobody chose (`assistant::effective_assistant`), so "no
+//! assistant" has two meanings: "I'll edit by hand" picked in the welcome, Settings or the chat (respected), and no
+//! choice at all (the welcome skipped or never shown). A file written before this rule has no `assistantChosen`: an
+//! assistant it names was chosen, and one without an assistant is read as no choice. The welcome used to start on
+//! "I'll edit by hand", so that value said little about what the person wanted, and the default only ever picks an
+//! agent that is installed, which the person can change in one click.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -136,11 +144,32 @@ pub fn load(path: &Path) -> OnboardingState {
 
 /// Writes the state atomically (temporary file, then rename), so a crash never leaves half a file.
 pub fn save(path: &Path, state: &OnboardingState) -> std::io::Result<()> {
+    save_with_choice(path, state, state.assistant.is_some())
+}
+
+/// The file's key for whether the assistant was chosen on purpose (see the module's notes).
+const CHOSEN_KEY: &str = "assistantChosen";
+
+/// Whether the file says the assistant was chosen on purpose. A file from before the key: when it names one.
+pub fn load_chosen(path: &Path, state: &OnboardingState) -> bool {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get(CHOSEN_KEY).and_then(serde_json::Value::as_bool))
+        .unwrap_or(state.assistant.is_some())
+}
+
+/// [`save`], with whether the assistant was chosen on purpose.
+pub fn save_with_choice(path: &Path, state: &OnboardingState, chosen: bool) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
+    let mut json = serde_json::to_value(state).map_err(std::io::Error::other)?;
+    if let Some(map) = json.as_object_mut() {
+        map.insert(CHOSEN_KEY.into(), chosen.into());
+    }
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(state).map_err(std::io::Error::other)?)?;
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&json).map_err(std::io::Error::other)?)?;
     std::fs::rename(tmp, path)
 }
 
@@ -148,7 +177,8 @@ pub fn save(path: &Path, state: &OnboardingState) -> std::io::Result<()> {
 pub struct Onboarding {
     /// `None` when the platform gave no configuration folder: the state then lasts until the app closes.
     path: Option<PathBuf>,
-    state: Mutex<Option<OnboardingState>>,
+    /// The state, and whether its assistant was chosen on purpose.
+    state: Mutex<Option<(OnboardingState, bool)>>,
 }
 
 impl Onboarding {
@@ -156,18 +186,39 @@ impl Onboarding {
         Onboarding { path: config_dir.map(|d| d.join(FILE_NAME)), state: Mutex::new(None) }
     }
 
+    fn read(&self) -> (OnboardingState, bool) {
+        match self.path.as_deref() {
+            Some(p) => {
+                let state = load(p);
+                let chosen = load_chosen(p, &state);
+                (state, chosen)
+            }
+            None => (OnboardingState::default(), false),
+        }
+    }
+
     pub fn get(&self) -> OnboardingState {
         let mut g = relock(&self.state);
-        g.get_or_insert_with(|| self.path.as_deref().map(load).unwrap_or_default()).clone()
+        g.get_or_insert_with(|| self.read()).0.clone()
+    }
+
+    /// Whether the person chose the assistant (an agent, the API key or "I'll edit by hand"), in the welcome, Settings
+    /// or the chat. `false` until they do: the chat then uses the default (`assistant::effective_assistant`).
+    pub fn assistant_chosen(&self) -> bool {
+        let mut g = relock(&self.state);
+        g.get_or_insert_with(|| self.read()).1
     }
 
     /// Applies a change and saves it. A failed save is logged and the change still holds for this run.
     pub fn update(&self, change: OnboardingChange) -> OnboardingState {
         let mut g = relock(&self.state);
-        let state = g.get_or_insert_with(|| self.path.as_deref().map(load).unwrap_or_default());
-        if state.apply(change)
+        let (state, chosen) = g.get_or_insert_with(|| self.read());
+        let picks = matches!(change, OnboardingChange::FinishWelcome { .. } | OnboardingChange::SetAssistant { .. });
+        let newly_chosen = picks && !*chosen;
+        *chosen |= picks;
+        if (state.apply(change) || newly_chosen)
             && let Some(path) = &self.path
-            && let Err(e) = save(path, state)
+            && let Err(e) = save_with_choice(path, state, *chosen)
         {
             tracing::warn!(path = %path.display(), error = %e, "could not save onboarding state");
         }
@@ -296,5 +347,65 @@ mod tests {
         assert_eq!(store.get().welcome, Welcome::Pending);
         store.update(OnboardingChange::FinishWelcome { assistant: None });
         assert_eq!(store.get().welcome, Welcome::Finished);
+    }
+}
+
+/// Telling "I'll edit by hand" from no choice at all, and reading files from before the rule.
+#[cfg(test)]
+mod choice_tests {
+    use super::*;
+
+    #[test]
+    fn no_file_and_a_skipped_welcome_are_no_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Onboarding::new(Some(dir.path().to_path_buf()));
+        assert!(!store.assistant_chosen());
+        store.update(OnboardingChange::SkipWelcome);
+        assert!(!store.assistant_chosen());
+        assert!(!Onboarding::new(Some(dir.path().to_path_buf())).assistant_chosen(), "still none after a restart");
+    }
+
+    #[test]
+    fn edit_by_hand_is_a_choice_and_is_kept_across_restarts() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Onboarding::new(Some(dir.path().to_path_buf()));
+        store.update(OnboardingChange::FinishWelcome { assistant: None });
+        assert!(store.assistant_chosen());
+        let again = Onboarding::new(Some(dir.path().to_path_buf()));
+        assert!(again.assistant_chosen());
+        assert_eq!(again.get().assistant, None);
+        // "By hand" picked in the chat while the state already says none is saved as a choice too.
+        let fresh = tempfile::tempdir().unwrap();
+        let store = Onboarding::new(Some(fresh.path().to_path_buf()));
+        store.update(OnboardingChange::SetAssistant { assistant: None });
+        assert!(Onboarding::new(Some(fresh.path().to_path_buf())).assistant_chosen());
+    }
+
+    #[test]
+    fn files_from_before_the_rule_count_a_named_assistant_as_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        for (json, chosen) in [
+            (r#"{"version": 1, "welcome": "finished", "assistant": "api-key"}"#, true),
+            (r#"{"version": 1, "welcome": "finished", "assistant": "claude"}"#, true),
+            (r#"{"version": 1, "welcome": "finished", "assistant": null}"#, false),
+            (r#"{"version": 1, "welcome": "skipped"}"#, false),
+            (r#"{"version": 1, "welcome": "finished", "assistant": null, "assistantChosen": true}"#, true),
+        ] {
+            std::fs::write(&path, json).unwrap();
+            assert_eq!(Onboarding::new(Some(dir.path().to_path_buf())).assistant_chosen(), chosen, "{json}");
+        }
+    }
+
+    #[test]
+    fn the_saved_file_keeps_its_fields_and_says_whether_it_was_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Onboarding::new(Some(dir.path().to_path_buf()));
+        store.update(OnboardingChange::SetAssistant { assistant: Some("codex".into()) });
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap()).unwrap();
+        assert_eq!(json["assistant"], "codex");
+        assert_eq!(json["assistantChosen"], true);
+        assert_eq!(load(&dir.path().join(FILE_NAME)).assistant.as_deref(), Some("codex"));
     }
 }

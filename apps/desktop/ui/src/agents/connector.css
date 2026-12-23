@@ -1,0 +1,34 @@
+/* The connector download's progress (agents/ConnectorProgress.tsx). */
+.connector-download {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.connector-bar {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-4);
+  overflow: hidden;
+}
+.connector-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.3s linear;
+}
+.sign-in-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* "Open Claude in Terminal" is what the note asks for: it reads as a link inside the note's sentence. */
+.chat-footer.key-error .link {
+  padding: 0;
+  color: var(--accent-text);
+  text-decoration: underline;
+}

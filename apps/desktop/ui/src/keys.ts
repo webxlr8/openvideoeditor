@@ -121,6 +121,13 @@ function inDialog(target: EventTarget | null): boolean {
   return typeof el?.closest === "function" && el.closest('[aria-modal="true"]') !== null;
 }
 
+/** A key pressed in an open menu belongs to it too: Space chose nothing and played the timeline, the arrow keys moved
+ * the playhead and Escape cleared the selection. */
+function inMenu(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return typeof el?.closest === "function" && el.closest('[role="menu"]') !== null;
+}
+
 const transport = (command: TransportCommand): KeyAction => ({ type: "transport", command });
 
 /** What a keymap action (`keymap/registry.ts`) does. */
@@ -203,7 +210,7 @@ export function keyToAction(e: KeyLike): KeyAction | null {
   // Playback diagnostics, even while typing.
   if (mod && e.shiftKey && !e.altKey && (e.key.toLowerCase() === "d" || e.code === "KeyD"))
     return { type: "toggleDiagnostics" };
-  if (isTextEntry(e.target) || inDialog(e.target)) return null;
+  if (isTextEntry(e.target) || inDialog(e.target) || inMenu(e.target)) return null;
   const id = actionFor(e, currentChords());
   if (id) return actionFromId(id);
   return fixedKeyToAction(e);

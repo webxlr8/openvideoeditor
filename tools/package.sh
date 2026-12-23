@@ -75,7 +75,11 @@ case "$TARGET" in
     python3 - "$GEN" <<PY
 import json, sys
 libs = """$(shipped)""".splitlines()  # one path per line; paths may contain spaces
-json.dump({"bundle": {"macOS": {"frameworks": libs, "minimumSystemVersion": "14.0"}, "targets": ["app", "dmg"],
+# "-": an ad-hoc signature over the whole app. Without it only the executable is signed, and macOS calls a downloaded
+# copy damaged instead of offering "Open Anyway". The hardened runtime would refuse the bundled libraries, which have no
+# Team ID to match; it comes back with the Developer ID.
+json.dump({"bundle": {"macOS": {"frameworks": libs, "minimumSystemVersion": "14.0", "signingIdentity": "-",
+                                "hardenedRuntime": False}, "targets": ["app", "dmg"],
                      "resources": {"licenses/": "licenses/"}}},
           open(sys.argv[1], "w"), indent=2)
 PY

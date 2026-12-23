@@ -1,7 +1,7 @@
 // Settings (change 13): library, API keys (every provider in one place), agents and the command line, shortcuts,
 // privacy. Keys go to the system credential store through the core; nothing here is stored in plain files.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   CliStatus_Serialize,
   LibraryChoice_Serialize,
@@ -62,6 +62,7 @@ function Copyable({ text }: { text: string }) {
       <code>{text}</code>
       <button
         className="btn"
+        aria-label={done ? t("settings.copied") : t("settings.copy.label", { text })}
         onClick={() => {
           fire(
             copyText(text).then(() => {
@@ -153,6 +154,9 @@ function LimitsForm({
           set(e.target.value);
           setSaved(false);
         }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") save();
+        }}
       />
     </>
   );
@@ -190,7 +194,11 @@ function LimitsForm({
           "limit-minutes",
         )}
       </div>
-      {problem && <p className="key-error">{problem}</p>}
+      {problem && (
+        <p className="key-error" role="alert">
+          {problem}
+        </p>
+      )}
       <button className="btn" onClick={save} data-testid="limits-save">
         {saved ? t("settings.saved") : t("settings.limits.save")}
       </button>
@@ -297,6 +305,8 @@ export function Settings({
     null,
   );
   const [removingAgentKey, setRemovingAgentKey] = useState(false);
+  // Save disables itself (the field empties) and Remove goes with the key: the focus comes back to the field.
+  const agentKeyField = useRef<HTMLInputElement>(null);
   const [reports, setReports] = useState<CrashReport[]>([]);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [checking, setChecking] = useState(false);
@@ -329,6 +339,7 @@ export function Settings({
     const r = await commands.agentSetKey(agentKey);
     if (r.status === "error") return onError(r.error);
     setAgentKey("");
+    agentKeyField.current?.focus();
     setAgent(r.data);
     testAgentKey();
   };
@@ -420,10 +431,14 @@ export function Settings({
               </div>
               <div className="gen-key-row">
                 <input
+                  ref={agentKeyField}
                   type="password"
-                  placeholder="sk-ant-…"
+                  placeholder={agent?.hasKey ? t("settings.keys.replace") : "sk-ant-…"}
                   value={agentKey}
                   onChange={(e) => setAgentKey(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && agentKey.trim()) fire(saveAgentKey(), onError);
+                  }}
                   aria-label={t("settings.keys.label", { provider: "Anthropic" })}
                 />
                 <button
@@ -460,7 +475,14 @@ export function Settings({
                   onRemove={() => {
                     setRemovingAgentKey(false);
                     setKeyCheck(null);
-                    runCommand(commands.agentClearKey(), setAgent, onError);
+                    runCommand(
+                      commands.agentClearKey(),
+                      (s) => {
+                        agentKeyField.current?.focus();
+                        setAgent(s);
+                      },
+                      onError,
+                    );
                   }}
                   onCancel={() => setRemovingAgentKey(false)}
                 />
@@ -623,29 +645,32 @@ export function Settings({
               {t("settings.privacy.crashOptIn")}
             </label>
             <p className="muted small">{t("settings.privacy.logs")}</p>
-            <div className="set-row">
-              <span className="mono">{info?.logDir ?? "…"}</span>
-              {info?.logDir && (
-                <button
-                  className="btn"
-                  onClick={() =>
-                    runCommand(
-                      commands.revealPath(info.logDir!),
-                      undefined,
-                      onError,
-                    )
-                  }
-                >
-                  <Icon name="media" size={14} /> {t("settings.privacy.showLogs")}
-                </button>
-              )}
-            </div>
+            {/* "…" while the app answers; no row when it has no log folder (the mock, or logging could not start). */}
+            {(!info || info.logDir) && (
+              <div className="set-row">
+                <span className="mono">{info?.logDir ?? "…"}</span>
+                {info?.logDir && (
+                  <button
+                    className="btn"
+                    onClick={() =>
+                      runCommand(
+                        commands.revealPath(info.logDir!),
+                        undefined,
+                        onError,
+                      )
+                    }
+                  >
+                    <Icon name="media" size={14} /> {t("settings.privacy.showLogs")}
+                  </button>
+                )}
+              </div>
+            )}
             {reports.length > 0 && (
               <ul className="gen-jobs" data-testid="crash-list">
                 {reports.slice(0, 8).map((r) => (
                   <li key={r.path} className="gen-job">
                     <div className="gen-job-text">
-                      <span className="gen-job-prompt">
+                      <span className="gen-job-prompt" title={r.summary || undefined}>
                         {r.summary || t("settings.privacy.problemReport")}
                       </span>
                       <span className="muted small">

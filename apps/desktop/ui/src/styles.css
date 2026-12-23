@@ -492,6 +492,8 @@ kbd {
   padding: 2px 6px;
   border-radius: 5px;
   background: rgba(0, 0, 0, 0.6);
+  /* Light on the dark scrim in both themes (the theme's text is dark in the light theme). */
+  color: var(--text-13);
   font-size: 11px;
 }
 .media-tc {
@@ -625,6 +627,13 @@ kbd {
   }
   .project-name {
     max-width: 120px;
+  }
+}
+/* Narrowest (the side panel and the chat open in the smallest window): full screen moves into the zoom menu (it is
+   also F), so the project bar keeps two rows and Export stays beside the viewer switch. */
+@container viewer (max-width: 480px) {
+  .viewer-tools .viewer-fullscreen {
+    display: none;
   }
 }
 .project-name {
@@ -824,7 +833,7 @@ kbd {
 }
 .speed {
   font-size: 12px;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-left: 4px;
 }
 .volume {
@@ -1299,6 +1308,13 @@ kbd {
   background: var(--state-danger-1);
   border: 1px solid var(--state-danger-3);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  /* A path with no spaces wraps inside the toast instead of pushing its dismiss button out of sight. */
+  overflow-wrap: anywhere;
+}
+/* The dismiss button sits at the right edge of every toast, however short its text. */
+.toast > .icon-btn {
+  flex: none;
+  margin-left: auto;
 }
 .toast.info {
   background: var(--accent-2);
@@ -1461,6 +1477,22 @@ div.region-error {
   font-size: 22px;
   font-weight: 600;
 }
+.search-empty {
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}
+/* A long search (one unbroken word included) wraps instead of pushing New project out of the window. */
+.projects-head > div {
+  min-width: 0;
+}
+.projects-head h2 {
+  overflow-wrap: anywhere;
+}
+/* New project keeps its one line next to a long intro or search (it wrapped to two on a narrow window). */
+.projects-head > .btn {
+  flex: none;
+  white-space: nowrap;
+}
 .btn.primary {
   background: var(--text-10);
   color: var(--surface-4);
@@ -1516,6 +1548,8 @@ div.region-error {
 }
 .insp-tabs button {
   flex: 1 1 auto;
+  /* Tighter than other tab rows: four tabs (General, Color, Effects, Audio) keep one row in the narrow side panel. */
+  padding: 0 6px;
 }
 .quick-actions {
   display: flex;
@@ -1600,13 +1634,20 @@ div.region-error {
   border-radius: 8px;
   background: var(--bg-2);
 }
+/* A long label (a translation) gives up its room before the value does: it ends in an ellipsis, the number stays whole. */
 .num-field span {
   color: var(--text-5);
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .num-field input {
+  /* Takes the room left over and never less than a short number, so only an overlong label is shortened. */
+  flex: 1 1 0;
   width: 100%;
-  min-width: 0;
+  min-width: 2.5ch;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -1683,6 +1724,16 @@ div.region-error {
 }
 .select-row select option {
   background: var(--bg-2);
+}
+/* The font weight, half a row beside the size: a long label ends in an ellipsis so the weight ("400") stays whole. */
+.select-row.compact > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.select-row.compact select {
+  flex: none;
 }
 .color-field input[type="color"] {
   margin-left: auto;
@@ -2446,6 +2497,17 @@ button.preset-card:disabled {
 .lut-card.on {
   border-color: var(--accent-9);
 }
+/* The swatch sits above the name, so a name has the card's width and wraps between words ("Cinemat|ic" did not fit
+   beside the swatch in the narrow side panel). */
+.lut-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  text-align: center;
+}
+.lut-card .fx-thumb {
+  width: 100%;
+}
 .scopes {
   display: flex;
   flex-direction: column;
@@ -2485,7 +2547,8 @@ button.preset-card:disabled {
   left: 12px;
   top: 12px;
   font-size: 11px;
-  color: var(--muted);
+  /* --text-1, not --muted: muted text is under 4.5:1 on the lighter end of the cards' gradients. */
+  color: var(--text-1);
 }
 
 /* ---------------------------------------------------------------- Generate panel */
@@ -2576,6 +2639,11 @@ button.preset-card:disabled {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+}
+/* On a narrow side panel the description wraps between the name and the key state; the state stays on one line. */
+.gen-key-head > .muted {
+  min-width: 0;
 }
 /* Settings → Generation → Model catalog: one field per row, labels above their fields. */
 .catalog-settings {
@@ -2599,10 +2667,13 @@ button.preset-card:disabled {
 }
 .gen-key-head .badge {
   position: static;
+  flex: none;
+  white-space: nowrap;
   padding: 2px 6px;
   border-radius: 5px;
   font-size: 11px;
   background: var(--bg-4);
+  color: var(--text);
 }
 .gen-key-head .badge.ok {
   background: rgba(60, 140, 90, 0.5);
@@ -2713,11 +2784,38 @@ button.preset-card:disabled {
   flex-direction: column;
   gap: 2px;
 }
+/* The body scrolls as a whole, so the wheel works anywhere right of the nav and the scrollbar sits at the window's
+   edge; the reading width is kept on the section inside. */
 .set-body {
   flex: 1;
+  min-width: 0;
   overflow: auto;
   padding: 28px 36px;
-  max-width: 760px;
+}
+.set-body > * {
+  max-width: 688px;
+}
+/* A button on its own line in a section is as wide as its label, not the whole column. */
+.set-body section > .btn {
+  align-self: flex-start;
+}
+/* Fields no other rule styles (language, theme, preset, the shortcut search, the catalog, the skill editor) look like
+   the app's other fields instead of the browser's light grey ones. No specificity: a field a rule styles keeps its
+   look. */
+:where(.set-body) :where(select, textarea, input[type="text"], input[type="search"], input:not([type])) {
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-2);
+  color: var(--text);
+  font: inherit;
+}
+:where(.set-body) :where(select, input[type="text"], input[type="search"], input:not([type])) {
+  height: 28px;
+}
+:where(.set-body) textarea[readonly] {
+  color: var(--muted);
 }
 .set-body section {
   display: flex;
@@ -2731,6 +2829,21 @@ button.preset-card:disabled {
 .set-body h4 {
   margin: 8px 0 0;
   font-size: 13px;
+}
+/* Settings fields without a style of their own (Language, Theme, Palette, Preset, the shortcut search, the model
+   catalog) take the look of the other fields here rather than the system's light control. :where() keeps this at
+   no weight, so a field's own rule still wins. */
+:where(.set-body) :where(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])) {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-1);
+  color: var(--text);
+  font: inherit;
+}
+:where(.set-body) :where(textarea) {
+  padding: 6px 8px;
 }
 .set-row {
   display: flex;
@@ -2830,7 +2943,7 @@ pre.set-code {
 }
 .template-desc {
   -webkit-line-clamp: 3;
-  color: var(--muted);
+  color: var(--text-1);
 }
 .template-bring {
   -webkit-line-clamp: 2;
@@ -3196,4 +3309,18 @@ button.timeline-tab {
 }
 .essentials progress {
   width: 100%;
+}
+/* The Inspector's denoise chip when the clean-up failed: the reason wraps instead of running out of the chip, so it
+   can be read and "Try again" stays in view. */
+.denoise-chip.failed {
+  align-items: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+}
+.denoise-chip.failed .dot {
+  margin-top: 4px;
+}
+.denoise-chip .link {
+  flex-shrink: 0;
 }

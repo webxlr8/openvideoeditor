@@ -51,7 +51,7 @@ The output is deterministic: the same request on an unchanged project prints the
 The `chroma-key` effect removes a key colour from a clip (green or blue screen). Add it to the clip's `effects`:
 
 ```tsx
-<video id="i_talk" start={0} end={12} src="talk" effects={[{id: "k", type: "chroma-key", keyColor: [0.12, 0.72, 0.22]}]} />
+<clip id="i_talk" start={0} end={12} src="talk" effects={[{id: "k", type: "chroma-key", keyColor: [0.12, 0.72, 0.22]}]} />
 ```
 
 - `keyColor` (RGB 0..1): the screen colour. Sample it from the clip: in the viewer, click or drag on the screen.

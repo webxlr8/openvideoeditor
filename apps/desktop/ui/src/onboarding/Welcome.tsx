@@ -2,8 +2,10 @@
 // with Skip. It never asks for a key. Help → "Show the welcome again" opens the same thing later.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { keepTabInside, useModalKeys } from "../useModalKeys";
 import { useT } from "../i18n";
 import { tRich } from "../i18n/rich";
+import { useDefaultAssistant } from "../agents/useDefaultAssistant";
 import { AssistantStep } from "./AssistantStep";
 import "./onboarding.css";
 
@@ -22,8 +24,11 @@ export function Welcome({
 }) {
   const t = useT();
   const [step, setStep] = useState(0);
-  const [assistant, setAssistant] = useState<string | null>(initial ?? null);
-  const root = useRef<HTMLDivElement>(null);
+  // Starts on Claude (else Codex) when installed and nobody chose yet; an earlier choice is kept.
+  const [assistant, setAssistant] = useDefaultAssistant(initial);
+  // The focus goes back where it was when the welcome closes (Help, when it is shown again). Its keys stop at the
+  // welcome, so Tab is kept inside below.
+  const root = useModalKeys<HTMLDivElement>(onSkip);
   const primary = useRef<HTMLButtonElement>(null);
   const screen = SCREENS[step];
   const last = step === SCREENS.length - 1;
@@ -39,10 +44,11 @@ export function Welcome({
       if (root.current?.contains(e.target as Node)) return;
       e.stopPropagation();
       if (e.key === "Escape") onSkip();
+      else if (root.current) keepTabInside(root.current, e);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onSkip]);
+  }, [onSkip, root]);
 
   return (
     <div
@@ -56,6 +62,7 @@ export function Welcome({
         // Keys pressed inside go no further than the welcome either.
         e.stopPropagation();
         if (e.key === "Escape") onSkip();
+        else if (root.current) keepTabInside(root.current, e);
       }}
     >
       <div className="welcome-card" data-testid={`welcome-screen-${screen}`}>

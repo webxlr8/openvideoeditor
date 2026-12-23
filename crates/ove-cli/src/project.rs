@@ -25,30 +25,47 @@ pub enum ProjectCmd {
         open: bool,
     },
     /// Name, id, aspect ratio, duration, tracks, media and revision.
-    Show { project: String },
+    Show {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Rename (the bundle folder keeps its name).
-    Rename { project: String, name: String },
+    Rename {
+        /// Project name, id or bundle path.
+        project: String,
+        name: String,
+    },
     /// Copy a project (new id; media owned by the bundle is copied, linked media stays linked).
     Duplicate {
+        /// Project name, id or bundle path.
         project: String,
+        /// Name of the copy (default: "<name> copy").
         #[arg(long)]
         name: Option<String>,
     },
     /// Move a project to the Trash. Refused while it is open anywhere.
     #[command(alias = "rm")]
     Remove {
+        /// Project name, id or bundle path.
         project: String,
         /// Required: confirms the removal.
         #[arg(short, long)]
         yes: bool,
     },
     /// Open the project in the running app.
-    Open { project: String },
+    Open {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Show the project bundle in the file manager.
-    Reveal { project: String },
+    Reveal {
+        /// Project name, id or bundle path.
+        project: String,
+    },
     /// Copy the project and every media file it uses into DEST, a folder that opens on another computer. Runs in
     /// the export queue and waits for it (--detach returns the job id).
     Package {
+        /// Project name, id or bundle path.
         project: String,
         dest: std::path::PathBuf,
         /// Copy only the used ranges of video and audio files, plus handles.

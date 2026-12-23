@@ -824,16 +824,17 @@ export function ExportDialog({
   };
   const start = async () => {
     if (!effective) return;
-    let dest = path;
-    if (!dest) {
-      const r = await commands.chooseExportPath(projectName || "Export", ext);
-      if (r.status === "error") return onError(r.error);
-      if (!r.data) return;
-      dest = r.data;
-      setPath(dest);
-    }
+    // Busy from the click on, so a second click while the save dialog opens does not queue the export twice.
     setBusy(true);
     try {
+      let dest = path;
+      if (!dest) {
+        const chosen = await commands.chooseExportPath(projectName || "Export", ext);
+        if (chosen.status === "error") return onError(chosen.error);
+        if (!chosen.data) return;
+        dest = chosen.data;
+        setPath(dest);
+      }
       const r = await commands.queueExport(effective, dest);
       if (r.status === "error") onError(r.error);
       else setPhase({ kind: "queued", id: r.data.id });
@@ -1182,20 +1183,21 @@ export function ExportDialog({
                 </button>
               </div>
             </div>
-            {empty ? (
-              <p className="muted small" data-testid="export-empty">
-                {t("export.empty")}
-              </p>
-            ) : check && !check.ok ? (
-              <p className="xp-error small" role="alert" data-testid="export-invalid">
-                {check.message}
-              </p>
-            ) : (
-              <p className="muted small" data-testid="export-summary">
-                {check?.summary ?? ""}
-              </p>
-            )}
             <div className="xp-actions">
+              {/* In the footer, which stays in view: the settings, or why Export cannot start, next to the button. */}
+              {empty ? (
+                <p className="xp-status muted small" data-testid="export-empty">
+                  {t("export.empty")}
+                </p>
+              ) : check && !check.ok ? (
+                <p className="xp-status xp-error small" role="alert" data-testid="export-invalid">
+                  {check.message}
+                </p>
+              ) : (
+                <p className="xp-status muted small" data-testid="export-summary">
+                  {check?.summary ?? ""}
+                </p>
+              )}
               <button className="btn" onClick={onClose}>
                 {t("export.close")}
               </button>

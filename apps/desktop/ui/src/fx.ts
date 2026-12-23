@@ -110,6 +110,14 @@ export const GROUP_LABEL: Record<EffectSpec["group"], MessageKey> = {
   key: "fx.group.key",
 };
 
+/** The words shown for the catalogue's easings; the catalogue keeps its ids ("ease-in-out"), which the file stores. */
+export const EASING_LABEL: Record<string, MessageKey> = {
+  linear: "motion.easing.linear",
+  "ease-in": "motion.easing.easeIn",
+  "ease-out": "motion.easing.easeOut",
+  "ease-in-out": "motion.easing.easeInOut",
+};
+
 // ---------------------------------------------------------------------------------------------------------------
 // Values
 
