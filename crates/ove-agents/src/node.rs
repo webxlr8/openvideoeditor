@@ -12,16 +12,16 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::time::Duration;
 
 /// How long the login shell may take to print its search path (it reads the person's startup files).
-const SHELL_LIMIT: Duration = Duration::from_secs(5);
+#[cfg(unix)]
+const SHELL_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// What the shell prints around its environment, so nothing a startup file prints is taken for it.
 const START: &str = "__OVE_LOGIN_PATH_START__";
 const END: &str = "__OVE_LOGIN_PATH_END__";
 
 /// The folders of the login shell's search path, resolved through links, those that exist only. Asked once per run
-/// (at most [`SHELL_LIMIT`]) and then remembered; empty on Windows, or when the shell fails or takes too long. Never
+/// (at most 5 s) and then remembered; empty on Windows, or when the shell fails or takes too long. Never
 /// call it on the UI thread the first time: the app asks it from a background thread at start.
 pub fn login_shell_dirs() -> &'static [PathBuf] {
     static DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
