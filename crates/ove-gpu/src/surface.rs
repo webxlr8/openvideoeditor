@@ -26,6 +26,23 @@ impl std::fmt::Debug for ViewerSurface {
     }
 }
 
+/// Tries of [`configure`] before its error is reported.
+const CONFIGURE_TRIES: u32 = 5;
+
+/// Configures the surface. wgpu first waits for the device to be idle and refuses when another thread submitted work
+/// meanwhile; the compositor shares this device during playback, so that is tried again.
+fn configure(surface: &wgpu::Surface<'static>, device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) {
+    for attempt in 1..=CONFIGURE_TRIES {
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        surface.configure(device, config);
+        match pollster::block_on(scope.pop()) {
+            None => return,
+            Some(e) if attempt == CONFIGURE_TRIES => tracing::error!("the viewer could not be set to its size: {e}"),
+            Some(e) => tracing::debug!(attempt, "configuring the viewer again: {e}"),
+        }
+    }
+}
+
 impl ViewerSurface {
     /// Wraps a surface created from the renderer's instance (see [`ViewerRenderer::context`]).
     pub fn new(surface: wgpu::Surface<'static>) -> Self {
@@ -84,7 +101,7 @@ impl ViewerSurface {
             view_formats: vec![],
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
-        self.surface.configure(device, &config);
+        configure(&self.surface, device, &config);
         self.config = Some(config);
     }
 
