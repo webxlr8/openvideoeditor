@@ -16,6 +16,7 @@ import type {
 } from "./bindings";
 import { AgentsSection } from "./agents/AgentsSection";
 import { AssistantPicker } from "./agents/AssistantPicker";
+import { ClaudeSignInNote } from "./agents/ClaudeSignInNote";
 import { ConnectorsSection } from "./agents/ConnectorsSection";
 import { SkillsSection } from "./skills/SkillsSection";
 import { StoragePane } from "./storage/StoragePane";
@@ -548,6 +549,7 @@ export function Settings({
               // Nothing chosen but a key: the built-in assistant answers in the chat.
               <AssistantPicker value={agent.assistant ?? (agent.hasKey ? "api-key" : null)} onChange={chooseAssistant} />
             )}
+            <ClaudeSignInNote />
             <AssistantDataList />
             <KeysPointer
               what="settings.keysPointer.anthropic"

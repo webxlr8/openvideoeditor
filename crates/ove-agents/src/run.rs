@@ -62,7 +62,15 @@ fn drain(mut from: impl Read + Send + 'static) -> mpsc::Receiver<String> {
 /// Runs `program args` and waits at most `limit`. `None` when it could not be started or did not finish in time
 /// (it is stopped then).
 pub(crate) fn run_limited(program: &Path, args: &[String], limit: Duration) -> Option<Ran> {
+    run_in_profile(program, args, limit, crate::profile::chosen().as_deref())
+}
+
+/// [`run_limited`] with Claude's settings folder given (other agents do not read the variable).
+pub(crate) fn run_in_profile(program: &Path, args: &[String], limit: Duration, profile: Option<&Path>) -> Option<Ran> {
     let mut cmd = Command::new(program);
+    if let Some(dir) = profile {
+        cmd.env(crate::profile::VARIABLE, dir);
+    }
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(path) = crate::Env::from_process().child_path(program) {
         cmd.env("PATH", path);

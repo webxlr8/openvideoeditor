@@ -326,6 +326,19 @@ fn download_connector(app: &AppHandle, spec: &ove_agents::AgentSpec, cancel: &At
     Ok(())
 }
 
+/// Asks the agent's own status command first: signed out, the chat says so at once instead of after a download and a
+/// start. An agent that cannot tell is started as usual.
+fn check_sign_in(spec: &ove_agents::AgentSpec) -> Result<(), AcpError> {
+    if override_launch(spec.id).is_some() || api_key_env(spec).is_some() {
+        return Ok(());
+    }
+    let program = ove_agents::find_program(spec.programs, &ove_agents::Env::from_process());
+    match program.and_then(|p| ove_agents::signed_in(spec, &p)) {
+        Some(false) => Err(AcpError::SignIn { message: "its status command says it is signed out".into() }),
+        _ => Ok(()),
+    }
+}
+
 /// Runs one turn in the chat's agent session (starting the session first when needed). Appends the turn to the
 /// chat log and reports it through `agentUiEvent`, like the built-in assistant.
 pub fn run_turn(app: &AppHandle, t: TurnInput) {
@@ -362,8 +375,9 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
                 old.session.close();
             }
             emit(app, AgentUiEvent::Status { message: starting(spec), progress: None });
-            let started =
-                download_connector(app, spec, &t.cancel).and_then(|()| start_session(spec, &t.bundle, &t.cancel));
+            let started = check_sign_in(spec)
+                .and_then(|()| download_connector(app, spec, &t.cancel))
+                .and_then(|()| start_session(spec, &t.bundle, &t.cancel));
             match started {
                 Ok(live) => {
                     relock(&agents.needs_sign_in).remove(spec.id);

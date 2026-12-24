@@ -35,6 +35,8 @@ export const commands = {
 	 *  agent, an API key in the environment, no clear answer). The chat's "sign in" card (`needsSignIn`) follows it.
 	 */
 	agentSignIn: (id: string) => typedError<boolean | null, AppError>(__TAURI_INVOKE("agent_sign_in", { id })),
+	/**  The Claude sign-ins other apps keep that are signed in now, for the chat to offer when Claude's own is signed out. */
+	claudeSignIns: () => typedError<ClaudeSignIn[], AppError>(__TAURI_INVOKE("claude_sign_ins")),
 	/**
 	 *  Paths the app was launched with (or that arrived before the UI was ready). Marks the UI ready:
 	 *  later paths arrive as `OpenPathsRequested` events. The first call also starts the hardware encoder probe, off the
@@ -1247,6 +1249,14 @@ export type Chord_Serialize = {
 	mod: boolean,
 	shift: boolean,
 	alt: boolean,
+};
+
+/**  A Claude sign-in another app keeps (see `ove_agents::profile`). */
+export type ClaudeSignIn = {
+	/**  Its settings folder: what the `claudeProfile` preference takes. */
+	dir: string,
+	/**  The app that keeps it. */
+	app: string,
 };
 
 /**  What a clear did. */
@@ -2733,6 +2743,8 @@ export type PreferencesPatch_Deserialize = {
 	backgroundNoticeShown?: boolean | null,
 	theme?: string | null,
 	lastSeenVersion?: string | null,
+	/**  Empty: Claude's own sign-in again. */
+	claudeProfile?: string | null,
 };
 
 /**  A change: every field that is set replaces the stored one; the rest stay as they are. */
@@ -2752,6 +2764,8 @@ export type PreferencesPatch_Serialize = {
 	backgroundNoticeShown: boolean | null,
 	theme: string | null,
 	lastSeenVersion: string | null,
+	/**  Empty: Claude's own sign-in again. */
+	claudeProfile: string | null,
 };
 
 /**  What the window reads at start. */
@@ -2814,6 +2828,11 @@ export type Preferences_Deserialize = {
 	theme?: string,
 	/**  The app version whose what's-new slides were seen (or skipped on a fresh install). */
 	lastSeenVersion?: string | null,
+	/**
+	 *  The Claude sign-in to use when another app keeps it: its settings folder (`claude_sign_ins`). Unset: Claude's
+	 *  own.
+	 */
+	claudeProfile?: string | null,
 };
 
 /**  What `preferences.json` holds. */
@@ -2853,6 +2872,11 @@ export type Preferences_Serialize = {
 	theme: string,
 	/**  The app version whose what's-new slides were seen (or skipped on a fresh install). */
 	lastSeenVersion: string | null,
+	/**
+	 *  The Claude sign-in to use when another app keeps it: its settings folder (`claude_sign_ins`). Unset: Claude's
+	 *  own.
+	 */
+	claudeProfile: string | null,
 };
 
 /**  The open project changed (any source). */

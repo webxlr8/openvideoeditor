@@ -154,6 +154,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             agents::open_agent_terminal,
             agents::prepare_agent,
             agents::agent_sign_in,
+            agents::claude_sign_ins,
             commands::take_pending_open_paths,
             commands::open_media,
             commands::open_media_dialog,
@@ -825,6 +826,7 @@ pub fn run() -> ExitCode {
             let prefs = preferences::PreferencesStore::new(preferences::config_dir(app.path().app_config_dir().ok()));
             let language = i18n::NativeLanguage::default();
             language.set(Some(&prefs.get().language), None);
+            agents::use_claude_profile(prefs.get().claude_profile.as_deref());
             app.manage(prefs);
             let menu = app_menu::AppMenu::default();
             // macOS gets its menu bar before the window loads; the window then sends the keymap's accelerators.

@@ -17,6 +17,7 @@ pub mod adapter;
 pub mod clients;
 mod detect;
 mod node;
+pub mod profile;
 mod run;
 mod sign_in;
 mod tree;
@@ -27,7 +28,7 @@ use serde::Serialize;
 
 pub use detect::{Detected, Env, State, detect, detect_all, find_program};
 pub use run::Limits;
-pub use sign_in::signed_in;
+pub use sign_in::{signed_in, signed_in_with};
 pub use tree::Killer;
 
 /// The name the app's MCP server is registered under in every agent.
@@ -278,16 +279,16 @@ pub fn launch(spec: &AgentSpec, program: Option<&Path>, env: &Env) -> Option<acp
             Some(acp::Launch {
                 program: find_program(&["npx"], env)?,
                 args: vec!["-y".into(), format!("{package}@{version}")],
-                env: Vec::new(),
+                env: adapter::variables(spec, env),
                 session_meta: session_meta(spec),
             })
         }
     }
 }
 
-/// Downloads the npm connector `spec`'s chat starts through (`npx`), so the first chat does not wait for it: hundreds
-/// of MB the first time. `Ok(false)` when the agent speaks the protocol itself and needs none. See
-/// [`adapter::download`], which also reports progress and can be stopped.
+/// Downloads the npm connector `spec`'s chat starts through (`npx`), so the first chat does not wait for it.
+/// `Ok(false)` when the agent speaks the protocol itself and needs none. See [`adapter::download`], which also reports
+/// progress and can be stopped.
 pub fn prepare_adapter(spec: &AgentSpec, env: &Env) -> Result<bool, acp::AcpError> {
     adapter::download(spec, env, &std::sync::atomic::AtomicBool::new(false), &mut |_| {})
 }

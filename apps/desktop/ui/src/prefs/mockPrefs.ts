@@ -28,6 +28,7 @@ export const MOCK_DEFAULT_PREFERENCES: Preferences = {
   theme: "dark",
   // The mock is a profile that already saw this version's slides (tests of what's new clear it).
   lastSeenVersion: "0.1.0",
+  claudeProfile: null,
 };
 
 const SEEN_LIMIT = 500;
@@ -74,6 +75,7 @@ export function applyPatch(p: Preferences, patch: PreferencesPatch): Preferences
   if (patch.backgroundNoticeShown != null) next.backgroundNoticeShown = patch.backgroundNoticeShown;
   if (patch.theme != null) next.theme = ["dark", "light", "system"].includes(patch.theme) ? patch.theme : "dark";
   if (patch.lastSeenVersion != null) next.lastSeenVersion = patch.lastSeenVersion;
+  if (patch.claudeProfile != null) next.claudeProfile = patch.claudeProfile || null;
   return next;
 }
 

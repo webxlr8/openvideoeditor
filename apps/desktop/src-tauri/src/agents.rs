@@ -184,6 +184,41 @@ pub async fn agent_sign_in(app: tauri::AppHandle, id: String) -> AppResult<Optio
     .await
 }
 
+/// A Claude sign-in another app keeps (see `ove_agents::profile`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeSignIn {
+    /// Its settings folder: what the `claudeProfile` preference takes.
+    pub dir: String,
+    /// The app that keeps it.
+    pub app: String,
+}
+
+/// The Claude sign-ins other apps keep that are signed in now, for the chat to offer when Claude's own is signed out.
+#[tauri::command]
+#[specta::specta]
+pub async fn claude_sign_ins() -> AppResult<Vec<ClaudeSignIn>> {
+    worker::blocking("claude_sign_ins", || {
+        let env = ove_agents::Env::from_process();
+        let (Some(spec), Some(home)) = (ove_agents::agent("claude"), env.home.as_deref()) else { return Ok(vec![]) };
+        let Some(program) = ove_agents::find_program(spec.programs, &env) else { return Ok(vec![]) };
+        Ok(ove_agents::profile::found(home)
+            .into_iter()
+            .filter(|p| ove_agents::signed_in_with(spec, &program, Some(&p.dir)) == Some(true))
+            .filter_map(|p| Some(ClaudeSignIn { dir: p.dir.to_str()?.to_string(), app: p.app.to_string() }))
+            .collect())
+    })
+    .await
+}
+
+/// Makes every Claude the app starts use the sign-in chosen in the preferences.
+pub fn use_claude_profile(dir: Option<&str>) {
+    let home = ove_agents::Env::from_process().home;
+    if !ove_agents::profile::choose(dir.map(std::path::Path::new), home.as_deref()) {
+        tracing::warn!("the chosen Claude sign-in is no longer there; using Claude's own");
+    }
+}
+
 /// Gives an installed agent the editing guide and the app's MCP server, through the agent's own command. Only a
 /// command checked against a real install is run; for the others the answer says what to do.
 #[tauri::command]
@@ -312,7 +347,11 @@ fn open_terminal(
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let _ = env;
-        Command::new("x-terminal-emulator").arg("-e").arg(program).args(args).current_dir(dir).spawn()?;
+        let mut cmd = Command::new("x-terminal-emulator");
+        if let Some(profile) = ove_agents::profile::chosen() {
+            cmd.env("CLAUDE_CONFIG_DIR", profile);
+        }
+        cmd.arg("-e").arg(program).args(args).current_dir(dir).spawn()?;
         Ok(())
     }
 }
@@ -321,12 +360,15 @@ fn open_terminal(
 /// value is single-quoted, so no path or argument can change the command.
 #[cfg(any(target_os = "macos", all(test, unix)))]
 fn terminal_script(dir: &std::path::Path, program: &std::path::Path, args: &[String]) -> String {
+    let profile = ove_agents::profile::chosen();
     let q = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
     let line = std::iter::once(q(&program.display().to_string()))
         .chain(args.iter().map(|a| q(a)))
         .collect::<Vec<_>>()
         .join(" ");
-    format!("#!/bin/sh\nrm -f \"$0\"\ncd {} || exit 1\nexec {line}\n", q(&dir.display().to_string()))
+    let set =
+        profile.map(|d| format!("export CLAUDE_CONFIG_DIR={}\n", q(&d.display().to_string()))).unwrap_or_default();
+    format!("#!/bin/sh\nrm -f \"$0\"\ncd {} || exit 1\n{set}exec {line}\n", q(&dir.display().to_string()))
 }
 
 #[cfg(all(test, unix))]

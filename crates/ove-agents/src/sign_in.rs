@@ -45,8 +45,13 @@ pub(crate) fn read_answer(id: &str, success: bool, stdout: &str, stderr: &str) -
 /// Whether the person is signed in to `spec` (installed at `program`): `None` when the agent has no status command we
 /// know, or it did not answer clearly in time.
 pub fn signed_in(spec: &AgentSpec, program: &Path) -> Option<bool> {
+    signed_in_with(spec, program, crate::profile::chosen().as_deref())
+}
+
+/// [`signed_in`] as Claude would answer with its settings folder at `profile` (see [`crate::profile`]).
+pub fn signed_in_with(spec: &AgentSpec, program: &Path, profile: Option<&Path>) -> Option<bool> {
     let args: Vec<String> = status_args(spec)?.iter().map(|a| (*a).to_string()).collect();
-    let ran = crate::run::run_limited(program, &args, LIMIT)?;
+    let ran = crate::run::run_in_profile(program, &args, LIMIT, profile)?;
     read_answer(spec.id, ran.success, &ran.stdout, &ran.stderr)
 }
 

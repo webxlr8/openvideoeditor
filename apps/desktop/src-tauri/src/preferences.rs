@@ -163,6 +163,9 @@ pub struct Preferences {
     pub theme: String,
     /// The app version whose what's-new slides were seen (or skipped on a fresh install).
     pub last_seen_version: Option<String>,
+    /// The Claude sign-in to use when another app keeps it: its settings folder (`claude_sign_ins`). Unset: Claude's
+    /// own.
+    pub claude_profile: Option<String>,
 }
 
 impl Default for Preferences {
@@ -185,6 +188,7 @@ impl Default for Preferences {
             background_notice_shown: false,
             theme: "dark".into(),
             last_seen_version: None,
+            claude_profile: None,
         }
     }
 }
@@ -208,6 +212,8 @@ pub struct PreferencesPatch {
     pub background_notice_shown: Option<bool>,
     pub theme: Option<String>,
     pub last_seen_version: Option<String>,
+    /// Empty: Claude's own sign-in again.
+    pub claude_profile: Option<String>,
 }
 
 impl Preferences {
@@ -261,6 +267,9 @@ impl Preferences {
         }
         if let Some(v) = patch.last_seen_version {
             self.last_seen_version = Some(v);
+        }
+        if let Some(v) = patch.claude_profile {
+            self.claude_profile = Some(v).filter(|v| !v.is_empty());
         }
         self.version = VERSION;
         *self != before
@@ -568,6 +577,8 @@ pub async fn keymap_file_open(app: AppHandle) -> AppResult<Option<String>> {
 }
 
 fn on_changed(app: &AppHandle, prefs: &Preferences) {
+    // The Claude sign-in chosen, before anyone hears of the change: the next Claude the app starts uses it.
+    crate::agents::use_claude_profile(prefs.claude_profile.as_deref());
     let _ = PreferencesChanged(prefs.clone()).emit(app);
     // Native strings follow the language at once: the app menu is rebuilt, with no restart.
     crate::app_menu::language_preference_changed(app, &prefs.language);
@@ -827,5 +838,16 @@ mod tests {
         assert_eq!(p.keymap_notice, KeymapNotice::Pending);
         store.update(PreferencesPatch { keymap_notice: Some(KeymapNotice::Done), ..Default::default() });
         assert_eq!(store.migrate_web(&WebStorageValues::default(), true).0.keymap_notice, KeymapNotice::Done);
+    }
+
+    #[test]
+    fn the_chosen_claude_sign_in_is_kept_and_an_empty_one_goes_back() {
+        let (dir, store) = tmp_store();
+        assert_eq!(store.get().claude_profile, None);
+        store.update(PreferencesPatch { claude_profile: Some("/a/profile".into()), ..Default::default() });
+        let again = PreferencesStore::new(Some(dir.path().to_path_buf()));
+        assert_eq!(again.get().claude_profile.as_deref(), Some("/a/profile"));
+        again.update(PreferencesPatch { claude_profile: Some(String::new()), ..Default::default() });
+        assert_eq!(again.get().claude_profile, None);
     }
 }
