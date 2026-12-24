@@ -113,20 +113,120 @@ pub fn label(name: &str, input: &Value) -> String {
                 "Rewriting the timeline".into()
             }
         }
-        "verify_timeline" => "Checking the timeline".into(),
+        "verify_timeline" | "check_timeline" => "Checking the timeline".into(),
         "list_media" => "Looking at the media".into(),
         "undo_timeline" => "Undoing the last change".into(),
         "add_media" => "Importing media".into(),
-        "seek" => format!("Jumping to {:.1}s", input["seconds"].as_f64().unwrap_or(0.0)),
+        "seek" => match input["seconds"].as_f64() {
+            Some(s) => format!("Jumping to {s:.1}s"),
+            None => "Moving the playhead".into(),
+        },
         "ask_user" => "Asking you".into(),
         "check_code" => "Checking motion graphics code".into(),
         "list_skills" => "Looking at the skills".into(),
-        "read_skill" => format!("Reading the {} skill", input["id"].as_str().unwrap_or("")),
+        "read_skill" => match input["id"].as_str() {
+            Some(id) => format!("Reading the {id} skill"),
+            None => "Reading a skill".into(),
+        },
         "manage_skills" => match input["action"].as_str() {
             Some("remove") => "Removing a skill".into(),
             Some("update") => "Updating a skill".into(),
             _ => "Saving a skill".into(),
         },
+        "app_context" => "Looking at what you have open".into(),
+        "docs" => "Reading the editing guide".into(),
+        "look" => "Looking at the video".into(),
+        "grab_frame" => "Looking at a frame".into(),
+        "screenshot" => "Looking at the app".into(),
+        "filmstrip" => "Looking through the video".into(),
+        "layer_geometry" => "Measuring positions".into(),
+        "inspect_color" => "Checking the colours".into(),
+        "inspect_media" | "probe_media" => "Looking at a clip".into(),
+        "waveform_image" => "Looking at the sound".into(),
+        "audio_levels" => "Measuring the sound".into(),
+        "measure_loudness" => "Measuring the loudness".into(),
+        "edit_timeline" => "Editing the timeline".into(),
+        "edit_keyframes" => "Editing keyframes".into(),
+        "timeline_history" => "Looking at the history".into(),
+        "undo_my_changes" => "Undoing its changes".into(),
+        "add_marker" => "Adding a marker".into(),
+        "update_marker" => "Changing a marker".into(),
+        "remove_markers" => "Removing markers".into(),
+        "list_markers" => "Looking at the markers".into(),
+        "organize_media" => "Organising the media".into(),
+        "search_media" => "Searching the media".into(),
+        "relink_media" => "Finding missing media".into(),
+        "remove_media" => "Removing media".into(),
+        "extract_audio" => "Taking the sound out of a clip".into(),
+        "save_range_as_media" => "Saving a range as media".into(),
+        "transcribe_media" => "Transcribing".into(),
+        "media_transcript" => "Reading a transcript".into(),
+        "get_transcript" => "Reading the transcript".into(),
+        "search_transcript" => "Searching the transcript".into(),
+        "caption_from_transcript" => "Making captions".into(),
+        "translate_captions" => "Translating captions".into(),
+        "import_subtitles" => "Importing subtitles".into(),
+        "export_subtitles" => "Exporting subtitles".into(),
+        "find_fillers" => "Finding filler words".into(),
+        "remove_words" => "Removing words".into(),
+        "identify_speakers" => "Telling the speakers apart".into(),
+        "list_speakers" => "Looking at the speakers".into(),
+        "merge_speakers" => "Merging speakers".into(),
+        "split_speaker" => "Splitting a speaker".into(),
+        "update_speaker" => "Changing a speaker".into(),
+        "detect_silence" => "Finding silences".into(),
+        "remove_silence" => "Removing silences".into(),
+        "detect_beats" => "Finding the beats".into(),
+        "detect_scenes" => "Finding scene changes".into(),
+        "duck_audio" => "Lowering music under speech".into(),
+        "denoise_audio" => "Reducing noise".into(),
+        "sync_items" => "Syncing clips".into(),
+        "list_projects" => "Looking at the projects".into(),
+        "show_project" => "Looking at the project".into(),
+        "create_project" => "Creating a project".into(),
+        "rename_project" => "Renaming the project".into(),
+        "use_project" => "Opening a project".into(),
+        "open_in_app" => "Opening it in the app".into(),
+        "package_project" => "Packaging the project".into(),
+        "list_timelines" => "Looking at the timelines".into(),
+        "new_timeline" => "Adding a timeline".into(),
+        "rename_timeline" => "Renaming a timeline".into(),
+        "remove_timeline" => "Removing a timeline".into(),
+        "nest_items" => "Nesting clips".into(),
+        "flatten_nest" => "Unpacking a nest".into(),
+        "create_multicam" => "Making a multicam group".into(),
+        "show_multicam" => "Looking at the camera angles".into(),
+        "switch_angle" => "Switching the camera angle".into(),
+        "list_versions" => "Looking at the versions".into(),
+        "save_version" => "Saving a version".into(),
+        "print_version" => "Reading a version".into(),
+        "diff_versions" => "Comparing versions".into(),
+        "restore_version" => "Restoring a version".into(),
+        "fork_version" => "Copying a version".into(),
+        "port_version" => "Bringing changes over from a version".into(),
+        "play" => "Playing".into(),
+        "pause" => "Pausing".into(),
+        "list_models" => "Looking at the AI models".into(),
+        "list_models_local" => "Looking at the models on this computer".into(),
+        "generate_image" => "Making an image".into(),
+        "generate_video" => "Making a video".into(),
+        "generate_music" => "Making music".into(),
+        "generate_sfx" => "Making a sound effect".into(),
+        "generate_voice" => "Making a voice".into(),
+        "generate_transition" => "Making a transition".into(),
+        "ai_clip_action" => "Changing a clip with AI".into(),
+        "generation_status" => "Checking on the AI work".into(),
+        "cancel_generation" => "Stopping the AI work".into(),
+        "list_tasks" => "Looking at the tasks".into(),
+        "wait_tasks" => "Waiting for tasks".into(),
+        "cancel_task" => "Stopping a task".into(),
+        "job_status" => "Checking an export".into(),
+        "list_export_jobs" => "Looking at the exports".into(),
+        "cancel_job" => "Stopping an export".into(),
+        "export_video" => "Exporting the video".into(),
+        "export_timeline_file" => "Exporting the timeline".into(),
+        "import_timeline_file" => "Importing a timeline".into(),
+        "send_feedback" => "Writing feedback".into(),
         other => other.to_string(),
     }
 }
@@ -251,4 +351,19 @@ pub fn check_code(p: Option<&Project>, composition: &Value, duration: f64) -> St
 /// `undo_timeline` (formerly `undo_last`): reverts the latest revision if it was the assistant's.
 pub fn undo_last(p: &mut Project) -> Result<String, String> {
     run_on(p, "undo_timeline", &Map::new())
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+
+    #[test]
+    fn every_tool_the_chat_runs_reads_as_words() {
+        for t in ove_tools::TOOLS.iter().filter(|t| t.on(Surface::InApp) || ove_tools::in_chat(t)) {
+            let l = label(t.name, &serde_json::json!({}));
+            assert!(l != t.name && !l.contains('_') && !l.contains("  "), "{} shows as {l:?}", t.name);
+        }
+        assert_eq!(label("seek", &serde_json::json!({"seconds": 1.5})), "Jumping to 1.5s");
+        assert_eq!(label("read_skill", &serde_json::json!({"id": "captions"})), "Reading the captions skill");
+    }
 }
