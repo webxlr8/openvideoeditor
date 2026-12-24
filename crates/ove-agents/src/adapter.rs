@@ -96,6 +96,10 @@ fn own_program(spec: &AgentSpec, env: &Env) -> Option<(&'static str, String)> {
         "codex" => "CODEX_PATH",
         _ => return None,
     };
+    // Set by the person (a wrapper, a certain version): theirs is kept.
+    if let Some(set) = std::env::var(variable).ok().filter(|v| !v.trim().is_empty()) {
+        return Some((variable, set));
+    }
     let program = find_program(spec.programs, env)?;
     if cfg!(windows) && !program.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
         return None;
@@ -112,10 +116,10 @@ fn cache_variable() -> Option<PathBuf> {
 }
 
 /// The app's own folder for connectors that run the person's program: a cache on the computer's own disk that can be
-/// deleted at any time (they are downloaded again). A cache folder set in the environment is respected.
+/// deleted at any time (they are downloaded again). With a cache folder set in the environment, a folder in that one.
 fn own_cache(env: &Env) -> Option<PathBuf> {
     if let Some(set) = cache_variable() {
-        return Some(set);
+        return Some(set.join("dev.openvideoeditor.app"));
     }
     let home = env.home.as_deref()?;
     let caches = if cfg!(target_os = "macos") {
@@ -128,23 +132,56 @@ fn own_cache(env: &Env) -> Option<PathBuf> {
     Some(caches.join("dev.openvideoeditor.app").join("connectors"))
 }
 
-/// What `npx` (and the connector it starts) is told through the environment for `spec`: the person's own program,
-/// the folder it is kept in, and the settings folder chosen for Claude.
-pub(crate) fn variables(spec: &AgentSpec, env: &Env) -> Vec<(String, String)> {
-    let mut vars = Vec::new();
-    if let (Some((variable, program)), Some(cache)) =
-        (own_program(spec, env), own_cache(env).and_then(|c| c.to_str().map(str::to_string)))
-    {
-        vars.push((variable.to_string(), program));
-        vars.push(("npm_config_omit".to_string(), "optional".to_string()));
-        vars.push(("npm_config_cache".to_string(), cache));
-    }
+/// What the connector is told through the environment for `spec`: the person's own program and the settings folder
+/// chosen for Claude.
+fn connector_variables(spec: &AgentSpec, env: &Env) -> Vec<(String, String)> {
+    let mut vars: Vec<(String, String)> = own_program(spec, env).map(|(k, v)| (k.to_string(), v)).into_iter().collect();
     if spec.id == "claude"
         && let Some(dir) = crate::profile::chosen().and_then(|d| d.to_str().map(str::to_string))
     {
         vars.push((crate::profile::VARIABLE.to_string(), dir));
     }
     vars
+}
+
+/// [`connector_variables`], with what `npx` needs to download it without the program into the app's folder.
+pub(crate) fn variables(spec: &AgentSpec, env: &Env) -> Vec<(String, String)> {
+    let mut vars = connector_variables(spec, env);
+    if own_program(spec, env).is_some()
+        && let Some(cache) = own_cache(env).and_then(|c| c.to_str().map(str::to_string))
+    {
+        vars.push(("npm_config_omit".to_string(), "optional".to_string()));
+        vars.push(("npm_config_cache".to_string(), cache));
+    }
+    vars
+}
+
+/// A downloaded connector's start without `npx`.
+pub(crate) struct Direct {
+    pub node: PathBuf,
+    pub script: PathBuf,
+    pub vars: Vec<(String, String)>,
+}
+
+/// How to start a downloaded connector without `npx`: node, its script and its variables. `npx` would hand its
+/// settings on to everything below it, so the person's own tool servers (often started with `npx` too) would lose
+/// their optional dependencies and use the app's folder. `None` when it is not (completely) downloaded or there is no
+/// node: `npx` then finishes the download.
+pub(crate) fn direct(spec: &AgentSpec, env: &Env) -> Option<Direct> {
+    let AcpStart::Adapter { package, version } = spec.acp else { return None };
+    own_program(spec, env)?;
+    let dir = npx_dir(&own_cache(env)?, package, version);
+    // npm writes this file last.
+    if !installed_in(&dir, package, version) || !dir.join("node_modules").join(".package-lock.json").is_file() {
+        return None;
+    }
+    let root = package.split('/').fold(dir.join("node_modules"), |p, part| p.join(part));
+    let manifest: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(root.join("package.json")).ok()?).ok()?;
+    let script = manifest["bin"].as_object()?.values().next()?.as_str()?;
+    let script = script.split('/').filter(|p| *p != ".").fold(root, |p, part| p.join(part));
+    let node = find_program(&["node"], env)?;
+    script.is_file().then(|| Direct { node, script, vars: connector_variables(spec, env) })
 }
 
 /// The npm cache folder `spec`'s connector is in, and whether it is the kind without the agent's program.
@@ -276,7 +313,7 @@ impl Growth {
 }
 
 /// Runs `npx` until it ends, measuring `dir` as it goes. `Ok(())` when it succeeded, else what it printed.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 fn run_npx(
     npx: &Path,
     args: &[String],
@@ -561,6 +598,46 @@ mod tests {
             }
         }
         assert!(variables(crate::agent("opencode").unwrap(), &env).is_empty());
+    }
+
+    /// Once downloaded, the connector is started without npx, so npx's settings do not reach the agent's tool servers.
+    #[cfg(unix)]
+    #[test]
+    fn a_downloaded_connector_starts_without_npx() {
+        let (bin, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for name in ["claude", "node", "npx"] {
+            program(bin.path(), name, "exit 0");
+        }
+        let env = Env {
+            path_dirs: vec![bin.path().to_path_buf()],
+            home: Some(home.path().to_path_buf()),
+            extra_dirs: vec![],
+        };
+        if cache_variable().is_some() {
+            return; // The folder would not be this test's own.
+        }
+        let spec = crate::agent("claude").unwrap();
+        let AcpStart::Adapter { package, version } = spec.acp else { panic!("claude has a connector") };
+        let claude = bin.path().join("claude");
+        let start = || crate::launch(spec, Some(&claude), &env).unwrap();
+        assert!(start().program.ends_with("npx"), "not downloaded yet");
+        let dir = npx_dir(&own_cache(&env).unwrap(), package, version);
+        let root = dir.join("node_modules").join(package);
+        std::fs::create_dir_all(root.join("dist")).unwrap();
+        std::fs::write(dir.join("package.json"), "{}").unwrap();
+        std::fs::write(root.join("dist/index.js"), "").unwrap();
+        std::fs::write(
+            root.join("package.json"),
+            format!(r#"{{"version": "{version}", "bin": {{"x": "dist/index.js"}}}}"#),
+        )
+        .unwrap();
+        assert!(start().program.ends_with("npx"), "npm did not finish");
+        std::fs::write(dir.join("node_modules/.package-lock.json"), "{}").unwrap();
+        let l = start();
+        assert!(l.program.ends_with("node"));
+        assert_eq!(l.args, [root.join("dist/index.js").display().to_string()]);
+        assert!(l.env.iter().any(|(k, _)| k == "CLAUDE_CODE_EXECUTABLE"));
+        assert!(l.env.iter().all(|(k, _)| !k.starts_with("npm_config")), "{:?}", l.env);
     }
 
     #[cfg(unix)]

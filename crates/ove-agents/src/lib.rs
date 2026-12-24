@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-pub use detect::{Detected, Env, State, detect, detect_all, find_program};
+pub use detect::{Detected, Env, State, detect, detect_all, find_program, home};
 pub use run::Limits;
 pub use sign_in::{signed_in, signed_in_with};
 pub use tree::Killer;
@@ -276,6 +276,14 @@ pub fn launch(spec: &AgentSpec, program: Option<&Path>, env: &Env) -> Option<acp
         AcpStart::Adapter { package, version } => {
             // The adapter drives the installed agent, so the agent itself must be there too.
             program?;
+            if let Some(d) = adapter::direct(spec, env) {
+                return Some(acp::Launch {
+                    program: d.node,
+                    args: vec![d.script.to_str()?.to_string()],
+                    env: d.vars,
+                    session_meta: session_meta(spec),
+                });
+            }
             Some(acp::Launch {
                 program: find_program(&["npx"], env)?,
                 args: vec!["-y".into(), format!("{package}@{version}")],

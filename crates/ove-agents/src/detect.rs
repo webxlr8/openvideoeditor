@@ -18,10 +18,15 @@ pub struct Env {
     pub extra_dirs: Vec<PathBuf>,
 }
 
+/// The person's home folder. Cheap, unlike [`Env::from_process`], which asks the login shell the first time.
+pub fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from)
+}
+
 impl Env {
     pub fn from_process() -> Env {
         let path_dirs = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
+        let home = home();
         // The person's own shell first: it has whatever version manager they set up (nvm, fnm, volta, asdf, mise).
         let mut extra_dirs: Vec<PathBuf> = crate::node::login_shell_dirs().to_vec();
         if let Some(h) = &home {

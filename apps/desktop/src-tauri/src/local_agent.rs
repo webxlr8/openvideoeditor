@@ -48,6 +48,8 @@ struct Live {
     token: String,
     allow: Allow,
     session: Session,
+    /// The Claude sign-in it was started with (`ove_agents::profile`): another choice needs another session.
+    profile: Option<PathBuf>,
     turns: usize,
     last_used: Instant,
 }
@@ -326,10 +328,10 @@ fn download_connector(app: &AppHandle, spec: &ove_agents::AgentSpec, cancel: &At
     Ok(())
 }
 
-/// Asks the agent's own status command first: signed out, the chat says so at once instead of after a download and a
-/// start. An agent that cannot tell is started as usual.
+/// Asks Claude's own status command first: signed out, the chat says so at once instead of after a download and a
+/// start. Not Codex's: it says "not logged in" to people who use a provider of their own, which works.
 fn check_sign_in(spec: &ove_agents::AgentSpec) -> Result<(), AcpError> {
-    if override_launch(spec.id).is_some() || api_key_env(spec).is_some() {
+    if spec.id != "claude" || override_launch(spec.id).is_some() || api_key_env(spec).is_some() {
         return Ok(());
     }
     let program = ove_agents::find_program(spec.programs, &ove_agents::Env::from_process());
@@ -368,7 +370,14 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
     // for the turn, so the map is never locked while the agent works.
     let previous = relock(&agents.sessions).remove(&t.chat_id);
     let mut live = match previous {
-        Some(l) if l.agent_id == t.agent_id && same_bundle(&l.bundle, &t.bundle) && l.last_used.elapsed() < IDLE => l,
+        Some(l)
+            if l.agent_id == t.agent_id
+                && l.profile == ove_agents::profile::chosen()
+                && same_bundle(&l.bundle, &t.bundle)
+                && l.last_used.elapsed() < IDLE =>
+        {
+            l
+        }
         other => {
             if let Some(mut old) = other {
                 relock(&agents.links).remove(&old.token);
@@ -573,6 +582,7 @@ impl Done<'_> {
 }
 
 fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBool) -> Result<Live, AcpError> {
+    let profile = ove_agents::profile::chosen();
     let launch = launch_for(spec).map_err(AcpError::Start)?;
     let library = ove_store::library::resolve_library(None).map_err(|e| AcpError::Start(e.to_string()))?;
     let token = ove_control::new_chat_turn();
@@ -621,6 +631,7 @@ fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBoo
         token,
         allow,
         session,
+        profile,
         turns: 0,
         last_used: Instant::now(),
     })

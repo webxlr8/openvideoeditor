@@ -213,8 +213,7 @@ pub async fn claude_sign_ins() -> AppResult<Vec<ClaudeSignIn>> {
 
 /// Makes every Claude the app starts use the sign-in chosen in the preferences.
 pub fn use_claude_profile(dir: Option<&str>) {
-    let home = ove_agents::Env::from_process().home;
-    if !ove_agents::profile::choose(dir.map(std::path::Path::new), home.as_deref()) {
+    if !ove_agents::profile::choose(dir.map(std::path::Path::new), ove_agents::home().as_deref()) {
         tracing::warn!("the chosen Claude sign-in is no longer there; using Claude's own");
     }
 }
@@ -317,11 +316,19 @@ fn open_terminal(
     {
         // Windows Terminal when it is there (`wt -d <dir> <command>`), else a console window.
         let _ = env;
-        if let Some(wt) = ove_agents::find_program(&["wt"], env) {
-            Command::new(wt).arg("-d").arg(dir).arg(program).args(args).spawn()?;
+        let mut cmd = if let Some(wt) = ove_agents::find_program(&["wt"], env) {
+            let mut cmd = Command::new(wt);
+            cmd.arg("-d").arg(dir).arg(program).args(args);
+            cmd
         } else {
-            Command::new(program).args(args).current_dir(dir).spawn()?;
+            let mut cmd = Command::new(program);
+            cmd.args(args).current_dir(dir);
+            cmd
+        };
+        if let Some(profile) = ove_agents::profile::chosen() {
+            cmd.env("CLAUDE_CONFIG_DIR", profile);
         }
+        cmd.spawn()?;
         Ok(())
     }
     #[cfg(target_os = "macos")]
