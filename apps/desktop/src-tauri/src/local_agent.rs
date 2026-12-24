@@ -467,6 +467,9 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
             if matches!(e, AcpError::SignIn { .. }) {
                 relock(&agents.needs_sign_in).insert(spec.id.to_string());
             }
+            if let AcpError::Agent(m) = e {
+                text.truncate(without_error(&text, m).len());
+            }
             Some(failure(spec, e))
         }
         Ok(_) => None,
@@ -488,6 +491,15 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
         failed
     };
     done.finish(&text, note, stopped);
+}
+
+/// The agent's answer without the error it ends in: some (Codex at its usage limit) say it as text and as the turn's
+/// error, and the chat shows the error itself.
+fn without_error<'a>(text: &'a str, error: &str) -> &'a str {
+    match text.trim_end().strip_suffix(error.trim()) {
+        Some(rest) if !error.trim().is_empty() => rest.trim_end(),
+        _ => text,
+    }
 }
 
 /// The chip text for an agent's tool call: the app's own tools read as the built-in assistant words them.
@@ -640,6 +652,15 @@ fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBoo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_error_the_agent_also_wrote_is_shown_once() {
+        let limit = "You've hit your usage limit.";
+        assert_eq!(without_error(&format!("A warning.\n\n{limit}\n"), limit), "A warning.");
+        assert_eq!(without_error(limit, limit), "", "nothing else was said: the turn is an error");
+        assert_eq!(without_error("Done.", limit), "Done.");
+        assert_eq!(without_error("Done. ", ""), "Done. ");
+    }
 
     #[test]
     fn a_sign_in_failure_says_what_to_do_without_the_agents_internals() {
