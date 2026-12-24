@@ -21,6 +21,15 @@ Legend: ✅ done · 🟡 in progress or partly done · ⬜ not started · 🔒 b
 - ❌ **Linux**: not a supported platform (owner's decision, 2026-12-01). Linux machines are used only as build hosts:
   they cross-build the Windows installer and run the licence check, nightly fuzzing and the release's publish step.
 
+## Release 0.1.0-alpha.3 (Windows and macOS, draft pre-release for private testers)
+
+Replaces alpha 2, whose draft was never published: its chat downloaded about 440 MB for Claude before saying it was
+signed out (found on the owner's Mac, 2026-12-24).
+
+- [x] Release notes written (`docs/releases/0.1.0-alpha.3.md`), in the app's Changelog too
+- [ ] Push the tag `v0.1.0-alpha.3` from `dev`; the release workflow builds, tests and drafts the pre-release
+- [ ] 🔒 Owner publishes the draft release and sends the macOS .dmg to Mac testers
+
 ## Release 0.1.0-alpha.2 (Windows and macOS, draft pre-release for private testers)
 
 Cut from `dev` (2026-12-22) rather than from `release/0.1.0-alpha.2`, which `dev` contains: testers get the UI audit,

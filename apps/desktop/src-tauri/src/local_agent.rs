@@ -48,6 +48,8 @@ struct Live {
     token: String,
     allow: Allow,
     session: Session,
+    /// The Claude sign-in it was started with (`ove_agents::profile`): another choice needs another session.
+    profile: Option<PathBuf>,
     turns: usize,
     last_used: Instant,
 }
@@ -326,6 +328,19 @@ fn download_connector(app: &AppHandle, spec: &ove_agents::AgentSpec, cancel: &At
     Ok(())
 }
 
+/// Asks Claude's own status command first: signed out, the chat says so at once instead of after a download and a
+/// start. Not Codex's: it says "not logged in" to people who use a provider of their own, which works.
+fn check_sign_in(spec: &ove_agents::AgentSpec) -> Result<(), AcpError> {
+    if spec.id != "claude" || override_launch(spec.id).is_some() || api_key_env(spec).is_some() {
+        return Ok(());
+    }
+    let program = ove_agents::find_program(spec.programs, &ove_agents::Env::from_process());
+    match program.and_then(|p| ove_agents::signed_in(spec, &p)) {
+        Some(false) => Err(AcpError::SignIn { message: "its status command says it is signed out".into() }),
+        _ => Ok(()),
+    }
+}
+
 /// Runs one turn in the chat's agent session (starting the session first when needed). Appends the turn to the
 /// chat log and reports it through `agentUiEvent`, like the built-in assistant.
 pub fn run_turn(app: &AppHandle, t: TurnInput) {
@@ -355,15 +370,23 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
     // for the turn, so the map is never locked while the agent works.
     let previous = relock(&agents.sessions).remove(&t.chat_id);
     let mut live = match previous {
-        Some(l) if l.agent_id == t.agent_id && same_bundle(&l.bundle, &t.bundle) && l.last_used.elapsed() < IDLE => l,
+        Some(l)
+            if l.agent_id == t.agent_id
+                && l.profile == ove_agents::profile::chosen()
+                && same_bundle(&l.bundle, &t.bundle)
+                && l.last_used.elapsed() < IDLE =>
+        {
+            l
+        }
         other => {
             if let Some(mut old) = other {
                 relock(&agents.links).remove(&old.token);
                 old.session.close();
             }
             emit(app, AgentUiEvent::Status { message: starting(spec), progress: None });
-            let started =
-                download_connector(app, spec, &t.cancel).and_then(|()| start_session(spec, &t.bundle, &t.cancel));
+            let started = check_sign_in(spec)
+                .and_then(|()| download_connector(app, spec, &t.cancel))
+                .and_then(|()| start_session(spec, &t.bundle, &t.cancel));
             match started {
                 Ok(live) => {
                     relock(&agents.needs_sign_in).remove(spec.id);
@@ -444,6 +467,9 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
             if matches!(e, AcpError::SignIn { .. }) {
                 relock(&agents.needs_sign_in).insert(spec.id.to_string());
             }
+            if let AcpError::Agent(m) = e {
+                text.truncate(without_error(&text, m).len());
+            }
             Some(failure(spec, e))
         }
         Ok(_) => None,
@@ -465,6 +491,15 @@ pub fn run_turn(app: &AppHandle, t: TurnInput) {
         failed
     };
     done.finish(&text, note, stopped);
+}
+
+/// The agent's answer without the error it ends in: some (Codex at its usage limit) say it as text and as the turn's
+/// error, and the chat shows the error itself.
+fn without_error<'a>(text: &'a str, error: &str) -> &'a str {
+    match text.trim_end().strip_suffix(error.trim()) {
+        Some(rest) if !error.trim().is_empty() => rest.trim_end(),
+        _ => text,
+    }
 }
 
 /// The chip text for an agent's tool call: the app's own tools read as the built-in assistant words them.
@@ -559,6 +594,7 @@ impl Done<'_> {
 }
 
 fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBool) -> Result<Live, AcpError> {
+    let profile = ove_agents::profile::chosen();
     let launch = launch_for(spec).map_err(AcpError::Start)?;
     let library = ove_store::library::resolve_library(None).map_err(|e| AcpError::Start(e.to_string()))?;
     let token = ove_control::new_chat_turn();
@@ -607,6 +643,7 @@ fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBoo
         token,
         allow,
         session,
+        profile,
         turns: 0,
         last_used: Instant::now(),
     })
@@ -615,6 +652,15 @@ fn start_session(spec: &ove_agents::AgentSpec, bundle: &Path, cancel: &AtomicBoo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_error_the_agent_also_wrote_is_shown_once() {
+        let limit = "You've hit your usage limit.";
+        assert_eq!(without_error(&format!("A warning.\n\n{limit}\n"), limit), "A warning.");
+        assert_eq!(without_error(limit, limit), "", "nothing else was said: the turn is an error");
+        assert_eq!(without_error("Done.", limit), "Done.");
+        assert_eq!(without_error("Done. ", ""), "Done. ");
+    }
 
     #[test]
     fn a_sign_in_failure_says_what_to_do_without_the_agents_internals() {

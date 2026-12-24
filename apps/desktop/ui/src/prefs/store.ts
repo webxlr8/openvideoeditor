@@ -42,6 +42,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   backgroundNoticeShown: false,
   theme: "dark",
   lastSeenVersion: null,
+  claudeProfile: null,
 };
 
 /** The old web-storage keys moved into the file on the first start after this change. */

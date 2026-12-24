@@ -1,5 +1,5 @@
 // What's new in this release, shown by Home → Changelog. Mirrors the highlights and known limitations in
-// docs/releases/0.1.0-alpha.2.md: change both together.
+// docs/releases/0.1.0-alpha.3.md: change both together.
 
 export interface ReleaseHighlight {
   title: string;
@@ -17,11 +17,15 @@ export interface ReleaseNotes {
 }
 
 export const RELEASE_NOTES: ReleaseNotes = {
-  name: "OpenVideoEditor 0.1.0 alpha 2",
-  tag: "v0.1.0-alpha.2",
+  name: "OpenVideoEditor 0.1.0 alpha 3",
+  tag: "v0.1.0-alpha.3",
   intro:
     "An alpha for invited testers, for Windows and macOS (Apple silicon). Expect rough edges. Your project is saved as a new revision after every edit, but keep copies of anything you can't lose.",
   highlights: [
+    {
+      title: "New since alpha 2: Claude and Codex start faster",
+      text: "The chat runs the Claude Code or Codex you already have, with a much smaller one-time download. It says that Claude is signed out before anything is downloaded, and can use the Claude sign-in from Orca with one click. When a start is slow it says where to look, and Settings → Assistant lets you choose who answers.",
+    },
     {
       title: "Assistant",
       text: "Mention media, clips or the marked range with @, and it edits them without reading the whole timeline first. Panels hand it prepared requests you edit before sending, / picks a skill or template, and its reasoning shows in a collapsible block.",
@@ -87,7 +91,7 @@ export const RELEASE_NOTES: ReleaseNotes = {
     },
     {
       title: "Chat through an installed assistant",
-      text: "Claude and Codex need Node.js: the app starts their adapter with npx, which downloads it from npm the first time. You sign in to the assistant in its own terminal, not in the app. It cannot import or export files or spend money for you; you do those in the app. With an API key in your environment (ANTHROPIC_API_KEY, OPENAI_API_KEY) the assistant bills that key, and the chat says so. For Claude the app turns off its own tools, settings files, hooks and your other MCP servers in the chat; other assistants follow their own settings, and a tool those settings let run without asking is not stopped by the app.",
+      text: "Claude and Codex need Node.js: the app downloads their connector from npm with npx the first time. You sign in to the assistant in its own terminal, not in the app. It cannot import or export files or spend money for you; you do those in the app. With an API key in your environment (ANTHROPIC_API_KEY, OPENAI_API_KEY) the assistant bills that key, and the chat says so. For Claude the app turns off its own tools, settings files, hooks and your other MCP servers in the chat; other assistants follow their own settings, and a tool those settings let run without asking is not stopped by the app.",
     },
     {
       title: "Export",

@@ -13,6 +13,7 @@ import type {
   MentionChip,
   MentionInput,
   AgentConnect,
+  ClaudeSignIn,
   VersionChange,
   VersionView_Serialize,
   AgentInfo_Serialize,
@@ -157,6 +158,8 @@ export interface MockControl {
     assistantChosen?: boolean;
     /** What the agent's own status command says about signing in (`agentSignIn`); unset: it cannot tell. */
     signedIn?: boolean | null;
+    /** Claude sign-ins other apps keep (`claudeSignIns`); one chosen in the preferences counts as signed in. */
+    claudeSignIns?: ClaudeSignIn[];
     /** Installed agents whose npm connector is not downloaded yet: their next turn (or `prepareAgent`) downloads it
      * first, with progress, and takes it off this list. */
     connectorMissing?: string[];
@@ -1954,10 +1957,12 @@ function createMock(): {
     },
     agentSignIn: (id: string) => {
       track(`agentSignIn:${id}`);
-      const signedIn = control.agent.signedIn ?? null;
+      const other = id === "claude" && !!control.preferences.claudeProfile;
+      const signedIn = other ? true : (control.agent.signedIn ?? null);
       if (signedIn !== null) control.agent.needsSignIn = !signedIn;
       return ok<boolean | null>(signedIn);
     },
+    claudeSignIns: () => ok<ClaudeSignIn[]>(structuredClone(control.agent.claudeSignIns ?? [])),
     connectAgent: (id: string) => (
       track(`connectAgent:${id}`),
       ok<AgentConnect>({
