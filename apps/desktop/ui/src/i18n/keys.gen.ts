@@ -280,6 +280,7 @@ export type MessageKey =
   | "chatPanel.slash.skill"
   | "chatPanel.slash.template"
   | "chatPanel.slash.title"
+  | "chatPanel.startingSlow"
   | "chatPanel.stop"
   | "chatPanel.stopped"
   | "chatPanel.terminal"

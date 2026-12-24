@@ -27,6 +27,7 @@
 }
 .sign-in-card .sign-in-other {
   align-self: flex-start;
+  color: var(--text);
 }
 
 /* "Open Claude in Terminal" is what the note asks for: it reads as a link inside the note's sentence. */

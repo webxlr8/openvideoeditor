@@ -1,4 +1,4 @@
-// The one-time download of the npm connector Claude's and Codex's chats start through (hundreds of MB): how far it is,
+// The one-time download of the npm connector Claude's and Codex's chats start through: how far it is,
 // in the chat while the first turn waits for it, and in Settings → Storage when it is prepared ahead.
 import { useEffect, useState } from "react";
 

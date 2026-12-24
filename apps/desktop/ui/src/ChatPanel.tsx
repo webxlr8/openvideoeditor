@@ -23,6 +23,7 @@ const TOOLS_OFF_AGENTS = ["claude"];
 import { NoKeyCard } from "./agents/NoKeyCard";
 import { ConnectorProgress } from "./agents/ConnectorProgress";
 import { SignInCard, useAgentSignIn } from "./agents/SignInCard";
+import { StartingLine } from "./agents/StartingLine";
 import { commands, events } from "./bridge";
 import { type MessageArgs, type MessageKey, useT } from "./i18n";
 import { tRich } from "./i18n/rich";
@@ -330,6 +331,8 @@ export function ChatPanel({
   /** The chat runs on an agent installed on this computer (no key needed). */
   const local = !!status?.agentName;
   const ready = !!status && (status.hasKey || local);
+  const lastUsage = items.at(-1)?.role === "usage" ? items.at(-1)?.usage : null;
+  const lastPlanLine = lastUsage?.plan ? planLine(t, lastUsage.durationMs, lastUsage.plan, lastUsage.apiKeyEnv) : null;
   // Claude and Codex: signed in? Asked when the chat opens, and again while it says no (sign-in before the first
   // message rather than after a failed one).
   const signedIn = useAgentSignIn(local ? status?.assistant : null, loadStatus);
@@ -800,9 +803,7 @@ export function ChatPanel({
           ))}
           {running && starting && starting.progress && <ConnectorProgress progress={starting.progress} />}
           {running && starting && !starting.progress && (
-            <div className="chat-thinking muted small" role="status" data-testid="chat-starting">
-              {starting.message}
-            </div>
+            <StartingLine key={starting.message} message={starting.message} />
           )}
           {running && thinking && !items.some((x) => x.id === LIVE_REASONING) && (
             <div className="chat-thinking muted small">{t("chatPanel.thinking")}</div>
@@ -810,7 +811,12 @@ export function ChatPanel({
         </div>
       )}
 
-      {footer && <div className="chat-footer muted small" data-testid="chat-footer">{footer}</div>}
+      {footer && (
+        // The log's last line says the same for a turn on the person's plan: shown once.
+        <div className="chat-footer muted small" data-testid="chat-footer" hidden={footer === lastPlanLine}>
+          {footer}
+        </div>
+      )}
       {local && signedIn === false && status?.assistant && (
         <SignInCard agent={status.assistant} name={status.agentName ?? ""} onError={report} />
       )}

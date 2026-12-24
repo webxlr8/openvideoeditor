@@ -1750,6 +1750,7 @@
   "chatPanel.empty.ask": "Ask for a cut, captions, or a fresh idea.",
   "chatPanel.empty.edits": "I edit this project's timeline; every change is one undo step.",
   "chatPanel.thinking": "Thinking…",
+  "chatPanel.startingSlow": "This is taking longer than usual. If your computer is asking for permission, perhaps in a window behind this one, allow it.",
   "chatPanel.signIn": "{name} needs you to sign in. {open} and sign in there, then send your message again.",
   "chatPanel.signIn.open": "Open {name} in Terminal",
   "chatPanel.signIn.useOther": "Use the Claude sign-in from {app}",

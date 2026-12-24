@@ -97,7 +97,7 @@ export function SignInCard({ agent, name, onError }: { agent: string; name: stri
         others.map((o) => (
           <button
             key={o.dir}
-            className="sign-in-other"
+            className="btn sign-in-other"
             data-testid="chat-sign-in-other"
             onClick={() => runCommand(commands.preferencesUpdate({ claudeProfile: o.dir }), undefined, onError)}
           >

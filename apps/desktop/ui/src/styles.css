@@ -1129,7 +1129,12 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 2px;
+  /* Room on the right for the scrollbar. */
+  padding: 14px 8px 14px 2px;
+}
+/* The log scrolls; its lines keep their height (a long chat squeezed the tool chips to slivers). */
+.chat-log > * {
+  flex-shrink: 0;
 }
 .msg {
   line-height: 1.5;
